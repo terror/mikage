@@ -151,13 +151,13 @@ Milestones
 
 | # | Milestone | Size | Roadmap | Flows | Tests |
 | --- | --- | --- | --- | --- | --- |
-| C1 | Registry core: `SettingKey`, `SettingValue`, `Scope`, `Definition`, `Kind`; `setting-changed` replacing `settings-configured` (migration 14); resolution with source; the three existing keys ported. Done | M | 4 | change `settings.configure` | `state.rs::settings`, `state.rs::errors`, `formats` |
+| C1 | Registry core: `SettingKey`, `SettingValue`, `Scope`, `Definition`, `Kind`; `setting-changed` replacing `settings-configured` (migration 14); resolution with source; the three existing keys ported. Done | M | 4 | change `settings.configure` | `state/tests.rs::settings`, `state/tests.rs::errors`, `formats` |
 | C2 | `mikage config` with `list`, `get`, `set`, `unset`, `schema` and `log`. Done | S | 4 | add `cli.config` | `tests/config.rs::config` |
 | C3 | Shared preferences move to the log: appearance, send key, diff options, editor (device scope); `DeviceId` in `hello`; first-paint cache | M | 4 | change `app.settings` | UI unit: a change from elsewhere restyles; scene |
 | C4 | MCP `settings` and `configure` for `Free` keys; `actor` (migration); `Owner` refusal; `expected`. Partly done: `list_settings` and `configure_settings` with the `Owner` refusal; no `actor` or `expected` | M | 4 | add `mcp.settings`, `mcp.configure` | `mikage-tools` unit tests |
 | C5 | `Ask` approvals: an approval kind for settings (migration), the widening check, wake on outcome, `agents.max-mode` | M | 4 and 1 | add `approval.configure`; change `task.delegate` | `Fixture`: nothing commits before allow; expiry; widening asks, narrowing does not |
 | C6 | Generated panes, scope switcher, Reset, search; Chat, Worktrees and Keybindings panes from the schema | M | 4 and 13 | change `app.settings` | scenes; UI unit: a generated row sends `configure-settings` |
-| C7 | Harnesses as keys: `harness.NAME.*`, `secrets.json`, live reload and re-probe, `mikage config import harnesses.toml` (`serve` refuses to start while the file exists). Done | L | 5 | change `server.harness-config`, `app.settings.providers` | `orchestrator.rs::configure_harnesses`, `tests/config.rs::config` (import) |
+| C7 | Harnesses as keys: `harness.NAME.*`, `secrets.json`, live reload and re-probe, `mikage config import harnesses.toml` (`serve` refuses to start while the file exists). Done | L | 5 | change `server.harness-config`, `app.settings.providers` | `orchestrator/tests.rs::configure_harnesses`, `tests/config.rs::config` (import) |
 | C8 | History and undo: History pane, `config undo`, Revert on agent toasts | S | 4 | add `settings.undo` | `State`: undo refused after a newer change |
 | C9 | Optional: fold `ThreadConfigured` into thread-scope keys | M | 7 | change `harness.config` | the existing `configure` tests, moved |
 | C10 | Themes in the log, on the engine the app has: `theme.light` and `theme.dark` pick a palette, `theme.MODE.TOKEN` overrides one colour from `tokens.json`, contrast checked on apply; the ink palette stays the default | M | 23 | change `app.settings` | `theme::tests::contrast` over every built-in palette; scene per palette |

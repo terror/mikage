@@ -354,7 +354,7 @@ Verify: the protocol `machine`; in the app, `app.details`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::machine`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::machine`
 
 **`server.subscribe`** Replay and follow the event log.
 
@@ -418,8 +418,8 @@ Coverage:
   and never answers the handshake)
 - `crates/mikage-server/src/server.rs::rpc` (replay after a sequence, then live)
 - `crates/mikage-server/src/server.rs::ordered` (updates before `run-completed`)
-- `crates/mikage-orchestration/src/orchestrator.rs::subscribe`
-- `crates/mikage-orchestration/src/orchestrator.rs::session` (tails and updates)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::subscribe`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session` (tails and updates)
 
 **`server.receipts`** Make retried commands idempotent.
 
@@ -437,7 +437,7 @@ the same task and `t list` shows one child thread.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::receipts`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::receipts`
 - `crates/mikage-storage/src/store.rs::receipt`
 - `crates/mikage-tools/src/delegate_task.rs::delegate` (same `request_id` twice)
 
@@ -502,11 +502,11 @@ Coverage:
 - `tests/restart.rs::tools` (a queued run's agent has its MCP tools)
 - `tests/restart.rs::watch` (a run in flight fails with `server restarted`)
 - `tests/restart.rs::restart_mid_approval` (a run and approval in flight)
-- `crates/mikage-orchestration/src/orchestrator.rs::recover`
-- `crates/mikage-orchestration/src/orchestrator.rs::effect_panic`
-- `crates/mikage-orchestration/src/orchestrator.rs::crash_commit` (a panic while
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::recover`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::effect_panic`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::crash_commit` (a panic while
   recording ends the effect loop)
-- `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::effects_resume_after_restart`
   (a paused run's turn does not start)
 - `crates/mikage-storage/src/store.rs::reopen`
 - `tests/restart.rs::orphans` (`SIGKILL` mid-run leaves no agent process)
@@ -554,7 +554,7 @@ Coverage:
 - `crates/mikage-orchestration/src/formats.rs::formats`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/state/tests.rs::check`
-- `crates/mikage-orchestration/src/orchestrator.rs::replay` (replaying the log
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::replay` (replaying the log
   reproduces the live state; every `Fixture` checks it when dropped)
 
 **`server.effects`** Run side effects in order, with retries.
@@ -580,9 +580,9 @@ first ends (`run.queue`).
 Coverage:
 
 - `crates/mikage-storage/src/store.rs::outbox`
-- `crates/mikage-orchestration/src/orchestrator.rs::queue`
-- `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
-- `crates/mikage-orchestration/src/orchestrator.rs::retry` (counts the attempts;
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::unauthenticated`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::retry` (counts the attempts;
   the failure keeps the cause)
 - `crates/mikage-orchestration/src/timing.rs::backoff`
 - `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
@@ -609,7 +609,7 @@ $THREAD` or `mikage config set agents.keep-awake false`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::keep_awake` (one hold for
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::keep_awake` (one hold for
   overlapping runs, released when the last one ends or the setting is turned
   off)
 - `crates/mikage-provider/src/child_process.rs::group`
@@ -677,10 +677,10 @@ Coverage:
 - `src/harness_config.rs::harness`
 - `src/harness_config.rs::harnesses`
 - `src/harness_config.rs::legacy`
-- `crates/mikage-orchestration/src/orchestrator.rs::configure_harnesses`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::configure_harnesses`
   (a copy with a label and a secret, the secrets file, turning off, removing,
   errors, a rejected change leaving the file alone)
-- `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::probe_config`
 - `crates/mikage-orchestration/src/harnesses.rs::set_secrets` (a failed save
   changes nothing)
 - `crates/mikage-orchestration/src/secrets.rs::save`
@@ -729,7 +729,7 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::mcp_servers` (the list, a
   command and a URL together, names)
 - `crates/mikage-protocol/src/mcp_name.rs::from_str`
-- `crates/mikage-orchestration/src/orchestrator.rs::mcp_servers` (a session
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::mcp_servers` (a session
   gets a command and a URL server with their secrets and not one turned off;
   the secrets file; no secret in the database)
 - `crates/mikage-orchestration/src/secret_owner.rs::from_str`
@@ -767,9 +767,9 @@ and it is gone after `serve` starts again.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::session` (asserts the log
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session` (asserts the log
   holds the agent's stderr)
-- `crates/mikage-orchestration/src/orchestrator.rs::logs` (a running session's
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::logs` (a running session's
   log stays, an ended session's `.log` and `.ts` and an unknown session's log
   go after the set days and not before, `off` keeps everything, other files
   stay; `serve.log` rotates only over the limit)
@@ -1336,9 +1336,9 @@ Verify: `t new --repository $REPO/sub foo` twice; `t list --json` shows one
 Coverage:
 
 - `tests/thread.rs::lifecycle` (opened from a relative subdirectory)
-- `crates/mikage-orchestration/src/orchestrator.rs::subscribe` (second open
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::subscribe` (second open
   returns the same id)
-- `crates/mikage-orchestration/src/orchestrator.rs::errors` (no commits)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::errors` (no commits)
 - `crates/mikage-orchestration/src/repository.rs::discover`
 - `crates/mikage-orchestration/src/repository.rs::discover_error`
 - `crates/mikage-orchestration/src/repository.rs::open` (no search upwards)
@@ -1360,7 +1360,7 @@ the thread's worktree is under `$DATA/worktrees`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::scratch`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::scratch`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`project.create`** Create a new repository as a project.
@@ -1382,7 +1382,7 @@ shows the one commit.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::create_project`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::create_project`
 - `crates/mikage-tools/src/gate.rs::person_only`
 
 **`project.clone`** Clone a repository as a project.
@@ -1437,7 +1437,7 @@ Verify: in the app, ⌘O, `Clone from URL`, a URL, Enter (`app.project.open`).
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::clone_project` (a refused
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::clone_project` (a refused
   transport, a clone, a folder that is not empty, a failure, a cancel)
 - `crates/mikage-orchestration/src/clone_job.rs::command` (the arguments and
   environment)
@@ -1525,7 +1525,7 @@ longer show it.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::remove_project`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::remove_project`
 - `crates/mikage-protocol/src/state/tests.rs::remove_project`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
@@ -1566,8 +1566,8 @@ git -C $REPO worktree list | grep mikage/foo
 Coverage:
 
 - `tests/thread.rs::lifecycle`
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
-- `crates/mikage-orchestration/src/orchestrator.rs::base`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::base`
 - `crates/mikage-server/src/server.rs::rpc`
 - `crates/mikage-orchestration/src/repository.rs::worktree`
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
@@ -1604,12 +1604,12 @@ Verify: `t new --repository $REPO --checkout foo`; `t list --json` shows
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::checkout` (staged, unstaged,
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::checkout` (staged, unstaged,
   untracked, ignored and stashed changes through the thread's whole life)
-- `crates/mikage-orchestration/src/orchestrator.rs::checkout_bases` (two threads
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::checkout_bases` (two threads
   started at different commits)
-- `crates/mikage-orchestration/src/orchestrator.rs::checkout_follows`
-- `crates/mikage-orchestration/src/orchestrator.rs::checkout_refused`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::checkout_follows`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::checkout_refused`
 - `tests/thread.rs::checkout`
 
 **`thread.close`** Close (settle) a thread.
@@ -1640,17 +1640,17 @@ Verify: `cli.thread-close`; `test ! -e $DATA/worktrees/$THREAD`.
 Coverage:
 
 - `tests/thread.rs::lifecycle`
-- `crates/mikage-ui/src/view.rs::settle`
-- `crates/mikage-orchestration/src/orchestrator.rs::session` (worktree removed)
-- `crates/mikage-orchestration/src/orchestrator.rs::close_while_ending`
-- `crates/mikage-orchestration/src/orchestrator.rs::settle_cancels_queue` (a
+- `crates/mikage-ui/src/view/tests.rs::settle`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session` (worktree removed)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::close_while_ending`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::settle_cancels_queue` (a
   running run is stopped, a queued one is cancelled)
 - `tests/thread.rs::settle_kills_harness` (a run that ignores the stop fails, and
   the harness process and its child are gone)
-- `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::settle_keeps_uncommitted_worktree`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_wakes_parent`
   (shared worktree kept)
-- `crates/mikage-orchestration/src/orchestrator.rs::reopen` (send reopens and
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::reopen` (send reopens and
   restores the worktree)
 - `crates/mikage-protocol/src/state/tests.rs::reopen`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is closed`, `has running
@@ -1678,11 +1678,11 @@ Verify: `cli.thread-reopen`; `test -e $DATA/worktrees/$THREAD`.
 Coverage:
 
 - `tests/thread.rs::lifecycle`
-- `crates/mikage-orchestration/src/orchestrator.rs::reopen_thread` (worktree
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::reopen_thread` (worktree
   restored on the branch the agent switched to, with a committed file and the
   same base, `is open`)
-- `crates/mikage-orchestration/src/orchestrator.rs::reopen_shared`
-- `crates/mikage-orchestration/src/orchestrator.rs::reopen_unadded` (a chosen
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::reopen_shared`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::reopen_unadded` (a chosen
   base and a fork whose first attempt was cancelled; a checkout that exists
   keeps its files)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is open`)
@@ -1724,11 +1724,11 @@ Coverage:
 
 - `crates/mikage-protocol/src/state/tests.rs::settles` (each rule, the setting,
   the end of the last run)
-- `crates/mikage-orchestration/src/orchestrator.rs::settle_inactive` (a live
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::settle_inactive` (a live
   session, ignored files kept, a reopened thread)
-- `crates/mikage-orchestration/src/orchestrator.rs::send_while_settling`
-- `crates/mikage-orchestration/src/orchestrator.rs::resume_while_settling`
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::send_while_settling`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::resume_while_settling`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_sweeps_inactive`
   (the periodic sweep)
 
 **`thread.rename`** Rename a thread.
@@ -1745,7 +1745,7 @@ Verify: `cli.thread-rename`.
 Coverage:
 
 - `tests/thread.rs::triage`
-- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin` (trims,
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin` (trims,
   empty)
 - `crates/mikage-protocol/src/state/tests.rs::apply`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`title is empty`, `not found`)
@@ -1787,7 +1787,7 @@ sleep 1; t list   # THREAD  idle     Foo bar
 Coverage:
 
 - `tests/thread.rs::title`
-- `crates/mikage-orchestration/src/orchestrator.rs::title` (a failing
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::title` (a failing
   generator, an explicit title and `text.titles` `false` leave titles as they
   are; one queue)
 - `crates/mikage-protocol/src/state/tests.rs::apply` (a rename marks the
@@ -1809,7 +1809,7 @@ Verify: `cli.thread-pin`.
 Coverage:
 
 - `tests/thread.rs::triage`
-- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin`
 - `crates/mikage-protocol/src/state/tests.rs::reopen` (closing unpins)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
@@ -1854,7 +1854,7 @@ Verify: `cli.thread-triage`.
 Coverage:
 
 - `tests/thread.rs::triage`
-- `crates/mikage-orchestration/src/orchestrator.rs::snooze` (wakes at the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::snooze` (wakes at the
   time, not before)
 - `crates/mikage-protocol/src/state/tests.rs::triage` (an approval wakes,
   closing clears)
@@ -1881,9 +1881,9 @@ Verify: `cli.thread-triage`.
 Coverage:
 
 - `tests/thread.rs::triage`
-- `crates/mikage-orchestration/src/orchestrator.rs::delete_thread` (running
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delete_thread` (running
   run, queued run cancelled, shared worktree)
-- `crates/mikage-orchestration/src/orchestrator.rs::delete_worktree` (dirty
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delete_worktree` (dirty
   worktree kept)
 - `crates/mikage-protocol/src/state/tests.rs::delete`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
@@ -1929,14 +1929,14 @@ Coverage:
 
 - `tests/thread.rs::rewind`
 - `tests/ui.rs::rewind`
-- `crates/mikage-orchestration/src/orchestrator.rs::rewind` (files restored,
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rewind` (files restored,
   session ended, handoff without rewound turns, no checkpoint, already rewound)
-- `crates/mikage-orchestration/src/orchestrator.rs::rewind_race` (a prompt sent
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rewind_race` (a prompt sent
   during a rewind; files that cannot be restored)
-- `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
-- `crates/mikage-orchestration/src/orchestrator.rs::side_chat` (refused until
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rewind_shared`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::side_chat` (refused until
   the side chat is deleted)
-- `crates/mikage-orchestration/src/orchestrator.rs::worktree_opened_as_project`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::worktree_opened_as_project`
   (files refused, the conversation rewound)
 - `crates/mikage-orchestration/src/repository.rs::checkpoint` (restore)
 - `crates/mikage-protocol/src/state/tests.rs::rewind`
@@ -1977,7 +1977,7 @@ Verify: `cli.thread-fork`; in the app, `app.fork`; agents, `mcp.fork_thread`.
 Coverage:
 
 - `tests/thread.rs::fork`
-- `crates/mikage-orchestration/src/orchestrator.rs::fork` (worktree at the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fork` (worktree at the
   checkpoint, handoff with the inherited turns, fork of a fork, errors)
 - `crates/mikage-protocol/src/state/tests.rs::fork` (snapshot, harness and
   options, source deleted)
@@ -2017,7 +2017,7 @@ then `t show --json` on both threads.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::side_chat` (answers while
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::side_chat` (answers while
   the parent runs, handoff, shared worktree, no prompt, restore refused, not
   started)
 - `crates/mikage-protocol/src/state/tests.rs::side_chat` (inherited runs,
@@ -2042,7 +2042,7 @@ to the run; `mark-unread` clears it.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::view_thread`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::view_thread`
 - `crates/mikage-protocol/src/state/tests.rs::unread`
 
 Runs and streaming
@@ -2091,15 +2091,15 @@ Verify: `cli.thread-send` then `cli.thread-watch`.
 Coverage:
 
 - `tests/thread.rs::lifecycle`
-- `crates/mikage-orchestration/src/orchestrator.rs::queue`
-- `crates/mikage-orchestration/src/orchestrator.rs::send_declines_approvals`
-- `crates/mikage-orchestration/src/orchestrator.rs::attachments` (a missing
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::send_declines_approvals`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::attachments` (a missing
   file and an empty one)
 - `crates/mikage-protocol/src/attachment.rs::admit` (every limit and its
   message)
 - `crates/mikage-provider/src/content.rs::read`
 - `tests/thread.rs::attach`
-- `crates/mikage-orchestration/src/orchestrator.rs::diff` (sends to a thread
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::diff` (sends to a thread
   with a live session)
 - `crates/mikage-protocol/src/state/tests.rs::queue`
 - `crates/mikage-protocol/src/prompt_text.rs::from_str` (the length limit)
@@ -2124,10 +2124,10 @@ per turn; `t show --json` shows the second `queued` while the first is
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::queue`
 - `crates/mikage-protocol/src/state/tests.rs::steer` (steers first, runs kept
   in the order they ran)
-- `crates/mikage-ui/src/state.rs::submit` (the app sends while a run is
+- `crates/mikage-ui/src/state/tests.rs::submit` (the app sends while a run is
   running, `app.composer.queue`)
 
 **`run.edit`** Change the prompt of a queued run.
@@ -2149,9 +2149,9 @@ and the run answers it.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::edit` (starts with the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::edit` (starts with the
   edited prompt and attachment; empty and no longer queued)
-- `crates/mikage-orchestration/src/orchestrator.rs::steer` (a steer the agent
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::steer` (a steer the agent
   holds)
 - `crates/mikage-protocol/src/state/tests.rs::steer` (keeps its place)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
@@ -2177,7 +2177,7 @@ order, and they run in it.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::reorder` (the moved run
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::reorder` (the moved run
   starts first)
 - `crates/mikage-protocol/src/state/tests.rs::reorder` (ahead of a run, last,
   and the moves it rejects)
@@ -2218,16 +2218,16 @@ of the earlier messages.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::fresh` (the exact prompt
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fresh` (the exact prompt
   after a fresh start, a handoff, a rewind before and after it, and a fork;
   background jobs end)
-- `crates/mikage-orchestration/src/orchestrator.rs::fresh_failed`
-- `crates/mikage-orchestration/src/orchestrator.rs::fresh_limited` (which
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fresh_failed`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fresh_limited` (which
   session `Continue` reaches; a scheduled resume called off)
-- `crates/mikage-orchestration/src/orchestrator.rs::fresh_queued` (queued behind
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fresh_queued` (queued behind
   a run, cancelled, over a restart; which native session is resumed)
 - `crates/mikage-protocol/src/state/tests.rs::since`
-- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo)
+- `crates/mikage-ui/src/demo/stage/tests.rs::script` (the browser demo)
 - `tests/restart.rs::restart`
 
 **`run.steer`** Steer the running run with a new prompt.
@@ -2267,21 +2267,21 @@ running and `bar` still queued.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::reorder` (`steer-run`:
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::reorder` (`steer-run`:
   cancel and resend, ahead of the queued runs; a paused queue resumes)
 - `crates/mikage-protocol/src/state/tests.rs::reorder` (`run-steered`: after
   the earlier steers; fresh and already steering rejected)
-- `crates/mikage-orchestration/src/orchestrator.rs::queue` (cancel and resend,
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::queue` (cancel and resend,
   ahead of a queued run)
-- `crates/mikage-orchestration/src/orchestrator.rs::steer` (Pi steers natively,
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::steer` (Pi steers natively,
   against the fake Pi, a new prompt and a queued run sent now)
-- `crates/mikage-orchestration/src/orchestrator.rs::message`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::message`
 - `crates/mikage-protocol/src/state/tests.rs::steer` (queue order)
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (`session cannot
   steer`)
-- `crates/mikage-ui/src/state.rs::submit` (⌘Enter steers)
-- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo runs the steer
+- `crates/mikage-ui/src/state/tests.rs::submit` (⌘Enter steers)
+- `crates/mikage-ui/src/demo/stage/tests.rs::script` (the browser demo runs the steer
   next)
 
 **`run.wake`** Record work an agent starts without a prompt.
@@ -2323,9 +2323,9 @@ second run with origin `harness` and the file in `changes`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::wake` (the recorded run, a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::wake` (the recorded run, a
   prompt that waits for one, cancelling)
-- `crates/mikage-orchestration/src/orchestrator.rs::lease` (a prompt that meets
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::lease` (a prompt that meets
   one is told to wait)
 - `crates/mikage-provider-acp/src/acp.rs::unprompted` (start, end, cost, stop, a
   missing end)
@@ -2349,7 +2349,7 @@ empty and the `sleep` is gone.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::wake` (kept after the turn,
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::wake` (kept after the turn,
   emptied when the work finishes)
 - `crates/mikage-protocol/src/state/tests.rs::apply` (emptied when the session
   ends)
@@ -2382,16 +2382,16 @@ Verify: `t watch --json $THREAD` during a run shows `update` lines with
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::flush_keeps_items` (a write
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::flush_keeps_items` (a write
   that fails is tried again)
 - `tests/ui.rs::transcript` (the app shows the streamed answer)
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
-- `crates/mikage-orchestration/src/orchestrator.rs::stream_flushes_new_items`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::stream_flushes_new_items`
 - `crates/mikage-protocol/src/transcript.rs::push`
 - `crates/mikage-protocol/src/tool_detail.rs::merge`
 - `crates/mikage-provider-acp/src/normalize.rs::session_update`
 - `crates/mikage-provider-pi/src/normalize.rs::started`
-- `crates/mikage-ui/src/state.rs::receive` (client side)
+- `crates/mikage-ui/src/state/tests.rs::receive` (client side)
 
 **`run.compaction`** Record when a session's context is compacted.
 
@@ -2434,7 +2434,7 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::compaction` (the sizes, and the
   context window after it)
 - `crates/mikage-provider-pi/src/pi.rs::compaction`
-- `crates/mikage-orchestration/src/orchestrator.rs::compaction`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::compaction`
 
 **`run.retry`** Record when a harness retries a failed model request.
 
@@ -2484,7 +2484,7 @@ Coverage:
   reports, a recovery and giving up)
 - `crates/mikage-provider-pi/src/pi.rs::retry` (a recovery by output and by
   `auto_retry_end`, and giving up)
-- `crates/mikage-orchestration/src/orchestrator.rs::retrying`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::retrying`
 
 **`run.complete`** End a run.
 
@@ -2502,7 +2502,7 @@ matching `[...]` tag.
 Coverage:
 
 - `tests/thread.rs::lifecycle` (`end_turn`)
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::stop_reason` (Pi's `error` and
@@ -2531,13 +2531,13 @@ Verify: `cli.thread-cancel`; `app.stop` for `stop`.
 Coverage:
 
 - `tests/thread.rs::cancel`
-- `crates/mikage-orchestration/src/orchestrator.rs::cancel` (the fake agent
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cancel` (the fake agent
   ends the turn only on `session/cancel`)
-- `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
-- `crates/mikage-orchestration/src/orchestrator.rs::abandon` (an agent that
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cancel_declines_approvals`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::abandon` (an agent that
   never answers `initialize`)
-- `crates/mikage-orchestration/src/orchestrator.rs::queue`
-- `crates/mikage-orchestration/src/orchestrator.rs::stop`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::stop`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 
@@ -2563,14 +2563,14 @@ Escape; read `paused` (`Paused · 1 queued`), tap `resume`; `t show` lists
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::stop` (resume, a send
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::stop` (resume, a send
   resumes, no pause without a queue, errors)
-- `crates/mikage-orchestration/src/orchestrator.rs::force_stop` (the fake
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::force_stop` (the fake
   agent's `stuck` prompt)
-- `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::effects_resume_after_restart`
 - `crates/mikage-protocol/src/state/tests.rs::reopen` (closing resumes)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
-- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo pauses and
+- `crates/mikage-ui/src/demo/stage/tests.rs::script` (the browser demo pauses and
   resumes)
 
 **`run.limit`** Stop at a provider's usage limit.
@@ -2592,7 +2592,7 @@ Verify: `t send $THREAD limit`; `t list` shows `limited`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::limit`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::limit`
 - `crates/mikage-protocol/src/state/tests.rs::limit`
 - `tests/thread.rs::limit`
 
@@ -2621,7 +2621,7 @@ Verify: `cli.thread-resume`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::limit` (at the time, not
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::limit` (at the time, not
   before; now; called off, also by a person's message; when the time passed
   while `serve` was down)
 - `crates/mikage-protocol/src/state/tests.rs::limit` (what calls it off)
@@ -2650,11 +2650,11 @@ Coverage:
 
 - `tests/restart.rs::restart` (the second session cannot resume, so it gets the
   handoff, echoed back by the agent)
-- `crates/mikage-orchestration/src/orchestrator.rs::history`
-- `crates/mikage-orchestration/src/orchestrator.rs::rewind` (rewound runs left
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::history`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rewind` (rewound runs left
   out)
-- `crates/mikage-orchestration/src/orchestrator.rs::fork` (inherited runs)
-- `crates/mikage-orchestration/src/orchestrator.rs::side_chat` (the running
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fork` (inherited runs)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::side_chat` (the running
   turn)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` and
   `crates/mikage-provider-pi/src/pi.rs::conformance` (handoff text reaches the
@@ -2683,8 +2683,8 @@ refs/mikage/checkpoints` in the repository lists both.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::rewind`
-- `crates/mikage-orchestration/src/orchestrator.rs::turn_diff`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rewind`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::turn_diff`
 - `crates/mikage-protocol/src/state/tests.rs::rewind`
 - `crates/mikage-orchestration/src/repository.rs::checkpoint`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is not queued`, `has no
@@ -2732,15 +2732,15 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::steps_summarized`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`has no finished group
   of steps`, `must have 1 to 60 characters`)
-- `crates/mikage-orchestration/src/orchestrator.rs::queue_summaries`,
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::queue_summaries`,
   `summarize`
-- `crates/mikage-orchestration/src/orchestrator.rs::summarizable`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::summarizable`
 - `crates/mikage-orchestration/src/summarizing.rs::enqueue`
 - `crates/mikage-orchestration/src/effect.rs::lane`
 - `crates/mikage-orchestration/src/step_group.rs::action`, `new`
 - `crates/mikage-orchestration/src/summary_prompt.rs::render`
 - `crates/mikage-ui/src/component/part.rs::split`
-- `crates/mikage-ui/src/demo/stage.rs::script`
+- `crates/mikage-ui/src/demo/stage/tests.rs::script`
 
 **`run.suggestion`** Predict the user's next message after a turn.
 
@@ -2776,12 +2776,12 @@ Coverage:
   setting, a rewind, a queued run and a cancelled one)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`takes no
   suggestion`, `must have 1 to 120 characters`)
-- `crates/mikage-orchestration/src/orchestrator.rs::suggest` (none after a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::suggest` (none after a
   stopped turn or with the setting off)
 - `crates/mikage-orchestration/src/reply.rs::suggestion`
 - `crates/mikage-orchestration/src/suggestion_prompt.rs::render`
 - `crates/mikage-orchestration/src/effect.rs::lane`, `retryable`
-- `crates/mikage-ui/src/demo/stage.rs::script`
+- `crates/mikage-ui/src/demo/stage/tests.rs::script`
 
 **`run.usage`** Record the usage a harness reports for each run.
 
@@ -2816,14 +2816,14 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::usage`
 - `crates/mikage-protocol/src/state/tests.rs::spent`
 - `crates/mikage-protocol/src/usage_total.rs::add`
-- `crates/mikage-orchestration/src/orchestrator.rs::resume` (the cost of a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::resume` (the cost of a
   resumed session)
 - `crates/mikage-provider-acp/src/answer.rs::usage`
 - `crates/mikage-provider-acp/src/acp.rs::usage` (running cost, a reset, no
   cost)
 - `crates/mikage-provider-pi/src/pi.rs::usage`
 - `crates/mikage-provider-pi/src/pi_usage.rs::usage` (a cost of zero)
-- `crates/mikage-orchestration/src/orchestrator.rs::usage`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::usage`
 - `tests/usage.rs::usage`
 
 **`run.quota`** Record the usage limits a harness reports.
@@ -2855,7 +2855,7 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::usage` (the thread's context)
 - `crates/mikage-provider-acp/src/normalize.rs::quota`
 - `crates/mikage-provider-acp/src/acp.rs::usage` (pushed snapshots)
-- `crates/mikage-orchestration/src/orchestrator.rs::quota`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::quota`
 
 Harnesses and models
 --------------------
@@ -2876,9 +2876,9 @@ Verify: protocol `harnesses`; with the e2e setup the answer names
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::harnesses`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::harnesses`
 - `crates/mikage-protocol/src/state/tests.rs::harnesses`
-- `crates/mikage-ui/src/state.rs::listed`
+- `crates/mikage-ui/src/state/tests.rs::listed`
 
 **`harness.probe`** Check each harness at startup.
 
@@ -2933,10 +2933,10 @@ does not exist reports `missing`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::probe`
-- `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
-- `crates/mikage-orchestration/src/orchestrator.rs::refresh`
-- `crates/mikage-orchestration/src/orchestrator.rs::reprobe`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::probe`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::probe_config`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::refresh`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::reprobe`
 - `crates/mikage-provider-acp/src/acp.rs::probe`
 - `crates/mikage-provider-acp/src/acp.rs::probe_account`
 - `crates/mikage-provider-pi/src/pi.rs::probe`
@@ -2954,7 +2954,7 @@ prints ``[failed: `claude-code` is not signed in]``.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::unauthenticated`
 - `crates/mikage-provider-acp/src/acp.rs::open_error`
 - `crates/mikage-provider-pi/src/pi.rs::open_unauthenticated`
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
@@ -2990,7 +2990,7 @@ status`, then `Authenticated · foo`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::sign_in`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::sign_in`
 - `crates/mikage-provider-acp/src/acp.rs::probe`
 - `crates/mikage-provider-pi/src/pi.rs::probe`
 - `crates/mikage-provider/src/command_line.rs::command_line`
@@ -3031,12 +3031,12 @@ set.
 Coverage:
 
 - `tests/thread.rs::lifecycle`
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
-- `crates/mikage-orchestration/src/orchestrator.rs::errors`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::errors`
 - `crates/mikage-provider-acp/src/acp.rs::open_error`
-- `crates/mikage-orchestration/src/orchestrator.rs::open_failure` (a run that
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::open_failure` (a run that
   cannot open its session fails with the cause)
-- `crates/mikage-orchestration/src/orchestrator.rs::resume` (the previous
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::resume` (the previous
   session of the same thread is loaded)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (resume, capabilities)
 - `crates/mikage-provider-pi/src/pi.rs::conformance` (resume, capabilities)
@@ -3058,15 +3058,15 @@ sessions.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::send_while_ending` (a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::send_while_ending` (a
   prompt waits while the old agent is held open; other threads go on)
 - `tests/run.rs::run`
 - `tests/thread.rs::lifecycle`
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
-- `crates/mikage-orchestration/src/orchestrator.rs::tools` (credentials revoked)
-- `crates/mikage-orchestration/src/orchestrator.rs::crash` (the agent exits, a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::tools` (credentials revoked)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::crash` (the agent exits, a
   queued prompt runs in a new session)
-- `crates/mikage-orchestration/src/orchestrator.rs::session_over` (one commit)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session_over` (one commit)
 
 **`harness.lock`** Keep one harness per thread.
 
@@ -3079,7 +3079,7 @@ with that message.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::harness_locked`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::harness_locked`
 
 **`harness.config`** Change model, reasoning and mode.
 
@@ -3114,10 +3114,10 @@ Verify: `cli.thread-config`.
 Coverage:
 
 - `tests/thread.rs::lifecycle`
-- `crates/mikage-orchestration/src/orchestrator.rs::configure`
-- `crates/mikage-orchestration/src/orchestrator.rs::configure_while_starting` (a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::configure`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::configure_while_starting` (a
   choice made meanwhile wins)
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_mode` (a mode the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_mode` (a mode the
   session does not offer)
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-acp/src/acp.rs::modes`
@@ -3169,12 +3169,12 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/setting_key.rs::from_str`
 - `crates/mikage-protocol/src/kind.rs::accepts`
-- `crates/mikage-orchestration/src/orchestrator.rs::defaults_rejected` (the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::defaults_rejected` (the
   model is applied first; a rejected mode ends the session)
-- `crates/mikage-orchestration/src/orchestrator.rs::defaults` (a new thread
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::defaults` (a new thread
   takes the saved harness and options; an unknown harness)
-- `crates/mikage-ui/src/view.rs::defaults`
-- `crates/mikage-ui/src/state.rs::options`
+- `crates/mikage-ui/src/view/tests.rs::defaults`
+- `crates/mikage-ui/src/state/tests.rs::options`
 
 **`harness.commands`** Publish the agent's slash commands.
 
@@ -3186,7 +3186,7 @@ Verify: `t send $THREAD commands`; `t watch --json` shows `session-commands`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::commands`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::commands`
 - `crates/mikage-provider-acp/src/normalize.rs::commands`
 - `crates/mikage-provider-pi/src/pi.rs::commands`
 - `crates/mikage-protocol/src/state/tests.rs::apply`
@@ -3291,7 +3291,7 @@ Coverage:
 
 - `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog, a
   steer)
-- `crates/mikage-orchestration/src/orchestrator.rs::steer`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::steer`
 - `crates/mikage-provider-pi/src/pi.rs::steer_cancelled`
 - `crates/mikage-provider-pi/src/pi.rs::steer_command` (a turn that an extension
   command ends while a steer waits)
@@ -3374,7 +3374,7 @@ reject`; `cli.run` prints the numbered options.
 Coverage:
 
 - `tests/approval.rs::approve`
-- `crates/mikage-orchestration/src/orchestrator.rs::session` (the detail, run
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session` (the detail, run
   and position)
 - `crates/mikage-protocol/src/state/tests.rs::apply`
 - `crates/mikage-provider-acp/src/normalize.rs::tool_call_fields`
@@ -3407,7 +3407,7 @@ and the run ends `Cancelled`.
 Coverage:
 
 - `tests/approval.rs::approve`
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `src/subcommand/run.rs::response` (CLI answer parsing)
@@ -3428,9 +3428,9 @@ Coverage:
 - `tests/restart.rs::restart_mid_approval`
 - `crates/mikage-protocol/src/state/tests.rs::endings` (every ending expires
   what it owns)
-- `crates/mikage-orchestration/src/orchestrator.rs::expire`
-- `crates/mikage-orchestration/src/orchestrator.rs::recover`
-- `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::expire`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::recover`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cancel_declines_approvals`
 - `crates/mikage-provider-acp/src/acp_session.rs::answer_with_open_request` (the
   agent is told)
 
@@ -3457,8 +3457,8 @@ question-answered` in the app.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::question`
-- `crates/mikage-ui/src/view.rs::pick` (⌥N)
+- `crates/mikage-ui/src/state/tests.rs::question`
+- `crates/mikage-ui/src/view/tests.rs::pick` (⌥N)
 - `crates/mikage-ui/src/component/receipt.rs::new` (the answered row)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`does not take an answer`)
 
@@ -3507,15 +3507,15 @@ child and `t list --json` shows its `parent`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_limits`
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_mode` (a `plan`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_wakes_parent`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_limits`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_mode` (a `plan`
   parent's child gets `plan` on the same harness, `read-only` on one without
   `plan`; a saved default mode applies only within the ceiling)
 - `crates/mikage-protocol/src/config_option.rs::ceiling`
-- `crates/mikage-orchestration/src/orchestrator.rs::wait_task` (waiting for
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::wait_task` (waiting for
   a task acknowledges it, so it never wakes the parent)
-- `crates/mikage-orchestration/src/orchestrator.rs::receipts` (the receipt
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::receipts` (the receipt
   is stored with the task)
 - `crates/mikage-protocol/src/state/tests.rs::task`
 
@@ -3550,9 +3550,9 @@ $PARENT` then has a run whose prompt is the `task_result` block.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_follows_steer`
-- `crates/mikage-orchestration/src/orchestrator.rs::wait_task_after_turn`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_wakes_parent`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_follows_steer`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::wait_task_after_turn`
 
 **`task.acknowledge`** Skip the wake when the parent already read the result.
 
@@ -3565,7 +3565,7 @@ $PARENT` ends with a `[cancelled]` wake.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::acknowledge`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::acknowledge`
 - `crates/mikage-tools/src/read_thread.rs::read` (returns the acknowledged task)
 
 **`task.cancel`** Cancel a task and everything it started.
@@ -3578,7 +3578,7 @@ grandchild idle with `[Cancelled]` or `[cancelled]` runs.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::cancel_task`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cancel_task`
 - `crates/mikage-tools/src/cancel_task.rs::cancel`
 
 **`task.message`** Send a message between related threads.
@@ -3596,7 +3596,7 @@ shows the message as a run.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::message`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::message`
 - `crates/mikage-tools/src/send_message.rs::send`
 
 Automations
@@ -3646,8 +3646,8 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::automation`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/cron.rs::from_str`
-- `crates/mikage-orchestration/src/orchestrator.rs::automation_errors`
-- `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::automation_errors`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::automation_schedule`
   (update keeps or recomputes the next run)
 - `tests/automation.rs::automation` (edit from the CLI)
 
@@ -3684,9 +3684,9 @@ the prompt answered `bar`; a second `run` prints the same thread.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::automation` (runs and
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::automation` (runs and
   `open-automation` share the thread; a closed one is replaced)
-- `crates/mikage-orchestration/src/orchestrator.rs::automation_thread`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::automation_thread`
 - `tests/automation.rs::automation` (run now from the CLI)
 - `crates/mikage-protocol/src/schedule.rs::advance`
 - `crates/mikage-protocol/src/schedule.rs::next`
@@ -3705,7 +3705,7 @@ Verify: unit.
 Coverage:
 
 - `crates/mikage-protocol/src/schedule.rs::missed`
-- `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::automation_schedule`
 
 **`automation.manage`** Pause, resume and delete automations.
 
@@ -3723,7 +3723,7 @@ Verify: `mikage automation pause ID`, `resume ID` and `remove ID`, then
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::automation_schedule`
 - `crates/mikage-protocol/src/state/tests.rs::automation`
 - `tests/automation.rs::automation`
 
@@ -3770,7 +3770,7 @@ Verify: a fake agent that records its MCP token, then calls the endpoint after
 Coverage:
 
 - `crates/mikage-mcp/src/credentials.rs::issue`
-- `crates/mikage-orchestration/src/orchestrator.rs::tools` (revoked when the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::tools` (revoked when the
   thread closes during the start)
 - `crates/mikage-mcp/src/listener.rs::listener` (revoked token)
 
@@ -4200,14 +4200,14 @@ created (for example a bare clone), then `t list --json` shows
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::base`
-- `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::base`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::effects_resume_after_restart`
   (a checkout that was cut off; a restored worktree whose setup was cut off)
-- `crates/mikage-orchestration/src/orchestrator.rs::crash_cleanup`
-- `crates/mikage-orchestration/src/orchestrator.rs::crash_reopen` (the server
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::crash_cleanup`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::crash_reopen` (the server
   stops before each write)
-- `crates/mikage-orchestration/src/orchestrator.rs::remove_waits_for_setup`
-- `crates/mikage-orchestration/src/orchestrator.rs::setup_of_a_shared_worktree`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::remove_waits_for_setup`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::setup_of_a_shared_worktree`
   (two threads that share it are reopened at once)
 - `crates/mikage-orchestration/src/repository.rs::clear_worktree` (Git was cut
   off while writing the checkout and its record of it; another worktree is left
@@ -4219,18 +4219,18 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::setup` (stages and their
   times; failing, cancelling, adding again and retrying; a cancelled setup
   reads as stopped, a failed one as failed)
-- `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (a running
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::setup_cancel` (a running
   command is ended; a cancel before the work starts; a run sets the worktree
   up again, fails when that is cancelled too and leaves the thread stopped,
   and the next one runs)
-- `crates/mikage-orchestration/src/orchestrator.rs::start_from_remote` (the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::start_from_remote` (the
   fetch stage)
 - `crates/mikage-tools/src/gate.rs::person_only` (tools may not cancel)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (an
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_restores` (an
   automation or a rewind restores a cleaned worktree)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_skips` (a queued
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_skips` (a queued
   run, a running session, another branch, a shared worktree)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_sweeps_inactive`
   (a send restores a cleaned worktree)
 
 **`worktree.start-from-remote`** Start new worktrees from the remote's latest commit.
@@ -4275,13 +4275,13 @@ the local commit.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::start_from_remote` (the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::start_from_remote` (the
   remote ahead, a tracked branch with another name, a diverged local branch, a
   remote-tracking base, a missing remote branch, a failed fetch, the setting
   off)
-- `crates/mikage-orchestration/src/orchestrator.rs::fetch_timeout` (a fetch
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fetch_timeout` (a fetch
   that hangs)
-- `crates/mikage-ui/src/view.rs::worktree_creation` (the switch)
+- `crates/mikage-ui/src/view/tests.rs::worktree_creation` (the switch)
 - `tests/config.rs::config` (the key and its default)
 
 **`worktree.branch-name`** Name a new worktree's branch after its thread.
@@ -4330,17 +4330,17 @@ Coverage:
 - `crates/mikage-protocol/src/branch_prefix.rs::from_str`
 - `crates/mikage-protocol/src/state/tests.rs::named` (the branch mikage made;
   a shared worktree and a checkout have none)
-- `crates/mikage-orchestration/src/orchestrator.rs::branch_names` (two threads
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::branch_names` (two threads
   created together, a branch that exists, a nested one, a remote-tracking
   one, an empty prefix, a title without letters, a rename, the branch list)
-- `crates/mikage-orchestration/src/orchestrator.rs::checkout` (a checkout
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::checkout` (a checkout
   thread records no name)
-- `crates/mikage-orchestration/src/orchestrator.rs::legacy_branch` (a thread
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::legacy_branch` (a thread
   from an older log reopens, commits, opens a pull request and is cleaned up)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_unchanged` (a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_unchanged` (a
   branch mikage did not make is kept)
 - `crates/mikage-protocol/src/kind.rs::accepts` (a trailing `/` is dropped)
-- `crates/mikage-ui/src/view.rs::worktree_creation` (the field)
+- `crates/mikage-ui/src/view/tests.rs::worktree_creation` (the field)
 
 **`worktree.clone`** Start new worktrees with the project's build output.
 
@@ -4366,7 +4366,7 @@ the workspace's own crates.
 Coverage:
 
 - `crates/mikage-orchestration/src/clone_path.rs::from_str`
-- `crates/mikage-orchestration/src/orchestrator.rs::base` (cloned before setup
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::base` (cloned before setup
   runs; a missing path)
 
 **`worktree.setup`** Run project setup in new worktrees.
@@ -4406,10 +4406,10 @@ Coverage:
 - `crates/mikage-orchestration/src/setup_command.rs::run`
 - `crates/mikage-orchestration/src/watched.rs::run` (lines from both streams;
   a process the command left running; cancelling)
-- `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (the tail
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::setup_cancel` (the tail
   as it is sent and to a new subscriber)
-- `crates/mikage-orchestration/src/orchestrator.rs::base` (malformed file)
-- `crates/mikage-orchestration/src/orchestrator.rs::setup_breaks_worktree`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::base` (malformed file)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::setup_breaks_worktree`
 
 **`worktree.remove`** Remove a closed thread's checkout.
 
@@ -4436,16 +4436,16 @@ worktree stays and `serve.log` has a `keeping worktree` line.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::leftovers`
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
-- `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
-- `crates/mikage-orchestration/src/orchestrator.rs::delete_worktree` (commits on
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::leftovers`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::settle_keeps_uncommitted_worktree`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delete_worktree` (commits on
   no branch)
-- `crates/mikage-orchestration/src/orchestrator.rs::thread_in_project_root`
-- `crates/mikage-orchestration/src/orchestrator.rs::worktree_opened_as_project`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::thread_in_project_root`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::worktree_opened_as_project`
 - `crates/mikage-orchestration/src/owned.rs::new`
 - `crates/mikage-orchestration/src/repository.rs::stranded`
-- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::delegate_wakes_parent`
 
 **`worktree.cleanup`** Remove worktrees by rule.
 
@@ -4501,21 +4501,21 @@ Verify: `cli.cleanup`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (untracked
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_keeps` (untracked
   files, and the `tracked` setting)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps_any` (the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_keeps_any` (the
   `any` setting, commits on no branch)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (run
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_restores` (run
   again after the worktree is gone)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_merged` (the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_merged` (the
   merged rule, open threads)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_unchanged` (the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_unchanged` (the
   unchanged rule, a branch mikage did not make)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_orphans` (worktrees
   left by threads the log does not have)
 - `crates/mikage-orchestration/src/repository.rs::linked` (the repository of an
   orphan whose project is a submodule)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_sweeps_inactive`
   (the periodic sweep, with an injected interval)
 - `crates/mikage-protocol/src/state/tests.rs::cleanup`
 - `crates/mikage-protocol/src/state/tests.rs::rules` (inherit, off and custom)
@@ -4589,26 +4589,26 @@ line and `- baz` (the fake agent's generated message).
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::checkout_commit` (the
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::checkout_commit` (the
   default branch, another remote)
-- `crates/mikage-orchestration/src/orchestrator.rs::checkout_commit_refused`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::checkout_commit_refused`
   (also a failing hook)
-- `crates/mikage-orchestration/src/orchestrator.rs::commit`
-- `crates/mikage-orchestration/src/orchestrator.rs::commit_files` (the files
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::commit`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::commit_files` (the files
   left out stay uncommitted)
-- `crates/mikage-orchestration/src/orchestrator.rs::commit_message`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::commit_message`
 - `crates/mikage-orchestration/src/repository.rs::commit_files` (untracked,
   renamed, deleted and already staged files)
 - `crates/mikage-orchestration/src/repository.rs::staged` (the index is left
   alone)
 - `crates/mikage-orchestration/src/repository.rs::write_index` (no lock is left
   behind, and another's is kept)
-- `crates/mikage-orchestration/src/orchestrator.rs::crash_commit` (the server
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::crash_commit` (the server
   stops before each write)
-- `crates/mikage-orchestration/src/orchestrator.rs::lease` (waits for a turn
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::lease` (waits for a turn
   the agent started; runs wait for the commit)
-- `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`
-- `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared` (a task in
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::network_timeout`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rewind_shared` (a task in
   the same checkout)
 - `crates/mikage-orchestration/src/repository.rs::commit_hook`
 - `crates/mikage-orchestration/src/commit_prompt.rs::render`
@@ -4662,9 +4662,9 @@ prints the pull request's URL and the app's details show `#N TITLE`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::pull_request` (also a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::pull_request` (also a
   token that cannot read checks)
-- `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::network_timeout`
 - `crates/mikage-orchestration/src/github.rs::host`
 - `crates/mikage-orchestration/src/pull_request_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::pull_request`
@@ -4706,15 +4706,15 @@ pull-request-merged`; with `gh` authenticated, `t pr $THREAD`, then `t list
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::pull_request_status` (no
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::pull_request_status` (no
   `gh`, offline, an unchanged status, the interval, a merged pull request is
   left alone)
-- `crates/mikage-orchestration/src/orchestrator.rs::pull_request` (after a
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::pull_request` (after a
   push)
 - `crates/mikage-orchestration/src/github/status_view.rs::status`
 - `crates/mikage-protocol/src/checks.rs::rollup`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
-- `crates/mikage-ui/src/view.rs::details`
+- `crates/mikage-ui/src/view/tests.rs::details`
 
 **`worktree.switch`** Create and switch branches in a thread's worktree.
 
@@ -4765,7 +4765,7 @@ Verify: in the app, `app.branches`; then `git -C $DATA/worktrees/$THREAD branch
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::switch_branch` (a new
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::switch_branch` (a new
   branch, the listing, a change that conflicts and one that comes along, the
   base after a switch and after making a branch, a running run, and cleanup
   leaving the branch made here)
@@ -4811,11 +4811,11 @@ row reads `↑2` until `git-push` is clicked.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::sync` (no upstream, a push
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::sync` (no upstream, a push
   that leaves uncommitted changes, a dirty and a diverged pull, a fast-forward,
   a running run)
 - `crates/mikage-protocol/src/state/tests.rs::commit`
-- `crates/mikage-ui/src/view.rs::git_options`
+- `crates/mikage-ui/src/view/tests.rs::git_options`
 
 **`diff.changes`** Track each thread's changes.
 
@@ -4838,7 +4838,7 @@ with path `foo` and `additions` 1.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::diff`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::diff_submodule`
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
@@ -4869,9 +4869,9 @@ Verify: protocol `diff`; the app's diff panel (`app.inspector`).
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::diff`
-- `crates/mikage-orchestration/src/orchestrator.rs::diff_options`
-- `crates/mikage-orchestration/src/orchestrator.rs::turn_diff`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::diff`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::diff_options`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::turn_diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::cap` (per-file and whole
   limits, text that is not UTF-8)
@@ -4947,9 +4947,9 @@ Coverage:
   none
 - `crates/mikage-ui/src/backend.rs::stale` (only a server of another build
   whose pid is in `DATA/serve.pid` is replaced)
-- `crates/mikage-ui/src/state.rs::receive` (both build notices, cleared on
+- `crates/mikage-ui/src/state/tests.rs::receive` (both build notices, cleared on
   connect)
-- `crates/mikage-ui/src/state.rs::boot` (loading lasts through the replay and
+- `crates/mikage-ui/src/state/tests.rs::boot` (loading lasts through the replay and
   ends on connect, a failure, `Offline` or a build notice)
 - `crates/mikage-client/src/subscription.rs::mismatch`
 
@@ -4981,10 +4981,10 @@ Coverage:
 - `tests/ui.rs::reconnect`
 - `crates/mikage-client/src/client.rs::heartbeat` (a silent connection drops)
 
-- `crates/mikage-ui/src/state.rs::error_outlives_an_outage`
-- `crates/mikage-ui/src/state.rs::unread` (the inspector is refetched)
-- `crates/mikage-ui/src/state.rs::submit`
-- `crates/mikage-ui/src/state.rs::question` (offline error)
+- `crates/mikage-ui/src/state/tests.rs::error_outlives_an_outage`
+- `crates/mikage-ui/src/state/tests.rs::unread` (the inspector is refetched)
+- `crates/mikage-ui/src/state/tests.rs::submit`
+- `crates/mikage-ui/src/state/tests.rs::question` (offline error)
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
 
 **`app.errors`** Show server errors.
@@ -4998,7 +4998,7 @@ Verify: unit; UI script that settles a thread with a live session
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::receive`
+- `crates/mikage-ui/src/state/tests.rs::receive`
 
 **`app.title`** Name the window after what it shows.
 
@@ -5012,7 +5012,7 @@ Verify: unit.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::window_title`
+- `crates/mikage-ui/src/view/tests.rs::window_title`
 
 **`app.welcome`** Welcome a new user with their agents and a first project.
 
@@ -5053,7 +5053,7 @@ installed); UI script on `--scene welcome`: tap `agents-more`, then
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::welcome` (the summary, the fold, sign-in, a
+- `crates/mikage-ui/src/view/tests.rs::welcome` (the summary, the fold, sign-in, a
   source, and the page going once a project exists)
 - `crates/mikage-ui/src/readiness.rs::of` (what each probe counts as)
 
@@ -5115,15 +5115,15 @@ reads `What should we build in NAME?`. `--scene add-project`,
 Coverage:
 
 - `tests/ui.rs::new_project` (the app creates a project on a real server)
-- `crates/mikage-ui/src/view.rs::add_project` (the sources, the clone dialog,
+- `crates/mikage-ui/src/view/tests.rs::add_project` (the sources, the clone dialog,
   a refusal, the row and its `Cancel`, a finished clone on a new thread page,
   elsewhere and under a draft)
 - `crates/mikage-ui/src/add_project.rs::command` (what each form sends or
   refuses)
 - `crates/mikage-ui/src/add_project.rs::retarget` (the destination follows
   the URL)
-- `crates/mikage-ui/src/view.rs::hero_project_menu`
-- `crates/mikage-ui/src/view.rs::new_thread` (focus after a project or the
+- `crates/mikage-ui/src/view/tests.rs::hero_project_menu`
+- `crates/mikage-ui/src/view/tests.rs::new_thread` (focus after a project or the
   scratch project opens)
 - `tests/ui.rs::attach` covers the same dialog plumbing for files; the folder
   dialog has none
@@ -5209,18 +5209,18 @@ and the new thread page with unsent drafts. UI script: `{"type": "move",
 Coverage:
 
 - `tests/ui.rs::transcript` (tap `thread-ID`, read `crumb`)
-- `crates/mikage-ui/src/state.rs::threads`
+- `crates/mikage-ui/src/state/tests.rs::threads`
 - `crates/mikage-ui/src/component/status.rs::of_thread`
 - `crates/mikage-ui/src/component/status.rs::rank`
-- `crates/mikage-ui/src/view.rs::narrow` (tap `thread-ID`)
-- `crates/mikage-ui/src/view.rs::resize`
-- `crates/mikage-ui/src/state.rs::resize`
-- `crates/mikage-ui/src/view.rs::palette` (⌘1)
-- `crates/mikage-ui/src/view.rs::nav` (⌘B)
-- `crates/mikage-ui/src/state.rs::pin` (pinned first)
-- `crates/mikage-ui/src/state.rs::rows` (groups, collapse, pinned on top, ⌘1
+- `crates/mikage-ui/src/view/tests.rs::narrow` (tap `thread-ID`)
+- `crates/mikage-ui/src/view/tests.rs::resize`
+- `crates/mikage-ui/src/state/tests.rs::resize`
+- `crates/mikage-ui/src/view/tests.rs::palette` (⌘1)
+- `crates/mikage-ui/src/view/tests.rs::nav` (⌘B)
+- `crates/mikage-ui/src/state/tests.rs::pin` (pinned first)
+- `crates/mikage-ui/src/state/tests.rs::rows` (groups, collapse, pinned on top, ⌘1
   order, flat, each thread on its own shelf)
-- `crates/mikage-ui/src/view.rs::nav` (`project-ID`, `new-thread-ID`, the
+- `crates/mikage-ui/src/view/tests.rs::nav` (`project-ID`, `new-thread-ID`, the
   project menu)
 
 **`app.keyboard`** Move through threads and history from the keyboard.
@@ -5265,7 +5265,7 @@ Coverage:
   what was ahead)
 - `crates/mikage-ui/src/history.rs::bounded`
 - `crates/mikage-ui/src/history.rs::forget`
-- `crates/mikage-ui/src/view.rs::keyboard_navigation` (F2 on a row and in the
+- `crates/mikage-ui/src/view/tests.rs::keyboard_navigation` (F2 on a row and in the
   header, Up, Down, Enter, Space, ⇧F10, ⌘[ and ⌘], ⇧⌘[ and ⇧⌘] wrapping, the
   hints after 200 ms)
 - `crates/mikage-ui/src/chord.rs::shifted` (⇧⌘[ arrives as `{`)
@@ -5301,8 +5301,8 @@ the phone layout; on the site, open the demo in a phone-sized browser.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::narrow`
-- `crates/mikage-ui/src/view.rs::sheet_closes_when_the_window_widens`
+- `crates/mikage-ui/src/view/tests.rs::narrow`
+- `crates/mikage-ui/src/view/tests.rs::sheet_closes_when_the_window_widens`
 
 **`app.sidebar.settle`** Settle a thread.
 
@@ -5341,11 +5341,11 @@ shows it `idle`. Scene: `mikage-desktop --scene settled`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::session` (a thread with a live session)
-- `crates/mikage-ui/src/state.rs::rows` (a settled child or parent)
-- `crates/mikage-ui/src/view.rs::settle` (`settle-ID`; ⇧⌘S, `unsettle-ID` and
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session` (a thread with a live session)
+- `crates/mikage-ui/src/state/tests.rs::rows` (a settled child or parent)
+- `crates/mikage-ui/src/view/tests.rs::settle` (`settle-ID`; ⇧⌘S, `unsettle-ID` and
   the row menu send `reopen-thread`)
-- `crates/mikage-ui/src/state.rs::triage` (the next thread opens)
+- `crates/mikage-ui/src/state/tests.rs::triage` (the next thread opens)
 
 **`app.sidebar.triage`** Snooze, archive and delete threads, with undo.
 
@@ -5396,7 +5396,7 @@ delete-confirm`; UI script: hover `thread-ID`, click `snooze-ID`,
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::triage` (undo, its expiry, selection after
+- `crates/mikage-ui/src/state/tests.rs::triage` (undo, its expiry, selection after
   archiving the open thread and after a delete)
 - `crates/mikage-ui/src/snooze_choice.rs::all`
 - `crates/mikage-ui/src/snooze_choice.rs::remaining`
@@ -5404,8 +5404,8 @@ Coverage:
 - `crates/mikage-ui/src/snooze_form.rs::new` (the hour before the clocks
   change)
 - `crates/mikage-ui/src/snooze_form.rs::until` (what the fields accept)
-- `crates/mikage-ui/src/view.rs::snooze` (`Custom…`, the error, Enter)
-- `crates/mikage-ui/src/view.rs::thread_menu` (a delete confirmed after a run
+- `crates/mikage-ui/src/view/tests.rs::snooze` (`Custom…`, the error, Enter)
+- `crates/mikage-ui/src/view/tests.rs::thread_menu` (a delete confirmed after a run
   was queued)
 
 **`app.sidebar.select`** Select several threads and act on them at once.
@@ -5466,10 +5466,10 @@ Coverage:
 - `crates/mikage-ui/src/batch.rs::toggle`
 - `crates/mikage-ui/src/batch.rs::extend` (a range, a second range from the
   same anchor, a row that is not listed, a range after its last row has gone)
-- `crates/mikage-ui/src/state.rs::bulk` (commands in order, the next thread,
+- `crates/mikage-ui/src/state/tests.rs::bulk` (commands in order, the next thread,
   the undo count, refusals reported together, a deleted thread leaves the
   selection, an action on a thread outside the selection keeps it)
-- `crates/mikage-ui/src/view.rs::multi_select` (⌘-click, ⇧-click, Escape,
+- `crates/mikage-ui/src/view/tests.rs::multi_select` (⌘-click, ⇧-click, Escape,
   ⇧Down and ⇧Up from the ring, the menu, `delete-dialog`)
 
 **`app.sidebar.scope`** Scope the sidebar to a project.
@@ -5492,8 +5492,8 @@ Verify: `--scene sidebar-scoped`; UI script: click `project-scope`,
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::project_scope`
-- `crates/mikage-ui/src/state.rs::rows` (scoped)
+- `crates/mikage-ui/src/view/tests.rs::project_scope`
+- `crates/mikage-ui/src/state/tests.rs::rows` (scoped)
 - `crates/mikage-ui/src/preferences.rs::load`
 
 **`app.project.remove`** Remove a project from the app.
@@ -5516,7 +5516,7 @@ Verify: `--scene remove-confirm`; UI script: secondary-click `project-ID`,
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::project_scope` (confirm, removal clears
+- `crates/mikage-ui/src/view/tests.rs::project_scope` (confirm, removal clears
   the scope)
 
 **`app.sidebar.pin`** Pin a thread to the top of the sidebar.
@@ -5532,9 +5532,9 @@ Verify: UI script: secondary-click `thread-ID`, `menu-pick` `pin`; `t list
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
-- `crates/mikage-ui/src/state.rs::pin`
-- `crates/mikage-ui/src/view.rs::thread_menu` (⇧⌘P, `pin`)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin`
+- `crates/mikage-ui/src/state/tests.rs::pin`
+- `crates/mikage-ui/src/view/tests.rs::thread_menu` (⇧⌘P, `pin`)
 
 **`app.sidebar.rename`** Rename a thread inline.
 
@@ -5555,10 +5555,10 @@ Verify: UI script: double-click `thread-ID`, type `bar`, Enter; `t list` shows
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
-- `crates/mikage-ui/src/state.rs::rename`
-- `crates/mikage-ui/src/view.rs::thread_menu` (double-click, Enter, Escape)
-- `crates/mikage-ui/src/view.rs::keyboard_navigation` (F2, focus returns)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin`
+- `crates/mikage-ui/src/state/tests.rs::rename`
+- `crates/mikage-ui/src/view/tests.rs::thread_menu` (double-click, Enter, Escape)
+- `crates/mikage-ui/src/view/tests.rs::keyboard_navigation` (F2, focus returns)
 
 **`app.thread-menu`** Act on a thread from its menu.
 
@@ -5580,8 +5580,8 @@ Verify: UI script: secondary-click `thread-ID` or tap `crumb-title`, then
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::thread_menu` (`pin`, `find`, `unread`, `branch-off`)
-- `crates/mikage-ui/src/view.rs::settle` (`unsettle`)
+- `crates/mikage-ui/src/view/tests.rs::thread_menu` (`pin`, `find`, `unread`, `branch-off`)
+- `crates/mikage-ui/src/view/tests.rs::settle` (`unsettle`)
 
 **`app.hero`** Start a thread in a project.
 
@@ -5597,9 +5597,9 @@ Verify: UI script: ⌘N, then read `hero` in the tree.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::new_thread` (⌘N and ⇧⌘N focus the composer)
-- `crates/mikage-ui/src/view.rs::inbox` (⌘N from the Inbox)
-- `crates/mikage-ui/src/view.rs::nav` (`new-thread`)
+- `crates/mikage-ui/src/view/tests.rs::new_thread` (⌘N and ⇧⌘N focus the composer)
+- `crates/mikage-ui/src/view/tests.rs::inbox` (⌘N from the Inbox)
+- `crates/mikage-ui/src/view/tests.rs::nav` (`new-thread`)
 
 **`app.composer.submit`** Send a prompt.
 
@@ -5652,17 +5652,17 @@ Coverage:
 - `tests/ui.rs::send` (in a thread; the hero path, which creates a thread, has
   none)
 - `tests/ui.rs::attach` (a newline and an attachment)
-- `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths,
+- `crates/mikage-ui/src/state/tests.rs::submit` (offline and over-long paths,
   declining a pending approval, attachments without text)
 - `crates/mikage-protocol/src/prompt_text.rs::title`
 - `crates/mikage-provider-acp/src/acp_session.rs::blocks` (blank text is not
   sent to the agent)
-- `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back, above
+- `crates/mikage-ui/src/state/tests.rs::unsent` (a rejected prompt comes back, above
   newer text)
-- `crates/mikage-ui/src/view.rs::send_key` (both send keys, idle and
+- `crates/mikage-ui/src/view/tests.rs::send_key` (both send keys, idle and
   running)
 - `crates/mikage-ui/src/component/send_state.rs::new`
-- `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
+- `crates/mikage-ui/src/view/tests.rs::palette` (`Create` fills the composer)
 
 **`app.composer.queue`** Queue or steer while a run is running.
 
@@ -5720,17 +5720,17 @@ then `bar`.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::submit`
-- `crates/mikage-ui/src/view.rs::queue` (`remove`, `resume`, `now`, `up` and
+- `crates/mikage-ui/src/state/tests.rs::submit`
+- `crates/mikage-ui/src/view/tests.rs::queue` (`remove`, `resume`, `now`, `up` and
   `down`)
-- `crates/mikage-ui/src/view.rs::queue_folds` (the count, `Show more`)
-- `crates/mikage-ui/src/view.rs::edit_queued` (⌥↑, the pencil, cancel, update, a
+- `crates/mikage-ui/src/view/tests.rs::queue_folds` (the count, `Show more`)
+- `crates/mikage-ui/src/view/tests.rs::edit_queued` (⌥↑, the pencil, cancel, update, a
   rejected update, and a run removed during the edit)
-- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo edits, moves
+- `crates/mikage-ui/src/demo/stage/tests.rs::script` (the browser demo edits, moves
   and sends now a queued run)
-- `crates/mikage-ui/src/view.rs::send_key` (steer and queue with each send
+- `crates/mikage-ui/src/view/tests.rs::send_key` (steer and queue with each send
   key and setting)
-- `crates/mikage-ui/src/view.rs::steer` (a steer is in the transcript, or in the
+- `crates/mikage-ui/src/view/tests.rs::steer` (a steer is in the transcript, or in the
   list while paused)
 
 **`app.composer.fresh`** Start a fresh session with the next message.
@@ -5762,12 +5762,12 @@ Verify: `--scene fresh`; or UI script: in a thread with a message, type
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::submit` (typed `/Clear`, which keeps an
+- `crates/mikage-ui/src/state/tests.rs::submit` (typed `/Clear`, which keeps an
   attachment and a comment; queued, not steered)
-- `crates/mikage-ui/src/state.rs::completions` (chosen from the menu)
-- `crates/mikage-ui/src/state.rs::persist_drafts`
-- `crates/mikage-ui/src/state.rs::unsent`
-- `crates/mikage-ui/src/view.rs::escape`
+- `crates/mikage-ui/src/state/tests.rs::completions` (chosen from the menu)
+- `crates/mikage-ui/src/state/tests.rs::persist_drafts`
+- `crates/mikage-ui/src/state/tests.rs::unsent`
+- `crates/mikage-ui/src/view/tests.rs::escape`
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
@@ -5794,9 +5794,9 @@ other thread and read `composer` (`bar`).
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::drafts`
-- `crates/mikage-ui/src/state.rs::question` (an answer in the Inbox)
-- `crates/mikage-ui/src/state.rs::persist_drafts` (debounce, flush on select
+- `crates/mikage-ui/src/state/tests.rs::drafts`
+- `crates/mikage-ui/src/state/tests.rs::question` (an answer in the Inbox)
+- `crates/mikage-ui/src/state/tests.rs::persist_drafts` (debounce, flush on select
   and quit, restore, dropping a missing thread's draft, a broken file)
 - `tests/ui.rs::draft` (a thread's draft survives a relaunch)
 
@@ -5817,7 +5817,7 @@ last prompt); press Down, read `composer` (empty).
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::recall`
+- `crates/mikage-ui/src/view/tests.rs::recall`
 
 **`app.composer.suggestion`** Send the message mikage expects next.
 
@@ -5845,7 +5845,7 @@ the app reconnects?`).
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::suggestion`
+- `crates/mikage-ui/src/view/tests.rs::suggestion`
 
 **`app.composer.type`** Type or paste from anywhere into the composer.
 
@@ -5866,7 +5866,7 @@ Verify: UI script: tap the thread's header, type `foo`, read `composer`
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::type_to_focus` (a key, a paste, and the
+- `crates/mikage-ui/src/view/tests.rs::type_to_focus` (a key, a paste, and the
   Inbox keeping its keys)
 
 **`app.composer.attach`** Attach files to a prompt.
@@ -5939,24 +5939,24 @@ Coverage:
 
 - `tests/ui.rs::attach` (a picked and a dropped file, and Shift+Enter for a
   newline)
-- `crates/mikage-ui/src/state.rs::attach` (picker errors, a refused file, and
+- `crates/mikage-ui/src/state/tests.rs::attach` (picker errors, a refused file, and
   a wide image attached as a smaller copy)
 - `crates/mikage-ui/src/shrunk.rs::new` (which images are scaled, to what, and
   the steps down to a limit)
-- `crates/mikage-ui/src/state.rs::paste` (a paste at and just under 32 KiB, a
+- `crates/mikage-ui/src/state/tests.rs::paste` (a paste at and just under 32 KiB, a
   second one, ⌘⇧V, and an image, small and wide, in a draft and in an answer,
   with the composer focused and not)
-- `crates/mikage-ui/src/state.rs::paste_editing` (an image pasted into a queued
+- `crates/mikage-ui/src/state/tests.rs::paste_editing` (an image pasted into a queued
   message being edited, saved without text)
-- `crates/mikage-ui/src/state.rs::paste_unwritable`
+- `crates/mikage-ui/src/state/tests.rs::paste_unwritable`
 - `crates/mikage-ui/src/pasted.rs::new` (what wins on a clipboard that holds
   several forms)
-- `crates/mikage-ui/src/state.rs::sweep` (what runs and drafts use is kept)
+- `crates/mikage-ui/src/state/tests.rs::sweep` (what runs and drafts use is kept)
 - `crates/mikage-ui/src/attachments.rs::sweep` (recent directories, another
   app, unreadable drafts)
-- `crates/mikage-ui/src/state.rs::native_file_dialogs` (the native picker is
+- `crates/mikage-ui/src/state/tests.rs::native_file_dialogs` (the native picker is
   built in)
-- `crates/mikage-ui/src/state.rs::drafts`
+- `crates/mikage-ui/src/state/tests.rs::drafts`
 
 **`app.composer.branch`** Pick the base for a new thread.
 
@@ -5974,9 +5974,9 @@ shows `base` at that branch's commit.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::branch` (the label, `HEAD` when detached)
-- `crates/mikage-ui/src/view.rs::branch_stays_with_project`
-- `crates/mikage-ui/src/view.rs::branches_listed_again`
+- `crates/mikage-ui/src/view/tests.rs::branch` (the label, `HEAD` when detached)
+- `crates/mikage-ui/src/view/tests.rs::branch_stays_with_project`
+- `crates/mikage-ui/src/view/tests.rs::branches_listed_again`
 
 **`app.composer.placement`** Choose where a new thread works.
 
@@ -5994,7 +5994,7 @@ type a prompt and press Enter; the new thread's details read `Current checkout`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::placement`
+- `crates/mikage-ui/src/view/tests.rs::placement`
 
 **`app.composer.permissions`** Choose how much the agent may do unasked.
 
@@ -6022,7 +6022,7 @@ then `permission-full-access`; `t list --json` shows `config` with `mode`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::permissions`
+- `crates/mikage-ui/src/view/tests.rs::permissions`
 - `crates/mikage-ui/src/component/permission.rs::of`
 - `crates/mikage-ui/src/component/permission.rs::value`
 
@@ -6057,7 +6057,7 @@ script: move to `context` and read `context-card` from the tree.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::context`
+- `crates/mikage-ui/src/view/tests.rs::context`
 - `crates/mikage-protocol/src/state/tests.rs::usage` (cleared by a rewind)
 
 **`app.composer.slash`** Complete commands and files.
@@ -6111,16 +6111,16 @@ type `/model`, Enter; `model-menu` is shown.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again;
+- `crates/mikage-ui/src/state/tests.rs::completions` (a new mention fetches again;
   mikage's own commands first, one `/clear` and one `/fork`, the agent's
   `/model` after ours)
-- `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
-- `crates/mikage-ui/src/view.rs::builtins` (`/model` from the menu, with a
+- `crates/mikage-ui/src/view/tests.rs::slash` (typing goes on after Enter or Tab)
+- `crates/mikage-ui/src/view/tests.rs::builtins` (`/model` from the menu, with a
   name that one model and that several match, `/fork`, and a `/model` the
   agent owns)
 - `crates/mikage-ui/src/builtin.rs::documented` (the documentation lists the
   table)
-- `crates/mikage-ui/src/view.rs::slash_files_refused`
+- `crates/mikage-ui/src/view/tests.rs::slash_files_refused`
 
 **`app.composer.strip`** Show harness problems.
 
@@ -6155,7 +6155,7 @@ fake harness that is not signed in.
 Coverage:
 
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
-- `crates/mikage-ui/src/view.rs::shared_checkout`
+- `crates/mikage-ui/src/view/tests.rs::shared_checkout`
 
 **`app.stop`** Stop a run.
 
@@ -6179,10 +6179,10 @@ with `[failed: session ended]`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::escape`
-- `crates/mikage-ui/src/view.rs::queue` (`force-stop` ends the session)
-- `crates/mikage-ui/src/state.rs::stopping`
-- `crates/mikage-orchestration/src/orchestrator.rs::force_stop`
+- `crates/mikage-ui/src/view/tests.rs::escape`
+- `crates/mikage-ui/src/view/tests.rs::queue` (`force-stop` ends the session)
+- `crates/mikage-ui/src/state/tests.rs::stopping`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::force_stop`
 
 **`app.picker`** Choose harness, model, reasoning and mode.
 
@@ -6243,12 +6243,12 @@ row; `t list --json` shows `config`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::picker` (Set as default, favourites, Show
+- `crates/mikage-ui/src/view/tests.rs::picker` (Set as default, favourites, Show
   more, speed)
-- `crates/mikage-ui/src/state.rs::listed` (ready first, hidden harnesses)
-- `crates/mikage-ui/src/state.rs::persist` (favourites persist)
-- `crates/mikage-ui/src/state.rs::catalog`
-- `crates/mikage-ui/src/state.rs::options`
+- `crates/mikage-ui/src/state/tests.rs::listed` (ready first, hidden harnesses)
+- `crates/mikage-ui/src/state/tests.rs::persist` (favourites persist)
+- `crates/mikage-ui/src/state/tests.rs::catalog`
+- `crates/mikage-ui/src/state/tests.rs::options`
 - `crates/mikage-ui/src/component/picker.rs::shorten`
 
 **`app.approval`** Answer approvals in the app.
@@ -6291,15 +6291,15 @@ shows the run continuing and the tree shows `approval-ID/asked`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::approve`
-- `crates/mikage-ui/src/view.rs::layers` (keys under dialogs, menus and pages)
-- `crates/mikage-ui/src/view.rs::nav` (⇧⌘A)
-- `crates/mikage-orchestration/src/orchestrator.rs::session` (the run the
+- `crates/mikage-ui/src/view/tests.rs::approve`
+- `crates/mikage-ui/src/view/tests.rs::layers` (keys under dialogs, menus and pages)
+- `crates/mikage-ui/src/view/tests.rs::nav` (⇧⌘A)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::session` (the run the
   card sits under)
 - `crates/mikage-ui/src/component/part.rs::split` (where receipts sit)
 - `crates/mikage-ui/src/component/receipt.rs::new`
-- `crates/mikage-ui/src/state.rs::question`
-- `crates/mikage-orchestration/src/orchestrator.rs::send_declines_approvals`
+- `crates/mikage-ui/src/state/tests.rs::question`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::send_declines_approvals`
 
 **`app.palette`** Search commands, projects, threads and messages.
 
@@ -6374,10 +6374,10 @@ palette-projects`, `--scene palette-themes`; UI script: ⌘K, type, Enter; ⌘K,
 Coverage:
 
 - `tests/ui.rs::palette`
-- `crates/mikage-ui/src/view.rs::palette` (`New thread "QUERY"` keeps the
+- `crates/mikage-ui/src/view/tests.rs::palette` (`New thread "QUERY"` keeps the
   draft)
-- `crates/mikage-ui/src/view.rs::palette_messages`
-- `crates/mikage-ui/src/view.rs::palette_pages`
+- `crates/mikage-ui/src/view/tests.rs::palette_messages`
+- `crates/mikage-ui/src/view/tests.rs::palette_pages`
 - `crates/mikage-ui/src/passage.rs::plain` (the quick check never hides a
   match)
 - `crates/mikage-ui/src/passages.rs::search` (order, one row per thread)
@@ -6548,15 +6548,15 @@ Verify: `--scene settings`, `--scene themes`, `--scene keybindings`, `--scene th
 Coverage:
 
 - `tests/ui.rs::settings`
-- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`, a theme per mode,
+- `crates/mikage-ui/src/view/tests.rs::settings` (`grouping-flat`, a theme per mode,
   the text size)
-- `crates/mikage-ui/src/view.rs::focus` (keyboard)
-- `crates/mikage-ui/src/view.rs::inside` (clicks that miss a control)
-- `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
+- `crates/mikage-ui/src/view/tests.rs::focus` (keyboard)
+- `crates/mikage-ui/src/view/tests.rs::inside` (clicks that miss a control)
+- `crates/mikage-ui/src/view/tests.rs::defaults` (Threads pane, project override and
   reset, Settle inactive threads, Check every, Keep awake)
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
-- `crates/mikage-ui/src/state.rs::persist`
+- `crates/mikage-ui/src/state/tests.rs::persist`
 - `crates/mikage-ui/src/theme.rs::contrast` (every built-in theme)
 - `crates/mikage-ui/src/theme/gallery.rs::files` (adding, loading and refusing
   theme files)
@@ -6587,12 +6587,12 @@ Verify: UI script on the demo: ⌘= three times, then ⌘, and tap
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::zoom` (the shortcuts, and the layout
+- `crates/mikage-ui/src/view/tests.rs::zoom` (the shortcuts, and the layout
   following the size)
-- `crates/mikage-ui/src/view.rs::settings` (the menu)
+- `crates/mikage-ui/src/view/tests.rs::settings` (the menu)
 - `crates/mikage-ui/src/menu_bar.rs::model`
 - `crates/mikage-ui/src/preferences.rs::load`
-- `crates/mikage-ui/src/state.rs::persist`
+- `crates/mikage-ui/src/state/tests.rs::persist`
 
 **`app.keybindings`** Change keyboard shortcuts.
 
@@ -6654,7 +6654,7 @@ nothing.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::keybindings` (record, cancel, refusals,
+- `crates/mikage-ui/src/view/tests.rs::keybindings` (record, cancel, refusals,
   conflict and replace, the new key acts and the old one does not, reset,
   unassign, reset all)
 - `crates/mikage-ui/src/keymap.rs::ids` (the command ids, a file format)
@@ -6666,7 +6666,7 @@ Coverage:
 - `crates/mikage-ui/src/chord.rs::refusal`
 - `crates/mikage-ui/src/chord.rs::shifted` (function keys, symbols typed with
   ⇧)
-- `crates/mikage-ui/src/state.rs::persist_keymap` (saved only when changed,
+- `crates/mikage-ui/src/state/tests.rs::persist_keymap` (saved only when changed,
   restored, a file that does not parse)
 
 **`app.settings.archive`** Restore or delete archived threads.
@@ -6743,8 +6743,8 @@ available.`; tap `settings-close`, tap `update`; Settings opens at About.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::about`
-- `crates/mikage-ui/src/state.rs::updates` (once a day, turned off, a failed
+- `crates/mikage-ui/src/view/tests.rs::about`
+- `crates/mikage-ui/src/state/tests.rs::updates` (once a day, turned off, a failed
   request, a release the app has caught up with)
 - `crates/mikage-ui/src/github.rs::get` (the request and its answers, against
   a local listener)
@@ -6833,9 +6833,9 @@ Coverage:
 
 - `crates/mikage-ui/src/component/providers.rs::status`
 - `crates/mikage-ui/src/instance.rs::changes`
-- `crates/mikage-ui/src/state.rs::providers` (adding, the id check, a
+- `crates/mikage-ui/src/state/tests.rs::providers` (adding, the id check, a
   refusal of the dialog and of the card, the switch, reset and remove)
-- `crates/mikage-orchestration/src/orchestrator.rs::refresh`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::refresh`
 
 **`app.settings.tools`** Add, edit, turn off and remove the MCP servers every
 agent gets.
@@ -6886,7 +6886,7 @@ Coverage:
 
 - `crates/mikage-ui/src/mcp_form.rs::changes`
 - `crates/mikage-ui/src/mcp_form.rs::errors`
-- `crates/mikage-ui/src/view.rs::mcp_servers` (the switch, removing, adding,
+- `crates/mikage-ui/src/view/tests.rs::mcp_servers` (the switch, removing, adding,
   a refusal and an unchanged edit)
 
 **`app.settings.worktrees`** Choose how worktrees start, their cleanup rules, and run cleanup.
@@ -6931,10 +6931,10 @@ removed, 0 kept`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::cleanup`
-- `crates/mikage-ui/src/view.rs::worktree_creation`
-- `crates/mikage-ui/src/view.rs::cleanup_days_keep_what_was_typed`
-- `crates/mikage-ui/src/view.rs::cleanup_days_stay_with_scope`
+- `crates/mikage-ui/src/view/tests.rs::cleanup`
+- `crates/mikage-ui/src/view/tests.rs::worktree_creation`
+- `crates/mikage-ui/src/view/tests.rs::cleanup_days_keep_what_was_typed`
+- `crates/mikage-ui/src/view/tests.rs::cleanup_days_stay_with_scope`
 - `crates/mikage-protocol/src/state/tests.rs::rules`
 
 **`app.usage`** See the usage harnesses report.
@@ -6976,7 +6976,7 @@ Verify: `--scene usage`, `--scene usage-empty`, `--scene usage-limits`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::usage`
+- `crates/mikage-ui/src/view/tests.rs::usage`
 - `crates/mikage-ui/src/report.rs::new`
 - `crates/mikage-ui/src/component/usage.rs::formatting`
 - `crates/mikage-ui/src/limit.rs::new`
@@ -7058,10 +7058,10 @@ automation); UI script on `--scene automations`: tap
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::automation` (setting up with the picked
+- `crates/mikage-ui/src/state/tests.rs::automation` (setting up with the picked
   harness and options, no project, and opening the automation's thread or
   asking the server for one)
-- `crates/mikage-ui/src/view.rs::nav` (the picker opens from the box)
+- `crates/mikage-ui/src/view/tests.rs::nav` (the picker opens from the box)
 - `crates/mikage-ui/src/component/automations.rs::words`
 - `crates/mikage-ui/src/component/automations.rs::upcoming`
 
@@ -7075,7 +7075,7 @@ Verify: unit.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::markdown`
+- `crates/mikage-ui/src/state/tests.rs::markdown`
 
 **`app.links`** Open a thread or a prefilled prompt from a link.
 
@@ -7113,7 +7113,7 @@ Coverage:
 
 - `crates/mikage-protocol/src/link.rs::from_str`
 - `crates/mikage-protocol/src/linked_prompt.rs::from_str`
-- `crates/mikage-ui/src/view.rs::links`
+- `crates/mikage-ui/src/view/tests.rs::links`
 - `crates/mikage-ui/src/action.rs::clip` (`Copy link`)
 
 **`app.retry`** Retry a failed or stopped run.
@@ -7137,10 +7137,10 @@ thread with a prompt, tap `setup-cancel`, create `foo` in the project, tap
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::retry`
-- `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (the
+- `crates/mikage-ui/src/state/tests.rs::retry`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::setup_cancel` (the
   worktree is set up again before the run)
-- `crates/mikage-ui/src/view.rs::queue` (retrying a stopped run)
+- `crates/mikage-ui/src/view/tests.rs::queue` (retrying a stopped run)
 
 **`app.limit`** Get past a usage limit.
 
@@ -7164,7 +7164,7 @@ click `run-ID/resume-at-reset`, then `run-ID/cancel-resume`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::limit` (each button; snoozing again from
+- `crates/mikage-ui/src/view/tests.rs::limit` (each button; snoozing again from
   another time; no reset time)
 - `crates/mikage-ui/src/component/status.rs::of_thread`
 - `crates/mikage-ui/src/component/stamp.rs::display`
@@ -7338,28 +7338,28 @@ Coverage:
 - `crates/mikage-ui/src/component/change.rs::new`
 - `crates/mikage-ui/src/component/detail.rs::new`
 - `crates/mikage-ui/src/component/detail.rs::shown`
-- `crates/mikage-ui/src/state.rs::turn_of`
-- `crates/mikage-ui/src/view.rs::fold`
-- `crates/mikage-ui/src/view.rs::prompt_fold_holds_its_place`
-- `crates/mikage-ui/src/view.rs::open_diff`
-- `crates/mikage-ui/src/view.rs::tool_detail`
-- `crates/mikage-ui/src/view.rs::scroll`
-- `crates/mikage-ui/src/view.rs::cite`
-- `crates/mikage-ui/src/view.rs::terminal_chat`
+- `crates/mikage-ui/src/state/tests.rs::turn_of`
+- `crates/mikage-ui/src/view/tests.rs::fold`
+- `crates/mikage-ui/src/view/tests.rs::prompt_fold_holds_its_place`
+- `crates/mikage-ui/src/view/tests.rs::open_diff`
+- `crates/mikage-ui/src/view/tests.rs::tool_detail`
+- `crates/mikage-ui/src/view/tests.rs::scroll`
+- `crates/mikage-ui/src/view/tests.rs::cite`
+- `crates/mikage-ui/src/view/tests.rs::terminal_chat`
 - `crates/mikage-ui/src/component/transcript.rs::runnable`
-- `crates/mikage-ui/src/view.rs::viewer`
+- `crates/mikage-ui/src/view/tests.rs::viewer`
 - `crates/mikage-ui/src/viewer.rs::step`
 - `crates/mikage-protocol/src/attachment.rs::media`
-- `crates/mikage-ui/src/view.rs::queue` (stopping background work)
+- `crates/mikage-ui/src/view/tests.rs::queue` (stopping background work)
 - `crates/mikage-ui/src/component/transcript.rs::clip`
 - `crates/mikage-ui/src/component/plan.rs::label`
 - `crates/mikage-ui/src/component/task.rs::label`
 - `crates/mikage-ui/src/component/elapsed.rs::prose`
-- `crates/mikage-ui/src/state.rs::replayed_timing`
+- `crates/mikage-ui/src/state/tests.rs::replayed_timing`
 - `crates/mikage-ui/src/state.rs::toggle`
-- `crates/mikage-ui/src/state.rs::copied`
-- `crates/mikage-ui/src/state.rs::locate`
-- `crates/mikage-ui/src/state.rs::quote`
+- `crates/mikage-ui/src/state/tests.rs::copied`
+- `crates/mikage-ui/src/state/tests.rs::locate`
+- `crates/mikage-ui/src/state/tests.rs::quote`
 - `crates/mikage-ui/src/component/stamp.rs::display`
 - `crates/mikage-ui/src/thumbnails.rs::picture`
 
@@ -7406,9 +7406,9 @@ fold open. On `--scene file-tree`: tap a diff line, ⌘F, type a word. On
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::find`
-- `crates/mikage-ui/src/view.rs::diff_tools` (in the diff)
-- `crates/mikage-ui/src/view.rs::terminal_find` (in a terminal)
+- `crates/mikage-ui/src/view/tests.rs::find`
+- `crates/mikage-ui/src/view/tests.rs::diff_tools` (in the diff)
+- `crates/mikage-ui/src/view/tests.rs::terminal_find` (in a terminal)
 - `crates/mikage-ui/src/terminal.rs::find` (the scrollback)
 - `crates/mikage-ui/src/component/work.rs::window`
 - `crates/mikage-ui/src/action.rs::available`
@@ -7477,7 +7477,7 @@ Verify: `--scene minimap`; UI script: `move` to a `turn-RUN`, tap it, then tap
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::turns`
+- `crates/mikage-ui/src/view/tests.rs::turns`
 
 **`app.rewind`** Edit from here.
 
@@ -7501,10 +7501,10 @@ transcript shows only `baz` and `bar`, and `foo` is gone.
 Coverage:
 
 - `tests/ui.rs::rewind`
-- `crates/mikage-ui/src/demo/stage.rs::rewind` (the browser demo reverts files)
-- `crates/mikage-ui/src/state.rs::edit` (the draft is kept)
-- `crates/mikage-ui/src/state.rs::rewind_dialog_closes_with_its_turn`
-- `crates/mikage-ui/src/view.rs::rewind_in_checkout`
+- `crates/mikage-ui/src/demo/stage/tests.rs::rewind` (the browser demo reverts files)
+- `crates/mikage-ui/src/state/tests.rs::edit` (the draft is kept)
+- `crates/mikage-ui/src/state/tests.rs::rewind_dialog_closes_with_its_turn`
+- `crates/mikage-ui/src/view/tests.rs::rewind_in_checkout`
 
 **`app.fork`** Fork from a response.
 
@@ -7523,10 +7523,10 @@ Verify: `--scene fork`, `--scene fork-source`; UI script: send `tool`, tap
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::thread_menu` (the menu item)
-- `crates/mikage-ui/src/view.rs::fork` (the button on a run with only tool
+- `crates/mikage-ui/src/view/tests.rs::thread_menu` (the menu item)
+- `crates/mikage-ui/src/view/tests.rs::fork` (the button on a run with only tool
   calls)
-- `crates/mikage-ui/src/view.rs::builtins` (`/fork`)
+- `crates/mikage-ui/src/view/tests.rs::builtins` (`/fork`)
 - the lineage rows: none (scenes only)
 
 **`app.side-chat`** Ask a side question beside a thread.
@@ -7562,10 +7562,10 @@ shows in the thread.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::side_chat` (started, failed, focused without a
+- `crates/mikage-ui/src/view/tests.rs::side_chat` (started, failed, focused without a
   question, sent from the pane, replaced, closed, opened and back)
-- `crates/mikage-ui/src/view.rs::side_chat_escape`
-- `crates/mikage-ui/src/demo/stage.rs::side_chat`
+- `crates/mikage-ui/src/view/tests.rs::side_chat_escape`
+- `crates/mikage-ui/src/demo/stage/tests.rs::side_chat`
 
 **`app.details`** Show thread details.
 
@@ -7656,15 +7656,15 @@ details are hidden and shown again.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::commit`
-- `crates/mikage-ui/src/view.rs::commit_in_checkout`
-- `crates/mikage-ui/src/view.rs::git_options` (the button pushes when the menu
+- `crates/mikage-ui/src/view/tests.rs::commit`
+- `crates/mikage-ui/src/view/tests.rs::commit_in_checkout`
+- `crates/mikage-ui/src/view/tests.rs::git_options` (the button pushes when the menu
   would, and not while the branch is behind)
-- `crates/mikage-ui/src/view.rs::details` (hidden when too narrow; showing it
+- `crates/mikage-ui/src/view/tests.rs::details` (hidden when too narrow; showing it
   reads a pull request's status again; no `Git` section before the first
   worktree)
-- `crates/mikage-ui/src/state.rs::sample`
-- `crates/mikage-ui/src/demo/stage.rs::script`
+- `crates/mikage-ui/src/state/tests.rs::sample`
+- `crates/mikage-ui/src/demo/stage/tests.rs::script`
 
 **`app.branches`** Switch and create branches from thread details.
 
@@ -7700,7 +7700,7 @@ Enter: the row reads `split-view`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::switch_branch` (a running run, hidden
+- `crates/mikage-ui/src/view/tests.rs::switch_branch` (a running run, hidden
   details, the keys, a refusal, a commit on a new branch, and a late answer
   to another switch)
 - `crates/mikage-ui/src/branch_picker.rs::choices` (order, filter, names)
@@ -7740,9 +7740,9 @@ commit-default` the default branch; in the web demo (`MIKAGE_DEMO=1`), click
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::commit` (a failed listing, a file left out, a
+- `crates/mikage-ui/src/view/tests.rs::commit` (a failed listing, a file left out, a
   refusal, ⌘↩ commits only)
-- `crates/mikage-ui/src/view.rs::commit_in_checkout` (the default branch)
+- `crates/mikage-ui/src/view/tests.rs::commit_in_checkout` (the default branch)
 
 **`app.editor`** Open a file in an editor at its line.
 
@@ -7787,7 +7787,7 @@ Coverage:
   the fallbacks)
 - `crates/mikage-ui/src/editor.rs::bundle`
 - `crates/mikage-ui/src/location.rs::parse`
-- `crates/mikage-ui/src/state.rs::locate`
+- `crates/mikage-ui/src/state/tests.rs::locate`
 
 **`app.inspector`** Review the diff.
 
@@ -7878,21 +7878,21 @@ Coverage:
 - `crates/mikage-ui/src/diff_panel.rs::load`
 - `crates/mikage-ui/src/preferences.rs::pick`
 - `crates/mikage-ui/src/preferences.rs::load`
-- `crates/mikage-ui/src/state.rs::diff_source`
-- `crates/mikage-ui/src/state.rs::persist`
+- `crates/mikage-ui/src/state/tests.rs::diff_source`
+- `crates/mikage-ui/src/state/tests.rs::persist`
 - `crates/mikage-ui/src/diff_panel.rs::toggle_all`
 - `crates/mikage-ui/src/diff_panel.rs::test_files`
 - `crates/mikage-ui/src/file_kind.rs::of`
-- `crates/mikage-ui/src/view.rs::diff_tools`
-- `crates/mikage-ui/src/state.rs::branches`
-- `crates/mikage-ui/src/state.rs::compare`
-- `crates/mikage-ui/src/view.rs::inspector`
-- `crates/mikage-ui/src/view.rs::launcher`
-- `crates/mikage-ui/src/view.rs::layers` (keys while it covers the
+- `crates/mikage-ui/src/view/tests.rs::diff_tools`
+- `crates/mikage-ui/src/state/tests.rs::branches`
+- `crates/mikage-ui/src/state/tests.rs::compare`
+- `crates/mikage-ui/src/view/tests.rs::inspector`
+- `crates/mikage-ui/src/view/tests.rs::launcher`
+- `crates/mikage-ui/src/view/tests.rs::layers` (keys while it covers the
   conversation)
-- `crates/mikage-ui/src/view.rs::maximize`
-- `crates/mikage-ui/src/view.rs::resize`
-- `crates/mikage-ui/src/state.rs::resize`
+- `crates/mikage-ui/src/view/tests.rs::maximize`
+- `crates/mikage-ui/src/view/tests.rs::resize`
+- `crates/mikage-ui/src/state/tests.rs::resize`
 
 **`app.review-comment`** Comment on lines of the diff and send the comments.
 
@@ -7952,17 +7952,17 @@ the quoted line and `foo`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::review` (select, write through a refresh that
+- `crates/mikage-ui/src/view/tests.rs::review` (select, write through a refresh that
   removes and then moves the line, save, send alone)
 - `crates/mikage-ui/src/quote.rs::new` (lines, labels and quotes, stacked and
   split)
 - `crates/mikage-ui/src/quote.rs::place` (lines that moved or are gone)
 - `crates/mikage-ui/src/review_comment.rs::display` (the prompt, with backticks
   in the code, and for a line of a file)
-- `crates/mikage-ui/src/state.rs::persist_drafts` (comments survive a relaunch)
-- `crates/mikage-ui/src/state.rs::question` (an answer leaves them out)
-- `crates/mikage-ui/src/view.rs::edit_queued` (an edit leaves them out)
-- `crates/mikage-ui/src/view.rs::escape` (a comment and an open box)
+- `crates/mikage-ui/src/state/tests.rs::persist_drafts` (comments survive a relaunch)
+- `crates/mikage-ui/src/state/tests.rs::question` (an answer leaves them out)
+- `crates/mikage-ui/src/view/tests.rs::edit_queued` (an edit leaves them out)
+- `crates/mikage-ui/src/view/tests.rs::escape` (a comment and an open box)
 
 **`app.file`** Go to a file and read it in the right panel.
 
@@ -8018,9 +8018,9 @@ type `side`, Enter, tap a line's `n`, type `foo`, press ⌘Enter.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::file` (⌘P, the listing, a failed read and
+- `crates/mikage-ui/src/view/tests.rs::file` (⌘P, the listing, a failed read and
   `Try again`, a cut file, a comment on a line, rendered Markdown, the tabs)
-- `crates/mikage-ui/src/view.rs::file_link` (`View in mikage`)
+- `crates/mikage-ui/src/view/tests.rs::file_link` (`View in mikage`)
 - `crates/mikage-ui/src/file_panel.rs::load`
 - `crates/mikage-orchestration/src/worktree_path.rs::load`
 
@@ -8078,9 +8078,9 @@ Coverage:
 - `crates/mikage-ui/src/terminal.rs::point_at`
 - `crates/mikage-ui/src/terminal.rs::select`
 - `crates/mikage-ui/src/terminal.rs::selected`
-- `crates/mikage-ui/src/view.rs::terminal`
-- `crates/mikage-ui/src/view.rs::terminal_chat`
-- `crates/mikage-ui/src/view.rs::terminal_close`
+- `crates/mikage-ui/src/view/tests.rs::terminal`
+- `crates/mikage-ui/src/view/tests.rs::terminal_chat`
+- `crates/mikage-ui/src/view/tests.rs::terminal_close`
 - `tests/ui.rs::terminal`
 
 **`app.inbox`** Triage everything that needs you in one place.
@@ -8106,9 +8106,9 @@ Coverage:
 
 - `crates/mikage-ui/src/component/approval.rs::subject_in_inbox` (paths are
   relative to the thread's worktree)
-- `crates/mikage-ui/src/view.rs::inbox` (a snoozed thread is out of reach)
-- `crates/mikage-ui/src/view.rs::nav` (`inbox`)
-- `crates/mikage-ui/src/state.rs::cursor` (the cursor stays on its thread)
+- `crates/mikage-ui/src/view/tests.rs::inbox` (a snoozed thread is out of reach)
+- `crates/mikage-ui/src/view/tests.rs::nav` (`inbox`)
+- `crates/mikage-ui/src/state/tests.rs::cursor` (the cursor stays on its thread)
 
 **`app.unread`** Mark answers read.
 
@@ -8129,8 +8129,8 @@ Verify: UI script: let a run finish while another thread is selected, then click
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::unread` (on connect)
-- `crates/mikage-ui/src/view.rs::thread_menu` (`Mark unread`, and reading the
+- `crates/mikage-ui/src/state/tests.rs::unread` (on connect)
+- `crates/mikage-ui/src/view/tests.rs::thread_menu` (`Mark unread`, and reading the
   thread again by reopening it)
 - `crates/mikage-protocol/src/state/tests.rs::unread` (the server side,
   `thread.view`)
@@ -8172,7 +8172,7 @@ sounds need a real window.
 Coverage:
 
 - `crates/mikage-ui/src/alert.rs::new`
-- `crates/mikage-ui/src/state.rs::alerts` (each mode, focused and not; a
+- `crates/mikage-ui/src/state/tests.rs::alerts` (each mode, focused and not; a
   refused permission, and a granted one that arrives after another pick)
-- `crates/mikage-ui/src/view.rs::settings` (picking a mode)
-- `crates/mikage-ui/src/state.rs::threads` (attention count)
+- `crates/mikage-ui/src/view/tests.rs::settings` (picking a mode)
+- `crates/mikage-ui/src/state/tests.rs::threads` (attention count)
