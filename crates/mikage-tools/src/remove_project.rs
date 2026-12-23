@@ -25,7 +25,8 @@ pub(crate) struct RemoveProject(pub(crate) Gate);
 impl TypedTool for RemoveProject {
   const DESCRIPTION: &'static str = "Remove a project from mikage the way the \
     app's sidebar does. Its files stay on disk; with force, its threads, \
-    their worktrees and its automations are deleted too.";
+    their worktrees and its automations are deleted too. Needs a session \
+    with full access.";
 
   const NAME: &'static str = "remove_project";
 
@@ -68,11 +69,25 @@ mod tests {
 
   #[tokio::test]
   async fn remove() {
-    let fixture = Fixture::default();
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"auto","availableModes":[{"id":"auto","name":"Auto"},{"id":"bypassPermissions","name":"Bypass"}]}"#,
+      )],
+    )]);
 
     let caller = parent(&fixture).await;
 
     let orchestrator = &fixture.orchestrator;
+
+    let caller = Caller {
+      session: orchestrator
+        .start_session(caller.thread, &caller.harness)
+        .await
+        .unwrap(),
+      ..caller
+    };
 
     let scratch = orchestrator.open_scratch().await.unwrap();
 
@@ -109,6 +124,31 @@ mod tests {
     );
 
     let tool = RemoveProject(Gate::new(orchestrator));
+
+    for caller in [
+      caller.clone(),
+      Caller {
+        session: SessionId::generate(),
+        ..caller.clone()
+      },
+    ] {
+      assert_eq!(
+        call(
+          &tool,
+          caller,
+          serde_json::json!({"project_id": scratch.to_string()}),
+        )
+        .await
+        .unwrap_err(),
+        "removing a project needs full access, which this session does not \
+         have: a person can give this thread full access or remove the project",
+      );
+    }
+
+    orchestrator
+      .configure(caller.thread, "mode".into(), "bypassPermissions".into())
+      .await
+      .unwrap();
 
     assert_eq!(
       call(
