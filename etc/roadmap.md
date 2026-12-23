@@ -355,8 +355,8 @@ Stored: the end checkpoint and the turn's file totals on the run, as a
 `RunDiffed` event (done: `Additive`, fixture `v12`).
 
 Tests: `Fixture` test that a run's end checkpoint is the next run's start
-and the turn diff is their difference (done: `orchestrator.rs::turn_diff`); UI
-unit test for the scope menu (done: `view.rs::inspector`).
+and the turn diff is their difference (done: `orchestrator/tests.rs::turn_diff`); UI
+unit test for the scope menu (done: `view/tests.rs::inspector`).
 
 Parallel: capture first; the panel scope and the work-row links after.
 
