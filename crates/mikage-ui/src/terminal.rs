@@ -13,6 +13,7 @@ pub(crate) struct Terminal {
   press: Option<Point>,
   pty: Option<Pty>,
   pub(crate) selection: Option<Region>,
+  sites: OnceCell<Vec<Site>>,
   pub(crate) unseen: bool,
   vt: Vt,
   wheel: f32,
@@ -262,6 +263,35 @@ impl Terminal {
       .find(|link| (link.start..link.end).contains(&usize::from(point.col)))
   }
 
+  pub(crate) fn marks(
+    &self,
+    theme: &Theme,
+    find: &Find,
+    text: &str,
+  ) -> Vec<TextHighlight> {
+    let sites = self.sites();
+
+    let top = self.top() - self.vt.first();
+
+    let mut start = 0;
+
+    let mut marks = Vec::new();
+
+    for (row, shown) in text.split('\n').enumerate() {
+      if let Some(site) = sites.get(top + row) {
+        marks.extend(find.ranges(&site.key, &site.text).into_iter().map(
+          |(current, range)| {
+            Find::mark(theme, current, start + range.start..start + range.end)
+          },
+        ));
+      }
+
+      start += shown.len() + 1;
+    }
+
+    marks
+  }
+
   fn new(id: u32) -> Self {
     Self {
       area: None,
@@ -270,6 +300,7 @@ impl Terminal {
       press: None,
       pty: None,
       selection: None,
+      sites: OnceCell::new(),
       unseen: false,
       vt: Vt::new(),
       wheel: 0.0,
@@ -333,6 +364,8 @@ impl Terminal {
 
   fn process(&mut self, bytes: &[u8]) {
     let reply = self.vt.process(bytes);
+
+    self.sites.take();
 
     if !reply.is_empty() {
       self.write(&reply);
@@ -504,6 +537,8 @@ impl Terminal {
 
     self.vt.resize(grid, cell);
 
+    self.sites.take();
+
     self.vt.set_scrollback(offset);
 
     if let Some(pty) = &self.pty {
@@ -561,6 +596,36 @@ impl Terminal {
     Vec::new()
   }
 
+  pub(crate) fn seek(&mut self, hit: &Hit) {
+    let Some(index) = self
+      .sites()
+      .iter()
+      .position(|site| site.key == hit.spot.site)
+    else {
+      return;
+    };
+
+    let line = self.vt.first() + index;
+
+    let rows = usize::from(self.vt.size().rows);
+
+    let top = self.top();
+
+    if (top..top + rows).contains(&line) {
+      return;
+    }
+
+    let bottom = top + self.vt.scrollback();
+
+    let top = line.saturating_sub(rows / 2).clamp(self.vt.first(), bottom);
+
+    self.vt.set_scrollback(bottom - top);
+
+    if top == bottom {
+      self.unseen = false;
+    }
+  }
+
   pub(crate) fn selected(&self) -> Option<String> {
     let (start, end) = self.selection?.bounds();
 
@@ -597,6 +662,22 @@ impl Terminal {
     }
 
     Some(text)
+  }
+
+  pub(crate) fn sites(&self) -> &[Site] {
+    self.sites.get_or_init(|| {
+      let last = self.vt.size().cols - 1;
+
+      (self.vt.first()..self.vt.lines())
+        .map(|line| {
+          Site::text(
+            format!("terminal-{}/{line}", self.id),
+            self.contents(line, 0, last).trim_end(),
+            Vec::new(),
+          )
+        })
+        .collect()
+    })
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -878,6 +959,52 @@ mod tests {
     case("", Key::Function(2), Mods::default(), Some(b"\x1bOQ"));
     case("", Key::Function(5), Mods::default(), Some(b"\x1b[15~"));
     case("", Key::Function(13), Mods::default(), None);
+  }
+
+  #[test]
+  fn find() {
+    let theme = Theme::new(gallery::ink(Tone::Dark), false);
+
+    let mut terminal = terminal("foo\r\nbar foo\r\nbaz\r\nqux");
+
+    let spot = |line: usize| Spot {
+      index: 0,
+      site: format!("terminal-1/{line}"),
+    };
+
+    let find = Find {
+      current: Some(spot(1)),
+      query: TextEdit::new("FOO"),
+      searched: Searched::Terminal(1),
+    };
+
+    let hits = find.hits(terminal.sites());
+
+    assert_eq!(
+      hits.iter().map(|hit| &hit.spot).collect::<Vec<&Spot>>(),
+      [&spot(0), &spot(1)],
+    );
+
+    assert_eq!(terminal.render(&theme, false).0, "baz\nqux ");
+
+    terminal.seek(&hits[1]);
+
+    let (text, _) = terminal.render(&theme, false);
+
+    assert_eq!(
+      (text.as_str(), terminal.marks(&theme, &find, &text)),
+      (
+        "foo\nbar foo",
+        vec![
+          Find::mark(&theme, false, 0..3),
+          Find::mark(&theme, true, 8..11),
+        ],
+      ),
+    );
+
+    terminal.feed("\r\nfoo");
+
+    assert_eq!(find.hits(terminal.sites()).len(), 3);
   }
 
   #[test]

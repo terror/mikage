@@ -9,6 +9,7 @@ pub(crate) fn finder(
 
   let (appearance, label) = match searched {
     Searched::Diff => (FindBarAppearance::Inline, "Find in diff"),
+    Searched::Terminal(_) => (FindBarAppearance::Floating, "Find in terminal"),
     Searched::Thread => (FindBarAppearance::Floating, "Find in thread"),
   };
 
@@ -34,7 +35,7 @@ pub(crate) fn finder(
       .on_edit_opt(|s: &mut State| s.find_mut().map(|find| &mut find.query))
       .on_change(|s: &mut State, tx: &mut Tx| s.search(tx))
       .on_step(|s: &mut State, forward, tx: &mut Tx| s.seek(forward, tx))
-      .on_close(|s: &mut State, _: &mut Tx| s.close_find())
+      .on_close(|s: &mut State, tx: &mut Tx| s.close_find(tx))
       .build(theme.kit)
       .key("find"),
   )

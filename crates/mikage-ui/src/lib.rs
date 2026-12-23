@@ -217,7 +217,7 @@ use {
   serde::{Deserialize, Serialize},
   serde_json::{Value, json},
   std::{
-    cell::RefCell,
+    cell::{OnceCell, RefCell},
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     f32::consts::{FRAC_PI_2, TAU},

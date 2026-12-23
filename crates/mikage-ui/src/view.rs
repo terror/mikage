@@ -163,7 +163,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     Layer::Dialog | Layer::Modal | Layer::Palette => return false,
     Layer::Inspector => {
       if s.find().is_some_and(|find| find.searched == Searched::Diff) {
-        s.close_find();
+        s.close_find(tx);
       } else if s.diff.maximized {
         s.diff.maximized = false;
       } else {
@@ -185,7 +185,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
   }
 
   if s.find().is_some() {
-    s.close_find();
+    s.close_find(tx);
     return true;
   }
 
@@ -328,9 +328,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     return false;
   }
 
-  if tx.focus_within("terminal-drawer")
-    && (!mods.cmd || terminals::chord(event))
-  {
+  if tx.focus_within(terminals::KEY) && (!mods.cmd || terminals::chord(event)) {
     return false;
   }
 
@@ -4789,6 +4787,54 @@ mod tests {
 
       "},
     );
+  }
+
+  #[test]
+  fn terminal_find() {
+    #[track_caller]
+    fn case(app: &TestApp, line: usize) {
+      assert_eq!(
+        (
+          app
+            .state()
+            .hits()
+            .into_iter()
+            .map(|hit| hit.spot.site)
+            .collect::<Vec<String>>(),
+          app.state().find().unwrap().current.clone(),
+        ),
+        (
+          vec!["terminal-1/9".into(), "terminal-1/10".into()],
+          Some(Spot {
+            index: 0,
+            site: format!("terminal-1/{line}"),
+          }),
+        ),
+      );
+    }
+
+    let mut app = TestApp::scene(scene::terminal);
+
+    app
+      .press("terminal-1")
+      .command('f')
+      .shown("find")
+      .absent("terminal-toolbar")
+      .types(Key::Text("reconnect".into()), Mods::default())
+      .shown(Find::CURRENT);
+
+    case(&app, 10);
+
+    app.types(Key::Enter, Mods::default());
+
+    case(&app, 9);
+
+    app
+      .types(Key::Escape, Mods::default())
+      .absent("find")
+      .shown("terminal-toolbar");
+
+    assert_eq!(app.state().terminal, Some(1));
   }
 
   #[test]

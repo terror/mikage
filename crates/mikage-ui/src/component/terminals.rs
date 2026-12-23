@@ -8,6 +8,8 @@ const FONT: TextStyle = TextStyle::new(12.0, 400.0)
 
 const GROUP: TextStyle = TextStyle::new(11.0, 400.0).lh(14.0);
 
+pub(crate) const KEY: &str = "terminal-drawer";
+
 const LIST: f32 = 144.0;
 
 const PROBE: usize = 100;
@@ -112,7 +114,7 @@ pub(crate) fn drawer(
     let stacked = group.split == Split::Stacked;
 
     let panes = group.terminals.iter().enumerate().map(|(index, terminal)| {
-      let pane = pane(theme, terminal, s.terminal == Some(terminal.id));
+      let pane = pane(s, theme, terminal);
 
       let pane = if index == 0 {
         pane
@@ -178,8 +180,12 @@ pub(crate) fn drawer(
       s.measure_terminals(width / PROBE as f32);
     });
 
+  let finding = s
+    .find()
+    .is_some_and(|find| matches!(find.searched, Searched::Terminal(_)));
+
   col()
-    .key("terminal-drawer")
+    .key(KEY)
     .w_full()
     .h(height)
     .fill(p.bg_page)
@@ -187,7 +193,7 @@ pub(crate) fn drawer(
     .clip_rounded(0.0)
     .child(probe)
     .child(body)
-    .children((!listed).then(|| toolbar(s, theme, drawer)))
+    .children((!listed && !finding).then(|| toolbar(s, theme, drawer)))
     .child(handle)
     .on_key(key)
 }
@@ -458,15 +464,22 @@ fn menu(s: &mut State, id: u32, press: PointerPress, tx: &mut Tx) {
   );
 }
 
-fn pane(theme: &Theme, terminal: &Terminal, focused: bool) -> El {
+fn pane(s: &State, theme: &Theme, terminal: &Terminal) -> El {
   let p = theme.palette;
 
   let id = terminal.id;
 
-  let (content, spans) = terminal.render(theme, focused);
+  let (content, spans) = terminal.render(theme, s.terminal == Some(id));
 
-  el()
+  let marks = s
+    .find()
+    .filter(|find| find.searched == Searched::Terminal(id))
+    .map_or_default(|find| terminal.marks(theme, find, &content));
+
+  let screen = el()
     .key(format!("terminal-{id}"))
+    .w_full()
+    .h_full()
     .padding(Terminal::PADDING)
     .clip_rounded(0.0)
     .focusable(true)
@@ -508,8 +521,21 @@ fn pane(theme: &Theme, terminal: &Terminal, focused: bool) -> El {
     .on_layout(move |s: &mut State, [_, _, width, height]: [f32; 4]| {
       s.resize_terminal(id, width, height);
     })
-    .child(rich(content, spans).font(FONT).color(p.ink).nowrap())
-    .children(terminal.unseen.then(|| jump(theme, id)))
+    .child(
+      rich(content, spans)
+        .font(FONT)
+        .color(p.ink)
+        .nowrap()
+        .text_highlights(marks),
+    )
+    .children(terminal.unseen.then(|| jump(theme, id)));
+
+  el()
+    .key(format!("terminal-pane-{id}"))
+    .child(screen)
+    .children(finder::finder(s, theme, Searched::Terminal(id)).map(|bar| {
+      bar.pin(None, Some(space::SPACE_2), Some(space::SPACE_2), None)
+    }))
 }
 
 fn toolbar(s: &State, theme: &Theme, drawer: &Drawer) -> El {

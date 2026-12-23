@@ -742,7 +742,13 @@ impl State {
     }
   }
 
-  pub(crate) fn close_find(&mut self) {
+  pub(crate) fn close_find(&mut self, tx: &mut Tx) {
+    if let Some(Searched::Terminal(id)) = self.find().map(|find| find.searched)
+      && tx.focus_within(terminals::KEY)
+    {
+      terminals::focus(tx, id);
+    }
+
     self.find = None;
   }
 
@@ -1723,6 +1729,9 @@ impl State {
   pub(crate) fn find(&self) -> Option<&Find> {
     self.find.as_ref().filter(|find| match find.searched {
       Searched::Diff => self.diffing(),
+      Searched::Terminal(id) => self
+        .drawer()
+        .is_some_and(|drawer| drawer.terminal(id).is_some()),
       Searched::Thread => true,
     })
   }
@@ -1981,6 +1990,10 @@ impl State {
 
     match (find.searched, self.thread()) {
       (Searched::Diff, _) => find.hits(&self.diff.sites()),
+      (Searched::Terminal(id), _) => self
+        .drawer()
+        .and_then(|drawer| drawer.terminal(id))
+        .map_or_default(|terminal| find.hits(terminal.sites())),
       (Searched::Thread, Some(thread)) => {
         find.hits(&transcript::sites(self, thread))
       }
@@ -4049,6 +4062,11 @@ impl State {
 
     match searched {
       Searched::Diff => self.diff.seek(&hit, tx),
+      Searched::Terminal(id) => {
+        if let Some(terminal) = self.terminal_mut(id) {
+          terminal.seek(&hit);
+        }
+      }
       Searched::Thread => {
         self.expanded.extend(hit.opens);
 
@@ -4314,7 +4332,12 @@ impl State {
   }
 
   pub(crate) fn search(&mut self, tx: &mut Tx) {
-    let hit = self.hits().into_iter().next();
+    let mut hits = self.hits().into_iter();
+
+    let hit = match self.find().map(|find| find.searched) {
+      Some(Searched::Terminal(_)) => hits.next_back(),
+      Some(Searched::Diff | Searched::Thread) | None => hits.next(),
+    };
 
     self.reveal(hit, tx);
   }

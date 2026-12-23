@@ -34,17 +34,17 @@ Summary
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 51 | 19 | 4 | 1 | 87 |
 | [Git](#git) | 15 | 53 | 131 | 1 | 4 | 204 |
-| [Panels](#panels) | 33 | 54 | 108 | 1 | 1 | 197 |
+| [Panels](#panels) | 34 | 54 | 107 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 140 | 311 | 448 | 26 | 35 | 960 |
+| **Total** | 141 | 311 | 447 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 73 | 192 | 113 | 9 | 3 | 390 |
-| common | 52 | 110 | 215 | 9 | 10 | 396 |
+| common | 53 | 110 | 214 | 9 | 10 | 396 |
 | niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
 Navigation
@@ -898,9 +898,9 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `done` **Process exit** (core). an exited shell closes its terminal and the last one hides the drawer (drawer.rs; flow `app.terminal`). mikage removes it at once instead of printing "[terminal] Process exited".
 - `partial` **Inline terminal errors** (common). spawn failures land in the app error banner (state.rs, `error::PtySpawn`); writes fail silently (pty.rs). No inline "[terminal] …" lines or cwd-missing message.
 - `missing` **Cycle terminals** (common). no previous/next shortcuts.
-- `partial` **Keys passed to the shell** (core). with the drawer focused every key without ⌘ goes to the shell, ⌘C/⌘D/⌘N/⌘W go to the drawer and other ⌘ keys reach the app (view.rs, terminals.rs). ⌘K, ⌘F and ⇧⌘B therefore still act on the app instead of the shell.
+- `partial` **Keys passed to the shell** (core). with the drawer focused every key without ⌘ goes to the shell, ⌘C/⌘D/⌘N/⌘W go to the drawer and other ⌘ keys reach the app (view.rs, terminals.rs). ⌘F finds in the terminal (Find in terminal). ⌘K and ⇧⌘B therefore still act on the app instead of the shell.
 - `partial` **Terminal-local keys** (common). Ctrl chords, Option+←/→ word moves, Option+Backspace, function keys and bracketed paste are encoded (terminal.rs; test `terminal.rs::encode`). ⌘C copies the selection (terminals.rs). Missing: ⌘K clear (Clear is in the context menu), ⌘←/→ line start/end, ⌘Backspace, ⌘A select all, Shift+PageUp/PageDown scrollback.
-- `missing` **Find in terminal** (common). no find bar.
+- `done` **Find in terminal** (common). ⌘F with the focus in a terminal opens the find bar at the top right of that terminal as "Find in terminal", with a count, "Previous match", "Next match" and "Close find"; it searches the screen and scrollback, selects the newest match first, steps with Enter / ⇧Enter and ⌘G / ⇧⌘G, highlights every match, and Escape closes it and returns focus to the shell (terminal.rs `sites`/`seek`/`marks`, terminals.rs; flow `app.find`; tests `view.rs::terminal_find`, `terminal.rs::find`; `--scene terminal-find`). It is the one find, moved there from the thread or the diff.
 - `partial` **Terminal context menu** (common). right click opens Copy (disabled without a selection, ⌘C), Paste (⌘V) and Clear, which drops the scrollback and moves the cursor line to the top (terminals.rs, `Terminal::clear`; flow `app.terminal`). "Add to chat" is there too (Add terminal selection to chat). Missing: Select all, Jump to latest (the `terminal-jump-N` button does that).
 - `partial` **Add terminal selection to chat** (core). "Add to chat" in the terminal's context menu puts the selection above the draft as a fenced code block and focuses the composer (state.rs `excerpt`; flow `app.terminal`; test `view.rs::terminal_chat`). Missing: the chip with the terminal's name and line range, its details popover, the 64,000 character limit and the refusal while a question is being answered.
 - `partial` **Clickable URLs** (core). http(s) URLs and OSC 8 hyperlinks in a row underline in the link colour on hover with a pointer cursor; a click opens the system browser (hyperlink.rs, terminal.rs `link_at`, state.rs `follow_link`; tests `hyperlink.rs::detect`, `terminal.rs::link_at`; `--scene terminal-scrollback`). Missing: URLs soft-wrapped across rows, the 250 ms hover delay, the in-app browser.
