@@ -1137,7 +1137,10 @@ row.
   centred over a 320 wide list of 32 rows (16 glyph in `ink.secondary`, name in `ui` `ink`,
   keycap at the right): Terminal T opens the terminal drawer, Diff D reopens the tab. The bare
   letters work while nothing editable has focus. Showing the panel again (⌘D) reopens Diff.
-- **Diff**: changed files (`FileTree` **[ok]**) above stacked `DiffView` **[ok]** in unified mode,
+- **Diff**: stacked `DiffView` **[ok]** in unified mode, with the changed files as an optional
+  pane at its right (`FileTree` in a `Tree` **[ok]**: a `line` rule, 40% of the panel between 160
+  and 280, "Files" in `label` with the count and a fold-all button on a 32 row, then `caption`
+  rows with chevrons on folders and the header's status glyph on files),
   `mono`, sticky file headers in `label` with counts and a status glyph before the path: file-plus
   in `diff.add` for an added file, file-minus in `diff.del` for a deleted one, file-diff in
   `ink.secondary` otherwise (no square status badges), monochrome colours from 4.6 (set through
@@ -1201,6 +1204,9 @@ the name.
 - Matches sit on `find.match`, the current one on `find.current`, painted behind the glyphs
   without reflowing text (`TextHighlight`, `Markdown::highlights`). Moving to a match opens
   the fold, row or "Show all" that hides it and centres it unless it is already in view.
+- ⌘F with the focus in the diff panel docks the same bar above the patches instead (inline:
+  the patches' full width over a `line` hairline, no shadow), with the placeholder "Find in
+  diff".
 
 ## 10. Screens
 

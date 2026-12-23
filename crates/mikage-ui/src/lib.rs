@@ -48,6 +48,7 @@ use {
     editor_spec::EditorSpec,
     entry::Entry,
     example::Example,
+    file_kind::FileKind,
     find::Find,
     follow_up::FollowUp,
     form_phase::FormPhase,
@@ -112,6 +113,7 @@ use {
     row::Row,
     said::Said,
     scope::Scope,
+    searched::Searched,
     selection::Selection,
     send_key::SendKey,
     shelf::Shelf,
@@ -190,8 +192,9 @@ use {
     probe_media, rich, row, secret_input, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
-    ControlSize, FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus,
-    PaletteSeed, Slider,
+    ControlSize, FileNode, FileTree, FindBar, FindBarAppearance, Kit, Markdown,
+    MarkdownStyle, PaletteFocus, PaletteSeed, Slider, Tree, TreeItem,
+    TreeModel, TreeStyle,
     diff::{
       self, Annotation, DiffLook, DiffMode, DiffState, DiffView, FileStatus,
       FoldRow, Line, LineKind, LineRange, LineRef,
@@ -311,6 +314,7 @@ mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
 mod example;
+mod file_kind;
 mod find;
 mod follow_up;
 mod form_phase;
@@ -394,6 +398,7 @@ mod row;
 mod said;
 mod scene;
 mod scope;
+mod searched;
 mod selection;
 mod send_key;
 mod shelf;

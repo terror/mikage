@@ -6404,14 +6404,22 @@ Behaviour:
   behind `Show all N lines`, opens them; they stay open.
 - Escape, or `Close find`, closes it and clears the query; switching threads
   closes it too.
+- With the focus in the diff panel and its Diff tab open, ⌘F opens the same
+  bar docked above the patches instead, as `Find in diff`. It searches the
+  added, removed and context lines of the files shown there, and moving to a
+  match expands its file and scrolls to the line. There is one find at a
+  time: ⌘F in the other place moves it there with its query. Closing or
+  hiding the diff panel, or covering it with a side chat, ends a find in the
+  diff.
 
 Verify: `--scene find`; UI script on a thread: ⌘F, type a word from a
 folded turn, Enter; the tree shows `find/status` reading `2 of N` and the
-fold open.
+fold open. On `--scene file-tree`: tap a diff line, ⌘F, type a word.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::find`
+- `crates/mikage-ui/src/view.rs::diff_tools` (in the diff)
 - `crates/mikage-ui/src/component/work.rs::window`
 - `crates/mikage-ui/src/action.rs::available`
 
@@ -6694,8 +6702,11 @@ menu of `Automatic`, the thread's base, and the project's branches and
 remotes), the shown diff's `+A -D` (`inspector-stat`), `inspector-refresh`,
 `inspector-expand` (`Expand all files` while every file is collapsed, else
 `Collapse all files`), `inspector-stacked` and `inspector-split`,
-`inspector-wrap` (on by default) and `inspector-whitespace` (`Show whitespace
-changes` while whitespace is ignored, the default). Changing the scope, base or
+`inspector-wrap` (on by default), `inspector-whitespace` (`Show whitespace
+changes` while whitespace is ignored, the default), `inspector-tests` (`Hide
+test files`, then `Show N hidden test files`; only when the diff has test
+files) and `inspector-tree` (`Show file tree`, then `Hide file tree`); a panel
+too narrow for one row wraps the controls onto a second. Changing the scope, base or
 whitespace refetches `diff.files` with those `options`; a response for other
 options is dropped. The scope is kept per thread in `settings.json`; picking
 `Changes`, `Uncommitted` or `Latest turn` also makes it the default for
@@ -6703,7 +6714,7 @@ threads without one. `Latest turn` shows the newest turn, a `Turn N` whose
 run was rewound falls back to `Latest turn`, and a vanished tool call to
 `Changes`. A tool call's diff is built from its edits in the app, with paths
 relative to the worktree and every file expanded. `inspector-files` lists each file as a `change-PATH` row (chevron,
-`change-PATH/status`, path, `+N -N`), the status a file-plus for an added
+`change-PATH/status`, the path `change-PATH/open`, `change-PATH/copy`, `+N -N`), the status a file-plus for an added
 file (`Added`), a file-minus for a deleted one (`Deleted`) and a file-diff
 otherwise (`Modified`), collapsed by default; pressing it toggles its hunks, and
 a file stays expanded across refreshes of the same thread. Unchanged lines fold
@@ -6713,14 +6724,37 @@ without turns `No completed turns yet.` (`inspector-empty`). Until the first
 response for the thread and options arrives `inspector-loading` reads
 `Loading changes…`, `Loading uncommitted changes…`, `Loading checkpoint
 diff…` or `Loading tool call diff…`; a failed fetch shows its error in red
-(`inspector-error`) above the files. In a project's checkout
+(`inspector-error`) above the files. Pressing a file's path opens it in the
+preferred editor, or reveals it in Finder when there is none (`app.editor`);
+`change-PATH/copy` (`Copy path`, then `Copied`) copies the path relative to
+the worktree; right-clicking the row offers `Open in EDITOR` (with an editor),
+`Reveal in Finder`, `Copy path` (absolute) and `Copy relative path`.
+`inspector-tests` hides tests and test data: a file in a `test`, `tests`,
+`spec`, `specs`, `e2e`, `evals`, `cypress`, `__tests__`, `fixtures`,
+`mocks`, `stubs`, `fakes`, `testdata` or `__snapshots__` directory, or
+named like one (`foo.test.ts`, `foo_test.go`, `test_foo.py`,
+`FooTest.java`, `foo.mock.ts`, `MockFoo.kt`, `foo.snap`); a lockfile or
+generated file is never one. The file a link asked for stays shown,
+`inspector-stat` still counts every file, and when no other file is left
+`inspector-hidden` reads `N test files hidden` beside
+`inspector-show-tests` (`Show test files`). `inspector-tree` shows
+`inspector-tree-pane` at the right of the patches, 40% of the panel's width
+between 160 and 280: `Files`, the number of shown files
+(`inspector-tree-count`), `inspector-tree-fold` (`Collapse all folders`,
+then `Expand all folders`) and the files as a tree, folders first and open,
+a chain of single folders joined into one row, each file with its status
+glyph. Pressing a file expands it in the patches and scrolls to it; a folder
+closed by hand stays closed across refreshes of the same thread. Both toggles
+are kept in `settings.json` (`test-files`, `file-tree`). ⌘F with the focus
+in the panel finds in the diff (`app.find`). In a project's checkout
 `inspector-checkout`, under the toolbar, says that the scope holds every change
 there, also ones the agent didn't make.
 
-Verify: `--scene inspector`, `--scene launcher`, `--scene turn`, `--scene tool-diff`,
+Verify: `--scene inspector`, `--scene file-tree`, `--scene launcher`, `--scene turn`, `--scene tool-diff`,
 `--scene no-turns`, `--scene diff-error`; UI script: tap `inspector-scope`
 and pick `uncommitted`, tap `inspector-split`, `inspector-expand` and
-`change-PATH`, then snap.
+`change-PATH`, then snap; on `--scene file-tree`, tap `inspector-tests`, then
+a file in the tree.
 
 Coverage:
 
@@ -6730,6 +6764,9 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::diff_source`
 - `crates/mikage-ui/src/state.rs::persist`
 - `crates/mikage-ui/src/diff_panel.rs::toggle_all`
+- `crates/mikage-ui/src/diff_panel.rs::test_files`
+- `crates/mikage-ui/src/file_kind.rs::of`
+- `crates/mikage-ui/src/view.rs::diff_tools`
 - `crates/mikage-ui/src/state.rs::branches`
 - `crates/mikage-ui/src/state.rs::compare`
 - `crates/mikage-ui/src/view.rs::inspector`

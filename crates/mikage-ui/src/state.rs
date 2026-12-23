@@ -45,7 +45,7 @@ pub(crate) struct State {
   pub(crate) expanded: HashSet<String>,
   pub(crate) files:
     HashMap<(ProjectId, Option<ThreadId>), Listing<Vec<String>>>,
-  pub(crate) find: Option<Find>,
+  find: Option<Find>,
   pub(crate) frame: Frame,
   pub(crate) gallery: Gallery,
   pub(crate) harnesses: Vec<HarnessInfo>,
@@ -552,6 +552,12 @@ impl State {
       .unwrap_or_default()
   }
 
+  pub(crate) fn changed(&self, path: &str) -> Option<Target> {
+    let worktree = &self.model.threads().get(&self.thread()?)?.worktree;
+
+    Some(Target::new(worktree.join(path)).root(Some(worktree.clone())))
+  }
+
   fn choices(&self) -> &Choices {
     if self.selection == Selection::Automations {
       &self.automation_draft.choices
@@ -589,17 +595,14 @@ impl State {
         self.select(Selection::Thread(mention.thread));
 
         if let Some(palette) = palette {
-          self.find = Some(Find {
-            current: None,
-            query: TextEdit::new(palette.query.text.trim()),
-          });
+          self.find_text(Searched::Thread, palette.query.text.trim());
 
           let hit = self
             .hits()
             .into_iter()
             .find(|hit| hit.spot.site == mention.site);
 
-          self.open_find(tx);
+          self.open_find(Searched::Thread, tx);
           self.reveal(hit, tx);
         }
       }
@@ -1134,6 +1137,12 @@ impl State {
     }
   }
 
+  pub(crate) fn diffing(&self) -> bool {
+    self.thread().is_some()
+      && self.inspecting()
+      && self.diff.tab == Visibility::Shown
+  }
+
   fn disconnected(&mut self, reason: Reason) {
     self.connection = Connection::Offline {
       notice: Visibility::Shown,
@@ -1597,6 +1606,27 @@ impl State {
     }
   }
 
+  pub(crate) fn find(&self) -> Option<&Find> {
+    self.find.as_ref().filter(|find| match find.searched {
+      Searched::Diff => self.diffing(),
+      Searched::Thread => true,
+    })
+  }
+
+  pub(crate) fn find_mut(&mut self) -> Option<&mut Find> {
+    self.settle_find();
+
+    self.find.as_mut()
+  }
+
+  pub(crate) fn find_text(&mut self, searched: Searched, query: &str) {
+    self.find = Some(Find {
+      current: None,
+      query: TextEdit::new(query),
+      searched,
+    });
+  }
+
   pub(crate) fn fit_inspector(&self, window: f32) -> f32 {
     let sidebar = if self.preferences.sidebar == Visibility::Shown {
       self.fit_sidebar(window) + 1.0
@@ -1807,8 +1837,7 @@ impl State {
     source: &str,
   ) -> Vec<(Vec<Range<usize>>, markdown::Highlight)> {
     self
-      .find
-      .as_ref()
+      .find()
       .map_or_default(|find| find.highlights(site, source))
   }
 
@@ -1825,9 +1854,16 @@ impl State {
   }
 
   pub(crate) fn hits(&self) -> Vec<Hit> {
-    match (&self.find, self.thread()) {
-      (Some(find), Some(thread)) => find.hits(&transcript::sites(self, thread)),
-      _ => Vec::new(),
+    let Some(find) = self.find() else {
+      return Vec::new();
+    };
+
+    match (find.searched, self.thread()) {
+      (Searched::Diff, _) => find.hits(&self.diff.sites()),
+      (Searched::Thread, Some(thread)) => {
+        find.hits(&transcript::sites(self, thread))
+      }
+      (Searched::Thread, None) => Vec::new(),
     }
   }
 
@@ -2052,8 +2088,7 @@ impl State {
     window: &Range<usize>,
   ) -> Vec<TextHighlight> {
     self
-      .find
-      .as_ref()
+      .find()
       .map_or_default(|find| find.marks(theme, site, text, window))
   }
 
@@ -2362,24 +2397,29 @@ impl State {
 
     self.preferences.pick(thread, scope);
 
-    if self.diff.thread != Some(thread) {
-      self.diff.expanded.clear();
-      self.diff.thread = Some(thread);
-    }
-
-    self.diff.expanded.extend(path);
+    self.diff.ask(thread, path);
 
     self.preferences.inspector = Visibility::Shown;
 
     self.show_diff();
   }
 
-  pub(crate) fn open_find(&mut self, tx: &mut Tx) {
+  pub(crate) fn open_find(&mut self, searched: Searched, tx: &mut Tx) {
+    self.settle_find();
+
     let find = self.find.get_or_insert_default();
 
     find.query.anchor = 0;
 
     find.query.focus = find.query.text.len();
+
+    let moved = find.searched != searched;
+
+    find.searched = searched;
+
+    if moved {
+      self.search(tx);
+    }
 
     tx.focus_when_shown("find", false);
   }
@@ -2673,6 +2713,8 @@ impl State {
     let now = unix_ms();
 
     let mut changed = self.hint(TooltipEvent::Tick { now: clock }, tx);
+
+    self.settle_find();
 
     while let Ok(message) = self.receiver.try_recv() {
       let unasked = matches!(
@@ -3742,7 +3784,7 @@ impl State {
   }
 
   fn reveal(&mut self, hit: Option<Hit>, tx: &mut Tx) {
-    let Some(find) = &mut self.find else {
+    let Some(find) = self.find_mut() else {
       return;
     };
 
@@ -3751,13 +3793,20 @@ impl State {
       return;
     };
 
-    self.expanded.extend(hit.opens);
+    find.current = Some(hit.spot.clone());
 
-    find.current = Some(hit.spot);
+    let searched = find.searched;
 
-    tx.release_stick_bottom("transcript");
+    match searched {
+      Searched::Diff => self.diff.seek(&hit, tx),
+      Searched::Thread => {
+        self.expanded.extend(hit.opens);
 
-    tx.scroll_center_unless_visible_in("transcript", Find::CURRENT);
+        tx.release_stick_bottom("transcript");
+
+        tx.scroll_center_unless_visible_in("transcript", Find::CURRENT);
+      }
+    }
   }
 
   fn reveal_comment(&mut self, tx: &mut Tx) {
@@ -4041,8 +4090,7 @@ impl State {
     let len = hits.len();
 
     let at = self
-      .find
-      .as_ref()
+      .find()
       .and_then(|find| find.current.as_ref())
       .and_then(|spot| hits.iter().position(|hit| hit.spot == *spot));
 
@@ -4290,6 +4338,12 @@ impl State {
     }
   }
 
+  fn settle_find(&mut self) {
+    if self.find().is_none() {
+      self.find = None;
+    }
+  }
+
   pub(crate) fn settle_review(&mut self) {
     let Some(thread) = self.thread() else {
       return;
@@ -4379,6 +4433,14 @@ impl State {
       }
       _ => self.toggle_terminal(),
     }
+  }
+
+  pub(crate) fn show_test_files(&mut self, test_files: Visibility) {
+    self.preferences.test_files = test_files;
+
+    self.diff.configure(&self.preferences);
+
+    self.settle_review();
   }
 
   pub(crate) fn side_chat(&self) -> Option<ThreadId> {
@@ -7120,6 +7182,7 @@ pub(crate) mod tests {
         dark_theme: "dusk".into(),
         details: Visibility::Shown,
         editor: Some("Cursor".into()),
+        file_tree: Visibility::Hidden,
         follow_up: FollowUp::Queue,
         grouping: Grouping::Flat,
         ignore_whitespace: true,
@@ -7133,6 +7196,7 @@ pub(crate) mod tests {
         sidebar: Visibility::Hidden,
         sidebar_width: 300.0,
         split: true,
+        test_files: Visibility::Shown,
         wrap: true,
       },
     );

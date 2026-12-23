@@ -4,6 +4,7 @@ use super::*;
 pub(crate) struct Find {
   pub(crate) current: Option<Spot>,
   pub(crate) query: TextEdit,
+  pub(crate) searched: Searched,
 }
 
 impl Find {

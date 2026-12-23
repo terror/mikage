@@ -9,6 +9,8 @@ const COUNT: TextStyle = TextStyle::new(12.0, 400.0)
 
 const FILE: f32 = 32.0;
 
+pub(crate) const KEY: &str = "inspector";
+
 const STAT: TextStyle = TextStyle::new(11.0, 400.0)
   .lh(16.0)
   .family(Family::SystemMono)
@@ -21,6 +23,12 @@ pub(crate) const MIN_WIDTH: f32 = 360.0;
 pub(crate) const PEEK: f32 = 48.0;
 
 pub(crate) const ROOM: f32 = 360.0;
+
+const TREE_MAX: f32 = 280.0;
+
+const TREE_MIN: f32 = 160.0;
+
+const TREE_SHARE: f32 = 0.4;
 
 const SURFACES: [(&str, &str, &str, &Icon); 2] = [
   ("terminal", "Terminal", "T", &glyph::TERMINAL),
@@ -124,7 +132,13 @@ fn base(s: &State, theme: &Theme, thread: ThreadId) -> El {
     )
 }
 
-fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
+fn file(
+  s: &State,
+  theme: &Theme,
+  file: usize,
+  collapsed: bool,
+  now: i64,
+) -> El {
   let p = theme.palette;
 
   let Some(diff) = s.diff.state.files().get(file) else {
@@ -133,19 +147,20 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
 
   let path = diff.path().to_owned();
 
-  let (status, color, help) = match diff.status {
-    FileStatus::Added => (&glyph::FILE_PLUS, p.diff_add, "Added"),
-    FileStatus::Deleted => (&glyph::FILE_MINUS, p.diff_del, "Deleted"),
-    FileStatus::Copied | FileStatus::Modified | FileStatus::Renamed => {
-      (&glyph::FILE_DIFF, p.ink_secondary, "Modified")
-    }
-  };
+  let (status, color, help) = status(theme, diff.status);
 
   let chevron = if collapsed {
     &glyph::CHEVRON
   } else {
     &glyph::CHEVRON_DOWN
   };
+
+  let copy = format!("change-{path}/copy");
+
+  let open = s.editor().map_or_else(
+    || "Reveal in Finder".into(),
+    |editor| format!("Open in {}", editor.name()),
+  );
 
   row()
     .key(format!("change-{path}"))
@@ -158,6 +173,10 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
     .center_y()
     .label(path.clone())
     .on_press(move |s: &mut State| s.diff.toggle(file))
+    .on_secondary_press({
+      let path = path.clone();
+      move |s: &mut State, press, tx| options(s, &path, press, tx)
+    })
     .child(
       el()
         .size(20.0, 20.0)
@@ -173,14 +192,46 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
         .child(icon(status, 16.0).color(color)),
     )
     .child(
-      text(path)
-        .font(typography::CAPTION)
-        .color(p.ink)
-        .truncate_middle()
-        .grow(1.0)
+      row()
+        .key(format!("change-{path}/open"))
+        .min_w(0.0)
         .shrink()
-        .min_w(0.0),
+        .cursor(Cursor::Pointer)
+        .hover_group()
+        .label(open.clone())
+        .help(open)
+        .on_press({
+          let path = path.clone();
+          move |s: &mut State, tx: &mut Tx| {
+            if let Some(target) = s.changed(&path) {
+              s.open(&target, tx);
+            }
+          }
+        })
+        .child(
+          text(path.clone())
+            .font(typography::CAPTION)
+            .color(p.ink)
+            .truncate_middle()
+            .shrink()
+            .min_w(0.0),
+        )
+        .child(
+          el()
+            .h(1.0)
+            .fill(p.ink_tertiary)
+            .pin(Some(0.0), None, Some(0.0), Some(0.0))
+            .group_opacity(0.0, 1.0),
+        ),
     )
+    .child(transcript::copy(
+      theme,
+      copy.clone(),
+      &path,
+      s.copied(&copy, now),
+      "Copy path",
+    ))
+    .child(el().grow(1.0))
     .child(
       text(format!("+{}", diff.additions()))
         .font(COUNT)
@@ -194,6 +245,30 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
         .color(p.diff_del)
         .min_w(30.0)
         .align(Align::End),
+    )
+}
+
+fn hidden(theme: &Theme, tests: usize) -> El {
+  row()
+    .key("inspector-hidden")
+    .w_full()
+    .grow(1.0)
+    .gap(space::SPACE_2)
+    .center()
+    .child(
+      text(format!(
+        "{} hidden",
+        Count::new(tests, "test file", "test files")
+      ))
+      .font(typography::CAPTION)
+      .color(theme.palette.ink_tertiary),
+    )
+    .child(
+      Button::new("inspector-show-tests", "Show test files")
+        .variant(ButtonVariant::Quiet)
+        .size(ButtonSize::Sm)
+        .build(theme)
+        .on_press(|s: &mut State| s.show_test_files(Visibility::Shown)),
     )
 }
 
@@ -278,18 +353,29 @@ pub(crate) fn inspector(
   } else if !loaded || error.is_some() {
     el().grow(1.0)
   } else if s.diff.state.files().is_empty() {
-    note("inspector-empty", "No net changes in this selection.")
+    match s.diff.tests() {
+      0 => note("inspector-empty", "No net changes in this selection."),
+      tests => hidden(theme, tests),
+    }
   } else {
     let theme = *theme;
 
     let busy = s.review(thread).busy();
 
-    col()
-      .w_full()
+    let tree = (width * TREE_SHARE).clamp(TREE_MIN, TREE_MAX);
+
+    let tree = (s.preferences.file_tree == Visibility::Shown)
+      .then(|| self::tree(s, &theme, tree));
+
+    let files = col()
+      .key("inspector-patches")
       .grow(1.0)
       .shrink()
+      .min_w(0.0)
+      .h_full()
       .min_h(0.0)
       .pt(space::SPACE_3)
+      .children(finder::finder(s, &theme, Searched::Diff))
       .child(
         DiffView::new(
           |s: &State| &s.diff.state,
@@ -299,8 +385,9 @@ pub(crate) fn inspector(
         .header_height(FILE)
         .focusable(true)
         .file_header(move |s: &State, index, collapsed| {
-          file(s, &theme, index, collapsed)
+          file(s, &theme, index, collapsed, now)
         })
+        .text_highlights(move |s: &State, file, at| marks(s, &theme, file, at))
         .annotation(move |s: &State, note: &Annotation| {
           note
             .id
@@ -318,7 +405,15 @@ pub(crate) fn inspector(
         .look(look(&theme))
         .syntax_theme(*theme.syntax)
         .build(s, theme.kit),
-      )
+      );
+
+    row()
+      .w_full()
+      .grow(1.0)
+      .shrink()
+      .min_h(0.0)
+      .child(files)
+      .children(tree)
   };
 
   let (maximize, maximize_help) = if s.diff.maximized {
@@ -327,7 +422,7 @@ pub(crate) fn inspector(
     (&glyph::MAXIMIZE, "Maximize panel")
   };
 
-  let panel = col().key("inspector");
+  let panel = col().key(KEY);
 
   let panel = if s.diff.maximized {
     panel.grow(1.0).shrink().min_w(0.0)
@@ -467,6 +562,24 @@ fn look(theme: &Theme) -> DiffLook {
     .separator(p.surface_recessed)
 }
 
+fn marks(
+  s: &State,
+  theme: &Theme,
+  file: usize,
+  at: LineRef,
+) -> Vec<TextHighlight> {
+  let Some(find) = s.find().filter(|find| find.searched == Searched::Diff)
+  else {
+    return Vec::new();
+  };
+
+  let Some(text) = s.diff.state.line_text(file, at) else {
+    return Vec::new();
+  };
+
+  find.marks(theme, &DiffPanel::site(file, at), text, &(0..text.len()))
+}
+
 pub(crate) fn menu_button(
   theme: &Theme,
   key: &str,
@@ -498,6 +611,40 @@ pub(crate) fn menu_button(
         .min_w(0.0),
     )
     .child(icon(&glyph::CHEVRON_DOWN, 14.0).color(color))
+}
+
+fn options(s: &mut State, path: &str, at: PointerPress, tx: &mut Tx) {
+  let Some(target) = s.changed(path) else {
+    return;
+  };
+
+  let editor = s.editor();
+
+  let relative = path.to_owned();
+
+  let menu = editor
+    .map_or_else(PopupMenu::new, |editor| {
+      PopupMenu::new()
+        .item(PopupItem::new("open", format!("Open in {}", editor.name())))
+    })
+    .item(PopupItem::new("reveal", "Reveal in Finder"))
+    .separator()
+    .item(PopupItem::new("full", "Copy path"))
+    .item(PopupItem::new("relative", "Copy relative path"));
+
+  tx.popup_menu(menu, at, move |_: &mut State, picked, tx| match picked {
+    Some("full") => tx.copy(target.path.to_string()),
+    Some("open") => {
+      if let Some(editor) = editor {
+        editor.open(&target);
+      }
+    }
+    Some("relative") => tx.copy(relative.clone()),
+    Some("reveal") => {
+      tx.reveal_path(&target.path).ok();
+    }
+    _ => {}
+  });
 }
 
 fn scope(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
@@ -614,7 +761,6 @@ fn toolbar(
 
   let (additions, deletions) =
     s.diff
-      .state
       .files()
       .iter()
       .fold((0, 0), |(additions, deletions), file| {
@@ -632,6 +778,12 @@ fn toolbar(
   };
 
   let wrap = s.preferences.wrap;
+
+  let tests = s.diff.tests();
+
+  let test_files = s.preferences.test_files;
+
+  let file_tree = s.preferences.file_tree;
 
   let layout = |key: &str, glyph: &'static Icon, help: &str, split: bool| {
     let on = s.preferences.split == split;
@@ -656,18 +808,12 @@ fn toolbar(
       })
   };
 
-  row()
-    .key("inspector-toolbar")
-    .w_full()
+  let controls = row()
     .h(BAR)
-    .px(space::SPACE_2)
+    .grow(1.0)
     .gap(space::SPACE_1)
     .center_y()
-    .child(scope(s, theme, thread, now))
-    .children(
-      (s.diff_scope(thread) == Scope::Changes).then(|| base(s, theme, thread)),
-    )
-    .child(el().grow(1.0))
+    .justify_end()
     .children(loaded.then(|| {
       row()
         .key("inspector-stat")
@@ -747,6 +893,61 @@ fn toolbar(
         s.refresh();
       }),
     )
+    .children((loaded && tests > 0).then(|| {
+      tool(
+        theme,
+        "inspector-tests",
+        &glyph::FLASK_OFF,
+        &match test_files {
+          Visibility::Hidden => format!(
+            "Show {}",
+            Count::new(tests, "hidden test file", "hidden test files"),
+          ),
+          Visibility::Shown => "Hide test files".into(),
+        },
+        test_files == Visibility::Hidden,
+      )
+      .on_press(move |s: &mut State| s.show_test_files(test_files.toggle()))
+    }))
+    .children((loaded && !s.diff.state.files().is_empty()).then(|| {
+      tool(
+        theme,
+        "inspector-tree",
+        &glyph::FOLDER_TREE,
+        if file_tree == Visibility::Shown {
+          "Hide file tree"
+        } else {
+          "Show file tree"
+        },
+        file_tree == Visibility::Shown,
+      )
+      .on_press(|s: &mut State| {
+        s.preferences.file_tree = s.preferences.file_tree.toggle();
+      })
+    }));
+
+  row()
+    .key("inspector-toolbar")
+    .w_full()
+    .min_h(BAR)
+    .px(space::SPACE_2)
+    .gap(space::SPACE_1)
+    .center_y()
+    .flex_wrap()
+    .child(
+      row()
+        .h(BAR)
+        .gap(space::SPACE_1)
+        .center_y()
+        .min_w(0.0)
+        .shrink()
+        .child(scope(s, theme, thread, now))
+        .children(
+          (s.diff_scope(thread) == Scope::Changes)
+            .then(|| base(s, theme, thread)),
+        ),
+    )
+    .child(controls)
 }
 
 pub(crate) fn shortcut(s: &mut State, letter: &str, tx: &mut Tx) -> bool {
@@ -754,6 +955,21 @@ pub(crate) fn shortcut(s: &mut State, letter: &str, tx: &mut Tx) -> bool {
     .into_iter()
     .find(|(_, _, key, _)| key.eq_ignore_ascii_case(letter))
     .is_some_and(|(id, ..)| launch(s, id, tx))
+}
+
+fn status(
+  theme: &Theme,
+  status: FileStatus,
+) -> (&'static Icon, Color, &'static str) {
+  let p = theme.palette;
+
+  match status {
+    FileStatus::Added => (&glyph::FILE_PLUS, p.diff_add, "Added"),
+    FileStatus::Deleted => (&glyph::FILE_MINUS, p.diff_del, "Deleted"),
+    FileStatus::Copied | FileStatus::Modified | FileStatus::Renamed => {
+      (&glyph::FILE_DIFF, p.ink_secondary, "Modified")
+    }
+  }
 }
 
 fn tab(theme: &Theme) -> El {
@@ -788,6 +1004,84 @@ fn tab(theme: &Theme) -> El {
         .on_press(|s: &mut State| s.diff.tab = Visibility::Hidden),
     )
     .child(text("Diff").font(typography::CAPTION).color(p.ink))
+}
+
+fn tree(s: &State, theme: &Theme, width: f32) -> El {
+  let p = theme.palette;
+
+  let theme = *theme;
+
+  let (fold, fold_help) = if s.diff.unfolded() {
+    (&glyph::CHEVRONS_DOWN_UP, "Collapse all folders")
+  } else {
+    (&glyph::CHEVRONS_UP_DOWN, "Expand all folders")
+  };
+
+  row()
+    .key("inspector-tree-pane")
+    .h_full()
+    .min_h(0.0)
+    .child(el().w(1.0).h_full().fill(p.line))
+    .child(
+      col()
+        .w(width)
+        .h_full()
+        .min_h(0.0)
+        .pt(space::SPACE_3)
+        .child(
+          row()
+            .w_full()
+            .h(FILE)
+            .pl(space::SPACE_3)
+            .pr(space::SPACE_2)
+            .gap(space::SPACE_1)
+            .center_y()
+            .child(text("Files").font(typography::LABEL).color(p.ink).grow(1.0))
+            .child(
+              text(s.diff.state.files().len().to_string())
+                .key("inspector-tree-count")
+                .font(STAT)
+                .color(p.ink_tertiary),
+            )
+            .children((!s.diff.folders().is_empty()).then(|| {
+              icon_button::icon_button(
+                &theme,
+                "inspector-tree-fold",
+                fold,
+                24.0,
+                fold_help,
+              )
+              .on_press(|s: &mut State| s.diff.toggle_folders())
+            })),
+        )
+        .child(
+          Tree::new(
+            |s: &State| &s.diff.tree,
+            |s: &mut State| &mut s.diff.tree,
+            FileNode::label,
+          )
+          .row(move |node, row| match node.data {
+            Some(status) => {
+              let (glyph, color, _) = self::status(&theme, status);
+
+              TreeItem::new(node.name.clone())
+                .icon(glyph)
+                .icon_color(color)
+            }
+            None => TreeItem::file(node, row),
+          })
+          .open_on_click(true)
+          .on_open(|s: &mut State, path, tx| s.diff.jump(path, tx))
+          .style(
+            TreeStyle::from_kit(theme.kit)
+              .chevron_only_folders(true)
+              .label(typography::CAPTION, p.ink, p.ink),
+          )
+          .name("Files")
+          .build(s, theme.kit)
+          .grow(1.0),
+        ),
+    )
 }
 
 pub(crate) fn totals(changes: &[FileChange]) -> (u64, u64) {

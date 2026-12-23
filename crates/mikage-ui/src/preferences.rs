@@ -8,6 +8,7 @@ pub(crate) struct Preferences {
   pub(crate) dark_theme: String,
   pub(crate) details: Visibility,
   pub(crate) editor: Option<String>,
+  pub(crate) file_tree: Visibility,
   pub(crate) follow_up: FollowUp,
   pub(crate) grouping: Grouping,
   pub(crate) ignore_whitespace: bool,
@@ -21,6 +22,7 @@ pub(crate) struct Preferences {
   pub(crate) sidebar: Visibility,
   pub(crate) sidebar_width: f32,
   pub(crate) split: bool,
+  pub(crate) test_files: Visibility,
   pub(crate) wrap: bool,
 }
 
@@ -39,6 +41,7 @@ impl Default for Preferences {
       dark_theme: Gallery::INK.into(),
       details: Visibility::Shown,
       editor: None,
+      file_tree: Visibility::Hidden,
       follow_up: FollowUp::Steer,
       grouping: Grouping::Project,
       ignore_whitespace: true,
@@ -52,6 +55,7 @@ impl Default for Preferences {
       sidebar: Visibility::Shown,
       sidebar_width: sidebar::WIDTH,
       split: false,
+      test_files: Visibility::Shown,
       wrap: true,
     }
   }
@@ -119,6 +123,7 @@ mod tests {
       dark_theme: "foo".into(),
       details: Visibility::Hidden,
       editor: Some("Zed".into()),
+      file_tree: Visibility::Shown,
       follow_up: FollowUp::Queue,
       grouping: Grouping::Flat,
       ignore_whitespace: false,
@@ -140,6 +145,7 @@ mod tests {
       sidebar: Visibility::Hidden,
       sidebar_width: 300.0,
       split: true,
+      test_files: Visibility::Hidden,
       wrap: false,
     };
 
@@ -156,6 +162,7 @@ mod tests {
           "dark-theme": "foo",
           "details": "hidden",
           "editor": "Zed",
+          "file-tree": "shown",
           "follow-up": "queue",
           "grouping": "flat",
           "ignore-whitespace": false,
@@ -175,6 +182,7 @@ mod tests {
           "sidebar": "hidden",
           "sidebar-width": 300.0,
           "split": true,
+          "test-files": "hidden",
           "wrap": false
         }
       "#},

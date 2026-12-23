@@ -6,8 +6,9 @@ Nothing an agent does reaches your own files until you say so.
    <!-- until: thread -->
 2. Press **Changes**, in the details on the right, to see what it did.
    <!-- until: diff -->
-3. Click a file to read its changes. Then close the panel, with the button at
-   its top right, and press **Commit, push & PR**. <!-- until: commit -->
+3. Click the arrow beside a file to read its changes. Then close the panel, with
+   the button at its top right, and press **Commit, push & PR**.
+   <!-- until: commit -->
 4. You're done with this one, so settle it: point at the thread in the sidebar
    and press the check mark. <!-- until: close-thread -->
 5. Read, keep, settle. A tidy sidebar is a calm sidebar.
