@@ -383,7 +383,7 @@ pub fn run() {
     poll: Some(State::poll),
     scenes: scene::SCENES,
     setup: Some(State::setup),
-    ..AppSpec::new("mikage", (1200.0, 800.0), State::new, view::view)
+    ..AppSpec::new(State::NAME, (1200.0, 800.0), State::new, view::view)
   })
   .on_key_capture(view::key)
   .on_ready(|_| {

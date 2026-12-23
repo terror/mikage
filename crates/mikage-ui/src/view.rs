@@ -3909,6 +3909,29 @@ mod tests {
   }
 
   #[test]
+  fn window_title() {
+    #[track_caller]
+    fn case(app: &TestApp, expected: &str) {
+      assert_eq!(app.state().title(), expected);
+    }
+
+    let mut app = TestApp::scene(scene::demo);
+
+    app.poll().requests([Request::Command(Command::Machine)]);
+
+    assert_eq!(
+      app.runtime.window_title(),
+      Some("mikage / Port sidebar to SplitView"),
+    );
+
+    case(app.press("inbox"), "Inbox");
+
+    case(app.press("automations"), "Scheduled");
+
+    case(app.press("new-thread"), "mikage");
+  }
+
+  #[test]
   fn tool_detail() {
     let mut state = State::new();
 
