@@ -36,7 +36,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     .w_full()
     .radius(radius::XL)
     .fill(p.surface_float)
-    .elevate(&shadow::float(theme.dark))
+    .elevate(&shadow::float(theme.palette))
     .motion(motion::REFLOW);
 
   if !cfg!(target_arch = "wasm32") {
@@ -561,7 +561,7 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
           .pb(OVERLAP + space::SPACE_1)
           .corners([radius::XL, radius::XL, 0.0, 0.0])
           .fill(p.surface_raised)
-          .elevate(&shadow::pop(theme.dark))
+          .elevate(&shadow::pop(theme.palette))
           .children(rows)
           .children(empty),
       ),
@@ -804,7 +804,7 @@ fn question(s: &State, theme: &Theme) -> Option<El> {
           .pb(OVERLAP)
           .corners([radius::XL, radius::XL, 0.0, 0.0])
           .fill(p.surface_raised)
-          .elevate(&shadow::pop(theme.dark))
+          .elevate(&shadow::pop(theme.palette))
           .child(approval::question(s, theme, id, approval, false)),
       ),
   )

@@ -5,6 +5,7 @@ use super::*;
 pub(crate) struct Preferences {
   pub(crate) appearance: Appearance,
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
+  pub(crate) dark_theme: String,
   pub(crate) details: Visibility,
   pub(crate) editor: Option<String>,
   pub(crate) follow_up: FollowUp,
@@ -12,6 +13,7 @@ pub(crate) struct Preferences {
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) light_theme: String,
   pub(crate) project_scope: Option<ProjectId>,
   pub(crate) scope: Scope,
   pub(crate) scopes: BTreeMap<ThreadId, Scope>,
@@ -34,6 +36,7 @@ impl Default for Preferences {
     Self {
       appearance: Appearance::System,
       collapsed_projects: BTreeSet::new(),
+      dark_theme: Gallery::INK.into(),
       details: Visibility::Shown,
       editor: None,
       follow_up: FollowUp::Steer,
@@ -41,6 +44,7 @@ impl Default for Preferences {
       ignore_whitespace: true,
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
+      light_theme: Gallery::INK.into(),
       project_scope: None,
       scope: Scope::default(),
       scopes: BTreeMap::new(),
@@ -64,6 +68,20 @@ impl Preferences {
 
   pub(crate) fn scope(&self, thread: ThreadId) -> Scope {
     self.scopes.get(&thread).copied().unwrap_or(self.scope)
+  }
+
+  pub(crate) fn theme(&self, tone: Tone) -> &str {
+    match tone {
+      Tone::Dark => &self.dark_theme,
+      Tone::Light => &self.light_theme,
+    }
+  }
+
+  pub(crate) fn theme_mut(&mut self, tone: Tone) -> &mut String {
+    match tone {
+      Tone::Dark => &mut self.dark_theme,
+      Tone::Light => &mut self.light_theme,
+    }
   }
 }
 
@@ -98,6 +116,7 @@ mod tests {
         .parse()
         .unwrap()]
       .into(),
+      dark_theme: "foo".into(),
       details: Visibility::Hidden,
       editor: Some("Zed".into()),
       follow_up: FollowUp::Queue,
@@ -105,6 +124,7 @@ mod tests {
       ignore_whitespace: false,
       inspector: Visibility::Shown,
       inspector_width: 400.0,
+      light_theme: "bar.json".into(),
       project_scope: Some(
         "00000000-0000-0000-0000-000000000003".parse().unwrap(),
       ),
@@ -133,6 +153,7 @@ mod tests {
           "collapsed-projects": [
             "00000000-0000-0000-0000-000000000002"
           ],
+          "dark-theme": "foo",
           "details": "hidden",
           "editor": "Zed",
           "follow-up": "queue",
@@ -140,6 +161,7 @@ mod tests {
           "ignore-whitespace": false,
           "inspector": "shown",
           "inspector-width": 400.0,
+          "light-theme": "bar.json",
           "project-scope": "00000000-0000-0000-0000-000000000003",
           "scope": "latest",
           "scopes": {

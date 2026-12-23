@@ -39,7 +39,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 32] = [
+  pub(crate) const ALL: [Self; 33] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -66,6 +66,7 @@ impl Action {
     Self::OpenUsage,
     Self::OpenSettings,
     Self::Page(Page::Appearance),
+    Self::Page(Page::Theme),
     Self::ToggleDetails,
     Self::ToggleInspector,
     Self::ToggleTerminal,
@@ -164,7 +165,7 @@ impl Action {
       | Self::OpenInbox
       | Self::OpenSettings
       | Self::OpenUsage
-      | Self::Page(Page::Appearance | Page::Projects)
+      | Self::Page(Page::Appearance | Page::Projects | Page::Theme)
       | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
       Self::CopyBranch => data.is_some_and(|thread| thread.branch.is_some()),
@@ -385,6 +386,10 @@ impl Action {
       ),
       Self::Page(Page::Snooze) => {
         ActionSpec::new(Area::Threads, &glyph::CLOCK, "Snooze thread")
+      }
+      Self::Page(Page::Theme) => {
+        ActionSpec::new(Area::General, &glyph::PALETTE, "Change theme")
+          .chords(const { &[Chord::command('a').alt()] })
       }
       Self::PinThread => {
         ActionSpec::new(Area::Threads, &glyph::PIN, "Pin thread")

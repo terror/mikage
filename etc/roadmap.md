@@ -923,7 +923,7 @@ cost.
   [Layout widths](parity.md#appearance-and-themes), [Restore device defaults](parity.md#settings-shell),
   [Settings search](parity.md#settings-shell),
   [Diagnostics](parity.md#maintenance-and-diagnostics), [Tools (MCP servers)](parity.md#agents-panes-brief).
-- Themes ([configuration](configuration.md#milestones) C10): [Theme gallery](parity.md#appearance-and-themes) and
+- Themes ([configuration](configuration.md#milestones) C10): the rest of the [Theme gallery](parity.md#appearance-and-themes) and the
   [Theme editor](parity.md#appearance-and-themes) as `theme.*` setting keys, with the ink palette as the default.
 - Platform: [Thread scripting exit codes](parity.md#cli),
   [Server trace file and `trace summary`](parity.md#telemetry-privacy-and-diagnostics),

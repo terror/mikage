@@ -221,7 +221,9 @@ server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `h
 `find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `review`, `settings`,
-`slash`, `terminal`, `terminal-split` and `thinking`.
+`slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
+shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
+still takes its mode from `--theme dark` or `--theme light`.
 
 Server and storage
 ------------------
@@ -5124,10 +5126,10 @@ Behaviour:
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open inbox` (⌘0), `Open scheduled tasks`, `Open
-  usage` (⌘U), `Open settings` (⌘,), `Change appearance` (⌥⇧⌘A), `Toggle thread
+  usage` (⌘U), `Open settings` (⌘,), `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
-- `New thread in...`, `Copy other` and `Change appearance` end in a chevron and
+- `New thread in...`, `Copy other`, `Change appearance` and `Change theme` end in a chevron and
   open a page in the palette: the placeholder becomes `Search...`,
   `palette-back` replaces the search icon and the footer reads `Backspace Back`
   and `Esc Back`. `New thread in...` lists `Projects`: the current project
@@ -5137,6 +5139,12 @@ Behaviour:
   `Change appearance` offers `System`, `Light` and `Dark`, marking the
   `Current` one. Backspace on an empty query, Escape or
   `palette-back` return to the actions; ⌥⇧⌘A opens the appearance page directly.
+- `Change theme` lists every theme (`app.settings`) with two swatches, its canvas
+  and accent, marking the `Current` one, and ⌥⌘A opens it directly. While light and
+  dark mode share a theme it is one list, and choosing a theme sets it for every
+  mode it supports. While they differ it has two groups, `For light mode` and `For
+  dark mode`, each listing the themes that support its mode and setting only that
+  mode.
 - Settings rows (`Editor` in General, `Color scheme` in Appearance), found by
   their name, their pane or `Settings`, open the settings dialog at that pane.
 - From 3 characters, `In messages` lists threads whose prompts or answers
@@ -5158,7 +5166,7 @@ Behaviour:
 - Up, Down and Enter choose; Escape, ⌘K or `palette-scrim` close it.
 
 Verify: `--scene palette`, `--scene palette-messages`, `--scene
-palette-projects`; UI script: ⌘K, type, Enter; ⌘K, type `copy other`, Enter;
+palette-projects`, `--scene palette-themes`; UI script: ⌘K, type, Enter; ⌘K, type `copy other`, Enter;
 ⌘K, type a word from an answer, Down to its row, Enter.
 
 Coverage:
@@ -5203,7 +5211,38 @@ Behaviour:
   switch `agents.keep-awake`, which sends `configure-settings` for all projects
   (`server.keep-awake`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
-  `appearance-dark` with previews; System follows macOS.
+  `appearance-dark` with previews; System follows macOS. `Themes`, under it, has a
+  card per theme, `theme-ID`, with a preview and a swatch for each mode the theme
+  supports: Ink (`ink`, the default), Mist, Moss, Clay, Paper (light only), Dusk
+  (dark only), then your own. `theme-ID-light` and `theme-ID-dark` on the card pick
+  the theme for that mode, and the chosen one has a check. Pressing the card picks it for
+  the mode in use, or for its only mode, and outlines the card in use. The app,
+  highlighted code and open terminals change at once.
+- `theme-add` (`Add theme`) picks a JSON file and copies it to `themes` beside
+  `settings.json`, whose `.json` files the app reads at launch in name order. It adds a
+  card but does not switch to it. The web demo has only the built-in themes. A file is one
+  theme for one mode:
+
+  ```json
+  {
+    "name": "Foo",
+    "appearance": "dark",
+    "canvas": "#1a1416",
+    "accent": "#e6c36a",
+    "colors": {"ink.secondary": "#b8a9ae"}
+  }
+  ```
+
+  `canvas` is the page and `accent` the primary button, focus ring, links and
+  selection; every other color is derived from them. `colors` is optional and sets
+  tokens from `etc/design/tokens.json` by name, as `#rrggbb` or `#rrggbbaa`. mikage
+  does not check the contrast of the ones it sets.
+- A theme file that does not load is skipped and shows ``failed to parse theme `PATH`: REASON``
+  or ``theme `PATH` sets an unknown color `TOKEN` ``; at launch only the first is shown.
+  Adding a file whose name belongs to a theme with another name shows ``another theme is
+  already saved at `PATH` ``; one with the same name replaces it. While Settings is open,
+  `error` sits at the top of its pane. A mode whose chosen theme is missing shows Ink
+  and keeps the choice.
 - While Settings or Usage is open, only its own keys and the General shortcuts
   act, with ⌘, and ⌘K; the rest do nothing until it closes.
 - Keybindings: read-only. Every palette action with a shortcut, under
@@ -5225,7 +5264,8 @@ Behaviour:
   clears a project's override.
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
-  them at launch: the color scheme, the editor (by name), the send shortcut, the follow-up behavior,
+  them at launch: the color scheme, the theme for each mode (`light-theme` and
+  `dark-theme`), the editor (by name), the send shortcut, the follow-up behavior,
   the sidebar grouping and its collapsed projects, whether the sidebar, thread
   details and diff panel are shown, the sidebar's
   and diff panel's widths (once a drag ends), and the diff panel's split, wrap
@@ -5235,7 +5275,7 @@ Behaviour:
   change. Scenes and the web demo
   keep settings in memory.
 
-Verify: `--scene settings`, `--scene keybindings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, ⌘B,
+Verify: `--scene settings`, `--scene themes`, `--scene keybindings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, ⌘B,
 ⌘,, tap `settings-appearance`, tap `appearance-light`;
 `settings.json` reads `"appearance": "light"`, `"sidebar": "hidden"` and
 `"sidebar-width": 320.0`, and the next launch opens light without the sidebar.
@@ -5243,7 +5283,7 @@ Verify: `--scene settings`, `--scene keybindings`, `--scene threads`; UI script:
 Coverage:
 
 - `tests/ui.rs::settings`
-- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`)
+- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`, a theme per mode)
 - `crates/mikage-ui/src/view.rs::focus` (keyboard)
 - `crates/mikage-ui/src/view.rs::inside` (clicks that miss a control)
 - `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
@@ -5251,6 +5291,9 @@ Coverage:
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::persist`
+- `crates/mikage-ui/src/theme.rs::contrast` (every built-in theme)
+- `crates/mikage-ui/src/theme/gallery.rs::files` (adding, loading and refusing
+  theme files)
 
 **`app.settings.archive`** Restore or delete archived threads.
 

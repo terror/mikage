@@ -70,6 +70,13 @@ pub(crate) enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display(
+    "invalid color `{color}`, expected `#rrggbb` or `#rrggbbaa`"
+  ))]
+  HexColor {
+    backtrace: Option<Backtrace>,
+    color: String,
+  },
   #[snafu(display("failed to write pasted file to `{path}`"))]
   PasteWrite {
     backtrace: Option<Backtrace>,
@@ -142,5 +149,22 @@ pub(crate) enum Error {
   ServerStart {
     backtrace: Option<Backtrace>,
     log: Utf8PathBuf,
+  },
+  #[snafu(display("failed to parse theme `{path}`: {source}"))]
+  ThemeParse {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: serde_json::Error,
+  },
+  #[snafu(display("theme `{path}` sets an unknown color `{role}`"))]
+  ThemeRole {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    role: String,
+  },
+  #[snafu(display("another theme is already saved at `{path}`"))]
+  ThemeTaken {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
   },
 }

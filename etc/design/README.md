@@ -137,7 +137,9 @@ Copy for common states:
 
 ## 4. Colour
 
-Every colour lives in `tokens.json` under `color.tokens` with a dark and a light value.
+Every colour of Ink, the default theme, lives in `tokens.json` under `color.tokens` with a dark
+and a light value, and this section describes it. Other themes keep the same tokens and roles but
+derive the values from a canvas and an accent (16.3).
 Translucent values are 8-digit hex authored for an sRGB blend over the surface beneath.
 
 ### 4.1 Grounds and surfaces (the ladder)
@@ -240,7 +242,8 @@ panel, the details sidebar and on edit rows in the transcript. Always use the re
 
 Code is coloured: `SyntaxTheme::from_kit` gives muted, familiar hues (violet keywords, green
 strings, orange numbers, teal types, blue functions, rose properties) at one lightness a step from
-the text, so contrast follows the theme; comments and punctuation stay grey. Inserted and deleted
+the text, so contrast follows the theme; comments and punctuation stay grey. Themes other than
+Ink lean each hue a fifth of the way to their accent. Inserted and deleted
 tokens use `diff.add` and `diff.del` **[ok]**.
 
 ## 5. Type
@@ -1263,6 +1266,11 @@ A window over the scrim, 40 from the top and bottom edges and at least 40 from t
 most 1280 wide and centred, `radius-xl`: a 240 nav on `bg.sidebar`, a 1pt seam, then the
 48 header ("Settings / PANE" and close) over the pane, whose content column is at most 848.
 
+Appearance shows the colour scheme cards over the theme cards. A theme card is 186 wide, four to a
+row: an 84-tall preview split between the modes the theme supports, its name with a swatch per mode
+(the canvas with the accent in the middle), and a chip per mode with a check when chosen. The card
+in use has a 2pt `focus` outline.
+
 ### 10.9 Launch
 
 Until the app has connected and applied the replay it shows no sidebar and no empty state, so it
@@ -1361,7 +1369,9 @@ the tooltip.
 - **Non-text contrast.** The focus ring (`focus`) is at least 4.4:1 against every surface.
   Status glyphs differ by shape, not only colour. `ink.disabled` is only for disabled controls.
 - **The contrast test.** `theme::tests::contrast` computes the WCAG ratio for every text token on
-  every surface token and fails under 4.5. Any palette change must keep it green.
+  every surface token, and hovered and selected rows, for every built-in theme and mode, and fails
+  under 4.5. It also checks syntax hues on the page and `on-primary` on `primary`. Any palette
+  change must keep it green. Colours a theme file sets itself are not checked.
 - **Never colour alone.** Status has a glyph and a word; diffs have `+` and `−` gutters;
   approve and reject differ by fill, order and words.
 - **Focus.** Keyboard focus shows a 2pt `focus` ring with 2pt offset and matching radius
@@ -1434,10 +1444,18 @@ in its top-level `use` block so child modules inherit them with `use super::*`.
 ```
 crates/mikage-ui/src/
   theme.rs                     Theme, mod declarations, tests
+  theme/gallery.rs             Gallery: the built-in themes and the ones read from files
+  theme/skin.rs                Skin: a named theme, with a Look per mode it supports
+  theme/look.rs                Look: the Palette, Kit, syntax and terminal colours of one mode
+  theme/seed.rs                Seed: derives a Palette from a canvas, an accent and overrides
+  theme/theme_file.rs          ThemeFile: a theme as JSON, with HexColor for its colours
+  theme/tone.rs                Tone: dark or light
   theme/swatch.rs              Swatch { dark, light }
   theme/color.rs               one Swatch const per colour token, and ALL
-  theme/palette.rs             Palette: every colour for one appearance, cached
-  theme/kit.rs                 the rune_kit::Kit built from a Palette, cached
+  theme/palette.rs             Palette: every colour for one mode
+  theme/kit.rs                 the rune_kit::Kit built from a Palette
+  theme/syntax.rs              the SyntaxTheme built from a Palette
+  theme/ansi.rs                the terminal colours built from a Palette
   theme/typography.rs          one TextStyle const per type style
   theme/space.rs               one f32 const per spacing token
   theme/radius.rs              one f32 const per radius token
@@ -1457,8 +1475,16 @@ crates/mikage-ui/src/
 
 ### 16.3 Theme
 
-The theme is built in one direction, once per appearance: `tokens.json` → `color` consts →
-`Palette` → `Kit` → `Theme`. Views take `&Theme` and never resolve a colour themselves.
+A theme (`Skin`) has a `Look` for each mode it supports, built once and kept for the life of the
+app. Each is built in one direction: a `Palette`, then the `Kit`, syntax and terminal colours made
+from it. The palette is Ink's, `tokens.json` → `color` consts → `Palette`, or one derived by `Seed`
+from a canvas and an accent. `Theme` borrows the look for the mode in use, so choosing another
+theme takes effect on the next frame. Views take `&Theme` and never resolve a colour themselves.
+
+`Seed` steps the surfaces from the canvas in OKLab, tints the inks with the canvas's hue, and
+makes `primary`, `focus`, `link` and `selection` from the accent. `blush`, `danger` and the diff
+hues keep their meaning in every theme. Each text colour is moved until it is readable on
+every surface and on a selected row. A theme's `colors` then replace single tokens by name.
 
 Token names map to Rust names mechanically: drop the family prefix where Rust already has one,
 replace `.` and `-` with `_`, and upper-case consts (`ink.secondary` → `color::INK_SECONDARY`
@@ -1467,7 +1493,7 @@ and `Palette::ink_secondary`; `space-2.5` → `space::SPACE_2_5`; `radius-lg` �
 
 `color.rs` holds one `Swatch { dark, light }` per token, packed `0xRRGGBBAA` with the same
 values as `tokens.json`, plus `ALL`, pairing each with its token name for the sync test.
-`Palette` has one `Color` field per token (four shown) and resolves each appearance once:
+`Palette` has one `Color` field per token, and the `Tone` it is for (four colours shown):
 
 ```rust
 #[derive(Debug)]
@@ -1476,34 +1502,27 @@ pub(crate) struct Palette {
   pub(crate) bg_sidebar: Color,
   pub(crate) ink: Color,
   pub(crate) ink_secondary: Color,
+  pub(crate) tone: Tone,
 }
 
 impl Palette {
-  pub(crate) fn get(dark: bool) -> &'static Self {
-    static DARK: OnceLock<Palette> = OnceLock::new();
-    static LIGHT: OnceLock<Palette> = OnceLock::new();
-
-    (if dark { &DARK } else { &LIGHT }).get_or_init(|| Self::new(dark))
-  }
-
-  fn new(dark: bool) -> Self {
+  pub(crate) fn tokens(tone: Tone) -> Self {
     Self {
-      bg_page: color::BG_PAGE.resolve(dark),
-      bg_sidebar: color::BG_SIDEBAR.resolve(dark),
-      ink: color::INK.resolve(dark),
-      ink_secondary: color::INK_SECONDARY.resolve(dark),
+      bg_page: color::BG_PAGE.resolve(tone.dark()),
+      bg_sidebar: color::BG_SIDEBAR.resolve(tone.dark()),
+      ink: color::INK.resolve(tone.dark()),
+      ink_secondary: color::INK_SECONDARY.resolve(tone.dark()),
+      tone,
     }
   }
 }
 ```
 
-`kit::get(dark)` caches a `Kit` the same way, built from the palette so rune-kit widgets paint
+`kit::build` makes a `Kit` from the palette so rune-kit widgets paint
 with mikage's roles and no blue default survives:
 
 ```rust
-fn build(dark: bool) -> Kit {
-  let p = Palette::get(dark);
-
+pub(crate) fn build(p: &Palette) -> Kit {
   let mut kit = Kit::from_palette_focus(
     PaletteSeed {
       accent: p.ink,
@@ -1519,9 +1538,9 @@ fn build(dark: bool) -> Kit {
     (p.line, p.focus, p.line_strong);
   (c.hover, c.pressed, c.scrim) = (p.fill_hover, p.fill_press, p.scrim);
 
-  kit.elevation.floating = shadow::pop(dark).to_vec();
-  kit.elevation.overlay = shadow::overlay(dark).to_vec();
-  kit.elevation.raised = shadow::float(dark).to_vec();
+  kit.elevation.floating = shadow::pop(p).to_vec();
+  kit.elevation.overlay = shadow::overlay(p).to_vec();
+  kit.elevation.raised = shadow::float(p).to_vec();
   kit.motion.hover = Some((Anim::INSTANT, Anim::INSTANT));
   kit.motion.overlay = motion::SNAP;
   kit.radius = Radius {
@@ -1537,29 +1556,24 @@ fn build(dark: bool) -> Kit {
 ```
 
 Point `c.info`, `roles.link`, `roles.added` and `roles.removed` at ink the same way. `Theme`
-is then four plain fields:
+is then six plain fields:
 
 ```rust
 #[derive(Clone, Copy)]
 pub(crate) struct Theme {
+  pub(crate) ansi: &'static Ansi,
   pub(crate) dark: bool,
   pub(crate) kit: &'static Kit,
   pub(crate) palette: &'static Palette,
   pub(crate) reduced_motion: bool,
+  pub(crate) syntax: &'static SyntaxTheme,
 }
 
 impl Theme {
-  pub(crate) fn from_cx<S>(cx: &Cx<S>) -> Self {
-    Self::new(cx.system_dark(), cx.is_reduced_motion())
-  }
+  pub(crate) fn from_cx(cx: &Cx<State>, s: &State) -> Self {
+    let tone = Tone::of(s.preferences.appearance.dark(cx.system_dark()));
 
-  pub(crate) fn new(dark: bool, reduced_motion: bool) -> Self {
-    Self {
-      dark,
-      kit: kit::get(dark),
-      palette: Palette::get(dark),
-      reduced_motion,
-    }
+    Self::new(s.look(tone), cx.is_reduced_motion())
   }
 }
 ```
@@ -1592,7 +1606,7 @@ impl Elevate for El {
 }
 ```
 
-so a view writes `.elevate(&shadow::float(theme.dark))`. `well` is `ring` with `inset: true`.
+so a view writes `.elevate(&shadow::float(theme.palette))`. `well` is `ring` with `inset: true`.
 
 `theme/motion.rs` re-exports rune's zero-bounce `SNAP`, `SETTLE`, `REFLOW` and `GLIDE`, and
 defines the rest, including the approval's face swap:
@@ -1650,14 +1664,16 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
   and asserts every colour, type, spacing, radius, shadow and motion token equals its Rust
   constant, and that no constant is missing from the file. Shadow strings go through
   `rune_kit::css::box_shadows` and compare to the arrays, ignoring empty layers.
-- `theme::tests::contrast` checks every text token on every surface at 4.5:1 (section 13).
+- `theme::tests::contrast` checks every text token on every surface at 4.5:1, for every built-in
+  theme (section 13).
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
   `question-answered`, `failed`, `limited`,
   `offline`, `inbox`, `automations`, `automations-picker`, `loading`, `no-projects`, `palette`, `inspector`, `review`, `launcher`, `worklog`,
   `picker`, `picker-setup`,
-  `sidebar` (grouped, one project collapsed) and `sidebar-flat`.
-  Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.
+  `sidebar` (grouped, one project collapsed), `sidebar-flat`, `themes` and `palette-themes`.
+  Check them with `mikage --snap out.png --scene NAME --theme dark --settle`, and with
+  `MIKAGE_THEME=moss`, or another built-in theme, to see one under that theme.
 - Headless tests drive components by key (`runtime.find("approval-{id}/allow-once")`) and assert
   state changes, never pixels.
 

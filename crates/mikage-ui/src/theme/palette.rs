@@ -2,22 +2,24 @@ use super::*;
 
 macro_rules! palette {
   { $($field:ident: $swatch:expr,)* } => {
-    #[derive(Debug)]
+    #[derive(Clone, Copy, Debug, Hash)]
     pub(crate) struct Palette {
       $(pub(crate) $field: Color,)*
+      pub(crate) tone: Tone,
     }
 
     impl Palette {
-      pub(crate) fn get(dark: bool) -> &'static Self {
-        static DARK: OnceLock<Palette> = OnceLock::new();
-        static LIGHT: OnceLock<Palette> = OnceLock::new();
-
-        (if dark { &DARK } else { &LIGHT }).get_or_init(|| Self::new(dark))
+      pub(crate) fn role(&mut self, token: &str) -> Option<&mut Color> {
+        match token.replace(['.', '-'], "_").as_str() {
+          $(stringify!($field) => Some(&mut self.$field),)*
+          _ => None,
+        }
       }
 
-      fn new(dark: bool) -> Self {
+      pub(crate) fn tokens(tone: Tone) -> Self {
         Self {
-          $($field: $swatch.resolve(dark),)*
+          $($field: $swatch.resolve(tone.dark()),)*
+          tone,
         }
       }
     }

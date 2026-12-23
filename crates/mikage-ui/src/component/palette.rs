@@ -44,6 +44,13 @@ fn footer(theme: &Theme, page: Option<Page>) -> El {
 }
 
 fn group(page: Option<Page>, entry: &Entry) -> &'static str {
+  if let Entry::Theme(_, Some(tone)) = entry {
+    return match tone {
+      Tone::Dark => "For dark mode",
+      Tone::Light => "For light mode",
+    };
+  }
+
   if let Some(page) = page {
     return page.name();
   }
@@ -52,7 +59,8 @@ fn group(page: Option<Page>, entry: &Entry) -> &'static str {
     Entry::Action(_)
     | Entry::Appearance(_)
     | Entry::Create
-    | Entry::Snooze(_) => "Actions",
+    | Entry::Snooze(_)
+    | Entry::Theme(..) => "Actions",
     Entry::Message(_) => "In messages",
     Entry::Project(_) | Entry::Scope(_) | Entry::Scratch => "Projects",
     Entry::Setting(_) => "Settings",
@@ -71,7 +79,8 @@ fn row_height(page: Option<Page>, entry: &Entry) -> f32 {
     | Entry::Scope(_)
     | Entry::Scratch
     | Entry::Setting(_)
-    | Entry::Snooze(_) => 32.0,
+    | Entry::Snooze(_)
+    | Entry::Theme(..) => 32.0,
   }
 }
 
@@ -240,6 +249,36 @@ fn item(
         Vec::new(),
       )
     }
+    Entry::Theme(ref id, tone) => {
+      let skin = s.gallery.skin(id);
+
+      let shown = tone.unwrap_or(p.tone);
+
+      let current = (s.theme(shown).id == *id).then(|| {
+        text("Current")
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+      });
+
+      (
+        None,
+        skin.map_or_else(String::new, |skin| skin.name.clone()),
+        None,
+        None,
+        Some(
+          row()
+            .gap(space::SPACE_2_5)
+            .center_y()
+            .children(current)
+            .children(
+              skin
+                .and_then(|skin| skin.sample(shown))
+                .map(|look| themes::swatches(theme, look)),
+            ),
+        ),
+        Vec::new(),
+      )
+    }
     Entry::Thread(id, status) => {
       let position = (0..9).find(|n| s.numbered(*n) == Some(id));
 
@@ -307,6 +346,7 @@ fn item(
     | Entry::Scratch
     | Entry::Setting(_)
     | Entry::Snooze(_)
+    | Entry::Theme(..)
     | Entry::Thread(..) => None,
   };
 
@@ -495,7 +535,7 @@ pub(crate) fn palette(
     .radius(radius::XL)
     .clip_x()
     .fill(p.surface_float)
-    .elevate(&shadow::overlay(theme.dark))
+    .elevate(&shadow::overlay(theme.palette))
     .pin(
       Some(((width - card_width) / 2.0).max(0.0)),
       Some(top),

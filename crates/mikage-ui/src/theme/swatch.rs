@@ -23,7 +23,7 @@ impl Swatch {
   }
 }
 
-fn composite(top: u32, bottom: u32) -> u32 {
+pub(crate) fn composite(top: u32, bottom: u32) -> u32 {
   let [r, g, b, a] = top.to_be_bytes();
 
   let [br, bg, bb, _] = bottom.to_be_bytes();

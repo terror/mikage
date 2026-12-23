@@ -11,5 +11,6 @@ pub(crate) enum Entry {
   Scratch,
   Setting(Pane),
   Snooze(Timestamp),
+  Theme(String, Option<Tone>),
   Thread(ThreadId, Status),
 }

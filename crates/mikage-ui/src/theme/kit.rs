@@ -1,15 +1,6 @@
 use super::*;
 
-pub(crate) fn get(dark: bool) -> &'static Kit {
-  static DARK: OnceLock<Kit> = OnceLock::new();
-  static LIGHT: OnceLock<Kit> = OnceLock::new();
-
-  (if dark { &DARK } else { &LIGHT }).get_or_init(|| build(dark))
-}
-
-fn build(dark: bool) -> Kit {
-  let p = Palette::get(dark);
-
+pub(crate) fn build(p: &Palette) -> Kit {
   let mut kit = Kit::from_palette_focus(
     PaletteSeed {
       accent: p.ink,
@@ -31,9 +22,9 @@ fn build(dark: bool) -> Kit {
   kit.roles.added = Some(p.ink);
   kit.roles.link = Some(p.ink);
   kit.roles.removed = Some(p.ink_tertiary);
-  kit.elevation.floating = shadow::pop(dark).to_vec();
-  kit.elevation.overlay = shadow::overlay(dark).to_vec();
-  kit.elevation.raised = shadow::float(dark).to_vec();
+  kit.elevation.floating = shadow::pop(p).to_vec();
+  kit.elevation.overlay = shadow::overlay(p).to_vec();
+  kit.elevation.raised = shadow::float(p).to_vec();
   kit.motion.hover = Some((Anim::INSTANT, Anim::INSTANT));
   kit.motion.overlay = motion::SNAP;
   kit.radius = rune_kit::Radius {

@@ -316,7 +316,7 @@ pub(crate) fn inspector(
         })
         .fold_row(FoldRow::LineInfo)
         .look(look(&theme))
-        .syntax_theme(syntax::get(theme.dark))
+        .syntax_theme(*theme.syntax)
         .build(s, theme.kit),
       )
   };

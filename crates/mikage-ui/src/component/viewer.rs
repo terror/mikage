@@ -33,7 +33,7 @@ fn navigation(
   icon_button::icon_button(theme, key, glyph, NAVIGATION, help)
     .radius(radius::FULL)
     .fill(theme.palette.surface_float)
-    .elevate(&shadow::pop(theme.dark))
+    .elevate(&shadow::pop(theme.palette))
     .on_press(move |s: &mut State| s.step_viewer(forward))
 }
 
@@ -134,7 +134,7 @@ pub(crate) fn viewer(
     .min_w(MIN_WIDTH)
     .radius(radius::XL)
     .fill(p.surface_float)
-    .elevate(&shadow::overlay(theme.dark))
+    .elevate(&shadow::overlay(theme.palette))
     .child(
       col()
         .w_full()

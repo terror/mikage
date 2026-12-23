@@ -488,7 +488,11 @@ fn main(
     .min_h(0.0)
     .fill(theme.palette.bg_page)
     .child(header::header(s, theme, inset, narrow, docked))
-    .children(banner::banner(s, theme))
+    .children(
+      (!matches!(s.modal, Some(Modal::Settings(_))))
+        .then(|| banner::banner(s, theme))
+        .flatten(),
+    )
     .child(body(s, theme, now, height, narrow))
 }
 
@@ -602,7 +606,7 @@ fn typed(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
-  let theme = Theme::from_cx(cx, s.preferences.appearance);
+  let theme = Theme::from_cx(cx, s);
 
   cx.press_cursor(Cursor::Pointer);
 
@@ -759,7 +763,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             }),
           inspector::inspector(s, &theme, thread, 0.0, panel, now)
             .pin(None, Some(0.0), Some(0.0), Some(0.0))
-            .elevate(&shadow::pop(theme.dark))
+            .elevate(&shadow::pop(theme.palette))
             .transition(
               Transition::move_edge(Edge::Trailing)
                 .springs(motion::pair::GLIDE)
@@ -2088,6 +2092,42 @@ mod tests {
 
     assert!(app.state().palette.is_none());
 
+    app
+      .takes(
+        Key::Command('a'),
+        Mods {
+          alt: true,
+          cmd: true,
+          ..Mods::default()
+        },
+      )
+      .shown("palette-group-Change theme");
+
+    text(&mut app, "paper");
+
+    app.key(Key::Enter).command('k').shown("palette");
+
+    text(&mut app, "change theme");
+
+    app.key(Key::Enter).shown("palette-group-For light mode");
+
+    text(&mut app, "clay");
+
+    assert_eq!(
+      app.state().entries(),
+      [
+        Entry::Theme("clay".into(), Some(Tone::Light)),
+        Entry::Theme("clay".into(), Some(Tone::Dark)),
+      ],
+    );
+
+    app.key(Key::Down).key(Key::Enter);
+
+    assert_eq!(
+      Tone::ALL.map(|tone| app.state().theme(tone).name.as_str()),
+      ["Paper", "Clay"],
+    );
+
     app.command('k');
 
     text(&mut app, "copy other");
@@ -2181,6 +2221,8 @@ mod tests {
       .press("grouping-flat")
       .press("settings-appearance")
       .press("appearance-dark")
+      .press("theme-dusk")
+      .press("theme-moss-light")
       .press("settings-close");
 
     assert_eq!(app.state().modal, None);
@@ -2190,8 +2232,16 @@ mod tests {
         app.state().preferences.appearance,
         app.state().preferences.editor.as_deref(),
         app.state().preferences.grouping,
+        app.state().theme(Tone::Dark).name.as_str(),
+        app.state().theme(Tone::Light).name.as_str(),
       ),
-      (Appearance::Dark, Some("Bar"), Grouping::Flat),
+      (
+        Appearance::Dark,
+        Some("Bar"),
+        Grouping::Flat,
+        "Dusk",
+        "Moss",
+      ),
     );
   }
 

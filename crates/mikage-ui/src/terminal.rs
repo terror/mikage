@@ -75,9 +75,9 @@ impl Terminal {
     self.process(format!("{scroll}\x1b[3J").as_bytes());
   }
 
-  fn color(ink: Option<Ink>, dark: bool) -> Option<Color> {
+  fn color(ink: Option<Ink>, ansi: &Ansi) -> Option<Color> {
     match ink? {
-      Ink::Indexed(index) => Some(Self::indexed(index, dark)),
+      Ink::Indexed(index) => Some(Self::indexed(index, ansi)),
       Ink::Rgb(r, g, b) => Some(Color::srgba_u8(r, g, b, 255)),
     }
   }
@@ -194,9 +194,9 @@ impl Terminal {
     self.process(output.as_bytes());
   }
 
-  fn indexed(index: u8, dark: bool) -> Color {
-    if let Some(swatch) = theme::ansi::COLORS.get(usize::from(index)) {
-      return swatch.resolve(dark);
+  fn indexed(index: u8, ansi: &Ansi) -> Color {
+    if let Some(color) = ansi.colors.get(usize::from(index)) {
+      return *color;
     }
 
     if index >= 232 {
@@ -372,8 +372,6 @@ impl Terminal {
     theme: &Theme,
     focused: bool,
   ) -> (String, Vec<Span>) {
-    let dark = theme.dark;
-
     let Grid { cols, rows } = self.vt.size();
 
     let top = self.top();
@@ -386,7 +384,7 @@ impl Terminal {
       },
     );
 
-    let cursor_color = theme::ansi::CURSOR.resolve(dark);
+    let cursor_color = theme.ansi.cursor;
 
     let mut text = String::new();
 
@@ -607,8 +605,8 @@ impl Terminal {
     let p = theme.palette;
 
     let (fg, bg) = (
-      Self::color(cell.fg, theme.dark),
-      Self::color(cell.bg, theme.dark),
+      Self::color(cell.fg, theme.ansi),
+      Self::color(cell.bg, theme.ansi),
     );
 
     let (fg, bg) = if cell.inverse {
@@ -770,7 +768,7 @@ mod tests {
 
     wait(&mut terminal, &wakes, |terminal| {
       terminal
-        .render(&Theme::new(true, false), false)
+        .render(&Theme::new(gallery::ink(Tone::Dark), false), false)
         .0
         .lines()
         .any(|line| line == "foobar")
@@ -793,7 +791,9 @@ mod tests {
 
     assert_eq!(
       (
-        terminal.render(&Theme::new(true, false), false).0,
+        terminal
+          .render(&Theme::new(gallery::ink(Tone::Dark), false), false)
+          .0,
         terminal.selection,
         terminal.vt.history(),
         terminal.top(),
@@ -809,7 +809,12 @@ mod tests {
 
     other.clear();
 
-    assert_eq!(other.render(&Theme::new(true, false), false).0, "foo \n");
+    assert_eq!(
+      other
+        .render(&Theme::new(gallery::ink(Tone::Dark), false), false)
+        .0,
+      "foo \n"
+    );
   }
 
   #[test]
@@ -866,15 +871,18 @@ mod tests {
   #[test]
   fn indexed() {
     #[track_caller]
-    fn case(index: u8, dark: bool, expected: u32) {
-      assert_eq!(Terminal::indexed(index, dark), Color::srgba(expected));
+    fn case(index: u8, tone: Tone, expected: u32) {
+      assert_eq!(
+        Terminal::indexed(index, &Ansi::tokens(tone)),
+        Color::srgba(expected),
+      );
     }
 
-    case(1, true, 0xcd31_31ff);
-    case(2, false, 0x107c_10ff);
-    case(16, true, 0x0000_00ff);
-    case(196, true, 0xff00_00ff);
-    case(244, true, 0x8080_80ff);
+    case(1, Tone::Dark, 0xcd31_31ff);
+    case(2, Tone::Light, 0x107c_10ff);
+    case(16, Tone::Dark, 0x0000_00ff);
+    case(196, Tone::Dark, 0xff00_00ff);
+    case(244, Tone::Dark, 0x8080_80ff);
   }
 
   #[test]
@@ -959,14 +967,15 @@ mod tests {
       let (text, spans) = expected;
 
       assert_eq!(
-        terminal(output).render(&Theme::new(true, false), focused),
+        terminal(output)
+          .render(&Theme::new(gallery::ink(Tone::Dark), false), focused),
         (text.to_owned(), spans),
       );
     }
 
-    let theme = Theme::new(true, false);
+    let theme = Theme::new(gallery::ink(Tone::Dark), false);
 
-    let cursor = theme::ansi::CURSOR.resolve(true);
+    let cursor = theme.ansi.cursor;
 
     case(
       "foo\r\n\x1b[1;31mbar\x1b[0m baz\x1b[?25l",
@@ -1073,7 +1082,7 @@ mod tests {
       );
     }
 
-    let theme = Theme::new(true, false);
+    let theme = Theme::new(gallery::ink(Tone::Dark), false);
 
     let mut terminal = terminal("foo\r\nbar\r\nbaz\r\nqux");
 
@@ -1232,7 +1241,9 @@ mod tests {
 
     wait(&mut terminal, &wakes, Terminal::exited);
 
-    let output = terminal.render(&Theme::new(true, false), false).0;
+    let output = terminal
+      .render(&Theme::new(gallery::ink(Tone::Dark), false), false)
+      .0;
 
     assert!(output.lines().any(|line| line == "foobar"), "{output}");
   }

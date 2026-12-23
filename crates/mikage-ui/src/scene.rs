@@ -190,6 +190,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette", |s| detached(s, palette)),
   ("palette-messages", |s| detached(s, palette_messages)),
   ("palette-projects", |s| detached(s, palette_projects)),
+  ("palette-themes", |s| detached(s, palette_themes)),
   ("paused", |s| detached(s, paused)),
   ("permissions", |s| detached(s, permissions)),
   ("picker", |s| detached(s, picker)),
@@ -228,6 +229,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("terminal-close", |s| detached(s, terminal_close)),
   ("terminal-scrollback", |s| detached(s, terminal_scrollback)),
   ("terminal-split", |s| detached(s, terminal_split)),
+  ("themes", |s| detached(s, themes)),
   ("thinking", |s| detached(s, thinking)),
   ("threads", |s| detached(s, threads)),
   ("tool-diff", |s| detached(s, tool_diff)),
@@ -1209,6 +1211,19 @@ pub(crate) fn palette_projects(s: &mut State) {
 
   s.palette = Some(CommandPalette {
     page: Some(Page::Projects),
+    ..CommandPalette::default()
+  });
+}
+
+pub(crate) fn palette_themes(s: &mut State) {
+  themes(s);
+
+  s.modal = None;
+
+  s.choose_theme("paper", None);
+
+  s.palette = Some(CommandPalette {
+    page: Some(Page::Theme),
     ..CommandPalette::default()
   });
 }
@@ -2616,6 +2631,16 @@ fn stress_thread(s: &mut State) -> SessionId {
   s.error = Some(format!("{STRESS_WORD}: {}", STRESS_TITLES[7]));
 
   session
+}
+
+pub(crate) fn themes(s: &mut State) {
+  settings(s);
+
+  s.gallery.insert(Skin::new(
+    "my-theme.json",
+    "My theme",
+    [Look::new(&Seed::new(Tone::Dark, 0x1a14_16ff, 0xe6c3_6aff))],
+  ));
 }
 
 pub(crate) fn thinking(s: &mut State) {

@@ -103,7 +103,7 @@ pub(crate) fn page(
       .h((height - inset * 2.0).max(0.0))
       .radius(corner)
       .fill(theme.palette.bg_page)
-      .elevate(&shadow::overlay(theme.dark))
+      .elevate(&shadow::overlay(theme.palette))
       .pin(Some((width - card) / 2.0), Some(inset), None, None)
       .child(content.w_full().h_full().clip_rounded(corner)),
   )

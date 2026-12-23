@@ -506,7 +506,7 @@ pub(crate) fn cite(s: &State, theme: &Theme, cx: &Cx<State>) -> Option<El> {
       .gap(space::SPACE_1_5)
       .radius(radius::MD)
       .fill(p.surface_float)
-      .elevate(&shadow::pop(theme.dark))
+      .elevate(&shadow::pop(theme.palette))
       .hover_fill(p.surface_raised)
       .label("Cite selection in composer")
       .keeps_text_selection()
@@ -537,7 +537,7 @@ pub(crate) fn jump(theme: &Theme) -> El {
         .center()
         .radius(radius::FULL)
         .fill(p.surface_float)
-        .elevate(&shadow::float(theme.dark))
+        .elevate(&shadow::float(theme.palette))
         .hover_fill(p.surface_raised)
         .label("Scroll to end")
         .help("Scroll to end")
@@ -604,7 +604,7 @@ fn markdown(
     .table_full_width(true)
     .table_rules(p.line)
     .table_row_hover(Some(p.fill_hover))
-    .syntax_theme(syntax::get(theme.dark))
+    .syntax_theme(*theme.syntax)
     .diff(p.diff_add_wash, p.diff_del_wash)
     .diff_text(p.diff_add, p.diff_del)
     .highlight_bg(p.find_match)
@@ -620,7 +620,7 @@ fn markdown(
     .filter(|(copied, at)| copied.starts_with(&key) && now - at < State::COPIED)
     .map(|(copied, _)| copied.clone());
 
-  let frame = (key.clone(), copied.clone(), theme.dark);
+  let frame = (key.clone(), copied.clone(), theme.palette);
 
   let highlights = s.highlights(&key, source);
 

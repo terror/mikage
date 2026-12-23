@@ -9,17 +9,19 @@ const NAV: f32 = 240.0;
 fn appearance(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
+  let [light, dark] = Tone::ALL.map(|tone| &s.look(tone).palette);
+
   let card = |appearance: Appearance| {
     let chosen = s.preferences.appearance == appearance;
 
     let preview = match appearance {
-      Appearance::Dark => preview(true),
-      Appearance::Light => preview(false),
+      Appearance::Dark => preview(dark),
+      Appearance::Light => preview(light),
       Appearance::System => row()
         .w_full()
         .h_full()
-        .child(preview(false).grow(1.0).flex_basis(0.0).min_w(0.0))
-        .child(preview(true).grow(1.0).flex_basis(0.0).min_w(0.0)),
+        .child(preview(light).grow(1.0).flex_basis(0.0).min_w(0.0))
+        .child(preview(dark).grow(1.0).flex_basis(0.0).min_w(0.0)),
     };
 
     col()
@@ -68,6 +70,7 @@ fn appearance(s: &State, theme: &Theme) -> El {
         .gap(space::SPACE_3)
         .children(Appearance::ALL.into_iter().map(card)),
     )
+    .child(themes::themes(s, theme))
 }
 
 pub(crate) fn choice(
@@ -269,9 +272,7 @@ pub(crate) fn heading(theme: &Theme, title: &str) -> El {
     .px(space::SPACE_4)
 }
 
-fn preview(dark: bool) -> El {
-  let p = Palette::get(dark);
-
+fn preview(p: &Palette) -> El {
   let bar = |width: f32| {
     el()
       .w(width)
@@ -453,6 +454,9 @@ pub(crate) fn settings(
           .h_full()
           .child(header)
           .child(hairline(p.line))
+          .children(
+            banner::banner(s, theme).map(|banner| banner.pt(space::SPACE_3)),
+          )
           .child(modal::body(narrow, space::SPACE_6, content)),
       ),
   ))

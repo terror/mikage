@@ -108,7 +108,7 @@ fn card(
     .gap(space::SPACE_2_5)
     .radius(radius::LG)
     .fill(p.surface_float)
-    .elevate(&shadow::pop(theme.dark))
+    .elevate(&shadow::pop(theme.palette))
     .anchored("context", Side::Top, Align::Center, 6.0)
     .inert()
     .child(window)
