@@ -21,7 +21,7 @@ impl Linked {
           "characters"
         },
       ),
-      Self::Waiting(_) => "This thread already has a draft. Replace it with \
+      Self::Waiting(_) => "There is already a draft here. Replace it with \
                            the linked prompt?"
         .into(),
     }

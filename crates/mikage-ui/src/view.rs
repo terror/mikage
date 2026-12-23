@@ -2445,7 +2445,7 @@ mod tests {
     app
       .press("details-branch")
       .requests([Request::Command(list.clone())])
-      .says("Loading branches...")
+      .says("Loading branches\u{2026}")
       .reply(list.clone(), Ok(listed.clone()))
       .says(
         "A run is queued or running in this worktree. Switch branches when it \
@@ -5026,7 +5026,7 @@ mod tests {
     app
       .update(|s, tx| s.open_link("mikage://new?prompt=bar%E2%80%8B", tx))
       .says(
-        "This thread already has a draft. Replace it with the linked prompt?",
+        "There is already a draft here. Replace it with the linked prompt?",
       );
 
     case(&app, Selection::Project(project), "foo");

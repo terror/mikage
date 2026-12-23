@@ -213,7 +213,7 @@ fn file(
           text(path.clone())
             .font(typography::CAPTION)
             .color(p.ink)
-            .truncate_middle()
+            .truncate_head()
             .shrink()
             .min_w(0.0),
         )

@@ -533,7 +533,7 @@ around the composer's text shows the text cursor.
  32  Snoozed  2                ⌄       snoozed shelf, open
  36  ▣ Tidy error types       ◷ 3h     dimmed row: chip, title, wake time
  32  Settled  14               ›       settled shelf
- 44  ⚙   Snoozed, ↶ ⌘Z to undo   ●     footer: settings, undo notice, connection
+ 44  ⚙   Snoozed, ↶ Undo         ●     footer: settings, undo notice, connection
 ```
 
 **List.** Pinned threads first, then the rest grouped by project (`State::rows`): a project
@@ -624,7 +624,8 @@ status glyph; hover swaps it for the wake and settle icon buttons. Hidden when e
 **Footer.** 44 tall. Left: a 32 settings icon button. For 5 seconds after a snooze,
 archive or unpin, the undo notice sits right-aligned before the connection, arriving on
 `motion.arrive`: "Snoozed," in `caption` `ink.tertiary`, then a 24 tall button, `radius-sm`,
-padding 0×6, a 14 undo arrow and "⌘Z to undo" in `caption` `ink.secondary`, hover
+padding 0×6, a 14 undo arrow and "Undo" in `caption` `ink.secondary` (tooltip
+"Undo  ⌘Z"), hover
 `fill.hover`. Right: the connection, as a 6 dot and a word: `signal.connected` when connected (the word appears on hover), `signal.connecting`
 breathing (`motion.breathe`) with "Connecting…", `danger` with "Offline" or "Not
 connected". The connection dot is the one traffic-light exception to ink-only status.

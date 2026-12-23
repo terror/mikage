@@ -305,9 +305,10 @@ pub(crate) fn undo(s: &State, theme: &Theme, now: i64) -> Option<El> {
           .hover_fill(p.fill_hover)
           .press_fill(p.fill_press)
           .label("Undo")
+          .help("Undo  \u{2318}Z")
           .child(icon(&glyph::UNDO, 14.0).color(p.ink_secondary))
           .child(
-            text("\u{2318}Z to undo")
+            text("Undo")
               .font(typography::CAPTION)
               .color(p.ink_secondary),
           )
