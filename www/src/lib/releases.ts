@@ -9,6 +9,79 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.4.0',
+    date: '2026-12-22',
+    summary:
+      'More ways to steer your agents, and more they can do while you’re away.',
+    changes: [
+      {
+        title: 'Carry on after a limit',
+        detail:
+          'When Claude Code or Codex reaches its usage limit, the conversation waits. Have it carry on by itself when the limit resets, or try again when you like.',
+      },
+      {
+        title: 'Comment on the changes',
+        detail:
+          'Pick the lines you mean and say what you think. Your comments go to the agent with your next message, or on their own.',
+      },
+      {
+        title: 'Find what was said',
+        detail:
+          'Search now looks inside messages and opens the conversation at the right spot. In a long one, marks along the left edge take you to each message you sent.',
+      },
+      {
+        title: 'Paste almost anything',
+        detail:
+          'Paste a screenshot or copied files to attach them. Very long text becomes a file too, instead of filling the message box.',
+      },
+      {
+        title: 'Work in your own folder',
+        detail:
+          'A new conversation can work directly in your project instead of its own copy. It asks before it commits to your main branch.',
+      },
+      {
+        title: 'Fix a message before it’s read',
+        detail:
+          'Edit a message that’s still waiting in line, without losing its place. In an empty message box, the up arrow brings back ones you sent before.',
+      },
+      {
+        title: 'Start over, same conversation',
+        detail:
+          'Type /clear and the agent no longer sees earlier messages, though you still can. For agents that report it, a ring by the message box shows how full their memory is.',
+      },
+      {
+        title: 'Follow work in the background',
+        detail:
+          'When Claude Code or pi goes back to work by itself, you now see what it did. You can also see what Claude Code still has running, and stop it.',
+      },
+      {
+        title: 'Be sure what you approve',
+        detail:
+          'What you allowed or declined now stays in the conversation. Enter can no longer approve a request hidden behind the changes, or the wrong one when another arrives in the inbox.',
+      },
+      {
+        title: 'Agents stay in bounds',
+        detail:
+          'An agent with limited access can no longer delete your projects, or hand work to a conversation that’s allowed to do more.',
+      },
+      {
+        title: 'Quiet conversations settle themselves',
+        detail:
+          'After 7 days without activity a conversation settles on its own, and its copy of your project is kept. Pin one to keep it in your list, or change this in settings.',
+      },
+      {
+        title: 'Your Mac stays awake',
+        detail:
+          'Your Mac won’t fall asleep while agents work. Closing the lid still puts it to sleep, and you can turn this off in settings.',
+      },
+      {
+        title: 'Fewer snags',
+        detail:
+          'A message that can’t be sent stays with you. Conversations get stuck less often after a restart, and mikage no longer removes a folder you opened as a project.',
+      },
+    ],
+  },
+  {
     version: '0.3.0',
     date: '2026-12-21',
     summary:
