@@ -143,9 +143,7 @@ impl Action {
           s.reopen(thread);
         }
       }
-      Self::ToggleDetails => {
-        s.preferences.details = s.preferences.details.toggle();
-      }
+      Self::ToggleDetails => s.toggle_details(),
       Self::ToggleGrouping => {
         s.preferences.grouping = s.preferences.grouping.toggle();
       }

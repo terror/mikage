@@ -137,6 +137,14 @@ impl State {
       Event::PromptSuggested { prompt, run } => {
         self.prompt_suggested(prompt, *run)?;
       }
+      Event::PullRequestChanged { status, thread } => {
+        self
+          .thread_mut(*thread)?
+          .pull_request
+          .as_mut()
+          .context(state_error::PullRequestNotFound { id: *thread })?
+          .status = Some(*status);
+      }
       Event::PullRequestOpened {
         pull_request,
         thread,

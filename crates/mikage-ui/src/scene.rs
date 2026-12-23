@@ -201,6 +201,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("provider-edit", |s| detached(s, provider_edit)),
   ("providers", |s| detached(s, providers)),
   ("pull-request", |s| detached(s, pull_request)),
+  ("pull-request-draft", |s| detached(s, pull_request_draft)),
+  ("pull-request-merged", |s| detached(s, pull_request_merged)),
   ("push-failed", |s| detached(s, push_failed)),
   ("question", |s| detached(s, question)),
   ("question-answered", |s| detached(s, question_answered)),
@@ -1507,6 +1509,51 @@ pub(crate) fn picker_setup(s: &mut State) {
 }
 
 pub(crate) fn pull_request(s: &mut State) {
+  pull_request_with(
+    s,
+    PullRequestStatus {
+      checks: Checks {
+        failing: 0,
+        passing: 3,
+        pending: 0,
+      },
+      review: Some(ReviewDecision::Approved),
+      state: PullRequestState::Open,
+    },
+  );
+}
+
+pub(crate) fn pull_request_draft(s: &mut State) {
+  pull_request_with(
+    s,
+    PullRequestStatus {
+      checks: Checks {
+        failing: 2,
+        passing: 5,
+        pending: 1,
+      },
+      review: Some(ReviewDecision::ChangesRequested),
+      state: PullRequestState::Draft,
+    },
+  );
+}
+
+pub(crate) fn pull_request_merged(s: &mut State) {
+  pull_request_with(
+    s,
+    PullRequestStatus {
+      checks: Checks {
+        failing: 0,
+        passing: 3,
+        pending: 0,
+      },
+      review: Some(ReviewDecision::Approved),
+      state: PullRequestState::Merged,
+    },
+  );
+}
+
+fn pull_request_with(s: &mut State, status: PullRequestStatus) {
   demo(s);
 
   let thread = s.thread().unwrap();
@@ -1520,6 +1567,7 @@ pub(crate) fn pull_request(s: &mut State) {
     Event::PullRequestOpened {
       pull_request: PullRequest {
         number: 128,
+        status: Some(status),
         title: "Add a sidebar shortcut".into(),
         url: "https://github.com/example/mikage/pull/128".into(),
       },
@@ -2838,6 +2886,15 @@ fn stress_thread(s: &mut State) -> SessionId {
     &Event::PullRequestOpened {
       pull_request: PullRequest {
         number: 123_456,
+        status: Some(PullRequestStatus {
+          checks: Checks {
+            failing: 123,
+            passing: 456,
+            pending: 789,
+          },
+          review: Some(ReviewDecision::ChangesRequested),
+          state: PullRequestState::Draft,
+        }),
         title: STRESS_TITLES[7].into(),
         url: format!("https://github.com/example/mikage/pull/{STRESS_WORD}"),
       },

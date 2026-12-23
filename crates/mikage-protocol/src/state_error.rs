@@ -121,6 +121,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     root: Utf8PathBuf,
   },
+  #[snafu(display("thread `{id}` has no pull request"))]
+  PullRequestNotFound {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` queue is already paused"))]
   QueuePaused {
     backtrace: Option<Backtrace>,

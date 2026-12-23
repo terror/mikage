@@ -234,9 +234,7 @@ pub(crate) fn toggles(s: &State, theme: &Theme, narrow: bool) -> El {
       "Toggle thread details",
       s.preferences.details == Visibility::Shown,
     )
-    .on_press(|s: &mut State| {
-      s.preferences.details = s.preferences.details.toggle();
-    })
+    .on_press(State::toggle_details)
   });
 
   let toggles = row().gap(space::SPACE_1).center_y().children(details);

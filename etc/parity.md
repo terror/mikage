@@ -713,7 +713,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Link PR to thread dialog** (common). No PR links.
 - `missing` **Thread links from a PR (linked threads)** (common). No PR links.
 - `missing` **Linked items panel (ThreadPullRequestsPanel)** (core). The right panel has only the `Diff` tab (`app.inspector`).
-- `partial` **Thread details PR rows** (core). `details-pull-request` shows `#N TITLE` for the thread's pull request and opens it (details.rs). Missing: state, checks and review status, linking other PRs.
+- `partial` **Thread details PR rows** (core). `details-pull-request` shows `#N TITLE` and the state (`Open`, `Draft`, `Merged`, `Closed`) for the thread's pull request and opens it; while it is open, a line under it has the checks (`N failing`, `N pending` or `N passing`) and the review (`Approved`, `Changes requested`, `Review required`), read through `gh` when the pull request opens, after a push, when the details are shown and every 2 minutes (details.rs, github.rs; flows `app.details`, `worktree.pull-request-status`). The state is a word and success has no colour, as mikage's colours go. Missing: the tooltip with branches and a file breakdown, the checks popover, the trailing actions (Resolve, Ready, Fix, Merge), conflicts, watching, linking other PRs.
 - `missing` **Watching PRs (babysit) — UI** (core). No PR watching.
 - `missing` **Watching PRs — server wake and stop rules** (core). No PR watching; the nearest mechanism is task wakes (`task.wake`), which queue a run in the parent thread.
 - `missing` **Linked PR sync and auto-link/settle (server)** (common). No PR links.
@@ -744,7 +744,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Sign in with the GitHub app (device flow)** (common). No host integration; would need a mikage GitHub App.
 - `missing` **Generic host settings form (Bitbucket, GitCafe) and Bitbucket token help** (common). No host integration.
 - `missing` **Capability model (source-control-core)** (niche). No host abstraction.
-- `partial` **GitHub host** (core). PR creation goes through the server's `gh` CLI, checking `gh auth status` for the remote's host (github.rs, `worktree.pull-request`). Missing: host settings, accounts, PR listing and state sync.
+- `partial` **GitHub host** (core). PR creation goes through the server's `gh` CLI, checking `gh auth status` for the remote's host (github.rs, `worktree.pull-request`). A thread's pull request keeps its state, checks and review in step with GitHub (`worktree.pull-request-status`). Missing: host settings, accounts and PR listing.
 - `missing` **GitLab host** (common). No host integration; hosts beyond GitHub come after it ([roadmap](roadmap.md#deliberately-last)).
 - `missing` **Forgejo / Gitea host** (common). No host integration.
 - `missing` **Bitbucket host** (common). No host integration.

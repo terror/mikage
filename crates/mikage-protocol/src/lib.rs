@@ -37,7 +37,8 @@ pub use self::{
   automation_spec::AutomationSpec, automation_state::AutomationState,
   branch_prefix::BranchPrefix, branch_prefix_error::BranchPrefixError,
   bytes::Bytes, capabilities::Capabilities, capability::Capability,
-  capacity::Capacity, category::Category, change::Change, cleanup::Cleanup,
+  capacity::Capacity, category::Category, change::Change,
+  check_state::CheckState, checks::Checks, cleanup::Cleanup,
   cleanup_entry::CleanupEntry, cleanup_id::CleanupId,
   cleanup_outcome::CleanupOutcome, client_message::ClientMessage,
   command::Command, command_id::CommandId, commit_phase::CommitPhase,
@@ -55,11 +56,13 @@ pub use self::{
   probe::Probe, probe_status::ProbeStatus, progress::Progress,
   project::Project, project_id::ProjectId, prompt_text::PromptText,
   prompt_text_error::PromptTextError, publish::Publish,
-  pull_request::PullRequest, queue_state::QueueState, quota::Quota,
-  quota_entry::QuotaEntry, quota_meter::QuotaMeter, quota_pool::QuotaPool,
-  quota_state::QuotaState, record::Record, reduction::Reduction,
-  resolved::Resolved, response::Response, resume_when::ResumeWhen,
-  retry::Retry, retry_state::RetryState, review_comment_id::ReviewCommentId,
+  pull_request::PullRequest, pull_request_state::PullRequestState,
+  pull_request_status::PullRequestStatus, queue_state::QueueState,
+  quota::Quota, quota_entry::QuotaEntry, quota_meter::QuotaMeter,
+  quota_pool::QuotaPool, quota_state::QuotaState, record::Record,
+  reduction::Reduction, resolved::Resolved, response::Response,
+  resume_when::ResumeWhen, retry::Retry, retry_state::RetryState,
+  review_comment_id::ReviewCommentId, review_decision::ReviewDecision,
   risk::Risk, rules::Rules, run::Run, run_id::RunId, run_state::RunState,
   schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
   send_mode::SendMode, server_message::ServerMessage, session::Session,
@@ -107,6 +110,8 @@ mod capability;
 mod capacity;
 mod category;
 mod change;
+mod check_state;
+mod checks;
 mod cleanup;
 mod cleanup_entry;
 mod cleanup_id;
@@ -161,6 +166,8 @@ mod prompt_text;
 mod prompt_text_error;
 mod publish;
 mod pull_request;
+mod pull_request_state;
+mod pull_request_status;
 mod queue_state;
 mod quota;
 mod quota_entry;
@@ -175,6 +182,7 @@ mod resume_when;
 mod retry;
 mod retry_state;
 mod review_comment_id;
+mod review_decision;
 mod risk;
 mod rules;
 mod run;

@@ -87,6 +87,10 @@ pub enum Event {
     prompt: String,
     run: RunId,
   },
+  PullRequestChanged {
+    status: PullRequestStatus,
+    thread: ThreadId,
+  },
   PullRequestOpened {
     pull_request: PullRequest,
     thread: ThreadId,

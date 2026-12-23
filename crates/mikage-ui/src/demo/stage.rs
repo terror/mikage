@@ -562,6 +562,34 @@ impl Stage {
     self.next(run)
   }
 
+  fn refresh(&mut self, thread: ThreadId, now: i64) {
+    let Some(status) = self
+      .model
+      .threads()
+      .get(&thread)
+      .and_then(|thread| thread.pull_request.as_ref()?.status)
+      .filter(|status| status.checks.pending > 0)
+    else {
+      return;
+    };
+
+    self.emit(
+      Event::PullRequestChanged {
+        status: PullRequestStatus {
+          checks: Checks {
+            failing: status.checks.failing,
+            passing: status.checks.passing + status.checks.pending,
+            pending: 0,
+          },
+          review: Some(ReviewDecision::Approved),
+          state: status.state,
+        },
+        thread,
+      },
+      now,
+    );
+  }
+
   fn remove(&mut self, project: ProjectId, now: i64) {
     let threads = self
       .model
@@ -765,7 +793,6 @@ impl Stage {
       | Command::Harnesses
       | Command::Message { .. }
       | Command::OpenScratch
-      | Command::Refresh { .. }
       | Command::UpdateAutomation { .. } => {}
       Command::DeleteAutomation { automation } => {
         self.emit(Event::AutomationDeleted { id: automation }, now);
@@ -813,6 +840,7 @@ impl Stage {
       }
       Command::PinThread { pinned, thread } => self.pin(pinned, thread, now),
       Command::Probe { harness } => self.probe(harness.as_ref(), now),
+      Command::Refresh { thread } => self.refresh(thread, now),
       Command::RemoveProject { project, .. } => self.remove(project, now),
       Command::RenameThread { thread, title } => {
         self.rename(thread, title, now);

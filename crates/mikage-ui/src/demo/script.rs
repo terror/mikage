@@ -676,6 +676,15 @@ fn project(stage: &mut Stage, name: &str, at: i64) -> ProjectId {
 pub(crate) fn pull_request() -> PullRequest {
   PullRequest {
     number: 128,
+    status: Some(PullRequestStatus {
+      checks: Checks {
+        failing: 0,
+        passing: 0,
+        pending: 3,
+      },
+      review: Some(ReviewDecision::Required),
+      state: PullRequestState::Open,
+    }),
     title: "Add a sidebar shortcut".into(),
     url: "https://github.com/example/app/pull/128".into(),
   }

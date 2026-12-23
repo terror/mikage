@@ -1,4 +1,11 @@
-use super::*;
+use {
+  self::{check::Check, view::View, view_state::ViewState},
+  super::*,
+};
+
+mod check;
+mod view;
+mod view_state;
 
 pub(crate) struct GitHub<'a> {
   pub(crate) gh: &'a Gh,
@@ -7,7 +14,8 @@ pub(crate) struct GitHub<'a> {
 }
 
 impl GitHub<'_> {
-  pub(crate) const FIELDS: &str = "number,state,title,url";
+  pub(crate) const FIELDS: &str =
+    "isDraft,number,reviewDecision,state,statusCheckRollup,title,url";
 
   pub(crate) async fn check(&self, remote: &str, url: &str) -> Result {
     let host = Self::host(url).context(error::GitHubRemote { remote, url })?;
@@ -62,14 +70,6 @@ impl GitHub<'_> {
   }
 
   pub(crate) async fn existing(&self) -> Result<Option<PullRequest>> {
-    #[derive(Deserialize)]
-    struct View {
-      number: u64,
-      state: String,
-      title: String,
-      url: String,
-    }
-
     let output = match self.run(&["pr", "view", "--json", Self::FIELDS]).await {
       Ok(output) => output,
       Err(Error::CommandStatus { stderr, .. })
@@ -80,14 +80,9 @@ impl GitHub<'_> {
       Err(error) => return Err(error),
     };
 
-    let view = serde_json::from_str::<View>(&output)
-      .context(error::GitHubJson { output: &output })?;
+    let view = View::parse(&output)?;
 
-    Ok((view.state == "OPEN").then_some(PullRequest {
-      number: view.number,
-      title: view.title,
-      url: view.url,
-    }))
+    Ok(view.open().then(|| view.pull_request()))
   }
 
   fn host(url: &str) -> Option<&str> {
@@ -125,6 +120,14 @@ impl GitHub<'_> {
 
     String::from_utf8(command_output(&command, output)?)
       .context(error::CommandUtf8 { command })
+  }
+
+  pub(crate) async fn status(&self, url: &str) -> Result<PullRequestStatus> {
+    let output = self
+      .run(&["pr", "view", url, "--json", Self::FIELDS])
+      .await?;
+
+    Ok(View::parse(&output)?.status())
   }
 }
 
