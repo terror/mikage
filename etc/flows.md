@@ -5623,6 +5623,10 @@ Behaviour:
   globe, or the GitHub mark, open in the browser, and right-click offers
   `Open link` and `Copy link`. Hovering a code block shows its language
   and `…/code-N/copy` (`Copy code`). Tables span the column.
+- A Markdown image that names a local GIF, JPEG, PNG or WebP file (absolute,
+  `file://`, or relative to the worktree) draws in the message, at its own
+  size up to the column's width, and a click opens it in the viewer. Any other
+  image, one from the web included, shows its alt text; nothing is fetched.
 - Work the agent has running in the background (`run.jobs`) is one line after
   the last run, `session-ID/jobs`: `Running · TITLE` and how long it has run,
   ticking, or for several a count by kind such as `Running 1 subagent and 2
@@ -5642,7 +5646,7 @@ Behaviour:
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
 `--scene woken` (a run the agent started), `--scene jobs` (work still running),
 `--scene tasks` (a task in every state on claude-code and codex),
-`--scene tools` (an expanded failed command and a running one), `--scene reading` (a folded prompt, a plan, a table, a code
+`--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
 pressing Home shows `scroll-end`; UI script against a fake agent that streams a tool call
 and a message, reading `run-ID/...` keys from the tree; move the pointer over a
@@ -5677,6 +5681,7 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::locate`
 - `crates/mikage-ui/src/state.rs::quote`
 - `crates/mikage-ui/src/component/stamp.rs::display`
+- `crates/mikage-ui/src/thumbnails.rs::picture`
 
 **`app.find`** Find in thread.
 

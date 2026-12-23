@@ -31,20 +31,20 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 31 | 28 | 1 | 6 | 82 |
 | [Composer](#composer) | 16 | 29 | 33 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 24 | 31 | 22 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 24 | 32 | 21 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
 | [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 289 | 488 | 26 | 35 | 960 |
+| **Total** | 122 | 290 | 487 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 184 | 123 | 9 | 3 | 390 |
-| common | 39 | 96 | 242 | 9 | 10 | 396 |
+| common | 39 | 97 | 241 | 9 | 10 | 396 |
 | niche | 12 | 9 | 123 | 8 | 22 | 174 |
 
 Navigation
@@ -319,7 +319,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `partial` **Tables** (common). Tables render full width with hairline rules and a row hover (`transcript.rs::markdown`, `--scene reading`). No "Copy table" button or menu: rune-kit has no per-table frame hook to attach one to.
 - `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). Right-click opens the file options: "Open in EDITOR", "Reveal in Finder", "Copy relative path" and "Copy full path", plus "Open diff" when one recent turn changed the file (`transcript.rs::options`, `state.rs::relative`, `state.rs::turn_of`). No file-type icon, no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
 - `partial` **External links** (core). Web links open in the system browser, with a globe before them, or the GitHub mark for github.com; right-click offers "Open link" and "Copy link" (`transcript.rs`, `--scene reading`). No fetched favicon (`Markdown::link_favicon` needs a network loader), no PR linking (mikage has no PR integration).
-- `missing` **Images and media in replies** (common). `Markdown::images`/`on_image` are not set, so image references render as broken glyphs or text; no audio/video.
+- `partial` **Images and media in replies** (common). A Markdown image that names a local GIF, JPEG, PNG or WebP file, absolute or relative to the worktree, draws in the message at up to the column's width and opens in the viewer on click (crates/mikage-ui/src/thumbnails.rs; flow `app.transcript`). Missing: images from the web, which are never fetched and show their alt text; audio and video.
 - `partial` **Expanded image viewer** (common). Clicking an image in a user message opens it with its name, Previous, Next and Close (`viewer.rs`; `app.transcript`). No zoom, drawing, "Add to chat", video or tool screenshots.
 - `missing` **Mermaid diagrams** (niche). rune-kit supports diagram renderers, but mikage enables only the `markdown` and `syntax` features (root `Cargo.toml`) and installs none.
 - `missing` **HTML renders** (niche). No way for an agent to publish a page; nothing renders HTML.
