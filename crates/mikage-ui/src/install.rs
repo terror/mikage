@@ -21,19 +21,27 @@ impl Install {
 
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn locate() -> Result<Self> {
+    const CASKS: [&str; 2] = [
+      "/opt/homebrew/Caskroom/mikage",
+      "/usr/local/Caskroom/mikage",
+    ];
+
     Ok(Self::of(
       &env::current_exe()
         .and_then(std::fs::canonicalize)
         .context(error::CurrentExe)?,
+      CASKS.iter().any(|cask| Path::new(cask).is_dir()),
     ))
   }
 
-  pub(crate) fn of(program: &Path) -> Self {
-    let names = program.iter().collect::<Vec<_>>();
-
-    match names.as_slice() {
+  pub(crate) fn of(program: &Path, cask: bool) -> Self {
+    match program.iter().collect::<Vec<_>>().as_slice() {
       [.., home, bin, _] if *home == ".cargo" && *bin == "bin" => Self::Cargo,
-      _ if names.iter().any(|name| *name == "Cellar") => Self::Homebrew,
+      [.., contents, macos, _]
+        if cask && *contents == "Contents" && *macos == "MacOS" =>
+      {
+        Self::Homebrew
+      }
       _ => Self::Direct,
     }
   }
@@ -66,13 +74,14 @@ mod tests {
   #[test]
   fn of() {
     #[track_caller]
-    fn case(program: &str, expected: Install) {
-      assert_eq!(Install::of(Path::new(program)), expected);
+    fn case(program: &str, cask: bool, expected: Install) {
+      assert_eq!(Install::of(Path::new(program), cask), expected);
     }
 
-    case("/foo/.cargo/bin/bar", Install::Cargo);
-    case("/foo/.cargo/bar", Install::Direct);
-    case("/foo/Cellar/bar/1.2.3/bin/baz", Install::Homebrew);
-    case("/foo/Bar.app/Contents/MacOS/baz", Install::Direct);
+    case("/foo/.cargo/bin/bar", true, Install::Cargo);
+    case("/foo/.cargo/bar", false, Install::Direct);
+    case("/foo/Bar.app/Contents/MacOS/baz", true, Install::Homebrew);
+    case("/foo/Bar.app/Contents/MacOS/baz", false, Install::Direct);
+    case("/foo/bar/baz", true, Install::Direct);
   }
 }

@@ -6714,10 +6714,11 @@ Behaviour:
   available. Run this to install it:` with the command on the next line, and
   `about-update` is `Copy command`, which copies it and reads `Copied` for a
   second. The app decides from where its own executable is, with links
-  resolved: under a `Cellar` directory it is Homebrew's (`brew upgrade
-  terror/tap/mikage`); in `.cargo/bin` it is Cargo's (`cargo install --locked
-  --git https://github.com/terror/mikage --tag VERSION mikage
-  mikage-desktop`); anywhere else, the app bundle included, it was downloaded.
+  resolved: in `.cargo/bin` it is Cargo's (`cargo install --locked --git
+  https://github.com/terror/mikage --tag VERSION mikage mikage-desktop`); in
+  an app bundle, while Homebrew has a `Caskroom/mikage` folder under
+  `/opt/homebrew` or `/usr/local`, it is Homebrew's cask (`brew upgrade
+  terror/tap/mikage`); anywhere else it was downloaded.
   The app never downloads or replaces itself: a release is signed ad hoc, so
   nothing could tell a genuine download from another.
 - `update-check` (`Check for updates automatically`), on by default, turns
