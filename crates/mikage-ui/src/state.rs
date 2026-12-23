@@ -138,7 +138,10 @@ impl State {
       .rev()
       .find_map(|item| match item {
         Item::ToolCall { title, .. } => Some(title.as_str()),
-        Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => None,
+        Item::Compaction { .. }
+        | Item::Message { .. }
+        | Item::Plan { .. }
+        | Item::Thought { .. } => None,
       })
   }
 
@@ -4803,7 +4806,10 @@ impl State {
       .get(index)?
     {
       Item::ToolCall { detail, .. } => Some(&detail.content),
-      Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => None,
+      Item::Compaction { .. }
+      | Item::Message { .. }
+      | Item::Plan { .. }
+      | Item::Thought { .. } => None,
     }
   }
 

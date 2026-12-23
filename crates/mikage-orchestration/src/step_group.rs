@@ -89,9 +89,10 @@ impl StepGroup {
           Item::ToolCall { detail, title, .. } => {
             Some(Self::action(detail, title, root))
           }
-          Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => {
-            None
-          }
+          Item::Compaction { .. }
+          | Item::Message { .. }
+          | Item::Plan { .. }
+          | Item::Thought { .. } => None,
         })
         .collect(),
       note: items[..group.start]
@@ -99,9 +100,10 @@ impl StepGroup {
         .rev()
         .find_map(|item| match item {
           Item::Message { text } => Some(text.trim().into()),
-          Item::Plan { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
-            None
-          }
+          Item::Compaction { .. }
+          | Item::Plan { .. }
+          | Item::Thought { .. }
+          | Item::ToolCall { .. } => None,
         }),
     }
   }

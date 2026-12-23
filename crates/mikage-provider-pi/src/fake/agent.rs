@@ -57,6 +57,20 @@ impl Agent {
         self.outbox.push(Record::CONFIRM);
         return;
       }
+      Scenario::Compact => {
+        self.outbox.extend([
+          Record::CompactionStart,
+          Record::CompactionEnd {
+            aborted: false,
+            result: Compacted {
+              estimated_tokens_after: 8_000,
+              tokens_before: 53_000,
+            },
+          },
+        ]);
+
+        self.say("bar");
+      }
       Scenario::Echo => self.say(message),
       Scenario::Error => self.end(Message::error()),
       Scenario::Late => {

@@ -94,7 +94,8 @@ impl ReadThread {
           .rev()
           .filter_map(|item| match item {
             Item::Message { text } => Some(take(text)),
-            Item::Plan { .. }
+            Item::Compaction { .. }
+            | Item::Plan { .. }
             | Item::Thought { .. }
             | Item::ToolCall { .. } => None,
           })

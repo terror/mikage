@@ -11,6 +11,11 @@ pub(crate) enum Record {
     aborted: bool,
   },
   AgentStart,
+  CompactionEnd {
+    aborted: bool,
+    result: Compacted,
+  },
+  CompactionStart,
   ExtensionUiRequest {
     id: &'static str,
     method: &'static str,

@@ -66,6 +66,7 @@ impl AcpSession {
         images,
         modes: modes.clone(),
         preamble,
+        reduction: None,
         turns,
         unprompted,
         work: Work::default(),

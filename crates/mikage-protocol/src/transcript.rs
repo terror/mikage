@@ -13,7 +13,9 @@ impl Transcript {
 
     for (index, item) in self.0.iter().enumerate() {
       match item {
-        Item::Message { .. } => groups.extend(group.take()),
+        Item::Compaction { .. } | Item::Message { .. } => {
+          groups.extend(group.take());
+        }
         Item::Plan { .. } => {}
         Item::Thought { .. } | Item::ToolCall { .. } => {
           group = Some(group.map_or(index, |group| group.start)..index + 1);
@@ -48,6 +50,29 @@ impl Transcript {
       ) => {
         text.push_str(&chunk);
         last
+      }
+      (_, AgentEvent::Compaction { id, state }) => {
+        let current =
+          self
+            .0
+            .iter_mut()
+            .enumerate()
+            .rev()
+            .find_map(|(index, item)| match item {
+              Item::Compaction {
+                id: candidate,
+                state,
+              } if *candidate == id => Some((index, state)),
+              _ => None,
+            });
+
+        if let Some((index, current)) = current {
+          *current = state;
+          return Some(index);
+        }
+
+        self.0.push(Item::Compaction { id, state });
+        Some(self.0.len() - 1)
       }
       (_, AgentEvent::MessageChunk { text }) => {
         self.0.push(Item::Message { text });
@@ -139,6 +164,14 @@ impl Transcript {
       Ordering::Greater => false,
     }
   }
+
+  pub(crate) fn settle(&mut self) {
+    self.0.iter_mut().for_each(Item::settle);
+  }
+
+  pub(crate) fn settled(&self) -> bool {
+    self.0.iter().all(Item::settled)
+  }
 }
 
 impl From<Vec<Item>> for Transcript {
@@ -164,6 +197,10 @@ mod tests {
               entries: Vec::new(),
             },
             't' => Item::Thought { text: "foo".into() },
+            'x' => Item::Compaction {
+              id: "foo".into(),
+              state: CompactionState::Running,
+            },
             _ => Item::ToolCall {
               detail: ToolDetail::default(),
               id: "foo".into(),
@@ -190,6 +227,7 @@ mod tests {
     case("mtcmcm", &[(1, 3), (4, 5)]);
     case("tpcpm", &[(0, 3)]);
     case("pmcp", &[(2, 3)]);
+    case("cxc", &[(0, 1), (2, 3)]);
   }
 
   #[test]
@@ -238,6 +276,15 @@ mod tests {
           status: PlanStatus::Completed,
         }],
       },
+      AgentEvent::Compaction {
+        id: "foo".into(),
+        state: CompactionState::Running,
+      },
+      AgentEvent::MessageChunk { text: "foo".into() },
+      AgentEvent::Compaction {
+        id: "foo".into(),
+        state: CompactionState::Stopped,
+      },
     ]
     .into_iter()
     .zip([
@@ -252,6 +299,9 @@ mod tests {
       Some(3),
       Some(4),
       Some(4),
+      Some(5),
+      Some(6),
+      Some(5),
     ]) {
       assert_eq!(transcript.push(event), expected);
     }
@@ -278,6 +328,11 @@ mod tests {
             status: PlanStatus::Completed,
           }],
         },
+        Item::Compaction {
+          id: "foo".into(),
+          state: CompactionState::Stopped,
+        },
+        Item::Message { text: "foo".into() },
       ],
     );
   }

@@ -1,10 +1,10 @@
 use {
   self::{
-    agent::Agent, call_args::CallArgs, call_result::CallResult, cost::Cost,
-    data::Data, delta::Delta, entry::Entry, envelope::Envelope, error::Error,
-    message::Message, model::Model, record::Record, request::Request,
-    scenario::Scenario, steering::Steering, text::Text,
-    token_usage::TokenUsage,
+    agent::Agent, call_args::CallArgs, call_result::CallResult,
+    compacted::Compacted, cost::Cost, data::Data, delta::Delta, entry::Entry,
+    envelope::Envelope, error::Error, message::Message, model::Model,
+    record::Record, request::Request, scenario::Scenario, steering::Steering,
+    text::Text, token_usage::TokenUsage,
   },
   super::Pi,
   mikage_protocol::ErrorChain,
@@ -21,6 +21,7 @@ use {
 mod agent;
 mod call_args;
 mod call_result;
+mod compacted;
 mod cost;
 mod data;
 mod delta;

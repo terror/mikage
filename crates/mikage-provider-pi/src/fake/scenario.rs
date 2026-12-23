@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(crate) enum Scenario {
   Ask,
+  Compact,
   Echo,
   Error,
   Late,
@@ -23,6 +24,7 @@ impl FromStr for Scenario {
     Ok(match prompt {
       "ask" => Self::Ask,
       "bar" | "baz" | "foo" => Self::Reply,
+      "compact" => Self::Compact,
       "echo" => Self::Echo,
       "error" => Self::Error,
       "late" => Self::Late,

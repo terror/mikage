@@ -3,6 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub enum Incoming {
   Answer(Result<Answer>),
+  Compacted(Reduction),
   Finished(String),
   Jobs(Vec<Job>),
   Permission(Permission),
@@ -13,7 +14,7 @@ pub enum Incoming {
 impl Incoming {
   pub(crate) fn outlives_history(&self) -> bool {
     match self {
-      Self::Finished(_) | Self::Jobs(_) => false,
+      Self::Compacted(_) | Self::Finished(_) | Self::Jobs(_) => false,
       Self::Answer(_) | Self::Permission(_) | Self::Quota(_) => true,
       Self::Update(notification) => matches!(
         notification.update,

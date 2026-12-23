@@ -97,7 +97,11 @@ impl Acp {
         v1::InitializeRequest::new(ProtocolVersion::V1)
           .client_capabilities(
             v1::ClientCapabilities::new()
-              .auth(v1::AuthCapabilities::new().terminal(true)),
+              .auth(v1::AuthCapabilities::new().terminal(true))
+              .session(
+                v1::ClientSessionCapabilities::new()
+                  .compaction(v1::CompactionCapabilities::new()),
+              ),
           )
           .client_info(v1::Implementation::new(
             "mikage",
@@ -538,6 +542,52 @@ mod tests {
 
   fn initialize(result: &str) -> Harness {
     fake("FAKE_AGENT_INITIALIZE", result)
+  }
+
+  #[tokio::test]
+  async fn compaction() {
+    let mut exchange =
+      Exchange::open(&Fake::acp(), fake("FAKE_AGENT_CATEGORY", "")).await;
+
+    let run = exchange.prompt("compact");
+
+    exchange
+      .expect([
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::Compaction {
+            id: "foo".into(),
+            state: CompactionState::Running,
+          },
+          run,
+        },
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::Compaction {
+            id: "foo".into(),
+            state: CompactionState::Completed {
+              reduction: Some(Reduction {
+                after: 8_000,
+                before: 53_000,
+              }),
+            },
+          },
+          run,
+        },
+        Exchange::says(run, "bar"),
+        ProviderEvent::Used {
+          run,
+          usage: Usage {
+            context: Some(ContextWindow {
+              size: 200_000,
+              used: 8_000,
+            }),
+            ..Usage::default()
+          },
+        },
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange.close([]).await;
   }
 
   #[tokio::test]

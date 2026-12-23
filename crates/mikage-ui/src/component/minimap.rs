@@ -237,7 +237,10 @@ fn reply<'a>(s: &'a State, id: RunId, run: &'a Run) -> Option<&'a str> {
     .rev()
     .find_map(|item| match item {
       Item::Message { text } => text.trim_start().split("\n\n").next(),
-      Item::Plan { .. } | Item::Thought { .. } | Item::ToolCall { .. } => None,
+      Item::Compaction { .. }
+      | Item::Plan { .. }
+      | Item::Thought { .. }
+      | Item::ToolCall { .. } => None,
     })
     .filter(|reply| !reply.is_empty())
 }

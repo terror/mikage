@@ -1,10 +1,10 @@
 use {
   self::{
     abort::Abort, accepted::Accepted, clear_queue::ClearQueue,
-    command_entry::CommandEntry, commands::Commands, content::Content,
-    current::Current, damaged::Damaged, dialog::Dialog,
-    dialog_answer::DialogAnswer, dialog_method::DialogMethod,
-    disposition::Disposition, envelope::Envelope,
+    command_entry::CommandEntry, commands::Commands,
+    compaction_result::CompactionResult, content::Content, current::Current,
+    damaged::Damaged, dialog::Dialog, dialog_answer::DialogAnswer,
+    dialog_method::DialogMethod, disposition::Disposition, envelope::Envelope,
     extension_ui_response::ExtensionUiResponse,
     get_available_models::GetAvailableModels,
     get_available_thinking_levels::GetAvailableThinkingLevels,
@@ -23,9 +23,9 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability, Category,
-    ConfigOption, ConfigValue, Cost, ErrorChain, Probe, ProbeStatus, RunId,
-    SlashCommand, StopReason, Tokens, ToolCallStatus, ToolContent, ToolDetail,
-    ToolKind, Usage,
+    CompactionState, ConfigOption, ConfigValue, Cost, ErrorChain, Probe,
+    ProbeStatus, Reduction, RunId, SlashCommand, StopReason, Tokens,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness,
@@ -66,6 +66,7 @@ mod accepted;
 mod clear_queue;
 mod command_entry;
 mod commands;
+mod compaction_result;
 mod content;
 mod current;
 mod damaged;

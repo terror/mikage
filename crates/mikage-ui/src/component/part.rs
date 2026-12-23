@@ -1,6 +1,10 @@
 use super::*;
 
 pub(crate) enum Part<'a> {
+  Compaction {
+    index: usize,
+    state: &'a CompactionState,
+  },
   Message {
     index: usize,
     text: &'a str,
@@ -56,6 +60,7 @@ impl<'a> Part<'a> {
 
     for &(index, item) in items {
       let part = match item {
+        Item::Compaction { state, .. } => Self::Compaction { index, state },
         Item::Message { text } => Self::Message { index, text },
         Item::Plan { entries } => Self::Plan { entries, index },
         Item::Thought { .. } | Item::ToolCall { .. } => {
@@ -114,6 +119,7 @@ mod tests {
         Part::split(items, receipts, groups, None)
           .iter()
           .map(|part| match part {
+            Part::Compaction { index, .. } => (*index, "compaction".to_owned()),
             Part::Message { index, .. } => (*index, "message".to_owned()),
             Part::Plan { index, .. } => (*index, "plan".to_owned()),
             Part::Steps { first, steps } => (

@@ -3,6 +3,7 @@ use super::*;
 pub(crate) enum Scenario {
   Ask(Option<String>),
   Commands,
+  Compact,
   Config,
   Crash,
   Echo,
@@ -38,6 +39,7 @@ impl FromStr for Scenario {
       | ("bar" | "baz" | "foo", None) => Some(Self::Reply),
       ("ask", text) => Some(Self::Ask(text.map(Into::into))),
       ("commands", None) => Some(Self::Commands),
+      ("compact", None) => Some(Self::Compact),
       ("config", None) => Some(Self::Config),
       ("crash", None) => Some(Self::Crash),
       ("echo", None) => Some(Self::Echo),

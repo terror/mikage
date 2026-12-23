@@ -6,6 +6,9 @@ pub(crate) enum Notice {
   BackgroundTasksChanged {
     tasks: Vec<BackgroundTask>,
   },
+  CompactBoundary {
+    compact_metadata: CompactMetadata,
+  },
   TaskNotification {
     reason: Option<IgnoredAny>,
     summary: String,
@@ -24,6 +27,18 @@ impl Notice {
           .map(Normalize::normalize)
           .collect(),
       )),
+      Self::CompactBoundary {
+        compact_metadata:
+          CompactMetadata {
+            post_tokens,
+            pre_tokens,
+          },
+      } => post_tokens.map(|after| {
+        Incoming::Compacted(Reduction {
+          after,
+          before: pre_tokens,
+        })
+      }),
       Self::TaskNotification {
         reason: None,
         summary,
@@ -35,8 +50,12 @@ impl Notice {
   }
 
   pub(crate) fn request() -> v1::Meta {
-    let messages = ["background_tasks_changed", "task_notification"]
-      .map(|subtype| json!({"subtype": subtype, "type": "system"}));
+    let messages = [
+      "background_tasks_changed",
+      "compact_boundary",
+      "task_notification",
+    ]
+    .map(|subtype| json!({"subtype": subtype, "type": "system"}));
 
     [("claudeCode".into(), json!({"emitRawSDKMessages": messages}))]
       .into_iter()

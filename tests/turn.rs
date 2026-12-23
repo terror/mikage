@@ -63,9 +63,10 @@ impl Turn {
         .iter()
         .filter_map(|item| match item {
           Item::Message { text } => Some(text.as_str()),
-          Item::Plan { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
-            None
-          }
+          Item::Compaction { .. }
+          | Item::Plan { .. }
+          | Item::Thought { .. }
+          | Item::ToolCall { .. } => None,
         })
         .collect::<Vec<&str>>()
         .join("\n"),

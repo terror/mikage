@@ -161,6 +161,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("run `{id}` ended with an unsettled item"))]
+  RunUnsettled {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("scratch project `{id}` already exists"))]
   ScratchExists {
     backtrace: Option<Backtrace>,

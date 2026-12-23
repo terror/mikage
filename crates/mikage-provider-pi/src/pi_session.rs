@@ -23,6 +23,7 @@ impl PiSession {
 
     let worker = Worker::spawn(|controls| {
       Pump {
+        compactions: 0,
         controls,
         current: None,
         history,

@@ -688,10 +688,15 @@ impl State {
 
     let mut threads = BTreeSet::new();
 
-    for run in self.runs.all().values() {
+    for (id, run) in self.runs.all() {
       ensure! {
         run.state != RunState::Running || threads.insert(run.thread),
         state_error::ThreadBusy { id: run.thread },
+      }
+
+      ensure! {
+        run.state == RunState::Running || run.transcript.settled(),
+        state_error::RunUnsettled { id: *id },
       }
     }
 
@@ -842,6 +847,8 @@ impl State {
   fn end_run(&mut self, id: RunId, state: RunState, reason: &str) {
     if let Some(run) = self.runs.get_mut(id) {
       run.state = state;
+
+      run.transcript.settle();
     }
 
     self

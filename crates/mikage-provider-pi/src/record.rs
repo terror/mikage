@@ -7,6 +7,13 @@ pub(crate) enum Record {
     aborted: bool,
   },
   AgentStart,
+  CompactionEnd {
+    aborted: bool,
+    #[serde(rename = "errorMessage")]
+    error: Option<String>,
+    result: Option<CompactionResult>,
+  },
+  CompactionStart,
   ExtensionUiRequest {
     id: String,
     message: Option<String>,

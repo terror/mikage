@@ -164,6 +164,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("checkout-shared", |s| detached(s, checkout_shared)),
   ("commit", |s| detached(s, commit)),
   ("commit-generating", |s| detached(s, commit_generating)),
+  ("compaction", |s| detached(s, compaction)),
   ("defaults", |s| detached(s, defaults)),
   ("delete-confirm", |s| detached(s, delete_confirm)),
   ("demo", |s| detached(s, demo)),
@@ -458,9 +459,10 @@ impl<'a> Turn<'a> {
       .iter()
       .flat_map(|item| match item {
         Item::ToolCall { detail, .. } => detail.content.clone(),
-        Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => {
-          Vec::new()
-        }
+        Item::Compaction { .. }
+        | Item::Message { .. }
+        | Item::Plan { .. }
+        | Item::Thought { .. } => Vec::new(),
       })
       .collect::<Vec<ToolContent>>();
 
@@ -841,6 +843,94 @@ pub(crate) fn commit_generating(s: &mut State) {
   ] {
     apply(s, &event);
   }
+}
+
+pub(crate) fn compaction(s: &mut State) {
+  fn compacted(id: &str, before: u64, after: u64) -> Item {
+    Item::Compaction {
+      id: id.into(),
+      state: CompactionState::Completed {
+        reduction: Some(Reduction { after, before }),
+      },
+    }
+  }
+
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let now = unix_ms();
+
+  let (thread, session) = thread(
+    s,
+    ThreadId::generate(),
+    project,
+    "Cut replay allocations",
+    None,
+  );
+
+  Turn::new(
+    session,
+    "Profile replay on the large log and cut the allocations.",
+    14 * MINUTE,
+  )
+  .completed(
+    9 * MINUTE,
+    vec![
+      tool(
+        ToolCallStatus::Completed,
+        "Read crates/mikage-storage/src/store.rs",
+      ),
+      tool(ToolCallStatus::Completed, "Run cargo bench replay"),
+      compacted("foo", 182_000, 41_000),
+      tool(
+        ToolCallStatus::Completed,
+        "Edit crates/mikage-storage/src/store.rs",
+      ),
+      message(
+        "Replay now decodes every event into one reused buffer, which \
+         removes 212,000 allocations. The large log opens in 2.6 seconds \
+         instead of 3.9.",
+      ),
+    ],
+  )
+  .play(s, now);
+
+  Turn::new(session, "/compact", 6 * MINUTE)
+    .used(
+      ContextWindow {
+        size: 200_000,
+        used: 17_000,
+      },
+      0.04,
+      Tokens::default(),
+    )
+    .completed(
+      6 * MINUTE - 20 * SECOND,
+      vec![compacted("bar", 58_000, 17_000)],
+    )
+    .play(s, now);
+
+  let run = Turn::new(
+    session,
+    "Now run the whole benchmark suite and compare it with last week.",
+    40 * SECOND,
+  )
+  .play(s, now);
+
+  s.streams.insert(
+    run,
+    vec![
+      tool(ToolCallStatus::Completed, "Run cargo bench"),
+      Item::Compaction {
+        id: "baz".into(),
+        state: CompactionState::Running,
+      },
+    ]
+    .into(),
+  );
+
+  s.select(Selection::Thread(thread));
 }
 
 pub(crate) fn defaults(s: &mut State) {

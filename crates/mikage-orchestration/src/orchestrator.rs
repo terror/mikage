@@ -131,9 +131,10 @@ impl Orchestrator {
       .rev()
       .find_map(|item| match item {
         Item::Message { text } => Some(text.as_str()),
-        Item::Plan { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
-          None
-        }
+        Item::Compaction { .. }
+        | Item::Plan { .. }
+        | Item::Thought { .. }
+        | Item::ToolCall { .. } => None,
       })
   }
 
@@ -1827,7 +1828,8 @@ impl Orchestrator {
           .iter()
           .filter_map(|item| match item {
             Item::Message { text } => Some(text.as_str()),
-            Item::Plan { .. }
+            Item::Compaction { .. }
+            | Item::Plan { .. }
             | Item::Thought { .. }
             | Item::ToolCall { .. } => None,
           })
@@ -4248,10 +4250,11 @@ mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
-      AutomationState, Capabilities, Cleanup, CommitState, ConfigOption,
-      ConfigValue, ContextWindow, Cost, Fork, Open, QueueState, Quota,
-      QuotaMeter, QuotaPool, Run, Scope, SettingValue, SlashCommand, Support,
-      ThreadState, Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
+      AutomationState, Capabilities, Cleanup, CommitState, CompactionState,
+      ConfigOption, ConfigValue, ContextWindow, Cost, Fork, Open, QueueState,
+      Quota, QuotaMeter, QuotaPool, Reduction, Run, Scope, SettingValue,
+      SlashCommand, Support, ThreadState, Tokens, ToolCallStatus, ToolDetail,
+      ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
     mikage_provider_acp::{Acp, fake::Fake},
@@ -4293,6 +4296,39 @@ mod tests {
     }
 
     orchestrator.end_session(run.session()).await.unwrap();
+  }
+
+  #[tokio::test]
+  async fn compaction() {
+    let fixture = Fixture::default();
+
+    let run = fixture.start().await.send("compact").await;
+
+    let run = run.completes().await;
+
+    assert_eq!(
+      run.transcript.items(),
+      [
+        Item::Compaction {
+          id: "foo".into(),
+          state: CompactionState::Completed {
+            reduction: Some(Reduction {
+              after: 8_000,
+              before: 53_000,
+            }),
+          },
+        },
+        Item::Message { text: "bar".into() },
+      ],
+    );
+
+    assert_eq!(
+      fixture.state().context(run.thread),
+      Some(ContextWindow {
+        size: 200_000,
+        used: 8_000,
+      }),
+    );
   }
 
   #[tokio::test]
