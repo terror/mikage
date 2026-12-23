@@ -25,6 +25,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_client::Error,
   },
+  #[snafu(display("unknown command `{command}`"))]
+  Command {
+    backtrace: Option<Backtrace>,
+    command: String,
+  },
   #[snafu(display("failed to determine config directory"))]
   ConfigDir { backtrace: Option<Backtrace> },
   #[snafu(display("config directory is not valid UTF-8"))]
@@ -149,6 +154,11 @@ pub(crate) enum Error {
   ServerStart {
     backtrace: Option<Backtrace>,
     log: Utf8PathBuf,
+  },
+  #[snafu(display("`{text}` is not a shortcut like `mod+shift+k`"))]
+  Shortcut {
+    backtrace: Option<Backtrace>,
+    text: String,
   },
   #[snafu(display("failed to parse theme `{path}`: {source}"))]
   ThemeParse {

@@ -101,7 +101,7 @@ fn item(
       action.detail(s),
       None,
       None,
-      action.keys(),
+      s.keymap.keys(action),
     ),
     Entry::Appearance(appearance) => (
       Some(icon(appearance.glyph(), 16.0).color(p.ink_secondary)),
@@ -202,7 +202,7 @@ fn item(
       None,
       None,
       None,
-      Action::NewScratchThread.keys(),
+      s.keymap.keys(Action::NewScratchThread),
     ),
     Entry::Scope(project) => (
       Some(project.map_or_else(

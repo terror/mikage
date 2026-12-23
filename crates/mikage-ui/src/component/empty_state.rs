@@ -95,7 +95,10 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
         .mt(space::SPACE_2)
         .radius(radius::SM)
         .hover_fill(p.fill_hover)
-        .help(Action::NewScratchThread.help("New thread without a project"))
+        .help(
+          s.keymap
+            .help(Action::NewScratchThread, "New thread without a project"),
+        )
         .child(
           text("or start without a project")
             .font(typography::CAPTION)
@@ -130,7 +133,7 @@ pub(crate) fn hero(
     .child(el().grow(66.0))
 }
 
-pub(crate) fn no_projects(theme: &Theme) -> El {
+pub(crate) fn no_projects(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
   col()
@@ -169,7 +172,7 @@ pub(crate) fn no_projects(theme: &Theme) -> El {
           Button::new("open-folder", "Open folder…")
             .variant(ButtonVariant::Primary)
             .size(ButtonSize::Lg)
-            .keys(Action::OpenFolder.keys())
+            .keys(s.keymap.keys(Action::OpenFolder))
             .build(theme)
             .mt(space::SPACE_6)
             .on_press(|_: &mut State, tx: &mut Tx| State::browse(tx)),
@@ -177,7 +180,7 @@ pub(crate) fn no_projects(theme: &Theme) -> El {
         .child(
           Button::new("start-scratch", "Start without a project")
             .variant(ButtonVariant::Quiet)
-            .keys(Action::NewScratchThread.keys())
+            .keys(s.keymap.keys(Action::NewScratchThread))
             .build(theme)
             .mt(space::SPACE_3)
             .on_press(|s: &mut State| s.start_scratch()),

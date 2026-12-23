@@ -26,7 +26,7 @@ fn action(theme: &Theme, key: &str, glyph: &'static Icon, help: &str) -> El {
     .child(icon(glyph, 13.0).color(p.ink.alpha(0.9)))
 }
 
-fn actions(theme: &Theme, drawer: &Drawer) -> Vec<El> {
+fn actions(s: &State, theme: &Theme, drawer: &Drawer) -> Vec<El> {
   let splittable = drawer.splittable();
 
   let split =
@@ -80,7 +80,7 @@ fn actions(theme: &Theme, drawer: &Drawer) -> Vec<El> {
       theme,
       "terminal-hide",
       &glyph::CROSS,
-      &Action::ToggleTerminal.help("Hide terminal"),
+      &s.keymap.help(Action::ToggleTerminal, "Hide terminal"),
     )
     .on_press(|s: &mut State| {
       s.toggle_terminal();
@@ -149,7 +149,7 @@ pub(crate) fn drawer(
     .min_h(0.0)
     .gap(if listed { space::SPACE_1_5 } else { 0.0 })
     .children(panes)
-    .children(listed.then(|| list(theme, drawer)));
+    .children(listed.then(|| list(s, theme, drawer)));
 
   let handle = el()
     .key("terminal-resize")
@@ -187,7 +187,7 @@ pub(crate) fn drawer(
     .clip_rounded(0.0)
     .child(probe)
     .child(body)
-    .children((!listed).then(|| toolbar(theme, drawer)))
+    .children((!listed).then(|| toolbar(s, theme, drawer)))
     .child(handle)
     .on_key(key)
 }
@@ -229,14 +229,14 @@ fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   true
 }
 
-fn list(theme: &Theme, drawer: &Drawer) -> El {
+fn list(s: &State, theme: &Theme, drawer: &Drawer) -> El {
   let p = theme.palette;
 
   let headers = drawer.groups.len() > 1
     || drawer.groups.iter().any(|group| group.terminals.len() > 1);
 
   let actions =
-    actions(theme, drawer)
+    actions(s, theme, drawer)
       .into_iter()
       .enumerate()
       .map(|(index, action)| {
@@ -512,10 +512,10 @@ fn pane(theme: &Theme, terminal: &Terminal, focused: bool) -> El {
     .children(terminal.unseen.then(|| jump(theme, id)))
 }
 
-fn toolbar(theme: &Theme, drawer: &Drawer) -> El {
+fn toolbar(s: &State, theme: &Theme, drawer: &Drawer) -> El {
   let p = theme.palette;
 
-  let children = actions(theme, drawer).into_iter().enumerate().flat_map(
+  let children = actions(s, theme, drawer).into_iter().enumerate().flat_map(
     |(index, action)| {
       (index > 0)
         .then(|| el().w(1.0).h(16.0).fill(p.line))

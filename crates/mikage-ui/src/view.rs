@@ -61,7 +61,7 @@ fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
 
   match s.hero() {
     Some(project) => empty_state::hero(s, theme, project, now),
-    None => empty_state::no_projects(theme),
+    None => empty_state::no_projects(s, theme),
   }
 }
 
@@ -70,7 +70,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return false;
   };
 
-  let action = Action::of(chord);
+  let action = s.keymap.action(chord);
 
   if s.modal.is_some()
     && action.is_none_or(|action| action.spec().area != Area::General)
@@ -213,6 +213,9 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
 
 fn modal(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match s.modal {
+    Some(Modal::Settings(Pane::Keybindings)) if s.rebind.is_some() => {
+      s.rebind_key(event)
+    }
     Some(Modal::Settings(_)) if event.key == Key::Escape => {
       s.modal = None;
       true
@@ -225,6 +228,17 @@ fn modal(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  if Chord::of(event).and_then(|chord| s.keymap.action(chord))
+    == Some(Action::OpenPalette)
+  {
+    s.palette = None;
+    return true;
+  }
+
+  if event.mods.alt || event.mods.shift {
+    return chord(s, event, tx);
+  }
+
   let entries = s.entries();
 
   let Some(palette) = &mut s.palette else {
@@ -240,10 +254,6 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match (&event.key, event.mods.cmd) {
     (Key::Backspace, false) if palette.page.is_some() && query.is_empty() => {
       s.open_palette(None, tx);
-      true
-    }
-    (Key::Command('k'), true) => {
-      s.palette = None;
       true
     }
     (Key::Escape, false) => {
@@ -269,7 +279,6 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match s.front() {
     Layer::Dialog => event.key == Key::Escape && s.dialog.take().is_some(),
     Layer::Modal => modal(s, event, tx),
-    Layer::Palette if event.mods.alt || event.mods.shift => chord(s, event, tx),
     Layer::Palette => palette(s, event, tx),
     front @ (Layer::Inspector
     | Layer::Page
@@ -2268,6 +2277,86 @@ mod tests {
         "Moss",
       ),
     );
+  }
+
+  #[test]
+  fn keybindings() {
+    let chords =
+      |app: &TestApp, action: Action| app.state().keymap.chords(action);
+
+    let mut app = TestApp::scene(scene::keybindings);
+
+    app
+      .press("keybinding-key-toggle-sidebar")
+      .says("Press keys…")
+      .key(Key::Escape);
+
+    assert_eq!(
+      (&app.state().modal, app.state().rebind),
+      (&Some(Modal::Settings(Pane::Keybindings)), None),
+    );
+
+    app
+      .press("keybinding-key-toggle-sidebar")
+      .command('q')
+      .says("⌘Q is reserved by the system.")
+      .key(Key::Text("a".into()))
+      .says("A shortcut is ⌘ with a letter, digit or symbol.")
+      .command('d')
+      .says("Conflicts with Toggle diff panel.");
+
+    assert_eq!(app.state().keymap, Keymap::default());
+
+    app.press("keybinding-replace").key(Key::Escape);
+
+    assert_eq!(
+      (
+        &app.state().modal,
+        chords(&app, Action::ToggleSidebar),
+        chords(&app, Action::ToggleInspector),
+      ),
+      (&None, vec![Chord::command('d')], Vec::new()),
+    );
+
+    app.command('d').ignores(
+      Key::Command('b'),
+      Mods {
+        cmd: true,
+        ..Mods::default()
+      },
+    );
+
+    assert_eq!(app.state().preferences.sidebar, Visibility::Hidden);
+
+    app
+      .update(|s, _| s.modal = Some(Modal::Settings(Pane::Keybindings)))
+      .press("keybinding-more-toggle-diff-panel")
+      .menu(&["Reset to default"])
+      .pick("reset")
+      .says("Conflicts with Toggle sidebar.")
+      .press("keybinding-cancel")
+      .press("keybinding-more-toggle-sidebar")
+      .menu(&["Reset to default", "Unassign"])
+      .pick("unassign");
+
+    assert_eq!(chords(&app, Action::ToggleSidebar), Vec::new());
+
+    app.press("keybindings-reset-all");
+
+    assert_eq!(app.state().keymap, Keymap::default());
+
+    app
+      .update(|s, _| {
+        s.modal = None;
+        s.bind(Action::OpenPalette, Binding::Key(Chord::command('p')));
+      })
+      .command('p');
+
+    assert!(app.state().palette.is_some());
+
+    app.command('p');
+
+    assert!(app.state().palette.is_none());
   }
 
   #[test]

@@ -5370,6 +5370,8 @@ Behaviour:
   shortcuts`, `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
+- The keycaps beside an action are its shortcut in the keymap
+  (`app.keybindings`); the ones above are the defaults.
 - `New thread in...`, `Copy other`, `Change appearance` and `Change theme` end in a chevron and
   open a page in the palette: the placeholder becomes `Search...`,
   `palette-back` replaces the search icon and the footer reads `Backspace Back`
@@ -5430,8 +5432,9 @@ Coverage:
 Behaviour:
 
 - The desktop app builds its menus from the action table: every action names
-  its menu, or none, in `Action::menu`, and an item takes its label, shortcut
-  and availability from the row the palette uses. An item's id is its action's
+  its menu, or none, in `Action::menu`, and an item takes its label and
+  availability from the row the palette uses and its shortcut from the keymap
+  (`app.keybindings`). An item's id is its action's
   (`toggle-sidebar`, `find-in-thread`). The web build has no menu.
 - `mikage`: `Settings…` (⌘,) under About; Rune supplies About, Services,
   Hide, Hide Others, Show All and Quit.
@@ -5540,11 +5543,8 @@ Behaviour:
   and keeps the choice.
 - While Settings or Usage is open, only its own keys and the General shortcuts
   act, with ⌘, and ⌘K; the rest do nothing until it closes.
-- Keybindings: read-only. Every palette action with a shortcut, under
-  Navigation (`keybindings-navigation`), Threads (`keybindings-threads`) and
-  General (`keybindings-general`), each row its name and keycaps from
-  `Action::keys`, in palette order. `Search` (⌘K), which opens the palette,
-  is listed too.
+- Keybindings: every palette action and its shortcut, which can be changed
+  (`app.keybindings`).
 - Threads (`New threads`): `threads-scope` picks All projects or one project;
   `default-harness` picks the default harness and `default-option-ID` a
   default for each of its options (from the picker's catalog), each sending
@@ -5591,6 +5591,75 @@ Coverage:
 - `crates/mikage-ui/src/theme.rs::contrast` (every built-in theme)
 - `crates/mikage-ui/src/theme/gallery.rs::files` (adding, loading and refusing
   theme files)
+
+**`app.keybindings`** Change keyboard shortcuts.
+
+Behaviour:
+
+- One keymap, the action table's defaults under the user's overrides
+  (`Keymap`), answers the key handler, the palette's keycaps, tooltips,
+  buttons, menus, the menu bar (`app.menu`) and Settings → Keybindings.
+- Settings → Keybindings lists every palette action under Navigation
+  (`keybindings-navigation`), Threads (`keybindings-threads`) and General
+  (`keybindings-general`), in palette order. A row (`keybinding-ID`, ID being
+  the command's id, which hovering its name shows) has its name, `Custom` when
+  it is changed, `keybinding-key-ID` with its keycaps or `Unassigned`, and
+  `keybinding-more-ID` when there is something to undo.
+- `keybinding-key-ID` starts recording for that command and reads `Press
+  keys…`. The next key combination becomes the command's only shortcut.
+  Escape cancels and leaves Settings open. Recording is one state, the command
+  being recorded, and ends when Settings shows another pane or closes.
+- A shortcut is ⌘ (Ctrl off macOS) with a letter, digit or symbol, and any of
+  ⌃, ⌥ and ⇧. Anything else reads `A shortcut is ⌘ with a letter, digit or
+  symbol.` ⌘Q with any modifier, ⌘H, ⌥⌘H, ⌘M, ⌘W, ⌃⌘F, ⌘Space and ⌘` read
+  `KEYS is reserved by the system.`: they belong to macOS and to the items
+  Rune and AppKit put in the menu bar (`app.menu`), which would go on acting.
+  The editing keys ⌘A, ⌘C, ⌘V, ⌘X, ⌘Z and ⇧⌘Z and
+  the fixed ⌘1 to ⌘9, ⌘G, ⇧⌘G and ⇧⌘V read `KEYS is reserved by mikage.`
+  Recording goes on after a refusal.
+- A combination another command has reads `Conflicts with OTHER.` under the
+  row, which shows the combination, beside `keybinding-replace` (`Replace`)
+  and `keybinding-cancel` (`Cancel`). Nothing changes until Replace, which
+  leaves the other command unassigned and gives this one the keys. Two commands
+  never share a combination.
+- `keybinding-more-ID` opens a menu: `Reset to default` on a changed row and
+  `Unassign` on a row with a shortcut. A reset whose default another command
+  has taken asks in the same way. `keybindings-reset-all` (`Reset all`), shown
+  when anything is changed, restores every default.
+- The terminal's keys while it has focus (`app.terminal`) and Usage's period
+  keys (`app.usage`) are not in the keymap and win where they apply.
+- The desktop app saves the overrides to `keybindings.json` in `MIKAGE_CONFIG`,
+  beside `settings.json`, whenever the keymap changes, and reads it at launch.
+  The pane names the path. The file is an object from command id to a
+  shortcut, `mod` then any of `ctrl`, `alt` and `shift` then one key, joined
+  with `+` (`"toggle-sidebar": "mod+shift+b"`), or to `null` for no shortcut.
+  It holds only what differs from the defaults.
+- A file that cannot be read or parsed, an unknown command, a key that is not
+  a shortcut or is reserved, and a key another command has each fall back to
+  the default, and `keybindings-notice` at the top of the pane gives the path
+  and every error. The file is left alone until the next change, which
+  rewrites it and clears the notice.
+- Scenes and the web demo keep the keymap in memory.
+
+Verify: `--scene keybindings`; UI script: ⌘,, tap `settings-keybindings`, tap
+`keybinding-key-toggle-sidebar`, ⌘E; `keybindings.json` reads
+`"toggle-sidebar": "mod+e"`, and after Escape ⌘E hides the sidebar and ⌘B does
+nothing.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::keybindings` (record, cancel, refusals,
+  conflict and replace, the new key acts and the old one does not, reset,
+  unassign, reset all)
+- `crates/mikage-ui/src/keymap.rs::ids` (the command ids, a file format)
+- `crates/mikage-ui/src/keymap.rs::defaults` (no default conflicts or is
+  reserved)
+- `crates/mikage-ui/src/keymap.rs::load` (overrides, unknown command, bad key,
+  reserved key, conflict)
+- `crates/mikage-ui/src/chord.rs::parse`
+- `crates/mikage-ui/src/chord.rs::refusal`
+- `crates/mikage-ui/src/state.rs::persist_keymap` (saved only when changed,
+  restored, a file that does not parse)
 
 **`app.settings.archive`** Restore or delete archived threads.
 

@@ -235,14 +235,6 @@ impl Action {
     Some(s.model.threads().get(&s.thread()?)?.title.clone())
   }
 
-  pub(crate) fn help(self, label: &str) -> String {
-    match self.spec().chords.first() {
-      Some(chord) => format!("{label}  {}", chord.keys().concat()),
-      None => label.into(),
-    }
-  }
-
-  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn id(self) -> &'static str {
     match self {
       Self::ArchiveThread => "archive-thread",
@@ -284,23 +276,6 @@ impl Action {
       Self::ToggleTerminal => "toggle-terminal",
       Self::WakeThread => "wake-thread",
     }
-  }
-
-  pub(crate) fn item(self, id: &str, title: &str) -> PopupItem {
-    let item = PopupItem::new(id, title);
-
-    match self.spec().chords.first() {
-      Some(chord) => item.key_equivalent(chord.shortcut()),
-      None => item,
-    }
-  }
-
-  pub(crate) fn keys(self) -> Vec<String> {
-    self
-      .spec()
-      .chords
-      .first()
-      .map_or_else(Vec::new, |chord| chord.keys())
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -372,12 +347,6 @@ impl Action {
     };
 
     name.unwrap_or_else(|| self.spec().title.into())
-  }
-
-  pub(crate) fn of(chord: Chord) -> Option<Self> {
-    Self::ALL
-      .into_iter()
-      .find(|action| action.spec().chords.contains(&chord))
   }
 
   pub(crate) fn perform(
@@ -551,6 +520,18 @@ impl Action {
   }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl FromStr for Action {
+  type Err = Error;
+
+  fn from_str(command: &str) -> Result<Self> {
+    Self::ALL
+      .into_iter()
+      .find(|action| action.id() == command)
+      .context(error::Command { command })
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -572,15 +553,6 @@ mod tests {
     case(Action::FindInThread, false);
     case(Action::NewThread, true);
     case(Action::OpenEditor, false);
-  }
-
-  #[test]
-  fn chords() {
-    for action in Action::ALL {
-      for chord in action.spec().chords {
-        assert_eq!(Action::of(*chord), Some(action));
-      }
-    }
   }
 
   #[test]

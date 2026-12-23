@@ -324,6 +324,7 @@ fn copy(
 }
 
 fn failed(
+  s: &State,
   theme: &Theme,
   run: RunId,
   message: &str,
@@ -360,7 +361,7 @@ fn failed(
           Button::new(format!("run-{run}/retry"), "Retry")
             .variant(ButtonVariant::Outline)
             .size(ButtonSize::Sm)
-            .keys(Action::Retry.keys())
+            .keys(s.keymap.keys(Action::Retry))
             .build(theme)
             .on_press(move |s: &mut State| s.retry(run))
         }))
@@ -946,7 +947,14 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     RunState::Failed { message } => {
       blocks.push((
         Block::Card,
-        failed(theme, id, message, elapsed, run.origin != Origin::Harness),
+        failed(
+          s,
+          theme,
+          id,
+          message,
+          elapsed,
+          run.origin != Origin::Harness,
+        ),
       ));
     }
     RunState::Limited { message, resets } => {

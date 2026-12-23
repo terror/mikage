@@ -151,7 +151,7 @@ pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
   let board = s.board(now);
 
   if board.is_empty() {
-    return quiet(theme);
+    return quiet(s, theme);
   }
 
   let attended = s.attended();
@@ -237,7 +237,7 @@ pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
     .child(hint(theme))
 }
 
-fn quiet(theme: &Theme) -> El {
+fn quiet(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
   col()
@@ -269,7 +269,7 @@ fn quiet(theme: &Theme) -> El {
         .child(
           Button::new("quiet-new-thread", "New thread")
             .variant(ButtonVariant::Ghost)
-            .keys(Action::NewThread.keys())
+            .keys(s.keymap.keys(Action::NewThread))
             .build(theme)
             .mt(space::SPACE_6)
             .on_press(|s: &mut State, tx: &mut Tx| {

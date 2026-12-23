@@ -37,3 +37,32 @@ else.
 | Sidebar | <kbd>⌘</kbd> <kbd>B</kbd> |
 
 On macOS every command is also in the menu bar, with its shortcut beside it.
+
+## Make them yours
+
+These are the defaults. To change one, open Settings, choose Keybindings, click
+the shortcut and press the keys you want instead. <kbd>esc</kbd> cancels.
+
+- If another command already has those keys, mikage says which one and offers
+  to replace it. The other command is left without a shortcut.
+- The ⋯ menu on a row resets it to its default or removes its shortcut. Reset
+  all brings every default back.
+- A shortcut is <kbd>⌘</kbd> with a letter, digit or symbol, and any of
+  <kbd>⌃</kbd>, <kbd>⌥</kbd> and <kbd>⇧</kbd>. Keys macOS keeps for itself,
+  like <kbd>⌘</kbd> <kbd>Q</kbd>, and the editing keys, like <kbd>⌘</kbd>
+  <kbd>C</kbd>, stay as they are.
+
+Your changes are saved in `keybindings.json`, and the Keybindings page says
+where. The file holds only what you changed: a command and its shortcut, or
+`null` for none. `mod` is <kbd>⌘</kbd>.
+
+```json
+{
+  "toggle-sidebar": "mod+shift+b",
+  "open-usage": null
+}
+```
+
+Hover a command's name on the Keybindings page to see what the file calls it.
+mikage reads the file when it starts. An entry it cannot use is listed at the
+top of the page, and that command keeps its default.
