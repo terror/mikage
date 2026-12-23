@@ -4,8 +4,9 @@ use super::*;
 pub struct Checkout(Utf8PathBuf);
 
 impl Checkout {
-  const IDENTITY: [&str; 3] = [
+  const CONFIG: [&str; 4] = [
     "commit.gpgsign=false",
+    "maintenance.auto=false",
     "user.email=foo@bar",
     "user.name=foo",
   ];
@@ -20,11 +21,61 @@ impl Checkout {
   }
 
   #[track_caller]
+  pub fn create(path: &Utf8Path) -> Self {
+    let repository = Self::repository(path);
+
+    let signature = gix::actor::Signature {
+      email: "foo@bar".into(),
+      name: "foo".into(),
+      time: gix::date::Time::now_local_or_utc(),
+    };
+
+    let tree = repository
+      .write_object(gix::objs::Tree::empty())
+      .unwrap()
+      .detach();
+
+    let commit = repository
+      .write_object(gix::objs::Commit {
+        author: signature.clone(),
+        committer: signature,
+        encoding: None,
+        extra_headers: Vec::new(),
+        message: "foo\n".into(),
+        parents: std::iter::empty().collect(),
+        tree,
+      })
+      .unwrap()
+      .detach();
+
+    repository
+      .reference(
+        "refs/heads/main",
+        commit,
+        gix::refs::transaction::PreviousValue::MustNotExist,
+        "commit (initial): foo",
+      )
+      .unwrap();
+
+    gix::index::File::from_state(
+      gix::index::State::new(repository.object_hash()),
+      repository.index_path(),
+    )
+    .write_to(
+      std::fs::File::create(repository.index_path()).unwrap(),
+      gix::index::write::Options::default(),
+    )
+    .unwrap();
+
+    Self::new(path)
+  }
+
+  #[track_caller]
   pub fn git(&self, args: &[&str]) -> String {
     let output = process::Command::new("git")
       .arg("-C")
       .arg(&self.0)
-      .args(Self::IDENTITY.iter().flat_map(|config| ["-c", *config]))
+      .args(Self::CONFIG.iter().flat_map(|config| ["-c", *config]))
       .args(args)
       .output()
       .unwrap();
@@ -38,25 +89,10 @@ impl Checkout {
   }
 
   #[track_caller]
-  pub fn identify(&self) -> &Self {
-    for config in Self::IDENTITY {
-      let (key, value) = config.split_once('=').unwrap();
-
-      self.git(&["config", key, value]);
-    }
-
-    self
-  }
-
-  #[track_caller]
   pub fn init(path: &Utf8Path) -> Self {
-    std::fs::create_dir_all(path).unwrap();
+    Self::repository(path);
 
-    let checkout = Self::new(path);
-
-    checkout.git(&["init", "--quiet", "--initial-branch=main"]);
-
-    checkout
+    Self::new(path)
   }
 
   pub fn new(path: &Utf8Path) -> Self {
@@ -70,6 +106,37 @@ impl Checkout {
   #[track_caller]
   pub fn read(&self, path: &str) -> String {
     std::fs::read_to_string(self.0.join(path)).unwrap()
+  }
+
+  #[track_caller]
+  fn repository(path: &Utf8Path) -> gix::Repository {
+    std::fs::create_dir_all(path).unwrap();
+
+    let repository = gix::ThreadSafeRepository::init_opts(
+      path,
+      gix::create::Kind::WithWorktree,
+      gix::create::Options::default(),
+      gix::open::Options::isolated().config_overrides(
+        Self::CONFIG.into_iter().chain(["init.defaultBranch=main"]),
+      ),
+    )
+    .unwrap()
+    .to_thread_local();
+
+    let mut config = std::fs::OpenOptions::new()
+      .append(true)
+      .open(path.join(".git/config"))
+      .unwrap();
+
+    for entry in Self::CONFIG {
+      let (key, value) = entry.split_once('=').unwrap();
+
+      let (section, key) = key.split_once('.').unwrap();
+
+      writeln!(config, "[{section}]\n\t{key} = {value}").unwrap();
+    }
+
+    repository
   }
 
   #[track_caller]

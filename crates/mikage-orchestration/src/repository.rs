@@ -1769,11 +1769,7 @@ mod tests {
     let path =
       Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
 
-    let checkout = Checkout::init(&path);
-
-    checkout.commit("foo");
-
-    (dir, checkout)
+    (dir, Checkout::create(&path))
   }
 
   #[tokio::test]
@@ -2126,7 +2122,6 @@ mod tests {
     let (_dir, checkout) = repository();
 
     checkout
-      .identify()
       .write("foo", "a\n")
       .write("bar", "b\n")
       .write("baz", "c\n")
@@ -2192,8 +2187,6 @@ mod tests {
   #[tokio::test]
   async fn commit_hook() {
     let (_dir, checkout) = repository();
-
-    checkout.identify();
 
     let hook = checkout.path().join(".git/hooks/post-commit");
 
@@ -2422,8 +2415,6 @@ mod tests {
     let (_dir, checkout) = repository();
 
     let (_other, other) = repository();
-
-    checkout.identify();
 
     let stranded = || async {
       assert!(!Repository::dirty(checkout.path()).await.unwrap());

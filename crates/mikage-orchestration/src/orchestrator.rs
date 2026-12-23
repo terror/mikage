@@ -6240,35 +6240,30 @@ mod tests {
 
     let repository = Checkout::new(&fixture.repository);
 
-    let remote = fixture.repository.with_file_name("remote");
+    let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
 
-    repository.git(&["init", "-q", "--bare", remote.as_str()]);
+    repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
 
-    repository.git(&["remote", "add", "origin", remote.as_str()]);
+    repository.git(&["remote", "add", "origin", remote.path().as_str()]);
+
+    remote.write(
+      "objects/info/alternates",
+      &format!("{}/.git/objects\n", repository.path()),
+    );
 
     let head = |branch: &str| repository.git(&["rev-parse", branch]);
 
     let push = |branch: &str| {
-      repository.git(&["checkout", "-q", "--detach"]);
-
-      repository.commit(branch);
-
-      let commit = head("HEAD");
-
-      repository.git(&[
-        "push",
-        "-q",
-        "origin",
-        &format!("HEAD:refs/heads/{branch}"),
+      let commit = repository.git(&[
+        "commit-tree",
+        "-p",
+        "HEAD",
+        "-m",
+        branch,
+        "HEAD^{tree}",
       ]);
 
-      repository.git(&[
-        "update-ref",
-        "-d",
-        &format!("refs/remotes/origin/{branch}"),
-      ]);
-
-      repository.git(&["checkout", "-q", "-"]);
+      remote.git(&["update-ref", &format!("refs/heads/{branch}"), &commit]);
 
       commit
     };
@@ -6337,7 +6332,7 @@ mod tests {
 
     case(Some("foo"), &head("foo"), true).await;
 
-    repository.git(&["remote", "set-url", "origin", remote.as_str()]);
+    repository.git(&["remote", "set-url", "origin", remote.path().as_str()]);
 
     fixture
       .orchestrator
@@ -7614,8 +7609,32 @@ mod tests {
           false,
           false,
         ),
+      ],
+    )
+    .await;
+  }
+
+  #[tokio::test]
+  async fn cleanup_keeps_any() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    Checkout::new(&fixture.repository)
+      .write(".git/info/exclude", "foo\nnode_modules\n");
+
+    let project = fixture.project().await;
+
+    cleanup_cases(
+      &fixture,
+      project,
+      &[
         (
-          &[(SettingKey::Keep, "any")],
+          &[
+            (SettingKey::DeleteMerged, "true"),
+            (SettingKey::DeleteUnchanged, "false"),
+            (SettingKey::Keep, "any"),
+          ],
           &|thread, worktree| {
             worktree.write("foo", "bar");
             closed(orchestrator, thread);
@@ -7730,7 +7749,7 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn cleanup_rules() {
+  async fn cleanup_merged() {
     let fixture = Fixture::default();
 
     let orchestrator = &fixture.orchestrator;
@@ -7780,6 +7799,25 @@ mod tests {
           true,
           true,
         ),
+      ],
+    )
+    .await;
+  }
+
+  #[tokio::test]
+  async fn cleanup_unchanged() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let project = fixture.project().await;
+
+    cleanup_cases(
+      &fixture,
+      project,
+      &[
         (
           &[
             (SettingKey::DeleteMerged, "false"),
@@ -8204,15 +8242,38 @@ mod tests {
   }
 
   fn contents(checkout: &Checkout) -> Vec<String> {
-    let files = checkout.git(&["ls-files", "--cached", "--others"]);
+    fn files(directory: &Utf8Path) -> Vec<Utf8PathBuf> {
+      let mut files = directory
+        .read_dir_utf8()
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.file_name() != ".git")
+        .flat_map(|entry| {
+          if entry.file_type().unwrap().is_dir() {
+            files(entry.path())
+          } else {
+            vec![entry.into_path()]
+          }
+        })
+        .collect::<Vec<Utf8PathBuf>>();
+
+      files.sort();
+
+      files
+    }
+
+    let path = checkout.path();
+
+    let repository = gix::open(path).unwrap();
 
     let references = checkout.git(&["show-ref", "--head"]);
 
     [
       checkout.git(&["ls-files", "--stage"]),
       checkout.git(&["status", "--branch", "--ignored", "--porcelain"]),
-      checkout.git(&["stash", "list"]),
-      checkout.git(&["reflog"]),
+      std::fs::read_to_string(repository.common_dir().join("logs/refs/stash"))
+        .unwrap_or_default(),
+      std::fs::read_to_string(repository.git_dir().join("logs/HEAD")).unwrap(),
     ]
     .into_iter()
     .chain(
@@ -8221,11 +8282,13 @@ mod tests {
         .filter(|line| !line.contains(" refs/mikage/"))
         .map(str::to_owned),
     )
-    .chain(
-      files
-        .lines()
-        .map(|file| format!("{file}: {}", checkout.read(file))),
-    )
+    .chain(files(path).into_iter().map(|file| {
+      format!(
+        "{}: {}",
+        file.strip_prefix(path).unwrap(),
+        std::fs::read_to_string(&file).unwrap(),
+      )
+    }))
     .collect()
   }
 
@@ -8480,12 +8543,7 @@ mod tests {
 
     let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
 
-    repository.identify().git(&[
-      "init",
-      "-q",
-      "--bare",
-      remote.path().as_str(),
-    ]);
+    repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
 
     repository.git(&["remote", "add", "bar", remote.path().as_str()]);
 
@@ -8530,7 +8588,7 @@ mod tests {
 
     let path = repository.path();
 
-    repository.identify().git(&["branch", "-M", "main"]);
+    repository.git(&["branch", "-M", "main"]);
 
     repository.git(&["remote", "add", "bar", "/qux"]);
 
@@ -12675,6 +12733,22 @@ mod tests {
         .block_on(future)
     }
 
+    fn copy(from: &Utf8Path, to: &Utf8Path) {
+      std::fs::create_dir_all(to).unwrap();
+
+      for entry in from.read_dir_utf8().unwrap() {
+        let entry = entry.unwrap();
+
+        let to = to.join(entry.file_name());
+
+        if entry.file_type().unwrap().is_dir() {
+          copy(entry.path(), &to);
+        } else {
+          std::fs::copy(entry.path(), to).unwrap();
+        }
+      }
+    }
+
     let open = |data: &Utf8Path| {
       let orchestrator = Orchestrator::open(
         data,
@@ -12692,43 +12766,61 @@ mod tests {
       orchestrator
     };
 
+    let dir = TempDir::new().unwrap();
+
+    let root =
+      Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
+
+    let (data, repository) = (root.join("data"), root.join("repository"));
+
+    let saved = [&data, &repository]
+      .map(|path| (root.join("saved").join(path.file_name().unwrap()), path));
+
+    Checkout::init(&repository)
+      .write(".git/info/exclude", "baz")
+      .write("mikage.toml", "setup = [\"touch baz\"]")
+      .commit("foo");
+
+    let thread = block_on(async {
+      let orchestrator = open(&data);
+
+      let project = orchestrator.open_project(&repository).await.unwrap();
+
+      let thread = orchestrator
+        .create_thread(
+          CommandId::generate(),
+          project,
+          "foo",
+          Placement::Worktree { base: None },
+        )
+        .await
+        .unwrap();
+
+      orchestrator
+        .state()
+        .wait_for(|state| {
+          state.threads()[&thread].worktree_state == WorktreeState::Ready
+        })
+        .await
+        .unwrap();
+
+      thread
+    });
+
+    for (saved, path) in &saved {
+      copy(path, saved);
+    }
+
     let writes = (0..u64::from(u8::MAX))
       .find(|writes| {
-        let dir = TempDir::new().unwrap();
+        for (saved, path) in &saved {
+          std::fs::remove_dir_all(path).unwrap();
 
-        let root =
-          Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
+          copy(saved, path);
+        }
 
-        let (data, repository) = (root.join("data"), root.join("repository"));
-
-        Checkout::init(&repository)
-          .identify()
-          .write(".git/info/exclude", "baz")
-          .write("mikage.toml", "setup = [\"touch baz\"]")
-          .commit("foo");
-
-        let (thread, finished) = block_on(async {
+        let finished = block_on(async {
           let orchestrator = open(&data);
-
-          let project = orchestrator.open_project(&repository).await.unwrap();
-
-          let thread = orchestrator
-            .create_thread(
-              CommandId::generate(),
-              project,
-              "foo",
-              Placement::Worktree { base: None },
-            )
-            .await
-            .unwrap();
-
-          orchestrator
-            .state()
-            .wait_for(|state| {
-              state.threads()[&thread].worktree_state == WorktreeState::Ready
-            })
-            .await
-            .unwrap();
 
           orchestrator
             .log()
@@ -12751,8 +12843,8 @@ mod tests {
 
           tokio::select! {
             biased;
-            _ = orchestrator.failed() => (thread, false),
-            () = finish => (thread, true),
+            _ = orchestrator.failed() => false,
+            () = finish => true,
           }
         });
 
@@ -13758,8 +13850,6 @@ mod tests {
     fixture: &'a Fixture,
     title: &str,
   ) -> (ThreadHandle<'a>, Checkout) {
-    Checkout::new(&fixture.repository).identify();
-
     let thread = fixture.create(fixture.project().await, title).await;
 
     (thread, thread.checkout().await)
@@ -13908,7 +13998,7 @@ mod tests {
 
     repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
 
-    repository.identify().git(&[
+    repository.git(&[
       "remote",
       "add",
       "origin",

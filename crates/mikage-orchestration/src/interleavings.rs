@@ -547,8 +547,6 @@ impl Round {
     let fixture =
       Fixture::open(agents.clone(), Self::harnesses(), Self::timing());
 
-    Checkout::new(&fixture.repository).identify();
-
     let (parent, other) = (fixture.thread().await, fixture.thread().await);
 
     let child = ThreadId::generate();
