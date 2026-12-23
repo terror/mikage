@@ -60,6 +60,27 @@ fn appearance(s: &State, theme: &Theme) -> El {
       .on_press(move |s: &mut State| s.preferences.appearance = appearance)
   };
 
+  let size = s.preferences.text_size;
+
+  let sizes = threads::select(
+    theme,
+    "text-size",
+    &size.name(),
+    None,
+    TextSize::ALL
+      .into_iter()
+      .map(|item| (item.name(), item.name(), item == size))
+      .collect(),
+    |s: &mut State, picked| {
+      if let Some(size) = TextSize::ALL
+        .into_iter()
+        .find(|size| Some(size.name()) == picked)
+      {
+        s.preferences.text_size = size;
+      }
+    },
+  );
+
   col()
     .w_full()
     .gap(space::SPACE_3)
@@ -70,6 +91,16 @@ fn appearance(s: &State, theme: &Theme) -> El {
         .gap(space::SPACE_3)
         .children(Appearance::ALL.into_iter().map(card)),
     )
+    .child(heading(theme, "Text").pt(space::SPACE_4))
+    .child(group(
+      theme,
+      [setting(
+        theme,
+        "Text size",
+        "Makes everything in the window larger or smaller. Applies to this device.",
+        sizes,
+      )],
+    ))
     .child(themes::themes(s, theme))
 }
 
@@ -622,6 +653,7 @@ pub(crate) fn settings(
   theme: &Theme,
   width: f32,
   height: f32,
+  band: f32,
   now: i64,
 ) -> Option<El> {
   let Some(Modal::Settings(pane)) = s.modal else {
@@ -703,6 +735,7 @@ pub(crate) fn settings(
     theme,
     "settings",
     [width, height],
+    band,
     row()
       .child(nav)
       .child(el().w(1.0).h_full().fill(p.line))

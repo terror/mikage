@@ -9,7 +9,7 @@ else.
 | --- | --- |
 | Search commands, projects, threads and messages | <kbd>⌘</kbd> <kbd>K</kbd> |
 | Go to what needs you | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> |
-| Open the inbox | <kbd>⌘</kbd> <kbd>0</kbd> |
+| Open the inbox | <kbd>⌘</kbd> <kbd>I</kbd> |
 | Go to a file in the thread's worktree | <kbd>⌘</kbd> <kbd>P</kbd> |
 | Open one of the first nine threads | <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
 | Go back, go forward | <kbd>⌘</kbd> <kbd>[</kbd>, <kbd>⌘</kbd> <kbd>]</kbd> |
@@ -53,6 +53,17 @@ of them. <kbd>Esc</kbd> lets them go.
 | Changes | <kbd>⌘</kbd> <kbd>D</kbd> |
 | Terminal | <kbd>⌘</kbd> <kbd>J</kbd> |
 | Sidebar | <kbd>⌘</kbd> <kbd>B</kbd> |
+
+## Text size
+
+| Do this | Press |
+| --- | --- |
+| Larger | <kbd>⌘</kbd> <kbd>=</kbd> |
+| Smaller | <kbd>⌘</kbd> <kbd>-</kbd> |
+| Actual size | <kbd>⌘</kbd> <kbd>0</kbd> |
+
+Everything in the window scales, the changes and the terminal too. The size is
+also in Settings, under Appearance, and mikage remembers it.
 
 On macOS every command is also in the menu bar, with its shortcut beside it.
 

@@ -176,7 +176,7 @@ pub(crate) fn header(
     .w_full()
     .h(HEIGHT)
     .pl(if narrow {
-      space::SPACE_2
+      inset + space::SPACE_2
     } else {
       (inset + space::SPACE_2).max(space::SPACE_5)
     })

@@ -8409,6 +8409,8 @@ pub(crate) mod tests {
 
     saved.preferences.split = true;
 
+    saved.preferences.text_size = TextSize::Large;
+
     let thread = ThreadId::generate();
 
     saved.preferences.pick(thread, Scope::Latest);
@@ -8455,6 +8457,7 @@ pub(crate) mod tests {
         sidebar_width: 300.0,
         split: true,
         test_files: Visibility::Shown,
+        text_size: TextSize::Large,
         wrap: true,
       },
     );

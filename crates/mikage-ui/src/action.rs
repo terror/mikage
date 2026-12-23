@@ -7,6 +7,7 @@ const DOCUMENTATION: &str = "https://terror.github.io/mikage/docs/";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
+  ActualSize,
   ArchiveThread,
   CancelSetup,
   CopyBranch,
@@ -46,10 +47,12 @@ pub(crate) enum Action {
   ToggleSidebar,
   ToggleTerminal,
   WakeThread,
+  ZoomIn,
+  ZoomOut,
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 43] = [
+  pub(crate) const ALL: [Self; 46] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -87,6 +90,9 @@ impl Action {
     Self::OpenKeybindings,
     Self::Page(Page::Appearance),
     Self::Page(Page::Theme),
+    Self::ActualSize,
+    Self::ZoomIn,
+    Self::ZoomOut,
     Self::ToggleDetails,
     Self::ToggleInspector,
     Self::ToggleTerminal,
@@ -105,6 +111,7 @@ impl Action {
     tx: &mut Tx,
   ) -> Option<()> {
     match self {
+      Self::ActualSize => s.preferences.text_size = TextSize::default(),
       Self::ArchiveThread => s.archive(thread?),
       Self::CancelSetup => {
         s.run(Command::CancelWorktree { thread: thread? });
@@ -203,6 +210,12 @@ impl Action {
         }
       }
       Self::WakeThread => s.snooze(thread?, None),
+      Self::ZoomIn => {
+        s.preferences.text_size = s.preferences.text_size.step(true)?;
+      }
+      Self::ZoomOut => {
+        s.preferences.text_size = s.preferences.text_size.step(false)?;
+      }
     }
 
     Some(())
@@ -212,6 +225,7 @@ impl Action {
     let data = thread.and_then(|thread| s.model.threads().get(&thread));
 
     match self {
+      Self::ActualSize => s.preferences.text_size != TextSize::default(),
       Self::ArchiveThread | Self::DeleteThread => {
         thread.is_some_and(|thread| s.idle(thread))
       }
@@ -265,6 +279,8 @@ impl Action {
       }),
       Self::RenameThread | Self::SettleThread => data.is_some(),
       Self::WakeThread => data.is_some_and(|thread| thread.snoozed().is_some()),
+      Self::ZoomIn => s.preferences.text_size.step(true).is_some(),
+      Self::ZoomOut => s.preferences.text_size.step(false).is_some(),
     }
   }
 
@@ -292,6 +308,7 @@ impl Action {
 
   pub(crate) fn id(self) -> &'static str {
     match self {
+      Self::ActualSize => "actual-size",
       Self::ArchiveThread => "archive-thread",
       Self::CancelSetup => "cancel-worktree-setup",
       Self::CopyBranch => "copy-branch",
@@ -338,12 +355,15 @@ impl Action {
       Self::ToggleSidebar => "toggle-sidebar",
       Self::ToggleTerminal => "toggle-terminal",
       Self::WakeThread => "wake-thread",
+      Self::ZoomIn => "zoom-in",
+      Self::ZoomOut => "zoom-out",
     }
   }
 
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn menu(self) -> Option<(Menu, u8)> {
     match self {
+      Self::ActualSize | Self::ZoomIn | Self::ZoomOut => Some((Menu::View, 6)),
       Self::ArchiveThread | Self::DeleteThread => Some((Menu::Thread, 4)),
       Self::CancelSetup
       | Self::CopyBranch
@@ -447,6 +467,10 @@ impl Action {
 
   pub(crate) fn spec(self) -> ActionSpec {
     match self {
+      Self::ActualSize => {
+        ActionSpec::new(Area::General, &glyph::SEARCH, "Actual size")
+          .chords(const { &[Chord::command('0')] })
+      }
       Self::ArchiveThread => {
         ActionSpec::new(Area::Threads, &glyph::ARCHIVE, "Archive thread")
       }
@@ -513,7 +537,7 @@ impl Action {
       }
       Self::OpenInbox => {
         ActionSpec::new(Area::Navigation, &glyph::INBOX, "Open inbox")
-          .chords(const { &[Chord::command('0')] })
+          .chords(const { &[Chord::command('i')] })
       }
       Self::OpenKeybindings => ActionSpec::new(
         Area::General,
@@ -618,6 +642,14 @@ impl Action {
       .chords(const { &[Chord::command('j')] }),
       Self::WakeThread => {
         ActionSpec::new(Area::Threads, &glyph::SUN, "Wake thread")
+      }
+      Self::ZoomIn => {
+        ActionSpec::new(Area::General, &glyph::ZOOM_IN, "Zoom in")
+          .chords(const { &[Chord::command('='), Chord::command('=').shift()] })
+      }
+      Self::ZoomOut => {
+        ActionSpec::new(Area::General, &glyph::ZOOM_OUT, "Zoom out")
+          .chords(const { &[Chord::command('-')] })
       }
     }
   }
