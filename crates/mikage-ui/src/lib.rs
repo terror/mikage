@@ -45,6 +45,7 @@ use {
     draft_key::DraftKey,
     drawer::Drawer,
     editor::Editor,
+    editor_spec::EditorSpec,
     entry::Entry,
     example::Example,
     find::Find,
@@ -60,11 +61,14 @@ use {
     hyperlink::Hyperlink,
     ink::Ink,
     instance::Instance,
+    jump::Jump,
     keymap::Keymap,
     lane::Lane,
+    launch::Launch,
     layer::Layer,
     limit::Limit,
     listing::Listing,
+    location::Location,
     mention::Mention,
     message::Message,
     metric::Metric,
@@ -85,6 +89,7 @@ use {
     place::Place,
     point::Point,
     popover::Popover,
+    position::Position,
     poster::Poster,
     preferences::Preferences,
     prompt::Prompt,
@@ -119,6 +124,7 @@ use {
     split::Split,
     spot::Spot,
     state::State,
+    target::Target,
     terminal::Terminal,
     terminal_link::TerminalLink,
     theme::{
@@ -300,6 +306,7 @@ mod draft_key;
 mod drafts;
 mod drawer;
 mod editor;
+mod editor_spec;
 mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
@@ -317,13 +324,16 @@ mod hit;
 mod hyperlink;
 mod ink;
 mod instance;
+mod jump;
 mod keymap;
 #[cfg(not(target_arch = "wasm32"))]
 mod keymap_file;
 mod lane;
+mod launch;
 mod layer;
 mod limit;
 mod listing;
+mod location;
 mod logo;
 mod mention;
 #[cfg(not(target_arch = "wasm32"))]
@@ -356,6 +366,7 @@ mod picker;
 mod place;
 mod point;
 mod popover;
+mod position;
 mod poster;
 mod preferences;
 mod prompt;
@@ -397,6 +408,7 @@ mod spent;
 mod split;
 mod spot;
 mod state;
+mod target;
 mod terminal;
 mod terminal_link;
 #[cfg(test)]

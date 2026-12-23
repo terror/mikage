@@ -6294,8 +6294,9 @@ Behaviour:
   Markdown blockquote above the draft and focuses it. A copy button shows a
   check for a second.
 - Links to local files (absolute, `file://`, or relative to the worktree, with
-  an optional `:LINE`) are teal and open in the chosen editor, or in Finder
-  when there is none; right-click offers `Open in EDITOR`, `Open diff`
+  an optional `:LINE`, `:LINE:COLUMN`, `:LINE-LINE` or `#L12C3`) are teal and
+  open in the chosen editor at that line and column, or in Finder when there
+  is none (`app.editor`); right-click offers `Open in EDITOR`, `Open diff`
   (`open-diff`), `Reveal in Finder`, `Copy relative path` and `Copy full
   path`. `Open diff` shows when the newest of the thread's turns that changed
   a file matching the link (its path relative to the worktree, or a bare name
@@ -6538,7 +6539,7 @@ sidebar 280 wide between the conversation and the diff panel, when the two have
 at least 996 points between them. Its bar takes the header's panel buttons. Under
 `Workspace` and `Git`, `details-worktree` (with `Current checkout` beside the
 folder in a project's checkout) reveals the worktree in Finder, `details-editor` opens it in the chosen installed editor (`Open in
-NAME`; Zed, Cursor, VS Code, Xcode or Finder), `details-editors` chooses the
+NAME`; the editors of `app.editor`), `details-editors` chooses the
 editor, `details-branch` (the worktree's branch, such as `mikage/fix-login`) copies the
 branch name (`details-detached`, `Detached HEAD`, in a project's checkout on no
 branch) and, when the branch has an upstream, shows how many commits it is
@@ -6619,6 +6620,49 @@ Coverage:
   reads a pull request's status again)
 - `crates/mikage-ui/src/state.rs::sample`
 - `crates/mikage-ui/src/demo/stage.rs::script`
+
+**`app.editor`** Open a file in an editor at its line.
+
+Behaviour: The app offers the editors whose `.app` bundle is in
+`~/Applications`, `/Applications` or the system folders, in this order:
+Cursor, Trae, Kiro, VS Code, VS Code Insiders, VSCodium, Zed, Antigravity,
+Devin, IntelliJ IDEA, Aqua, CLion, DataGrip, DataSpell, GoLand, PhpStorm,
+PyCharm, Rider, RubyMine, RustRover, WebStorm, Xcode and Finder. The first one
+installed is used until another is chosen (`app.settings`, `app.details`).
+
+A file link with a position (`src/main.rs:120:7` in a reply,
+`app.transcript`; a path in the terminal, `app.terminal`) opens the file at
+that line and column. Each editor takes the position through the command-line
+tool inside its bundle, run directly with the path and the numbers as separate
+arguments, never through a shell:
+
+| Editor | Arguments |
+| --- | --- |
+| Cursor | `--classic --goto PATH:LINE:COLUMN` |
+| Trae, Kiro, VS Code, VS Code Insiders, VSCodium, Antigravity, Devin | `--goto PATH:LINE:COLUMN` |
+| Zed | `PATH:LINE:COLUMN` |
+| The JetBrains editors | `WORKTREE --line LINE --column COLUMN-1 PATH` |
+| Xcode | `--line LINE PATH` |
+| Finder | none |
+
+A link without a column leaves it out. The JetBrains editors count columns
+from 0 and get the worktree only for a file inside it; Xcode takes no column.
+Without a position, for a folder, for Finder, when the bundle has no such
+tool, and for the `--goto` editors when the path contains a colon, the editor
+opens the file or folder with `open -a BUNDLE PATH`.
+
+Verify: with `HOME` set to a directory whose
+`Applications/Cursor.app/Contents/Resources/app/bin/cursor` is a script that
+writes its arguments to a file, `--scene reading` and a tap on the `store.rs`
+link write `--classic --goto WORKTREE/crates/mikage-storage/src/store.rs:42`.
+
+Coverage:
+
+- `crates/mikage-ui/src/editor.rs::launch` (every way to pass a position, and
+  the fallbacks)
+- `crates/mikage-ui/src/editor.rs::bundle`
+- `crates/mikage-ui/src/location.rs::parse`
+- `crates/mikage-ui/src/state.rs::locate`
 
 **`app.inspector`** Review the diff.
 
@@ -6792,7 +6836,7 @@ click offers Add to chat, Copy, Paste and Clear. Add to chat puts the
 selection above the draft as a fenced code block and focuses the composer. Hovering a URL, an OSC 8 hyperlink, or a
 path that exists relative to the worktree (`path`, `path:line`,
 `path:line:col`), underlines it; clicking opens the URL in the browser or the
-file in the preferred editor.
+file in the preferred editor, at the line and column (`app.editor`).
 
 Verify: `--scene terminal`, `--scene terminal-split`,
 `--scene terminal-scrollback` (scrolled up with a selection, a hovered link and

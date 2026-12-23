@@ -34,16 +34,16 @@ Summary
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
 | [Git](#git) | 13 | 52 | 134 | 1 | 4 | 204 |
-| [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
+| [Panels](#panels) | 30 | 52 | 113 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 132 | 303 | 464 | 26 | 35 | 960 |
+| **Total** | 132 | 304 | 463 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 191 | 116 | 9 | 3 | 390 |
+| core | 71 | 192 | 115 | 9 | 3 | 390 |
 | common | 47 | 103 | 227 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
@@ -317,7 +317,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `partial` **Markdown rendering** (core). GFM through rune-kit's `Markdown` with headings, lists, tables, quotes, inline code and task lists (`transcript.rs`). Task checkboxes are read-only (`on_task` unset); no GitHub alert / Insight callouts, no math (rune's `math_renderer` hooks are not installed), no source/rendered toggle or markdown-fence preview. Measured: 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4.
 - `partial` **Code blocks** (core). Syntax highlighted with the theme's syntax palette in a recessed card; hovering shows the language and `…/code-N/copy` "Copy code", which shows a check and "Copied" for a second (`transcript.rs::code` through `Markdown::code_frame`, `--scene reading`). "Run in terminal" is under Panels. No wrap toggle.
 - `partial` **Tables** (common). Tables render full width with hairline rules and a row hover (`transcript.rs::markdown`, `--scene reading`). No "Copy table" button or menu: rune-kit has no per-table frame hook to attach one to.
-- `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). Right-click opens the file options: "Open in EDITOR", "Reveal in Finder", "Copy relative path" and "Copy full path", plus "Open diff" when one recent turn changed the file (`transcript.rs::options`, `state.rs::relative`, `state.rs::turn_of`). No file-type icon, no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
+- `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`, `:LINE:COLUMN`, `:LINE-LINE` or `#L12C3`) render teal 500 and open in the chosen editor at that line and column, else Finder (`transcript.rs`, `location.rs`, `state.rs::locate`; `app.transcript`, `app.editor`). Right-click opens the file options: "Open in EDITOR", "Reveal in Finder", "Copy relative path" and "Copy full path", plus "Open diff" when one recent turn changed the file (`transcript.rs::options`, `state.rs::relative`, `state.rs::turn_of`). No file-type icon, no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
 - `partial` **External links** (core). Web links open in the system browser, with a globe before them, or the GitHub mark for github.com; right-click offers "Open link" and "Copy link" (`transcript.rs`, `--scene reading`). No fetched favicon (`Markdown::link_favicon` needs a network loader), no PR linking (mikage has no PR integration).
 - `partial` **Images and media in replies** (common). A Markdown image that names a local GIF, JPEG, PNG or WebP file, absolute or relative to the worktree, draws in the message at up to the column's width and opens in the viewer on click; one that names a local MOV, MP4 or M4V video draws its first frame under a play mark and plays in the viewer (crates/mikage-ui/src/thumbnails.rs, crates/mikage-ui/src/poster.rs; flow `app.transcript`, `--scene reply-video`). Missing: images and video from the web, which are never fetched and show their alt text; audio.
 - `partial` **Expanded image viewer** (common). Clicking an image or a video in a user message, the composer or a reply opens it with its name, Previous, Next and Close; a video plays at once, muted, with play and pause, the time, a scrubber and a mute button (`viewer.rs`; `app.transcript`, `--scene video-viewer`). No zoom, drawing, "Add to chat", tool screenshots, captions or picture in picture.
@@ -904,7 +904,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Terminal context menu** (common). right click opens Copy (disabled without a selection, ⌘C), Paste (⌘V) and Clear, which drops the scrollback and moves the cursor line to the top (terminals.rs, `Terminal::clear`; flow `app.terminal`). "Add to chat" is there too (Add terminal selection to chat). Missing: Select all, Jump to latest (the `terminal-jump-N` button does that).
 - `partial` **Add terminal selection to chat** (core). "Add to chat" in the terminal's context menu puts the selection above the draft as a fenced code block and focuses the composer (state.rs `excerpt`; flow `app.terminal`; test `view.rs::terminal_chat`). Missing: the chip with the terminal's name and line range, its details popover, the 64,000 character limit and the refusal while a question is being answered.
 - `partial` **Clickable URLs** (core). http(s) URLs and OSC 8 hyperlinks in a row underline in the link colour on hover with a pointer cursor; a click opens the system browser (hyperlink.rs, terminal.rs `link_at`, state.rs `follow_link`; tests `hyperlink.rs::detect`, `terminal.rs::link_at`; `--scene terminal-scrollback`). Missing: URLs soft-wrapped across rows, the 250 ms hover delay, the in-app browser.
-- `partial` **Clickable file paths** (core). `path`, `path:line`, `path:line:col` and `file://` tokens with a slash (or a dot and a position) underline on hover only when they exist, relative to the thread's worktree; a click opens the file in the preferred editor, or reveals it without one, as chat file links do (hyperlink.rs, state.rs `follow_link`). Missing: opening at the line and column (the editor launcher takes no position yet), stack-frame formats (Python, tsc `(12,3)`), `~/` paths, the shell's own cwd (paths resolve against the worktree).
+- `partial` **Clickable file paths** (core). `path`, `path:line`, `path:line:col` and `file://` tokens with a slash (or a dot and a position) underline on hover only when they exist, relative to the thread's worktree; a click opens the file in the preferred editor at the line and column, or reveals it without one, as chat file links do (hyperlink.rs, state.rs `follow_link`; flow `app.editor`). Missing: stack-frame formats (Python, tsc `(12,3)`), `~/` paths, the shell's own cwd (paths resolve against the worktree).
 - `partial` **Copy, paste and selection** (core). dragging selects cells (kept across scrolling and output, in absolute line numbers), double click a word, triple click a line, dragging past the top or bottom scrolls; the selection is highlighted in `selection` and ⌘C or the context menu copies it, joining wrapped rows and trimming trailing blanks; paste (with bracketed paste) goes to the shell (terminal.rs `press`/`extend`/`selected`, state.rs `drag_terminal`; tests `terminal.rs::select`, `terminal.rs::selected`). Missing: mouse reporting to full-screen programs, chunked pastes over 65,536 chars, Linux primary selection.
 - `partial` **Scrollback** (core). the wheel and trackpad scroll through libghostty-vt's scrollback, at least 1,000 lines (it prunes whole pages), keeping the view in place as output arrives and across resizes; in full-screen programs the wheel sends arrow keys; output arriving while scrolled up shows `terminal-jump-N` "Jump to bottom", and typing or pasting returns to the bottom (terminal.rs `scroll`, terminals.rs; test `terminal.rs::scroll`; `--scene terminal-scrollback`). Missing: a scrollbar, the larger history, server-side history.
 - `partial` **UI state persistence** (core). drawers (groups, active terminal, height) live in `State::drawers` while the app runs (state.rs); nothing is saved, so a relaunch starts with no terminals and the default height.
@@ -941,7 +941,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **External change reload** (common). none.
 - `missing` **Line comments in files** (core). none.
 - `missing` **Selection toolbar** (core). none (the transcript has "Reply to this response", transcript.rs).
-- `missing` **Open at line** (core). file links in chat drop the `:line` suffix and open the whole file in the external editor (transcript.rs).
+- `partial` **Open at line** (core). File links in chat and paths in the terminal open the external editor at their line and column (editor.rs; flow `app.editor`). Missing: the file viewer that scrolls to and tints the line.
 - `missing` **Reading position memory** (niche). none.
 - `missing` **Rendered / source toggle** (core). none.
 - `missing` **Markdown preview** (core). none; the transcript already renders Markdown with `rune_kit` markdown (transcript.rs).
@@ -991,9 +991,9 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 ### Open in editor
 
 - `partial` **Open-in-editor split button** (core). only in the details card (details.rs); "Open in NAME" plus "Choose editor" that only sets the preference. Missing: editor icons, ⌘O hint, "No installed editors found", the file-viewer variant, "Opened in NAME" announcement.
-- `partial` **Supported editors and detection** (core). Zed, Cursor, VS Code, Xcode and Finder, detected by their `.app` bundles and launched with `open -a` (crates/mikage-ui/src/editor.rs). Missing: Trae, Kiro, VS Code Insiders, VSCodium, JetBrains IDEs, Windsurf-style forks; PATH detection; line/column launch styles.
+- `partial` **Supported editors and detection** (core). The reference's editors in its picker order, then Xcode and Finder, detected by their `.app` bundles in `~/Applications`, `/Applications` and the system folders; one table says how each takes a position (`--goto`, `PATH:LINE:COLUMN`, `--line`/`--column` with the worktree, `xed --line`), through the tool inside its bundle and without a shell (crates/mikage-ui/src/editor.rs, jump.rs; flow `app.editor`). Missing: commands found on `PATH`, JetBrains Toolbox bundles with a version in their name, a refresh of the list while the app runs, the error messages.
 - `partial` **Preferred editor and Mod+O** (core). the chosen editor is saved by name in `settings.json` (preferences.rs; flow `app.settings`) and used by the palette's "Open in NAME" (action.rs). ⌘O is bound to "Add project" (view.rs, action.rs), so there is no Open Favorite shortcut.
-- `partial` **Open at a line and file context menus** (common). chat file links open in the preferred editor, else reveal in Finder (transcript.rs), and a right-click offers Open in EDITOR, Open diff, Reveal in Finder and Copy relative or full path, but the line suffix is stripped and there is no Open with.
+- `partial` **Open at a line and file context menus** (common). `a.rs:12`, `a.rs:12:3` and `file://…#L12C3` become positions, and chat file links open the preferred editor there, else reveal in Finder (location.rs, transcript.rs; flow `app.editor`); a right-click offers Open in EDITOR, Open diff, Reveal in Finder and Copy relative or full path. Missing: Open with, the error messages.
 - `missing` **Remote editor links** (niche). the app opens local paths only (editor.rs); a server on another machine would hand it remote paths.
 
 ### Project scripts (actions) and dev servers

@@ -1351,7 +1351,7 @@ impl State {
     self
       .editors
       .iter()
-      .find(|editor| self.preferences.editor.as_deref() == Some(editor.name))
+      .find(|editor| self.preferences.editor.as_deref() == Some(editor.name()))
       .or(self.editors.first())
       .copied()
   }
@@ -1680,15 +1680,10 @@ impl State {
       return;
     }
 
-    let Some(path) = self.locate(target).filter(|path| path.exists()) else {
-      return;
-    };
-
-    match self.editor() {
-      Some(editor) => editor.open(&path),
-      None => {
-        tx.reveal_path(&path).ok();
-      }
+    if let Some(target) =
+      self.locate(target).filter(|target| target.path.exists())
+    {
+      self.open(&target, tx);
     }
   }
 
@@ -1847,7 +1842,9 @@ impl State {
       let link = terminal.link_at(point)?;
 
       (Hyperlink::url(&link.target)
-        || self.locate(&link.target).is_some_and(|path| path.exists()))
+        || self
+          .locate(&link.target)
+          .is_some_and(|target| target.path.exists()))
       .then_some(TerminalLink {
         hyperlink: link,
         line: point.line,
@@ -1973,16 +1970,27 @@ impl State {
     listed
   }
 
-  pub(crate) fn locate(&self, url: &str) -> Option<Utf8PathBuf> {
-    let path = Utf8Path::new(transcript::local(url)?);
+  pub(crate) fn locate(&self, url: &str) -> Option<Target> {
+    let location = Location::parse(url)?;
 
-    if path.is_absolute() {
-      return Some(path.into());
-    }
+    let path = Utf8Path::new(location.path);
 
-    let thread = self.thread()?;
+    let worktree = self
+      .thread()
+      .and_then(|thread| self.model.threads().get(&thread))
+      .map(|thread| &thread.worktree);
 
-    Some(self.model.threads().get(&thread)?.worktree.join(path))
+    let path = if path.is_absolute() {
+      path.to_owned()
+    } else {
+      worktree?.join(path)
+    };
+
+    let root = worktree
+      .filter(|worktree| path.starts_with(worktree))
+      .cloned();
+
+    Some(Target::new(path).position(location.position).root(root))
   }
 
   pub(crate) fn locked(&self) -> Option<&HarnessName> {
@@ -2285,6 +2293,15 @@ impl State {
           .and_then(Listing::ready)
           .is_some_and(|branches| branches.default == thread.branch)
     })
+  }
+
+  pub(crate) fn open(&self, target: &Target, tx: &mut Tx) {
+    match self.editor() {
+      Some(editor) => editor.open(target),
+      None => {
+        tx.reveal_path(&target.path).ok();
+      }
+    }
   }
 
   pub(crate) fn open_automation(&mut self, id: AutomationId) {
@@ -4907,7 +4924,7 @@ impl State {
   pub(crate) fn turn_of(&self, url: &str) -> Option<(RunId, String)> {
     let thread = self.thread()?;
 
-    let path = Utf8Path::new(transcript::local(url)?);
+    let path = Utf8Path::new(Location::parse(url)?.path);
 
     let path = path
       .strip_prefix(&self.model.threads().get(&thread)?.worktree)
@@ -6778,9 +6795,9 @@ pub(crate) mod tests {
     #[track_caller]
     fn case(state: &State, url: &str, expected: Option<(&str, &str)>) {
       assert_eq!(
-        state.locate(url).map(|path| (
-          path.to_string(),
-          state.relative(state.thread(), &path).to_string()
+        state.locate(url).map(|target| (
+          target.path.to_string(),
+          state.relative(state.thread(), &target.path).to_string()
         )),
         expected.map(|(full, relative)| (full.into(), relative.into())),
       );
@@ -6812,6 +6829,20 @@ pub(crate) mod tests {
     case(&state, "https://foo.com/bar", None);
     case(&state, "mailto:foo", None);
     case(&state, "#bar", None);
+
+    assert_eq!(
+      state.locate("bar.rs:12:3"),
+      Some(
+        Target::new(bar)
+          .position(Position::new(12, Some(3)))
+          .root(Some(worktree)),
+      ),
+    );
+
+    assert_eq!(
+      state.locate("/foo/bar.rs#L12"),
+      Some(Target::new("/foo/bar.rs").position(Position::new(12, None))),
+    );
   }
 
   #[test]
@@ -7020,16 +7051,7 @@ pub(crate) mod tests {
     fn state() -> State {
       let mut state = State::new();
 
-      state.editors = vec![
-        Editor {
-          app: "Foo",
-          name: "Foo",
-        },
-        Editor {
-          app: "Bar",
-          name: "Bar",
-        },
-      ];
+      state.editors = vec![Editor::Zed, Editor::Cursor];
 
       state
     }
@@ -7052,7 +7074,7 @@ pub(crate) mod tests {
 
     saved.choose_theme("paper", None);
 
-    saved.preferences.editor = Some("Bar".into());
+    saved.preferences.editor = Some("Cursor".into());
 
     saved.preferences.send_key = SendKey::CommandEnter;
 
@@ -7097,7 +7119,7 @@ pub(crate) mod tests {
         collapsed_projects: [project].into(),
         dark_theme: "dusk".into(),
         details: Visibility::Shown,
-        editor: Some("Bar".into()),
+        editor: Some("Cursor".into()),
         follow_up: FollowUp::Queue,
         grouping: Grouping::Flat,
         ignore_whitespace: true,
@@ -7117,13 +7139,13 @@ pub(crate) mod tests {
 
     assert_eq!(restored.diff.state.mode(), DiffMode::Split);
 
-    assert_eq!(restored.editor().unwrap().name, "Bar");
+    assert_eq!(restored.editor(), Some(Editor::Cursor));
 
     restored.editors.pop();
 
-    assert_eq!(restored.editor().unwrap().name, "Foo");
+    assert_eq!(restored.editor(), Some(Editor::Zed));
 
-    assert_eq!(restored.preferences.editor, Some("Bar".into()));
+    assert_eq!(restored.preferences.editor, Some("Cursor".into()));
 
     std::fs::write(&path, "foo").unwrap();
 

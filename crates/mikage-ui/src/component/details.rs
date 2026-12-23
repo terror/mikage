@@ -355,7 +355,7 @@ pub(crate) fn details(
 
   let editor = s.editor().map(|editor| {
     let menu = s.editors.iter().fold(PopupMenu::new(), |menu, editor| {
-      menu.item(PopupItem::new(editor.name, editor.name))
+      menu.item(PopupItem::new(editor.name(), editor.name()))
     });
 
     row()
@@ -365,7 +365,7 @@ pub(crate) fn details(
           theme,
           "details-editor",
           &glyph::PENCIL,
-          text(format!("Open in {}", editor.name))
+          text(format!("Open in {}", editor.name()))
             .font(typography::UI_STRONG)
             .color(strong)
             .truncate_fade(),
@@ -375,8 +375,8 @@ pub(crate) fn details(
         .min_w(0.0)
         .corners([radius::MD, 0.0, 0.0, radius::MD])
         .on_press({
-          let worktree = worktree.clone();
-          move |_: &mut State| editor.open(&worktree)
+          let target = Target::new(worktree.clone());
+          move |_: &mut State| editor.open(&target)
         }),
       )
       .child(

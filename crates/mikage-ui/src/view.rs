@@ -2280,7 +2280,7 @@ mod tests {
     let mut app = TestApp::scene(|s| {
       scene::demo(s);
 
-      s.editors = ["Foo", "Bar"].map(|name| Editor { app: name, name }).into();
+      s.editors = [Editor::Zed, Editor::Cursor].into();
     });
 
     app.command(',');
@@ -2310,7 +2310,7 @@ mod tests {
       ),
       (
         Appearance::Dark,
-        Some("Bar"),
+        Some("Cursor"),
         Grouping::Flat,
         "Dusk",
         "Moss",

@@ -107,11 +107,11 @@ fn general(s: &State, theme: &Theme) -> El {
     choice(
       theme,
       format!("editor-{index}"),
-      editor.name,
+      editor.name(),
       Some(editor) == chosen,
     )
     .on_press(move |s: &mut State| {
-      s.preferences.editor = Some(editor.name.into());
+      s.preferences.editor = Some(editor.name().into());
     })
   });
 
