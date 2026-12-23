@@ -32,6 +32,14 @@ fn closed(history: &History) -> Event {
   Event::ThreadClosed { id: history.thread }
 }
 
+fn edited(history: &History) -> Event {
+  Event::RunEdited {
+    attachments: vec!["/bar".parse().unwrap()],
+    id: history.run,
+    prompt: "baz".into(),
+  }
+}
+
 fn ended(history: &History) -> Event {
   Event::SessionEnded {
     id: history.session,
@@ -1014,6 +1022,17 @@ fn steer() {
   let history = history.steers("bar");
 
   let steered = history.run;
+
+  let history = history.event(edited);
+
+  assert_eq!(
+    history.state().runs()[&steered],
+    Run {
+      attachments: vec!["/bar".parse().unwrap()],
+      steer: true,
+      ..Run::queued(thread, "baz".into())
+    },
+  );
 
   assert_eq!(
     history
@@ -2211,6 +2230,7 @@ fn errors() {
 
   busy
     .rejects(checkpointed, &format!("run `{run}` is not queued"))
+    .rejects(edited, &format!("run `{run}` is not queued"))
     .rejects(diffed, &format!("run `{run}` has no checkpoint"))
     .rejects(
       summarized(0, " "),

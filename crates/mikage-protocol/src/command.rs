@@ -58,6 +58,12 @@ pub enum Command {
     options: DiffOptions,
     thread: ThreadId,
   },
+  EditRun {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
+    run: RunId,
+    text: PromptText,
+  },
   EndSession {
     session: SessionId,
   },

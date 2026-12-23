@@ -401,6 +401,16 @@ impl State {
     (tab.clone(), self.catalog(&tab), config)
   }
 
+  pub(crate) fn cancel_edit(&mut self) {
+    let edit = self
+      .editing()
+      .and_then(|run| self.drafts.remove(&DraftKey::Queued(run)));
+
+    if let Some(edit) = edit {
+      self.composed_mut().text.focused |= edit.text.focused;
+    }
+  }
+
   pub(crate) fn catalog(&self, harness: &HarnessName) -> &[ConfigOption] {
     self
       .model
@@ -896,7 +906,9 @@ impl State {
         .question()
         .map_or(DraftKey::Hero, |(question, _)| DraftKey::Answer(question)),
       Selection::None | Selection::Project(_) => DraftKey::Hero,
-      Selection::Thread(thread) => DraftKey::Thread(thread),
+      Selection::Thread(thread) => self
+        .edited(thread)
+        .map_or(DraftKey::Thread(thread), DraftKey::Queued),
     }
   }
 
@@ -978,6 +990,64 @@ impl State {
           )
         })
     })
+  }
+
+  pub(crate) fn edit_last_queued(&mut self) -> bool {
+    if self.editing().is_some() {
+      return true;
+    }
+
+    let last = self
+      .thread()
+      .and_then(|thread| self.queued(thread).last().map(|(run, _)| *run));
+
+    let Some(run) = last else {
+      return false;
+    };
+
+    self.edit_queued(run);
+
+    true
+  }
+
+  pub(crate) fn edit_queued(&mut self, run: RunId) {
+    if self.editing() == Some(run) {
+      return;
+    }
+
+    let Some(data) = self.model.runs().get(&run) else {
+      return;
+    };
+
+    let draft = Draft::from(Prompt {
+      attachments: data.attachments.clone(),
+      text: data.prompt.clone(),
+    });
+
+    self.cancel_edit();
+
+    self.recalled = None;
+
+    self.drafts.insert(DraftKey::Queued(run), draft);
+  }
+
+  fn edited(&self, thread: ThreadId) -> Option<RunId> {
+    self.drafts.keys().find_map(|key| match key {
+      DraftKey::Queued(run) => self
+        .model
+        .runs()
+        .get(run)
+        .is_some_and(|run| run.thread == thread)
+        .then_some(*run),
+      DraftKey::Answer(_)
+      | DraftKey::Automation
+      | DraftKey::Hero
+      | DraftKey::Thread(_) => None,
+    })
+  }
+
+  pub(crate) fn editing(&self) -> Option<RunId> {
+    self.thread().and_then(|thread| self.edited(thread))
   }
 
   pub(crate) fn editor(&self) -> Option<Editor> {
@@ -2282,9 +2352,14 @@ impl State {
         self.sampled = None;
 
         self.drafts.retain(|key, _| match key {
-          DraftKey::Answer(_) | DraftKey::Automation | DraftKey::Hero => true,
+          DraftKey::Answer(_)
+          | DraftKey::Automation
+          | DraftKey::Hero
+          | DraftKey::Queued(_) => true,
           DraftKey::Thread(thread) => self.model.threads().contains_key(thread),
         });
+
+        self.settle_edits();
 
         self
           .preferences
@@ -2338,6 +2413,8 @@ impl State {
         }
 
         self.settle_answers();
+
+        self.settle_edits();
 
         if let Event::ProjectRemoved { id } = record.event {
           self.removed(id);
@@ -2489,6 +2566,21 @@ impl State {
     }
   }
 
+  fn refuse_edit(&mut self, run: RunId, prompt: Prompt, error: &str) {
+    let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
+      self.error = Some(error.into());
+      return;
+    };
+
+    let key = match self.edited(thread) {
+      Some(other) if other != run => DraftKey::Thread(thread),
+      _ => DraftKey::Queued(run),
+    };
+
+    self.unsent(key, prompt, error);
+    self.settle_edits();
+  }
+
   fn refused(&mut self, command: Command, error: String) {
     match command {
       Command::ArchiveThread { thread, .. }
@@ -2514,6 +2606,18 @@ impl State {
       }
       Command::Diff { options, thread } => {
         self.diff.load(thread, &options, Err(&error));
+      }
+      Command::EditRun {
+        attachments,
+        run,
+        text,
+      } => {
+        let prompt = Prompt {
+          attachments,
+          text: text.to_string(),
+        };
+
+        self.refuse_edit(run, prompt, &error);
       }
       Command::EndSession { session } => {
         self.ending.remove(&session);
@@ -3160,7 +3264,10 @@ impl State {
       .keys()
       .filter_map(|key| match key {
         DraftKey::Answer(id) => Some(*id),
-        DraftKey::Automation | DraftKey::Hero | DraftKey::Thread(_) => None,
+        DraftKey::Automation
+        | DraftKey::Hero
+        | DraftKey::Queued(_)
+        | DraftKey::Thread(_) => None,
       })
       .filter(|id| {
         self
@@ -3200,6 +3307,30 @@ impl State {
       .is_some_and(|dialog| !dialog.stands(self))
     {
       self.dialog = None;
+    }
+  }
+
+  fn settle_edits(&mut self) {
+    let settled = self
+      .drafts
+      .keys()
+      .filter_map(|key| match key {
+        DraftKey::Queued(run) => Some((*run, self.model.runs().get(run))),
+        DraftKey::Answer(_)
+        | DraftKey::Automation
+        | DraftKey::Hero
+        | DraftKey::Thread(_) => None,
+      })
+      .filter(|(_, run)| run.is_none_or(|run| run.state != RunState::Queued))
+      .map(|(id, run)| (id, run.map(|run| run.thread)))
+      .collect::<Vec<(RunId, Option<ThreadId>)>>();
+
+    for (run, thread) in settled {
+      if let Some(draft) = self.drafts.remove(&DraftKey::Queued(run))
+        && let Some(thread) = thread
+      {
+        self.give_back(DraftKey::Thread(thread), draft);
+      }
     }
   }
 
@@ -3337,6 +3468,11 @@ impl State {
       return;
     }
 
+    if let Some(run) = self.editing() {
+      self.update_queued(run, &text);
+      return;
+    }
+
     if let Some((question, approval)) = self.question()
       && approval.input
     {
@@ -3380,7 +3516,13 @@ impl State {
       return;
     }
 
-    *self.composed_mut() = Draft::default();
+    let draft = self.composed_mut();
+
+    let focused = draft.text.focused;
+
+    *draft = Draft::default();
+
+    draft.text.focused = focused;
   }
 
   pub(crate) fn submit_commit(&mut self) {
@@ -3710,6 +3852,26 @@ impl State {
 
   fn unsent_notice(error: impl Display) -> String {
     format!("Message not sent: {error}")
+  }
+
+  fn update_queued(&mut self, run: RunId, text: &str) {
+    let text = match text.parse::<PromptText>() {
+      Ok(text) => text,
+      Err(error) => {
+        self.error = Some(Self::unsent_notice(&error));
+        return;
+      }
+    };
+
+    let updated = self.run(Command::EditRun {
+      attachments: self.composed().attachments.clone(),
+      run,
+      text,
+    });
+
+    if updated {
+      self.cancel_edit();
+    }
   }
 
   pub(crate) fn usage_mut(&mut self) -> Option<&mut UsageView> {

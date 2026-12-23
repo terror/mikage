@@ -368,6 +368,11 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
   );
 
   events.extend([
+    Event::RunEdited {
+      attachments: vec!["/foo".parse().unwrap()],
+      id: id(1),
+      prompt: "foo".into(),
+    },
     Event::RunCheckpointed {
       checkpoint: "foo".into(),
       id: id(1),

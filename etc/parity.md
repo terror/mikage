@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
-| [Composer](#composer) | 13 | 30 | 35 | 1 | 3 | 82 |
+| [Composer](#composer) | 14 | 30 | 34 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 30 | 23 | 0 | 5 | 82 |
 | [Providers](#providers) | 9 | 44 | 29 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
 | [Settings](#settings) | 3 | 27 | 82 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 114 | 266 | 520 | 25 | 35 | 960 |
+| **Total** | 115 | 266 | 519 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 34 | 85 | 260 | 7 | 10 | 396 |
+| common | 35 | 85 | 259 | 7 | 10 | 396 |
 | niche | 11 | 8 | 125 | 8 | 22 | 174 |
 
 Navigation
@@ -257,8 +257,8 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `done` **Stop** (core). Escape (picker closed, composer empty, not in a terminal), `stop` and the stop state of `send` cancel the run; "Stopping…" for up to 10 s; the transcript footer reads "Stopped" (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs; flows `app.stop`, `run.cancel`).
 - `done` **Follow-up behavior: steer vs queue** (core). While a run is running, the send key steers (`run.steer`) or queues (`run.queue`) as the setting says, Steer by default; the alternate key does the opposite for one message. Steers go natively on Pi, by interrupt-and-restart on ACP, and run ahead of queued prompts (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/follow_up.rs; flow `app.composer.queue`). The alternate key follows the send shortcut: ⌘Enter, or ⇧⌘Enter when ⌘Enter sends (crates/mikage-ui/src/send_key.rs; test crates/mikage-ui/src/view.rs `send_key`).
 - `missing` **Send variants** (common). ⌘Enter in the composer only answers approvals (Allow always, when not typing, crates/mikage-ui/src/view.rs).
-- `partial` **Queued messages panel** (core). Queued runs already render in the transcript with a "Queued" note (crates/mikage-ui/src/component/transcript.rs) and a queued run can be cancelled over the CLI (flow `run.cancel`). Missing: the "{n} queued" control above the composer with rows, Send now, Edit and Remove, Show more, Ctrl+Enter and ⇧⌘Enter.
-- `missing` **Edit a queued message** (common). No way to change a queued run's prompt.
+- `partial` **Queued messages panel** (core). Queued runs already render in the transcript with a "Queued" note (crates/mikage-ui/src/component/transcript.rs) and a queued run can be cancelled over the CLI (flow `run.cancel`). Rows above the composer have Edit and Remove (`app.composer.queue`). Missing: the "{n} queued" count, Send now, Show more, Ctrl+Enter and ⇧⌘Enter.
+- `done` **Edit a queued message** (common). ⌥↑ in the composer or the pencil on a queued row loads the message into the composer under "Editing in the composer" with Cancel; the send button becomes "Update queued message" and rewrites the run in place (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `run.edit`, `app.composer.queue`).
 - `done` **Paused queue and resume** (common). A user stop pauses the thread's queue (`queue-paused`); the queued list above the composer starts with "Paused · N queued" and Resume, and sending a prompt also resumes. A paused queue stays paused across a restart (crates/mikage-ui/src/component/composer.rs; flows `run.resume`, `app.composer.queue`, `server.recover`).
 - `missing` **Compact before send** (niche). No compaction control (a harness's own `/compact` passes through as text).
 - `partial` **Pending approvals and questions in the composer** (core). The composer stays while an approval waits ("Send feedback to decline this request"); sending the text declines every pending approval of the thread and queues it (`app.composer.submit`). Questions dock above it with radio options and ⌥N, and text questions get "Submit" beside the stop button (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/approval.rs; flows `app.approval`, `approval.question`). Missing: multi-question navigation (Previous/Next) and question dismiss.
@@ -497,7 +497,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 - `done` **Send and stream** (core). `run.send`, `run.stream`, `app.composer.submit`, `app.transcript` (working timer, thoughts, streamed text, send turns into stop, `app.stop`). Replies offer copy, reply, fork and time.
 - `partial` **Steer while running** (core). ⌘Enter in the composer (`app.composer.queue`), `t send --steer` and `send_message` with `delivery: interrupt` steer the running run (`run.steer`), and the steered prompt runs next, ahead of queued ones. Pi steers natively: the prompt goes into the running turn and the steered run takes over when the agent reads it. ACP agents, which cannot, restart: the running run is cancelled and the prompt sent (`orchestrator.rs`, chosen by the session's `Steer` capability). A steer shows in the transcript as soon as it is sent, with "Waiting for the agent" until it is read. Missing: the "Steer" tag, the curved-arrow send icon, and backgrounding long shells or subagents.
-- `partial` **Queue while running** (core). The server queues a run sent while another runs (`run.queue`, `orchestrator.rs`), the CLI can do it (`t send`), and queued runs can be cancelled (`run.cancel`) and show a note (`app.transcript`). The app's composer blocks sending while running; no queued bubble, edit, reorder or send-now.
+- `partial` **Queue while running** (core). The server queues a run sent while another runs (`run.queue`, `orchestrator.rs`), the CLI can do it (`t send`), and queued runs can be cancelled (`run.cancel`) and show a note (`app.transcript`). The app lists queued runs above the composer, where they can be edited or removed (`app.composer.queue`). Missing: reorder and send-now.
 - `done` **Stop and resume** (core). Stop by Escape or the stop button (`app.stop`, `run.cancel`), footer `Stopped` (`app.transcript`). A stop pauses the runs queued behind it until Resume or the next send (`run.resume`, `app.composer.queue`).
 - `done` **Force stop** (common). A stop the harness ignores for 10 s turns the run's working header into "Not responding to stop" with Force stop, which ends the session (`end-session`): the turn fails with `session ended` and the queue stays paused (`app.stop`, `harness.session-end`, `run.resume`; the fake agent's `stuck` prompt).
 - `partial` **Retry a failed run** (common). `app.retry` resends the prompt and attachments of a failed or stopped run (`crates/mikage-ui/src/state.rs`, ⌘R for failed runs, `run-ID/retry`). No attempt reasons, failure classes or reset times: `RunState::Failed { message }` only (`crates/mikage-protocol/src/run_state.rs`).

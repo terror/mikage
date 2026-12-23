@@ -10,6 +10,8 @@ pub(crate) struct Draft {
 
 impl Draft {
   pub(crate) fn before(self, later: Self) -> Self {
+    let focused = self.text.focused || later.text.focused;
+
     let text = [&self.text.text, &later.text.text]
       .into_iter()
       .filter(|text| !text.trim().is_empty())
@@ -17,13 +19,17 @@ impl Draft {
       .collect::<Vec<&str>>()
       .join("\n\n");
 
+    let mut text = TextEdit::new(text);
+
+    text.focused = focused;
+
     Self {
       attachments: self
         .attachments
         .into_iter()
         .chain(later.attachments)
         .collect(),
-      text: TextEdit::new(text),
+      text,
     }
   }
 
