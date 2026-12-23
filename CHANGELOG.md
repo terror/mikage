@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.5.0](https://github.com/terror/mikage/releases/tag/0.5.0) - 2026-12-23
+
+### Added
+
+- Show when an agent is retrying a model request ([#385](https://github.com/terror/mikage/pull/385) by [terror](https://github.com/terror))
+- Show when an agent compacts its context ([#384](https://github.com/terror/mikage/pull/384) by [terror](https://github.com/terror))
+- Let shortcuts be changed in Settings ([#387](https://github.com/terror/mikage/pull/387) by [terror](https://github.com/terror))
+- Add a menu bar generated from the action table ([#386](https://github.com/terror/mikage/pull/386) by [terror](https://github.com/terror))
+- Name a new worktree's branch after its thread ([#391](https://github.com/terror/mikage/pull/391) by [terror](https://github.com/terror))
+- Start new worktrees from the remote's latest commit ([#390](https://github.com/terror/mikage/pull/390) by [terror](https://github.com/terror))
+- Run shell blocks in the terminal and add terminal selections to the chat ([#382](https://github.com/terror/mikage/pull/382) by [terror](https://github.com/terror))
+- Ask side questions in a side chat ([#379](https://github.com/terror/mikage/pull/379) by [terror](https://github.com/terror))
+- Suggest the next prompt after a turn ([#374](https://github.com/terror/mikage/pull/374) by [terror](https://github.com/terror))
+- Add themes for light and dark mode ([#377](https://github.com/terror/mikage/pull/377) by [terror](https://github.com/terror))
+- Mark threads that hold an unsent draft in the sidebar ([#376](https://github.com/terror/mikage/pull/376) by [terror](https://github.com/terror))
+- Name the window after the open project and thread ([#373](https://github.com/terror/mikage/pull/373) by [terror](https://github.com/terror))
+- Cite selected text from the transcript in the composer ([#381](https://github.com/terror/mikage/pull/381) by [terror](https://github.com/terror))
+- Show local images in replies ([#378](https://github.com/terror/mikage/pull/378) by [terror](https://github.com/terror))
+
+### Fixed
+
+- Clear an unfinished worktree that Git can no longer read ([#389](https://github.com/terror/mikage/pull/389) by [terror](https://github.com/terror))
+- Open and close a long message without sliding the transcript over it ([#372](https://github.com/terror/mikage/pull/372) by [terror](https://github.com/terror))
+- Keep a days setting that was just typed ([#371](https://github.com/terror/mikage/pull/371) by [terror](https://github.com/terror))
+
+### Misc
+
+- Refresh the README screenshot and the site's live demo cover ([#383](https://github.com/terror/mikage/pull/383) by [terror](https://github.com/terror))
+- Wait for a removed project's worktree effect instead of racing it in tests ([#380](https://github.com/terror/mikage/pull/380) by [terror](https://github.com/terror))
+- Draw the usage icon as three bars ([#370](https://github.com/terror/mikage/pull/370) by [terror](https://github.com/terror))
+- Refresh the README screenshot and the site's live demo cover ([#369](https://github.com/terror/mikage/pull/369) by [terror](https://github.com/terror))
+
 ## [0.4.0](https://github.com/terror/mikage/releases/tag/0.4.0) - 2026-12-22
 
 ### Added

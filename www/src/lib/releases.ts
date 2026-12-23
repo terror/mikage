@@ -9,6 +9,74 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-23',
+    summary:
+      'Make mikage look and work the way you like, and see more of what your agents are doing.',
+    changes: [
+      {
+        title: 'Pick your look',
+        detail:
+          'Choose from six themes, one for light mode and one for dark. You can add your own too.',
+      },
+      {
+        title: 'Ask on the side',
+        detail:
+          'Type /side or /btw with a question and a side chat opens next to the conversation. It knows what’s been said, and answers while the agent keeps working.',
+      },
+      {
+        title: 'A suggested next message',
+        detail:
+          'When an agent finishes, the empty message box suggests what you might say next. Press Tab to use it, or turn suggestions off in settings.',
+      },
+      {
+        title: 'Your own shortcuts',
+        detail:
+          'Change the shortcut for any command in settings. mikage tells you when one is already taken. Commands are in the menu bar now too.',
+      },
+      {
+        title: 'Quote what was said',
+        detail:
+          'Select any text in a conversation and press Cite to quote it in your message.',
+      },
+      {
+        title: 'From a reply to the terminal',
+        detail:
+          'A command in a reply has a Run in terminal button. Select what the terminal printed to add it to your message.',
+      },
+      {
+        title: 'Know why an agent went quiet',
+        detail:
+          'The conversation now shows when an agent is making room in its memory, and when it’s waiting to retry after a failed request.',
+      },
+      {
+        title: 'Start from the latest code',
+        detail:
+          'A new conversation’s copy of your project now starts from the newest code on your remote, so agents don’t work from an old version. You can turn this off in settings.',
+      },
+      {
+        title: 'Branches you can read',
+        detail:
+          'A new conversation’s branch is named after what you asked, like mikage/fix-the-login-test, instead of a long code. Set the prefix in settings.',
+      },
+      {
+        title: 'Pictures in replies',
+        detail:
+          'A picture from your computer that an agent puts in a reply now shows in the conversation. Click it to see it larger.',
+      },
+      {
+        title: 'Find your place',
+        detail:
+          'The window’s title names the open project and conversation. A pencil in the list marks conversations with a message you haven’t sent.',
+      },
+      {
+        title: 'Fewer snags',
+        detail:
+          'A conversation that was cut off while it was being set up now recovers the next time mikage starts. A number of days typed in settings now sticks, and opening a long message no longer makes the conversation jump.',
+      },
+    ],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-22',
     summary:
