@@ -375,6 +375,7 @@ fn footer(s: &State, theme: &Theme) -> El {
       )
       .child(el().grow(1.0))
       .children(triage::undo(s, theme, unix_ms()))
+      .children(update(s, theme))
       .child(
         row()
           .key("connection")
@@ -1271,4 +1272,32 @@ fn unsettle(theme: &Theme, id: ThreadId) -> El {
   )
   .group_opacity(0.0, 1.0)
   .on_press(move |s: &mut State| s.reopen(id))
+}
+
+fn update(s: &State, theme: &Theme) -> Option<El> {
+  let version = s.update()?;
+
+  if s.undoing(unix_ms()).is_some() {
+    return None;
+  }
+
+  let p = theme.palette;
+
+  Some(
+    row()
+      .key("update")
+      .h(22.0)
+      .px(space::SPACE_2)
+      .center()
+      .radius(radius::FULL)
+      .fill(p.primary)
+      .hover_fill(p.primary_hover)
+      .press_fill(p.primary_press)
+      .label("Update available")
+      .help(format!("Update {version} available"))
+      .child(text("Update").font(typography::LABEL).color(p.on_primary))
+      .on_press(|s: &mut State| {
+        s.modal = Some(Modal::Settings(Pane::About));
+      }),
+  )
 }

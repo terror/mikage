@@ -3,13 +3,14 @@ use {
   component::{glyph, minimap, sidebar},
 };
 
-const DOCUMENTATION: &str = "https://terror.github.io/mikage/docs/";
+pub(crate) const DOCUMENTATION: &str = "https://terror.github.io/mikage/docs/";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
   ActualSize,
   ArchiveThread,
   CancelSetup,
+  CheckForUpdates,
   CopyBranch,
   CopyLink,
   CopyPath,
@@ -53,7 +54,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 47] = [
+  pub(crate) const ALL: [Self; 48] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -90,6 +91,7 @@ impl Action {
     Self::OpenSettings,
     Self::OpenDocumentation,
     Self::OpenKeybindings,
+    Self::CheckForUpdates,
     Self::Page(Page::Appearance),
     Self::Page(Page::Theme),
     Self::ActualSize,
@@ -117,6 +119,10 @@ impl Action {
       Self::ArchiveThread => s.archive(thread?),
       Self::CancelSetup => {
         s.run(Command::CancelWorktree { thread: thread? });
+      }
+      Self::CheckForUpdates => {
+        s.modal = Some(Modal::Settings(Pane::About));
+        s.check(unix_ms());
       }
       Self::CopyBranch
       | Self::CopyLink
@@ -232,6 +238,7 @@ impl Action {
       Self::ArchiveThread | Self::DeleteThread => {
         thread.is_some_and(|thread| s.idle(thread))
       }
+      Self::CheckForUpdates => s.releases.is_some(),
       Self::NewScratchThread
       | Self::OpenAutomations
       | Self::OpenDocumentation
@@ -316,6 +323,7 @@ impl Action {
       Self::ActualSize => "actual-size",
       Self::ArchiveThread => "archive-thread",
       Self::CancelSetup => "cancel-worktree-setup",
+      Self::CheckForUpdates => "check-for-updates",
       Self::CopyBranch => "copy-branch",
       Self::CopyLink => "copy-link",
       Self::CopyPath => "copy-path",
@@ -375,6 +383,7 @@ impl Action {
       | Self::CopyBranch
       | Self::CopyPath
       | Self::CopyThreadId => None,
+      Self::CheckForUpdates => Some((Menu::App, 0)),
       Self::CopyLink
       | Self::CopyThread
       | Self::OpenEditor
@@ -403,7 +412,7 @@ impl Action {
       | Self::Review => Some((Menu::View, 4)),
       Self::OpenDocumentation | Self::OpenKeybindings => Some((Menu::Help, 0)),
       Self::OpenPalette => Some((Menu::View, 2)),
-      Self::OpenSettings => Some((Menu::App, 0)),
+      Self::OpenSettings => Some((Menu::App, 1)),
       Self::Page(Page::Appearance | Page::Theme) => Some((Menu::View, 5)),
       Self::Page(Page::Scope) | Self::ToggleGrouping | Self::ToggleSidebar => {
         Some((Menu::View, 0))
@@ -483,6 +492,9 @@ impl Action {
       }
       Self::CancelSetup => {
         ActionSpec::new(Area::Threads, &glyph::CROSS, "Cancel worktree setup")
+      }
+      Self::CheckForUpdates => {
+        ActionSpec::new(Area::General, &glyph::REFRESH, "Check for updates")
       }
       Self::CopyBranch => {
         ActionSpec::new(Area::Threads, &glyph::BRANCH, "Branch")

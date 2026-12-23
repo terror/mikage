@@ -35,16 +35,16 @@ Summary
 | [Providers](#providers) | 13 | 51 | 18 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
-| [Settings](#settings) | 9 | 32 | 71 | 8 | 0 | 120 |
-| [Platform](#platform) | 10 | 26 | 45 | 10 | 15 | 106 |
-| **Total** | 153 | 325 | 421 | 26 | 35 | 960 |
+| [Settings](#settings) | 9 | 33 | 70 | 8 | 0 | 120 |
+| [Platform](#platform) | 10 | 28 | 43 | 10 | 15 | 106 |
+| **Total** | 153 | 328 | 418 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 79 | 196 | 103 | 9 | 3 | 390 |
-| common | 58 | 119 | 200 | 9 | 10 | 396 |
+| core | 79 | 197 | 102 | 9 | 3 | 390 |
+| common | 58 | 121 | 198 | 9 | 10 | 396 |
 | niche | 16 | 10 | 118 | 8 | 22 | 174 |
 
 Navigation
@@ -56,10 +56,10 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 - `partial` **Three-column layout** (core). Sidebar, main view and right panel (inspector) exist; the breadcrumb is `project / title` and the title is a button labelled `Thread actions for TITLE` that opens the thread menu (component/header.rs); the three top-right toggles are details, terminal and right panel (header.rs, flows `app.details`, `app.inspector`, `app.terminal`). Missing: the project half of the breadcrumb is plain text, not a project switcher popover (search, pin per row, "Add project"). The hero has a project menu (`hero-project`, component/empty_state.rs) but the thread header does not. Measured at 1280 wide: black page, `#040404` sidebar, 1px border at 8% white; header 52 tall with 20 side padding, a 14px project badge, `project / title` at 14/500 and 28px toggles (radius 8). mikage matches.
 - `partial` **Sidebar header** (core). Sidebar toggle `hide-sidebar` and the logo with "mikage" (component/sidebar.rs), a `search` magnifier button beside the toggle (opens the palette), then the nav rows `new-thread`, `inbox` and `automations` (flows `app.sidebar`). By design (etc/design/README.md §9.2) the reference app's `Search` row, filter and new-thread icons give way to the magnifier and the `New thread` / `Inbox` / `Automations` rows, and there is no add-project button (⌘O, the palette and the hero's project menu add projects). `project-scope` beside the magnifier scopes the list to a project (flows `app.sidebar.scope`). Missing: the brand is not a link home, and there are no back and forward buttons (⌘[ and ⌘] do it, flow `app.keyboard`). A dev-build environment pill does not apply. Measured: 28px title-bar buttons and 32-tall nav rows (16 icon, 13px).
-- `partial` **Sidebar footer** (core). The footer has the `Settings  ⌘,` and `Usage  ⌘U` buttons, a connection indicator (Connected, Connecting…, Offline, Not connected), and, between them, the triage undo notice (`Snoozed,`/`Archived,`/`Unpinned,` then an undo arrow and `⌘Z to undo`) for 5 seconds (sidebar.rs, component/triage.rs; flows `app.connect`, `app.offline`, `app.sidebar.triage`). Missing: an update pill and an MCP-failure warning dot on Settings. Pull requests and Issues have no mikage feature behind them. Host pressure does not apply to a local server. Measured: a 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart. mikage matches the settings button and puts a connection dot at the right.
+- `partial` **Sidebar footer** (core). The footer has the `Settings  ⌘,` and `Usage  ⌘U` buttons, a connection indicator (Connected, Connecting…, Offline, Not connected), and, between them, the triage undo notice (`Snoozed,`/`Archived,`/`Unpinned,` then an undo arrow and `⌘Z to undo`) for 5 seconds, and an `Update` pill left of the indicator when a newer release exists, which opens Settings at About (sidebar.rs, component/triage.rs; flows `app.connect`, `app.offline`, `app.sidebar.triage`, `app.settings.about`). Missing: an MCP-failure warning dot on Settings; the pill offers no download, install or release notes. Pull requests and Issues have no mikage feature behind them. Host pressure does not apply to a local server. Measured: a 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart. mikage matches the settings button and puts a connection dot at the right.
 - `done` **Collapse and resize the sidebar** (core). ⌘B, `hide-sidebar` and `show-sidebar` toggle it (view.rs, header.rs). Dragging `sidebar-resize` resizes from 208 to the window less 640, double-click resets, and a drag below 52 hides it (view.rs, state.rs). Visibility and width persist in `settings.json` (flows `app.sidebar`, `app.settings`). Measured: 256 wide, dragged from 208 to the window less 640 on a 16-wide rail with a 2px line on hover; double-click resets. mikage matches with a 9-wide handle.
 - `partial` **Window title** (common). `Project / Thread` for an open thread, `No project / Thread` outside a project, and the page's name elsewhere (`State::title`; flows `app.title`). Missing: the screen-reader status prefix and its setting.
-- `partial` **Desktop application menu** (common). The menus are generated from the action table (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`): `Settings…` (⌘,) in the app menu beside Rune's About, Services, Hide, Hide Others, Show All and Quit; File; Rune's Edit and Window (Minimize ⌘M, Zoom, Close ⌘W, Bring All to Front); View, with `Actual size` (⌘0), `Zoom in` (⌘=) and `Zoom out` (⌘-) (flow `app.zoom`), where AppKit adds its own Enter Full Screen; Thread; Help. Missing: Check for Updates, Paste as Text, Delete and Speech. Reload, Developer Tools and Custom Frontend are Electron-only.
+- `partial` **Desktop application menu** (common). The menus are generated from the action table (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`): `Check for updates` and `Settings…` (⌘,) in the app menu beside Rune's About, Services, Hide, Hide Others, Show All and Quit; File; Rune's Edit and Window (Minimize ⌘M, Zoom, Close ⌘W, Bring All to Front); View, with `Actual size` (⌘0), `Zoom in` (⌘=) and `Zoom out` (⌘-) (flow `app.zoom`), where AppKit adds its own Enter Full Screen; Thread; Help. Missing: Paste as Text, Delete and Speech. Reload, Developer Tools and Custom Frontend are Electron-only.
 - `missing` **Quit confirmation** (niche). Cmd+Q quits at once through the default menu.
 - `partial` **History navigation** (common). `Go back` (⌘[) and `Go forward` (⌘]) move through the threads and pages that were open (`History`, crates/mikage-ui/src/history.rs: the last 50, with a cursor, forgetting deleted threads and removed projects; flow `app.keyboard`), from the keyboard, the palette and the View menu, and both can be rebound. Missing: the back and forward buttons in the sidebar header.
 - `missing` **Focus cycling between areas** (niche). No F6 handling in view.rs.
@@ -1187,7 +1187,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### About and updates
 
-- `missing` **About** (common). The app shows no version; `CARGO_PKG_VERSION` is sent in the ACP `initialize` (`crates/mikage-provider-acp/src/acp.rs`) and the server's `hello` (`server.auth`), but nothing displays it. No licenses page.
+- `partial` **About** (common). Settings → About shows `Version VERSION` with `Current version of the application.`, the build, links to the documentation, changelog and releases, and the data and config folders with Reveal (component/about.rs; flow `app.settings.about`; `--scene about`). Missing: the mobile app and welcome page rows, the privacy policy and the licenses page.
 - `missing` **Update track** (common). No release channels.
 - `missing` **Update everything** (core). mikage does not update itself. The nearest behaviour: the app replaces a server of a different build that it started with its own, and names which side to update for one it did not start (`app.connect`).
 - `missing` **Provider CLI updates** (common). `npx -y` adapters run the latest package; installed CLIs are never updated.
@@ -1294,7 +1294,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Desktop shell
 
-- `partial` **Application menu** (core). A native menu bar generated from the action table, so every action is in a menu or explicitly in none, with the palette's labels, shortcuts and availability (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`; tests `menu_bar.rs::model`, `tests/ui.rs::menu`). Missing: Check for Updates, Paste as Text, Speech, and hiding the bar on Windows and Linux until Alt is tapped (Rune decides how it shows there).
+- `partial` **Application menu** (core). A native menu bar generated from the action table, so every action is in a menu or explicitly in none, with the palette's labels, shortcuts and availability (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`; tests `menu_bar.rs::model`, `tests/ui.rs::menu`), with `Check for updates` in the app menu (`app.settings.about`). Missing: Paste as Text, Speech, and hiding the bar on Windows and Linux until Alt is tapped (Rune decides how it shows there).
 - `n/a` **Quit confirmation** (common). Quitting is harmless in mikage: the app starts `serve` in its own process group (backend.rs `process_group(0)`) and agents keep running without a client.
 - `done` **No tray icon; dock badge** (common). Badge = threads with a pending approval, cleared at zero (crates/mikage-ui/src/state.rs; `app.notify`). No tray icon, as in the reference.
 - `partial` **Single instance and window lifecycle** (core). Closing the window leaves the server and agents running (`app.connect`, which is better than the reference stopping its local server). Missing: a single-instance lock, so a second launch opens a second window and a second `Backend`; links are not forwarded to the first instance. Rune has `open_url::instance`.
@@ -1303,7 +1303,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `different` **Default browser (macOS)** (niche). Opens links in the in-app browser panel, which is deferred ([roadmap](roadmap.md#out-of-scope)).
 - `partial` **Open a folder from the terminal** (common). `mikage thread new --repository DIR` opens the project over the socket and the app shows it live (`cli.thread-new`, `project.open`); ⌘O opens a folder in the app. Missing: `mikage app PATH` to open and focus it, and dropping folders on the sidebar (adopted in etc/design/README.md; Rune has file drop, unused).
 - `missing` **Bundled CLI install** (common). No app bundle exists to carry a CLI; both binaries are built from source (`just app`).
-- `missing` **Desktop auto-update** (core). No updater and no release feed (.github/workflows has only ci.yaml and web.yaml).
+- `partial` **Desktop auto-update** (core). The app asks GitHub's releases API for the latest release once a day and on `Check for updates`, and can be told not to; a newer one shows `Update VERSION available.` with `Download`, which opens the release page, and the sidebar's `Update` pill (github.rs; flow `app.settings.about`). Missing: downloading and installing the update, its dialogs and the restart countdown.
 - `missing` **Update everything button** (core). None. Closest: the app replaces a running server of another build that it started, at launch (`app.connect`).
 - `missing` **Update track (Stable/Nightly)** (common). None.
 - `n/a` **Custom frontend** (niche). The frontend is a native Rune binary, not web code a dev server could replace.
@@ -1328,7 +1328,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Telemetry, privacy and diagnostics
 
-- `n/a` **Product usage telemetry** (core). Vendor analytics to the vendor's ingest host; mikage has no hosted service ([roadmap](roadmap.md#out-of-scope)) and sends nothing off the machine.
+- `n/a` **Product usage telemetry** (core). Vendor analytics to the vendor's ingest host; mikage has no hosted service ([roadmap](roadmap.md#out-of-scope)); the only request the app makes on its own is the release check, which carries nothing about the user (`app.settings.about`).
 - `n/a` **Relay connection traces** (niche). Hosted relay tracing.
 - `partial` **Diagnostics page** (common). Agent stderr goes to `DIR/logs/SESSION.log` and the app-started server's stderr to `DIR/serve.log` (`server.logs`); `harness.probe` errors appear in the picker. No UI for logs, processes or resources.
 - `missing` **Server trace file and `trace summary`** (common). No `tracing` dependency; the server `eprintln!`s errors (crates/mikage-server/src/server.rs).
@@ -1351,4 +1351,4 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `missing` **Self-update** (core). None. The app replacing a server of another build that it started, and naming which side to update otherwise (`app.connect`), handles local version skew only.
 - `partial` **Provider CLI updates** (common). `claude-code` and `codex` run through `npx -y @agentclientprotocol/…` adapters (`server.harness-config`), and probes record each agent's version (`harness.probe`). No check against the latest release, no Update now / Update all, no automatic updates.
 - `missing` **Settings scope selector** (common). Settings are per app; there are no per-project or per-environment settings to scope.
-- `missing` **About page** (common). No About pane (pane.rs); the version is only `mikage --version`.
+- `partial` **About page** (common). Settings → About: the version and build, the update check, links and folders (`app.settings.about`). Missing: the mobile app and welcome page rows, Legal, the update track and the CLI command row.

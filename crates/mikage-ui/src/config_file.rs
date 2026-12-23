@@ -5,6 +5,16 @@ pub(crate) trait ConfigFile: DeserializeOwned + Serialize {
 
   const NAME: &'static str;
 
+  fn directory() -> Result<Utf8PathBuf> {
+    if let Ok(config) = env::var("MIKAGE_CONFIG") {
+      return Ok(config.into());
+    }
+
+    Utf8PathBuf::try_from(dirs::config_dir().context(error::ConfigDir)?)
+      .context(error::ConfigDirUtf8)
+      .map(|config| config.join("mikage"))
+  }
+
   fn load(path: &Utf8Path, base: &Self) -> Result<Option<Self>> {
     let json = match std::fs::read_to_string(path) {
       Ok(json) => json,
@@ -37,13 +47,7 @@ pub(crate) trait ConfigFile: DeserializeOwned + Serialize {
   }
 
   fn path() -> Result<Utf8PathBuf> {
-    if let Ok(config) = env::var("MIKAGE_CONFIG") {
-      return Ok(Utf8PathBuf::from(config).join(Self::FILE));
-    }
-
-    Utf8PathBuf::try_from(dirs::config_dir().context(error::ConfigDir)?)
-      .context(error::ConfigDirUtf8)
-      .map(|config| config.join("mikage").join(Self::FILE))
+    Ok(Self::directory()?.join(Self::FILE))
   }
 
   fn save(&self, path: &Utf8Path) -> Result {

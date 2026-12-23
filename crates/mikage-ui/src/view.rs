@@ -2635,6 +2635,7 @@ mod tests {
         Entry::Setting(Pane::Threads),
         Entry::Setting(Pane::Worktrees),
         Entry::Setting(Pane::Archive),
+        Entry::Setting(Pane::About),
       ],
     );
 
@@ -2702,6 +2703,45 @@ mod tests {
         "Moss",
       ),
     );
+  }
+
+  #[test]
+  fn about() {
+    let mut app = TestApp::scene(|s| {
+      scene::about(s);
+
+      s.releases = Some(Arc::new(Canned(Some("1.3.0".parse().unwrap()))));
+
+      s.version = "1.2.3".parse().unwrap();
+    });
+
+    app
+      .says("Version 1.2.3")
+      .says("Current version of the application.")
+      .says("/data")
+      .absent("update")
+      .press("about-update")
+      .poll()
+      .requests([Request::Command(Command::Machine)])
+      .says("Update 1.3.0 available.")
+      .says("Download")
+      .press("update-check")
+      .press("settings-close")
+      .press("update");
+
+    assert_eq!(
+      (&app.state().modal, app.state().preferences.update_check,),
+      (&Some(Modal::Settings(Pane::About)), UpdateCheck::Manual),
+    );
+
+    TestApp::scene(|s| {
+      scene::demo(s);
+
+      s.modal = Some(Modal::Settings(Pane::About));
+    })
+    .absent("about-update")
+    .absent("update-check")
+    .absent("about-data");
   }
 
   #[test]

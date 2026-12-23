@@ -238,6 +238,7 @@ mod tests {
         "open-settings",
         "open-documentation",
         "open-keyboard-shortcuts",
+        "check-for-updates",
         "change-appearance",
         "change-theme",
         "actual-size",

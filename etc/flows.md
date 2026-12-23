@@ -226,11 +226,16 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `linked-draft`, `linked-prompt`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
-`mcp-server-add`, `mcp-server-edit`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
+`about`, `mcp-server-add`, `mcp-server-edit`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `setup`, `setup-failed`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
 still takes its mode from `--theme dark` or `--theme light`.
+
+A run against a server asks GitHub for the latest release like any launch
+(`app.settings.about`). `{"update-check": "manual"}` in
+`$MIKAGE_CONFIG/settings.json` keeps it off the network, which is how
+`Server::new` starts the app. Scenes and the demo never ask.
 
 Server and storage
 ------------------
@@ -6256,7 +6261,7 @@ Behaviour:
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open inbox` (⌘I), `Open scheduled tasks`, `Open
   usage` (⌘U), `Open settings` (⌘,), `Open documentation`, `Open keyboard
-  shortcuts`, `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Actual size`
+  shortcuts`, `Check for updates` (`app.settings.about`), `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Actual size`
   (⌘0), `Zoom in` (⌘=, also ⇧⌘=) and `Zoom out` (⌘-) (`app.zoom`), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
@@ -6328,8 +6333,9 @@ Behaviour:
   availability from the row the palette uses and its shortcut from the keymap
   (`app.keybindings`). An item's id is its action's
   (`toggle-sidebar`, `find-in-thread`). The web build has no menu.
-- `mikage`: `Settings…` (⌘,) under About; Rune supplies About, Services,
-  Hide, Hide Others, Show All and Quit.
+- `mikage`: `Check for updates` (`app.settings.about`), then `Settings…`
+  (⌘,), under About; Rune supplies About, Services, Hide, Hide Others, Show
+  All and Quit.
 - `File`: `New thread in PROJECT` (⌘N), `New thread in...`, `New thread
   without a project` (⌥⌘N); `Add project` (⌘O); `Remove project`.
 - `Edit` is Rune's: Undo (⌘Z), Redo (⇧⌘Z), Cut (⌘X), Copy (⌘C), Paste (⌘V)
@@ -6386,7 +6392,7 @@ Behaviour:
   and at most 1280 wide, centred with at least 40 on each side: a nav
   (`settings-general`, `settings-appearance`, `settings-keybindings`,
   `settings-providers`, `settings-tools`, `settings-threads`, `settings-worktrees`,
-  `settings-archive`) beside `settings-header`
+  `settings-archive`, `settings-about`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it; opening Usage replaces it. Settings, Usage, the palette and
   dialogs hold the keyboard while open, and closing one gives it back to the
@@ -6464,8 +6470,9 @@ Behaviour:
   `dark-theme`), the text size, the editor (by name), the notification mode, the send shortcut, the follow-up behavior,
   the sidebar grouping and its collapsed projects, whether the sidebar, thread
   details and diff panel are shown, the sidebar's
-  and diff panel's widths (once a drag ends), and the diff panel's split, wrap
-  and whitespace toggles. A setting missing from the file keeps its default, so
+  and diff panel's widths (once a drag ends), the diff panel's split, wrap
+  and whitespace toggles, and the update check with what it last found
+  (`app.settings.about`). A setting missing from the file keeps its default, so
   a file written before a setting existed still loads. A file that does not
   parse shows ``failed to parse settings `PATH` `` and is replaced on the next
   change. Scenes and the web demo
@@ -6613,6 +6620,64 @@ time.`
 Verify: `--scene archive`.
 
 Coverage: none (`--scene archive`).
+
+**`app.settings.about`** See the version, find the folders, and learn of a newer release.
+
+Behaviour:
+
+- `settings-about` (`About`) shows, under `App`, `Version VERSION` with
+  `Current version of the application.` and `Build` with the build's
+  architecture and system (`aarch64-macos`); `about-build` (`Copy`) copies
+  `mikage VERSION (BUILD)` and reads `Copied` for a second. Under `Links`,
+  `about-documentation`, `about-changelog` and `about-releases` (`Open`) open
+  the documentation, the site's changelog and the releases page on GitHub in
+  the browser. Under `Folders`, `about-data` and `about-config` (`Reveal`)
+  show the data directory (`server.serve`) and the config directory
+  (`app.settings`) in the file manager; when they are one directory there is
+  one row, `Data and config folder`.
+- The desktop app asks
+  `https://api.github.com/repos/terror/mikage/releases/latest` for the latest
+  release when it starts and, while it runs, once the last request is a day
+  old; and whenever `about-update` (`Check for updates`), the palette's
+  `Check for updates` or the menu item (`app.menu`) is used, which also opens
+  About. The request carries `User-Agent: mikage` and nothing about the app's
+  version, the machine or the user. While it runs the row reads `Checking…`;
+  a release no newer than the app turns the button to `Up to date`. A request
+  that fails (offline, an error status, a tag that is not
+  `MAJOR.MINOR.PATCH`) says nothing, leaves `Check for updates`, and is not
+  repeated until the next day or the next press.
+- A newer release makes the row read `Update VERSION available.` and turns
+  `about-update` into `Download`, which opens that release's page on GitHub.
+  It also shows `update` (`Update`) in the sidebar footer, left of the
+  connection dot, which opens Settings at About; the pill gives way to
+  `undo-notice` (`app.sidebar.triage`) while that shows.
+- `update-check` (`Check for updates automatically`), on by default, turns
+  the daily request off; `Check for updates` still asks.
+- `settings.json` keeps `update-check` (`daily` or `manual`),
+  `update-checked` (when the last request was sent, in Unix milliseconds) and
+  `latest-release` (the version it found), so a restart neither asks again
+  within the day nor forgets the update. The release page's address is built
+  from that version, never read from the answer.
+- Scenes, the demo (`MIKAGE_DEMO=1`) and the web build never ask: About shows
+  the version, the build and the links, with no check, switch or folders, and
+  `Check for updates` is unavailable. `--scene about` answers the check from
+  memory with the next minor version.
+
+Verify: `--scene about`; UI script: tap `about-update`; the row reads `Update
+VERSION available.`; tap `settings-close`, tap `update`; Settings opens at
+About.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::about`
+- `crates/mikage-ui/src/state.rs::updates` (once a day, turned off, a failed
+  request, a release the app has caught up with)
+- `crates/mikage-ui/src/github.rs::get` (the request and its answers, against
+  a local listener)
+- `crates/mikage-ui/src/version.rs::parse`
+- `crates/mikage-ui/src/preferences.rs::load`
+- `crates/mikage-ui/src/menu_bar.rs::model` (the menu item, disabled without
+  a release feed)
 
 **`app.settings.providers`** See every harness's health in Settings, and add,
 turn on and configure harnesses.

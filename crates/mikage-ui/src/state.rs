@@ -50,6 +50,7 @@ pub(crate) struct State {
   pub(crate) files:
     HashMap<(ProjectId, Option<ThreadId>), Listing<Vec<String>>>,
   find: Option<Find>,
+  pub(crate) folders: Option<Folders>,
   pub(crate) frame: Frame,
   pub(crate) front: Surface,
   pub(crate) gallery: Gallery,
@@ -83,6 +84,7 @@ pub(crate) struct State {
   pub(crate) rebind: Option<Rebind>,
   pub(crate) recalled: Option<(ThreadId, usize)>,
   pub(crate) receiver: mpsc::Receiver<Message>,
+  pub(crate) releases: Option<Arc<dyn Releases>>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
   sampled: Option<i64>,
@@ -105,6 +107,8 @@ pub(crate) struct State {
   pub(crate) title: String,
   pub(crate) undo: Option<(Undo, i64)>,
   pub(crate) uninstalled: Visibility,
+  pub(crate) updates: Updates,
+  pub(crate) version: Version,
   pub(crate) viewing: HashSet<RunId>,
   pub(crate) waker: Option<Waker>,
   pub(crate) window: WindowFocus,
@@ -112,6 +116,8 @@ pub(crate) struct State {
 
 impl State {
   pub(crate) const COPIED: i64 = 1_000;
+
+  const DAY: i64 = 86_400_000;
 
   #[cfg(not(target_arch = "wasm32"))]
   const DEBOUNCE: i64 = 300;
@@ -691,6 +697,21 @@ impl State {
     let worktree = &self.model.threads().get(&self.thread()?)?.worktree;
 
     Some(Target::new(worktree.join(path)).root(Some(worktree.clone())))
+  }
+
+  pub(crate) fn check(&mut self, now: i64) {
+    let Some(releases) = self.releases.clone() else {
+      return;
+    };
+
+    if self.updates == Updates::Checking {
+      return;
+    }
+
+    self.preferences.update_checked = Some(now);
+    self.updates = Updates::Checking;
+
+    releases.latest(self.outbox());
   }
 
   fn choices(&self) -> &Choices {
@@ -1563,6 +1584,17 @@ impl State {
           .into(),
       );
     }
+  }
+
+  fn due(&self, now: i64) -> bool {
+    self.mode == Mode::Live
+      && self.releases.is_some()
+      && self.preferences.update_check == UpdateCheck::Daily
+      && self.updates != Updates::Checking
+      && self
+        .preferences
+        .update_checked
+        .is_none_or(|checked| !(0..Self::DAY).contains(&(now - checked)))
   }
 
   pub(crate) fn edit(&mut self, run: RunId) {
@@ -2725,6 +2757,7 @@ impl State {
       file: FilePanel::default(),
       files: HashMap::new(),
       find: None,
+      folders: None,
       frame: Frame::Wide,
       front: Surface::default(),
       gallery: Gallery::default(),
@@ -2758,6 +2791,7 @@ impl State {
       rebind: None,
       recalled: None,
       receiver,
+      releases: None,
       renaming: None,
       resizing: None,
       sampled: None,
@@ -2780,6 +2814,8 @@ impl State {
       title: Self::NAME.into(),
       undo: None,
       uninstalled: Visibility::Hidden,
+      updates: Updates::default(),
+      version: Version::running(),
       viewing: HashSet::new(),
       waker: None,
       window: WindowFocus::Focused,
@@ -3458,6 +3494,10 @@ impl State {
       self.rebind = None;
     }
 
+    if self.due(now) {
+      self.check(now);
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     self.persist();
 
@@ -3897,6 +3937,11 @@ impl State {
         self.builtins = harnesses;
         self.list_harnesses();
       }
+      Message::Latest(Some(latest)) => {
+        self.preferences.latest_release = Some(latest);
+        self.updates = Updates::Checked;
+      }
+      Message::Latest(None) => self.updates = Updates::Idle,
       Message::Mismatch(skew) => self.disconnected(skew.into()),
       Message::Notification(Notification::Event(record)) => {
         self.record(&record, now);
@@ -5361,6 +5406,13 @@ impl State {
         Err(error) => self.error = Some(error.to_string()),
       }
 
+      match Folders::locate() {
+        Ok(folders) => self.folders = Some(folders),
+        Err(error) => self.error = Some(error.to_string()),
+      }
+
+      self.releases = Some(Arc::new(Github::default()));
+
       Backend { outbox }.start();
     }
   }
@@ -6407,6 +6459,13 @@ impl State {
 
   fn unsent_notice(error: impl Display) -> String {
     format!("Message not sent: {error}")
+  }
+
+  pub(crate) fn update(&self) -> Option<Version> {
+    self
+      .preferences
+      .latest_release
+      .filter(|latest| *latest > self.version)
   }
 
   fn update_queued(&mut self, run: RunId, text: &str) {
@@ -8814,6 +8873,7 @@ pub(crate) mod tests {
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
         inspector_width: 400.0,
+        latest_release: None,
         light_theme: "paper".into(),
         notifications: NotificationMode::Sound,
         project_scope: None,
@@ -8825,6 +8885,8 @@ pub(crate) mod tests {
         split: true,
         test_files: Visibility::Shown,
         text_size: TextSize::Large,
+        update_check: UpdateCheck::Daily,
+        update_checked: None,
         wrap: true,
       },
     );
@@ -8848,6 +8910,68 @@ pub(crate) mod tests {
     assert_eq!(
       broken.error,
       Some(format!("failed to parse settings `{path}`")),
+    );
+  }
+
+  #[test]
+  fn updates() {
+    fn version(text: &str) -> Version {
+      text.parse().unwrap()
+    }
+
+    fn check(state: &mut State, latest: Option<&str>, now: i64) {
+      state.releases = Some(Arc::new(Canned(latest.map(version))));
+
+      state.check(now);
+
+      assert_eq!(
+        (state.updates, state.preferences.update_checked),
+        (Updates::Checking, Some(now)),
+      );
+
+      assert!(!state.due(now + State::DAY));
+
+      let message = state.receiver.try_recv().unwrap();
+
+      state.receive(message, now);
+    }
+
+    let mut state = State::new();
+
+    state.version = version("1.2.3");
+
+    state.check(0);
+
+    assert_eq!(state.updates, Updates::Idle);
+
+    assert!(!state.due(0));
+
+    check(&mut state, Some("1.3.0"), 1);
+
+    assert_eq!(
+      (state.updates, state.update()),
+      (Updates::Checked, Some(version("1.3.0"))),
+    );
+
+    assert!(!state.due(State::DAY));
+
+    assert!(state.due(State::DAY + 1));
+
+    assert!(state.due(0));
+
+    state.preferences.update_check = UpdateCheck::Manual;
+
+    assert!(!state.due(State::DAY + 1));
+
+    state.version = version("1.3.0");
+
+    assert_eq!(state.update(), None);
+
+    check(&mut state, None, 2);
+
+    assert_eq!(
+      (state.updates, state.preferences.latest_release),
+      (Updates::Idle, Some(version("1.3.0"))),
     );
   }
 

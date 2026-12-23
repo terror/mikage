@@ -14,6 +14,7 @@ pub(crate) struct Preferences {
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) latest_release: Option<Version>,
   pub(crate) light_theme: String,
   pub(crate) notifications: NotificationMode,
   pub(crate) project_scope: Option<ProjectId>,
@@ -25,6 +26,8 @@ pub(crate) struct Preferences {
   pub(crate) split: bool,
   pub(crate) test_files: Visibility,
   pub(crate) text_size: TextSize,
+  pub(crate) update_check: UpdateCheck,
+  pub(crate) update_checked: Option<i64>,
   pub(crate) wrap: bool,
 }
 
@@ -49,6 +52,7 @@ impl Default for Preferences {
       ignore_whitespace: true,
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
+      latest_release: None,
       light_theme: Gallery::INK.into(),
       notifications: NotificationMode::Off,
       project_scope: None,
@@ -60,6 +64,8 @@ impl Default for Preferences {
       split: false,
       test_files: Visibility::Shown,
       text_size: TextSize::Medium,
+      update_check: UpdateCheck::Daily,
+      update_checked: None,
       wrap: true,
     }
   }
@@ -133,6 +139,7 @@ mod tests {
       ignore_whitespace: false,
       inspector: Visibility::Shown,
       inspector_width: 400.0,
+      latest_release: Some("1.2.3".parse().unwrap()),
       light_theme: "bar.json".into(),
       notifications: NotificationMode::NotificationsAndSound,
       project_scope: Some(
@@ -152,6 +159,8 @@ mod tests {
       split: true,
       test_files: Visibility::Hidden,
       text_size: TextSize::Larger,
+      update_check: UpdateCheck::Manual,
+      update_checked: Some(1),
       wrap: false,
     };
 
@@ -174,6 +183,7 @@ mod tests {
           "ignore-whitespace": false,
           "inspector": "shown",
           "inspector-width": 400.0,
+          "latest-release": "1.2.3",
           "light-theme": "bar.json",
           "notifications": "notifications-and-sound",
           "project-scope": "00000000-0000-0000-0000-000000000003",
@@ -191,6 +201,8 @@ mod tests {
           "split": true,
           "test-files": "hidden",
           "text-size": "larger",
+          "update-check": "manual",
+          "update-checked": 1,
           "wrap": false
         }
       "#},

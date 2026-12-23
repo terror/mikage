@@ -26,6 +26,7 @@ use {
     builtin::Builtin,
     builtin_spec::BuiltinSpec,
     bulk::Bulk,
+    canned::Canned,
     card::Card,
     cell::Cell,
     choices::Choices,
@@ -62,6 +63,7 @@ use {
     file_kind::FileKind,
     file_panel::FilePanel,
     find::Find,
+    folders::Folders,
     follow_up::FollowUp,
     form_phase::FormPhase,
     frame::Frame,
@@ -124,6 +126,7 @@ use {
     rebind::Rebind,
     refusal::Refusal,
     region::Region,
+    releases::Releases,
     remote::Remote,
     rename::Rename,
     report::Report,
@@ -176,8 +179,11 @@ use {
     thumbnails::Thumbnails,
     timing::Timing,
     undo::Undo,
+    update_check::UpdateCheck,
+    updates::Updates,
     usage_view::UsageView,
     variable::Variable,
+    version::Version,
     viewer::Viewer,
     visibility::Visibility,
     vt::Vt,
@@ -235,7 +241,7 @@ use {
     search::Fold,
     syntax::{Syntax, SyntaxTheme},
   },
-  serde::{Deserialize, Serialize},
+  serde::{Deserialize, Deserializer, Serialize, Serializer},
   serde_json::{Value, json},
   std::{
     cell::{OnceCell, RefCell},
@@ -264,6 +270,7 @@ use {
     config_file::ConfigFile,
     drafts::Drafts,
     error::Error,
+    github::Github,
     keymap_file::KeymapFile,
     menu::Menu,
     menu_bar::MenuBar,
@@ -330,6 +337,7 @@ mod bucket;
 mod builtin;
 mod builtin_spec;
 mod bulk;
+mod canned;
 mod card;
 mod cell;
 mod choices;
@@ -363,9 +371,12 @@ mod file_body;
 mod file_kind;
 mod file_panel;
 mod find;
+mod folders;
 mod follow_up;
 mod form_phase;
 mod frame;
+#[cfg(not(target_arch = "wasm32"))]
+mod github;
 mod grid;
 mod group;
 mod grouping;
@@ -443,6 +454,7 @@ mod recorder;
 mod recording;
 mod refusal;
 mod region;
+mod releases;
 mod remote;
 mod rename;
 mod report;
@@ -486,8 +498,11 @@ mod theme;
 mod thumbnails;
 mod timing;
 mod undo;
+mod update_check;
+mod updates;
 mod usage_view;
 mod variable;
+mod version;
 mod view;
 mod viewer;
 mod visibility;

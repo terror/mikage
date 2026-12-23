@@ -1,5 +1,6 @@
 use super::*;
 
+pub(crate) mod about;
 pub(crate) mod activity;
 pub(crate) mod adding;
 pub(crate) mod approval;

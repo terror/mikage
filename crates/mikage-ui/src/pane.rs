@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Pane {
+  About,
   Appearance,
   Archive,
   General,
@@ -13,7 +14,7 @@ pub(crate) enum Pane {
 }
 
 impl Pane {
-  pub(crate) const ALL: [Self; 8] = [
+  pub(crate) const ALL: [Self; 9] = [
     Self::General,
     Self::Appearance,
     Self::Keybindings,
@@ -22,10 +23,12 @@ impl Pane {
     Self::Threads,
     Self::Worktrees,
     Self::Archive,
+    Self::About,
   ];
 
   pub(crate) fn glyph(self) -> &'static Icon {
     match self {
+      Self::About => &component::glyph::INFO,
       Self::Appearance => &component::glyph::PALETTE,
       Self::Archive => &component::glyph::ARCHIVE,
       Self::General => &component::glyph::SLIDERS,
@@ -39,6 +42,7 @@ impl Pane {
 
   pub(crate) fn name(self) -> &'static str {
     match self {
+      Self::About => "About",
       Self::Appearance => "Appearance",
       Self::Archive => "Archive",
       Self::General => "General",
@@ -52,6 +56,7 @@ impl Pane {
 
   pub(crate) fn setting(self) -> &'static str {
     match self {
+      Self::About => "App",
       Self::Appearance => "Color scheme",
       Self::Archive => "Archived threads",
       Self::General => "Editor",
