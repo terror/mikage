@@ -266,7 +266,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 ### Recall, suggestions and stash
 
 - `done` **Prompt history recall** (common). In an empty composer Up brings back the last prompt sent in the thread and Up again older ones; Down walks forward and past the newest empties the composer. An edited recall is a draft, and the arrows move the caret again (`State::recall`, crates/mikage-ui/src/view.rs; flow `app.composer.recall`).
-- `done` **Suggested next prompt** (common). After a turn the user started ends, the text harness predicts the next message, because ACP carries no prediction. It shows as the empty composer's placeholder with a `⇥ Tab` button; Tab or Right accepts it and Escape dismisses it for that run (`State::suggestion`, crates/mikage-ui/src/component/composer.rs; flows `run.suggestion`, `app.composer.suggestion`).
+- `done` **Suggested next prompt** (common). After a turn the user started ends, the text harness predicts the next message, because ACP carries no prediction. It shows as the empty composer's placeholder; Tab or Right accepts it and Escape dismisses it for that run (`State::suggestion`, crates/mikage-ui/src/component/composer.rs; flows `run.suggestion`, `app.composer.suggestion`).
 - `missing` **Prompt stash** (common). No stash.
 
 ### Voice input

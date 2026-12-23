@@ -234,15 +234,15 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .filter(|_| !editing)
     .map(|(id, approval)| (id, approval.input));
 
-  let suggestion = s.suggestion().map(|(_, prompt)| prompt);
-
   let placeholder = match (s.offline(), automating, question, pending) {
     (true, ..) => "Offline. Your draft is kept.",
     (false, true, ..) => DESCRIBE,
     (false, false, Some((_, true)), _) => "Type your answer",
     (false, false, Some((_, false)), _) => "Choose an option above",
     (false, false, None, Some(_)) => "Send feedback to decline this request",
-    (false, false, None, None) => suggestion.unwrap_or(PLACEHOLDER),
+    (false, false, None, None) => {
+      s.suggestion().map_or(PLACEHOLDER, |(_, prompt)| prompt)
+    }
   };
 
   let mut images = Vec::new();
@@ -389,13 +389,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .pb(space::SPACE_2)
         .children(images)
         .children(attachments)
-        .child(
-          row()
-            .w_full()
-            .gap(space::SPACE_2)
-            .child(auto_grow(field, 2, 9).grow(1.0).min_w(0.0))
-            .children(suggestion.map(|_| suggested(theme))),
-        )
+        .child(auto_grow(field, 2, 9))
         .cursor(Cursor::Text)
         .on_press(|s: &mut State, tx: &mut Tx| tx.focus(s.field(), false)),
     )
@@ -1087,26 +1081,6 @@ fn submit(s: &mut State, tx: &mut Tx) {
   s.minimap.jumped = None;
 
   tx.scroll_to_bottom("transcript");
-}
-
-fn suggested(theme: &Theme) -> El {
-  let p = theme.palette;
-
-  row()
-    .key("suggestion")
-    .h(24.0)
-    .px(space::SPACE_1)
-    .center_y()
-    .radius(radius::MD)
-    .hover_fill(p.fill_hover)
-    .press_fill(p.fill_press)
-    .label("Use the suggested prompt")
-    .help("Use the suggested prompt")
-    .child(keycap::keycap(theme, &["⇥ Tab"]))
-    .on_press(|s: &mut State, tx: &mut Tx| {
-      s.accept_suggestion();
-      tx.focus("composer", false);
-    })
 }
 
 fn thumbnail(

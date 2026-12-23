@@ -3303,6 +3303,11 @@ mod tests {
       &app.state().composed().text.text
     }
 
+    #[track_caller]
+    fn suggests(app: &TestApp, expected: Option<&str>) {
+      assert_eq!(app.state().suggestion().map(|(_, prompt)| prompt), expected);
+    }
+
     for key in [Key::Right, Key::Tab] {
       let mut app = TestApp::scene(scene::suggestion);
 
@@ -3310,34 +3315,31 @@ mod tests {
         .ignores(key.clone(), Mods::default())
         .press("composer")
         .key(key)
-        .types(Key::Text("foo".into()), Mods::default())
-        .absent("suggestion");
+        .types(Key::Text("foo".into()), Mods::default());
+
+      suggests(&app, None);
 
       assert_eq!(composed(&app), format!("{PROMPT}foo"));
     }
 
     let mut app = TestApp::scene(scene::suggestion);
 
+    app.press("composer").key(Key::Up);
+    suggests(&app, None);
+
+    app.key(Key::Down);
+    suggests(&app, Some(PROMPT));
+
+    app.update(|s, _| s.composed_mut().fresh = true);
+    suggests(&app, None);
+
+    app.key(Key::Escape);
+    suggests(&app, Some(PROMPT));
+
+    app.key(Key::Escape);
+    suggests(&app, None);
+
     app
-      .press("suggestion")
-      .types(Key::Text("foo".into()), Mods::default());
-
-    assert_eq!(composed(&app), format!("{PROMPT}foo"));
-
-    let mut app = TestApp::scene(scene::suggestion);
-
-    app
-      .press("composer")
-      .key(Key::Up)
-      .absent("suggestion")
-      .key(Key::Down)
-      .shown("suggestion")
-      .update(|s, _| s.composed_mut().fresh = true)
-      .absent("suggestion")
-      .key(Key::Escape)
-      .shown("suggestion")
-      .key(Key::Escape)
-      .absent("suggestion")
       .ignores(Key::Escape, Mods::default())
       .ignores(Key::Tab, Mods::default());
 
@@ -3351,7 +3353,6 @@ mod tests {
       .press("composer")
       .types(Key::Text("foo".into()), Mods::default())
       .types(Key::Enter, Mods::default())
-      .absent("suggestion")
       .requests([Request::Command(Command::Send {
         attachments: Vec::new(),
         harness: Some(HarnessName::default_harness()),
@@ -3359,6 +3360,8 @@ mod tests {
         text: "foo".parse().unwrap(),
         thread,
       })]);
+
+    suggests(&app, None);
   }
 
   #[test]
