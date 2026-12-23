@@ -380,6 +380,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` is already unread"))]
+  ThreadUnread {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` has no worktree being added"))]
   WorktreeNotAdding {
     backtrace: Option<Backtrace>,

@@ -88,6 +88,9 @@ pub enum Command {
   },
   Harnesses,
   Machine,
+  MarkUnread {
+    thread: ThreadId,
+  },
   Message {
     from: ThreadId,
     interrupt: bool,

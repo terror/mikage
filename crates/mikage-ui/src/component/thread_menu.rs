@@ -64,9 +64,17 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     menu
   };
 
-  let menu = menu
-    .item(s.keymap.item(Action::SettleThread, settle.0, settle.1))
-    .separator();
+  let menu = menu.item(s.keymap.item(Action::SettleThread, settle.0, settle.1));
+
+  let unread = |menu: PopupMenu, at: Place| {
+    if place == at && available(Action::MarkUnread) {
+      menu.item(s.keymap.item(Action::MarkUnread, "unread", "Mark unread"))
+    } else {
+      menu
+    }
+  };
+
+  let menu = unread(menu, Place::Sidebar).separator();
 
   let copy = PopupMenu::new().item(PopupItem::new("thread-id", "Thread ID"));
 
@@ -76,8 +84,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     copy
   };
 
-  menu
-    .item(PopupItem::new("rename", rename))
+  unread(menu.item(PopupItem::new("rename", rename)), Place::Header)
     .separator()
     .submenu("Copy other", copy.item(PopupItem::new("path", "Path")))
     .separator()
@@ -140,13 +147,10 @@ pub(crate) fn pick(
     "thread-id" => {
       Action::CopyThreadId.perform(Some(id), s, tx);
     }
+    "unread" => s.mark_unread(id),
     "unsettle" => s.reopen(id),
     "wake" => s.snooze(id, None),
-    picked => {
-      if let Some(until) = triage::snooze(picked) {
-        s.snooze(id, Some(until));
-      }
-    }
+    picked => triage::pick(s, id, picked, tx),
   }
 }
 

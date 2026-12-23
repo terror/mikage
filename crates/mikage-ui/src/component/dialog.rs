@@ -184,6 +184,7 @@ pub(crate) fn dialog(s: &State, theme: &Theme, window: f32) -> Option<El> {
     }
     Dialog::Confirm(confirm) => self::confirm(s, theme, window, confirm),
     Dialog::Rewind(run) => rewind::rewind(s, theme, window, *run),
+    Dialog::Snooze(form) => Some(triage::custom(theme, window, form)),
   }
 }
 

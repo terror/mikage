@@ -1890,10 +1890,13 @@ Behaviour:
   cancelled) is later than the last run recorded by `view-thread {thread, run}`.
   Viewing an older run than the recorded one, or the same run twice, records
   nothing.
+- `mark-unread {thread}` forgets the recorded run, so the thread's newest
+  finished run is unread again until it is viewed. On a thread with nothing
+  recorded it does nothing. Only a person may send it.
 - The app drives this (`app.unread`); the CLI never marks threads viewed.
 
 Verify: `view-thread` over the protocol, then `t list --json` shows `viewed` set
-to the run.
+to the run; `mark-unread` clears it.
 
 Coverage:
 
@@ -4818,6 +4821,13 @@ Behaviour:
   draft`); flat, an idle one reads `Unsent draft`. `new-thread` reads `Draft`
   (`new-thread/draft`) while the new thread page holds one and another page
   is open.
+- Resting the pointer on a row for 600 ms shows `thread-card` to its right:
+  the whole title, then `Project`, `Branch` (when the thread has one),
+  `Model` (the harness's mark and the model the thread uses, once a harness
+  has run in it) and `Status`: the status word, or `Idle`, `Snoozed` or
+  `Settled`. It goes when the pointer leaves the row or reaches the row's
+  buttons, and on a click, the row's menu, a rename, the palette or a dialog.
+  A narrow window shows none.
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows
   shown, in the order shown, skipping threads hidden in collapsed groups; the
   rest of the keyboard is `app.keyboard`. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
@@ -4829,7 +4839,8 @@ Verify: UI script: create two threads, click `thread-ID`, read `crumb` in the
 tree. `--scene sidebar` and `--scene sidebar-flat` show the grouped and flat
 lists; `--scene sidebar-settled` shows a parent with an open child in the list
 and a settled child on the `Settled` shelf; `--scene drafts` shows a thread
-and the new thread page with unsent drafts.
+and the new thread page with unsent drafts. UI script: `{"type": "move",
+"key": "thread-ID"}`; `thread-card` is in the tree 600 ms later.
 
 Coverage:
 
@@ -4948,6 +4959,12 @@ time; it, the row menu's `Un-settle` (`app.thread-menu`), and ⇧⌘S and the
 is restored (`thread.reopen`). ⇧⌘S toggles, as the menus offer Settle or
 Un-settle in one slot.
 
+Settling, archiving or deleting the open thread opens the thread after it in
+the sidebar's order, else the one before it, as soon as the command is sent;
+the first thread listed when the open one is not listed, and its project's new
+thread page when no thread is. A thread that is not open, or one that settles
+on its own, moves nothing.
+
 Verify: UI script: send a prompt, wait for the answer, hover the row, click
 `settle-ID`; `mikage thread list` shows the thread `closed`. Then open the
 `settled` shelf, hover the row and click `unsettle-ID`; `mikage thread list`
@@ -4959,6 +4976,7 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::rows` (a settled child or parent)
 - `crates/mikage-ui/src/view.rs::settle` (`settle-ID`; ⇧⌘S, `unsettle-ID` and
   the row menu send `reopen-thread`)
+- `crates/mikage-ui/src/state.rs::triage` (the next thread opens)
 
 **`app.sidebar.triage`** Snooze, archive and delete threads, with undo.
 
@@ -4967,20 +4985,30 @@ Behaviour:
 - Hovering an open row reveals `snooze-ID` (`Snooze thread`) beside
   `settle-ID`; it opens the snooze menu: `In 1 hour`, `In 3 hours`,
   `This evening` (6 PM, while it is still ahead), `Tomorrow` (9 AM), `Next
-  week` (Monday 9 AM), each with its time, then `Indefinitely`. A snoozed
+  week` (Monday 9 AM), each with its time, then `Indefinitely`, then
+  `Custom…`. A snoozed
   thread moves to the `snoozed` shelf until it wakes; its row shows a
   clock and the time left (`45m`, `3h`, `2d`, `∞`), and `wake-ID`
   (`Wake thread now`) on hover.
+- `Custom…` opens `snooze-dialog`: `Custom snooze`, `Choose when this thread
+  returns to your inbox.`, and two text fields, `snooze-date` (`YYYY-MM-DD`)
+  and `snooze-time` (`9:00 AM`, `9am` or `21:00`), filled in with an hour
+  from now, in local time. `snooze-preview` reads the time back (`Wakes
+  Thursday, December 17 at 9:00 AM`) while both fields make a time in the
+  future. `snooze-confirm` or Enter snoozes until then; with anything else they
+  show `snooze-error`, `Choose a valid date and time in the future.`
+  `snooze-cancel`, Escape or `snooze-scrim` close it.
 - The thread menu (`app.thread-menu`) adds `Snooze` (the same choices) or
   `Wake`, `Archive` or `Unarchive`, and `Delete…` in red; the last two
   are disabled while a run is active. The palette adds `Snooze thread` (a
-  page of the same choices), `Wake thread`, `Archive thread` or `Unarchive
+  page of the same choices, `Custom…` last), `Wake thread`, `Archive thread` or `Unarchive
   thread` and `Delete thread`.
 - Delete opens `delete-dialog`: `Delete thread "TITLE"?`, `This
   permanently clears conversation history for this thread.`,
   `delete-cancel` and `delete-confirm`; Escape or `delete-scrim` cancel.
-  When the open thread is deleted the app opens the newest active thread in
-  its project, else the project's hero.
+  Confirming opens the next thread (`app.sidebar.settle`), as archiving the
+  open thread does. When the open thread is deleted from elsewhere the app
+  opens the newest active thread in its project, else the project's hero.
 - Snoozing, archiving and unpinning fade `undo-notice` into the sidebar
   footer, between Settings and the connection dot, for 5 seconds:
   `Snoozed,`, `Archived,` or `Unpinned,` then `undo` (`⌘Z to undo`).
@@ -4989,15 +5017,18 @@ Behaviour:
 
 Verify: `--scene triage` (snoozed shelf, undo notice), `--scene
 delete-confirm`; UI script: hover `thread-ID`, click `snooze-ID`,
-`menu-pick` `snooze:MS`; `t list` shows `snoozed`.
+`menu-pick` `snooze:MS`; `t list` shows `snoozed`. `menu-pick`
+`snooze-custom` shows `snooze-dialog`.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::triage` (undo, its expiry, selection after
-  delete)
+  archiving the open thread and after a delete)
 - `crates/mikage-ui/src/snooze_choice.rs::all`
 - `crates/mikage-ui/src/snooze_choice.rs::remaining`
 - `crates/mikage-ui/src/component/triage.rs::snooze`
+- `crates/mikage-ui/src/snooze_form.rs::until` (what the fields accept)
+- `crates/mikage-ui/src/view.rs::snooze` (`Custom…`, the error, Enter)
 - `crates/mikage-ui/src/view.rs::thread_menu`
 
 **`app.sidebar.scope`** Scope the sidebar to a project.
@@ -5092,21 +5123,23 @@ Coverage:
 
 Behaviour: secondary-clicking a row opens `Pin` / `Unpin` (⇧⌘P) for open
 threads, `Settle` (⇧⌘S) for open threads or `Un-settle` (⇧⌘S,
-`app.sidebar.settle`) for settled ones, then `Rename…`, then `Copy other` with `Thread ID`,
+`app.sidebar.settle`) for settled ones, and `Mark unread` (`app.unread`) on a
+thread whose answer has been read, then `Rename…`, then `Copy other` with `Thread ID`,
 `Branch` (when the thread has one) and `Path`. Clicking the breadcrumb title
 (`crumb-title`, which shows a chevron on hover) opens the same menu worded `Pin
-thread`, `Settle thread` or `Un-settle thread` and `Rename thread`, led by `Find in thread`
+thread`, `Settle thread` or `Un-settle thread` and `Rename thread`, with `Mark unread`
+after `Rename thread`, led by `Find in thread`
 (`app.find`), `New thread on BRANCH`, which opens the project's hero with
 the thread's branch as the base branch (`branch` in the composer), and `Fork
 from last response` (`app.fork`), disabled until a run has finished.
 
 Verify: UI script: secondary-click `thread-ID` or tap `crumb-title`, then
-`menu-pick` an id (`find`, `branch-off`, `fork`, `pin`, `settle`, `unsettle`, `rename`,
+`menu-pick` an id (`find`, `branch-off`, `fork`, `pin`, `settle`, `unsettle`, `unread`, `rename`,
 `thread-id`, `branch` or `path`).
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::thread_menu` (`pin`, `find`, `branch-off`)
+- `crates/mikage-ui/src/view.rs::thread_menu` (`pin`, `find`, `unread`, `branch-off`)
 - `crates/mikage-ui/src/view.rs::settle` (`unsettle`)
 
 **`app.hero`** Start a thread in a project.
@@ -5777,7 +5810,7 @@ Behaviour:
   thread` (⌘F, `app.find`), `Previous turn` and `Next turn` (`app.minimap`),
   `Fork from last response` (`app.fork`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
-  `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
+  `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Mark unread` (`app.unread`), `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open inbox` (⌘0), `Open scheduled tasks`, `Open
   usage` (⌘U), `Open settings` (⌘,), `Open documentation`, `Open keyboard
@@ -5872,7 +5905,7 @@ Behaviour:
   (⌘R), `Fork from last response`; `Find in thread` (⌘F), `Previous turn`,
   `Next turn`; `Rename thread` (F2), `Pin thread` (⇧⌘P), `Settle thread`
   (⇧⌘S), `Snooze thread`,
-  `Wake thread`; `Copy thread` (⇧⌘C), `Copy other` (a submenu: `Thread ID`,
+  `Wake thread`, `Mark unread`; `Copy thread` (⇧⌘C), `Copy other` (a submenu: `Thread ID`,
   `Branch`, `Path`), `Open in EDITOR`; `Archive thread`, `Delete thread`.
 - `Window` is Rune's: Minimize (⌘M), Zoom, Close (⌘W) and Bring All to Front.
   Close goes to the app as a key first, so ⌘W closes the terminal tab while
@@ -7149,12 +7182,21 @@ newest finished run is unread sends `view-thread` (`thread.view`) once per run;
 its status word then clears. Reconnecting with such a thread selected, such as
 one whose run failed with `server restarted`, does the same.
 
+`Mark unread`, in the thread menu (`app.thread-menu`), the palette and the menu
+bar's Thread menu, sends `mark-unread` (`thread.view`). It is offered for a
+thread that is idle and whose answer has been read. The thread shows `New
+answer` again, and when it is the open one it stays unread until it is opened
+again.
+
 Verify: UI script: let a run finish while another thread is selected, then click
-`thread-ID`; `t list --json` shows `viewed`.
+`thread-ID`; `t list --json` shows `viewed`. Then tap `crumb-title` and
+`menu-pick` `unread`; `viewed` is gone.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::unread` (on connect)
+- `crates/mikage-ui/src/view.rs::thread_menu` (`Mark unread`, and reading the
+  thread again by reopening it)
 - `crates/mikage-protocol/src/state/tests.rs::unread` (the server side,
   `thread.view`)
 

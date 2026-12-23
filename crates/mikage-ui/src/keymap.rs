@@ -217,6 +217,7 @@ mod tests {
         "settle-thread",
         "snooze-thread",
         "wake-thread",
+        "mark-unread",
         "archive-thread",
         "delete-thread",
         "remove-project",

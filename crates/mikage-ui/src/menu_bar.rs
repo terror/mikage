@@ -149,6 +149,7 @@ mod tests {
           Settle thread  ⇧⌘S
           Snooze thread
           (Wake thread)
+          (Mark unread)
           -
           Copy thread  ⇧⌘C
           Copy other
@@ -218,6 +219,7 @@ mod tests {
           (Settle thread)  ⇧⌘S
           (Snooze thread)
           (Wake thread)
+          (Mark unread)
           -
           (Copy thread)  ⇧⌘C
           (Copy other)

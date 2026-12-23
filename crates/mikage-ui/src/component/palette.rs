@@ -59,6 +59,7 @@ fn group(page: Option<Page>, entry: &Entry) -> &'static str {
     Entry::Action(_)
     | Entry::Appearance(_)
     | Entry::Create
+    | Entry::CustomSnooze
     | Entry::Snooze(_)
     | Entry::Source(_)
     | Entry::Theme(..) => "Actions",
@@ -76,6 +77,7 @@ fn row_height(page: Option<Page>, entry: &Entry) -> f32 {
     Entry::Action(_)
     | Entry::Appearance(_)
     | Entry::Create
+    | Entry::CustomSnooze
     | Entry::Project(_)
     | Entry::Scope(_)
     | Entry::Scratch
@@ -123,6 +125,14 @@ fn item(
       None,
       None,
       vec!["Enter".to_owned()],
+    ),
+    Entry::CustomSnooze => (
+      Some(icon(&glyph::CLOCK, 16.0).color(p.ink_secondary)),
+      "Custom…".to_owned(),
+      None,
+      None,
+      None,
+      Vec::new(),
     ),
     Entry::Message(Mention {
       at,
@@ -356,6 +366,7 @@ fn item(
     Entry::Action(_)
     | Entry::Appearance(_)
     | Entry::Create
+    | Entry::CustomSnooze
     | Entry::Message(_)
     | Entry::Project(_)
     | Entry::Scope(_)

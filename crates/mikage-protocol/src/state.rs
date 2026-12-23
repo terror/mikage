@@ -342,6 +342,7 @@ impl State {
       Event::ThreadTitled { id, title } => self.thread_titled(*id, title)?,
       Event::ThreadUnarchived { id } => self.thread_unarchived(*id)?,
       Event::ThreadUnpinned { id } => self.thread_unpinned(*id)?,
+      Event::ThreadUnread { id } => self.thread_unread(*id)?,
       Event::ThreadViewed { run, thread } => {
         self.thread_viewed(*run, *thread)?;
       }
@@ -2263,6 +2264,19 @@ impl State {
         return state_error::ThreadNotPinned { id }.fail();
       }
     }
+
+    Ok(())
+  }
+
+  fn thread_unread(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread_mut(id)?;
+
+    ensure! {
+      thread.viewed.is_some(),
+      state_error::ThreadUnread { id },
+    }
+
+    thread.viewed = None;
 
     Ok(())
   }

@@ -17,6 +17,7 @@ pub(crate) enum Action {
   ForkThread,
   GoBack,
   GoForward,
+  MarkUnread,
   NewScratchThread,
   NewThread,
   NextThread,
@@ -47,7 +48,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 40] = [
+  pub(crate) const ALL: [Self; 41] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -63,6 +64,7 @@ impl Action {
     Self::SettleThread,
     Self::Page(Page::Snooze),
     Self::WakeThread,
+    Self::MarkUnread,
     Self::ArchiveThread,
     Self::DeleteThread,
     Self::RemoveProject,
@@ -120,6 +122,7 @@ impl Action {
       Self::ForkThread => s.fork(thread?, None),
       Self::GoBack => return s.travel(false).then_some(()),
       Self::GoForward => return s.travel(true).then_some(()),
+      Self::MarkUnread => s.mark_unread(thread?),
       Self::NewScratchThread => {
         s.start_scratch();
         tx.focus_when_shown("composer", false);
@@ -228,6 +231,7 @@ impl Action {
       }
       Self::GoBack => s.history.peek(false).is_some(),
       Self::GoForward => s.history.peek(true).is_some(),
+      Self::MarkUnread => thread.is_some_and(|thread| s.read(thread)),
       Self::NewThread => s.project().is_some(),
       Self::NextThread => s.adjacent(true).is_some(),
       Self::NextTurn => minimap::step(s, true).is_some(),
@@ -285,6 +289,7 @@ impl Action {
       Self::ForkThread => "fork-thread",
       Self::GoBack => "go-back",
       Self::GoForward => "go-forward",
+      Self::MarkUnread => "mark-unread",
       Self::NewScratchThread => "new-thread-without-project",
       Self::NewThread => "new-thread",
       Self::NextThread => "next-thread",
@@ -340,6 +345,12 @@ impl Action {
       | Self::GoForward
       | Self::NextThread
       | Self::PreviousThread => Some((Menu::View, 3)),
+      Self::MarkUnread
+      | Self::Page(Page::Snooze)
+      | Self::PinThread
+      | Self::RenameThread
+      | Self::SettleThread
+      | Self::WakeThread => Some((Menu::Thread, 2)),
       Self::OpenAutomations
       | Self::OpenInbox
       | Self::OpenUsage
@@ -352,11 +363,6 @@ impl Action {
         Some((Menu::View, 0))
       }
       Self::Page(Page::Sources) => Some((Menu::File, 1)),
-      Self::Page(Page::Snooze)
-      | Self::PinThread
-      | Self::RenameThread
-      | Self::SettleThread
-      | Self::WakeThread => Some((Menu::Thread, 2)),
       Self::RemoveProject => Some((Menu::File, 2)),
       Self::ToggleDetails | Self::ToggleInspector | Self::ToggleTerminal => {
         Some((Menu::View, 1))
@@ -453,6 +459,9 @@ impl Action {
       Self::GoForward => {
         ActionSpec::new(Area::Navigation, &glyph::ARROW_RIGHT, "Go forward")
           .chords(const { &[Chord::command(']')] })
+      }
+      Self::MarkUnread => {
+        ActionSpec::new(Area::Threads, &glyph::MESSAGE, "Mark unread")
       }
       Self::NewScratchThread => ActionSpec::new(
         Area::Threads,

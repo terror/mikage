@@ -296,6 +296,9 @@ pub enum Event {
   ThreadUnpinned {
     id: ThreadId,
   },
+  ThreadUnread {
+    id: ThreadId,
+  },
   ThreadViewed {
     run: RunId,
     thread: ThreadId,

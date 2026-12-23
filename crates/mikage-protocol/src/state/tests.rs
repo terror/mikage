@@ -1904,6 +1904,10 @@ fn unread() {
   let history = history.event(|_| Event::ThreadViewed { run, thread });
 
   assert_eq!(history.state().unread(thread), None);
+
+  let history = history.event(|_| Event::ThreadUnread { id: thread });
+
+  assert_eq!(history.state().unread(thread), Some(run));
 }
 
 #[test]
@@ -2755,6 +2759,10 @@ fn errors() {
     }
   }
 
+  fn unread(history: &History) -> Event {
+    Event::ThreadUnread { id: history.thread }
+  }
+
   let automated = |title: &'static str, prompt: &'static str, threaded| {
     move |history: &History| Event::AutomationCreated {
       id: history.automation,
@@ -2997,6 +3005,10 @@ fn errors() {
   again(halted, "queue is already paused");
 
   again(pinned, "is already pinned");
+
+  idle
+    .clone()
+    .rejects(unread, &format!("thread `{thread}` is already unread"));
 
   idle
     .clone()

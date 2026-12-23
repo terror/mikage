@@ -202,6 +202,7 @@ impl Gate {
       | Command::Files { .. }
       | Command::Harnesses
       | Command::Machine
+      | Command::MarkUnread { .. }
       | Command::OpenAutomation { .. }
       | Command::OpenScratch
       | Command::PinThread { .. }
