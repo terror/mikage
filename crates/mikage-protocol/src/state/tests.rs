@@ -2381,7 +2381,6 @@ fn worktree() {
         ..WorktreeRequest::default()
       },
       setup: Setup {
-        cancelled: false,
         stages: vec![SetupStage {
           ended: None,
           kind: StageKind::Command {
@@ -2419,7 +2418,7 @@ fn setup() {
   fn case(
     events: &[fn(ThreadId) -> Event],
     state: &WorktreeState,
-    cancelled: bool,
+    progress: Progress,
     stages: &[(Option<i64>, StageKind, Option<i64>, StageStatus)],
   ) {
     let history = History::default().adds("foo");
@@ -2436,12 +2435,14 @@ fn setup() {
 
     let thread = &applied.threads()[&id];
 
-    assert_eq!(thread.worktree_state, *state);
+    assert_eq!(
+      (&thread.worktree_state, applied.progress(id)),
+      (state, progress),
+    );
 
     assert_eq!(
       thread.setup,
       Setup {
-        cancelled,
         stages: stages
           .iter()
           .cloned()
@@ -2524,7 +2525,7 @@ fn setup() {
   case(
     &[fetching, checking_out, planned, foo, bar, added],
     &WorktreeState::Ready,
-    false,
+    Progress::Idle,
     &[
       (Some(2), StageKind::Fetch, Some(1), StageStatus::Done),
       (Some(3), StageKind::Checkout, Some(2), StageStatus::Done),
@@ -2538,7 +2539,7 @@ fn setup() {
     &WorktreeState::Failed {
       message: "baz".into(),
     },
-    false,
+    Progress::Failed,
     &[
       (Some(2), StageKind::Checkout, Some(1), StageStatus::Done),
       (Some(4), command("foo"), Some(3), StageStatus::Failed),
@@ -2548,19 +2549,15 @@ fn setup() {
 
   case(
     &[cancelled],
-    &WorktreeState::Failed {
-      message: "setup was cancelled".into(),
-    },
-    true,
+    &WorktreeState::Cancelled,
+    Progress::Stopped,
     &[],
   );
 
   case(
     &[fetching, checking_out, cancelled],
-    &WorktreeState::Failed {
-      message: "setup was cancelled".into(),
-    },
-    true,
+    &WorktreeState::Cancelled,
+    Progress::Stopped,
     &[
       (Some(2), StageKind::Fetch, Some(1), StageStatus::Done),
       (
@@ -2575,7 +2572,7 @@ fn setup() {
   case(
     &[fetching, checking_out, fetching],
     &WorktreeState::Adding,
-    false,
+    Progress::Idle,
     &[(None, StageKind::Fetch, Some(3), StageStatus::Running)],
   );
 
@@ -2584,7 +2581,7 @@ fn setup() {
     &WorktreeState::Setup {
       command: Some("foo".into()),
     },
-    false,
+    Progress::Idle,
     &[
       (None, command("foo"), None, StageStatus::Pending),
       (None, command("bar"), None, StageStatus::Pending),
@@ -2596,7 +2593,7 @@ fn setup() {
     &WorktreeState::Setup {
       command: Some("bar".into()),
     },
-    false,
+    Progress::Idle,
     &[
       (Some(2), command("foo"), Some(1), StageStatus::Done),
       (None, command("bar"), Some(2), StageStatus::Running),
@@ -2606,14 +2603,14 @@ fn setup() {
   case(
     &[checking_out, planned, foo, failed, retried],
     &WorktreeState::Setup { command: None },
-    false,
+    Progress::Idle,
     &[],
   );
 
   case(
     &[checking_out, cancelled, retried, foo, added],
     &WorktreeState::Ready,
-    false,
+    Progress::Idle,
     &[(Some(5), command("foo"), Some(4), StageStatus::Done)],
   );
 

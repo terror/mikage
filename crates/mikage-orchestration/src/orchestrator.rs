@@ -2929,7 +2929,7 @@ impl Orchestrator {
       | WorktreeState::Ready
       | WorktreeState::Removed
       | WorktreeState::Setup { .. } => Ok(Commit::new()),
-      WorktreeState::Failed { .. } => Ok(
+      WorktreeState::Cancelled | WorktreeState::Failed { .. } => Ok(
         Commit::new()
           .effect(Self::adding(state, command, thread)?)
           .event(Event::WorktreeRetried { thread }),
@@ -4927,8 +4927,8 @@ mod tests {
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       AutomationState, Capabilities, Cleanup, CloneState, CommitState,
       CompactionState, ConfigOption, ConfigValue, ContextWindow, Cost, Fork,
-      Open, QueueState, Quota, QuotaMeter, QuotaPool, Reduction, Retry,
-      RetryState, Run, Scope, SettingValue, SlashCommand, StageKind,
+      Open, Progress, QueueState, Quota, QuotaMeter, QuotaPool, Reduction,
+      Retry, RetryState, Run, Scope, SettingValue, SlashCommand, StageKind,
       StageStatus, Support, ThreadState, Tokens, ToolCallStatus, ToolDetail,
       ToolKind, Usage,
     },
@@ -12264,11 +12264,7 @@ mod tests {
 
     assert_eq!(cancel().await.unwrap(), Response::Done);
 
-    thread
-      .becomes(WorktreeState::Failed {
-        message: "setup was cancelled".into(),
-      })
-      .await;
+    thread.becomes(WorktreeState::Cancelled).await;
 
     drained(&fixture).await;
 
@@ -12332,6 +12328,8 @@ mod tests {
         thread.id,
       ))
       .await;
+
+    assert_eq!(fixture.state().progress(thread.id), Progress::Stopped);
 
     repository.write("baz", "");
 

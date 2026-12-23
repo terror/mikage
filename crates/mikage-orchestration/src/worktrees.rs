@@ -435,7 +435,9 @@ impl Worktrees {
     let thread = self.log.thread(id)?;
 
     match thread.worktree_state {
-      WorktreeState::Failed { .. } | WorktreeState::Ready => {}
+      WorktreeState::Cancelled
+      | WorktreeState::Failed { .. }
+      | WorktreeState::Ready => {}
       WorktreeState::Adding
       | WorktreeState::Removed
       | WorktreeState::Setup { .. } => {
@@ -459,11 +461,16 @@ impl Worktrees {
 
     let thread = self.log.thread(id)?;
 
-    if let WorktreeState::Failed { message } = thread.worktree_state {
-      return error::WorktreeFailed { id, message }.fail();
+    match thread.worktree_state {
+      WorktreeState::Cancelled => error::WorktreeCancelled { id }.fail(),
+      WorktreeState::Failed { message } => {
+        error::WorktreeFailed { id, message }.fail()
+      }
+      WorktreeState::Adding
+      | WorktreeState::Ready
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. } => Ok(thread),
     }
-
-    Ok(thread)
   }
 
   async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
@@ -1143,9 +1150,16 @@ impl Worktrees {
   }
 
   fn stopped(state: &State, id: ThreadId) -> bool {
-    state.threads().get(&id).is_some_and(|thread| {
-      matches!(thread.worktree_state, WorktreeState::Failed { .. })
-    })
+    state
+      .threads()
+      .get(&id)
+      .is_some_and(|thread| match thread.worktree_state {
+        WorktreeState::Cancelled | WorktreeState::Failed { .. } => true,
+        WorktreeState::Adding
+        | WorktreeState::Ready
+        | WorktreeState::Removed
+        | WorktreeState::Setup { .. } => false,
+      })
   }
 
   pub(crate) async fn switched(&self, thread: ThreadId) -> Result {

@@ -257,6 +257,14 @@ pub(crate) fn details(
 
   let ready = thread.worktree_state == WorktreeState::Ready;
 
+  let added = match thread.worktree_state {
+    WorktreeState::Adding
+    | WorktreeState::Cancelled
+    | WorktreeState::Failed { .. }
+    | WorktreeState::Setup { .. } => thread.base.is_some(),
+    WorktreeState::Ready | WorktreeState::Removed => true,
+  };
+
   let picker = s.branch_picker().filter(|picker| picker.thread == id);
 
   let pick = |row: El, key: &str| {
@@ -410,11 +418,15 @@ pub(crate) fn details(
         .child(section(theme, "Workspace"))
         .child(workspace)
         .children(editor)
-        .child(section(theme, "Git").mt(space::SPACE_3))
-        .children(branch)
-        .children(detached)
-        .child(changes)
-        .children(commit)
+        .children(added.then(|| {
+          col()
+            .w_full()
+            .child(section(theme, "Git").mt(space::SPACE_3))
+            .children(branch)
+            .children(detached)
+            .child(changes)
+            .children(commit)
+        }))
         .scroll(ScrollSpec::default()),
     )
     .children(s.machine.as_ref().map(|data| machine(theme, data)))

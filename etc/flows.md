@@ -921,13 +921,14 @@ Behaviour:
   and `running` when the last run is queued or running; else `archived`,
   `closed` or `snoozed`; else `limited` when the thread is at a usage limit
   (`run.limit`), `paused` when the queue is paused, `failed` when
-  the worktree or the last run failed, `stopped` when the last run was cancelled
-  and `idle` for the rest.
+  the worktree or the last run failed, `stopped` when the worktree's setup or
+  the last run was cancelled and `idle` for the rest.
 - `--json` prints an array of thread objects with `id`, `running` and the thread
   fields `base`, `changes`, `config`, `harness`, `parent`, `pinned`, `project`,
   `state` (`open` or `closed`), `title`, `viewed`, `worktree` and
   `worktree_state` (`{"type":"adding"}`, `{"type":"setup","command":...}`,
-  `{"type":"ready"}` or `{"type":"failed","message":...}`).
+  `{"type":"ready"}`, `{"type":"cancelled"}` or
+  `{"type":"failed","message":...}`).
 
 Verify: `t list` after `cli.thread-new` shows `ID  idle     foo`.
 
@@ -944,7 +945,8 @@ Coverage:
 Behaviour:
 
 - Prints the title, the worktree path, `[worktree failed: MESSAGE]` when it
-  could not be set up, then for each run of the thread's
+  could not be set up or `[worktree setup cancelled]` when its setup was
+  cancelled, then for each run of the thread's
   conversation (a fork's inherited runs first, `thread.fork`) a blank line, `> PROMPT`, a `+ PATH` line per attachment, the run's assistant
   messages, and its state: `[EndTurn]` (or
   another stop reason in this spelling: `Cancelled`, `MaxTokens`,
@@ -4124,7 +4126,7 @@ Behaviour:
 
 - See `thread.create` for the path, branch and base. The `worktree_state` moves
   from `adding` to `setup` (per command) to `ready`, or to `failed` with a
-  message.
+  message, or to `cancelled`.
 - What the worktree was asked to be is recorded once, with the thread, as
   `worktree-requested {base?, checkpoint?, fetch?}`: the base it starts from,
   the fork point whose files it gets (`thread.fork`) and the branch to fetch
@@ -4145,11 +4147,12 @@ Behaviour:
   ended, taken from the events. A stage that starts ends the one before it;
   when the worktree fails, the running stage is `failed` and those after it
   `skipped`. Adding the worktree again starts the list afresh.
-  `setup.cancelled` says whether the last attempt was cancelled.
 - `cancel-worktree {thread}` records `worktree-cancelled`: the worktree is
-  `failed` with `setup was cancelled`, the running stage is `cancelled`, and
-  the git command or setup command that was running is ended with the
-  processes it started. Nothing more is recorded for that attempt, also when
+  `cancelled`, a state of its own, so the thread reads as stopped and not as
+  failed (`cli.thread-list`, `app.sidebar`). The running stage is
+  `cancelled`, and the git command or setup command that was running is ended
+  with the processes it started. A run waiting for that worktree fails with
+  `` worktree for thread `ID` failed: setup was cancelled ``. Nothing more is recorded for that attempt, also when
   the server restarts before the work has stopped. A checkout that was cut
   off is thrown away when the worktree is added again, and the next run in
   the thread, or settling and reopening it (`thread.reopen`), adds it again.
@@ -4211,10 +4214,12 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::worktree` (the request, and the
   base alone once added)
 - `crates/mikage-protocol/src/state/tests.rs::setup` (stages and their
-  times; failing, cancelling, adding again and retrying)
+  times; failing, cancelling, adding again and retrying; a cancelled setup
+  reads as stopped, a failed one as failed)
 - `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (a running
   command is ended; a cancel before the work starts; a run sets the worktree
-  up again, fails when that is cancelled too, and the next one runs)
+  up again, fails when that is cancelled too and leaves the thread stopped,
+  and the next one runs)
 - `crates/mikage-orchestration/src/orchestrator.rs::start_from_remote` (the
   fetch stage)
 - `crates/mikage-tools/src/gate.rs::person_only` (tools may not cancel)
@@ -5153,7 +5158,9 @@ Behaviour:
   running last run is `Working` (`Offline` when disconnected), or `Stopped`
   when it is queued behind a paused queue (`run.resume`); else an unread
   last run is `Stopped` (cancelled), `New answer` (completed) or `Failed`; else
-  idle.
+  idle. A thread whose worktree failed reads as its last run failing, and one
+  whose setup was cancelled as its last run being cancelled, whatever the run
+  that waited for the worktree says (`worktree.add`).
 - Above the list sit three nav rows: `new-thread` (`New thread`, `app.hero`),
   `inbox` (`Inbox`, `app.inbox`), showing the count of waiting threads, or
   else of working ones, and `automations` (`Scheduled`, `app.automations`).
@@ -7418,7 +7425,7 @@ Behaviour:
   `cancel-worktree` (`worktree.add`) while the worktree is being added or set
   up.
 
-Verify: `--scene setup` and `--scene setup-failed`; UI script against a
+Verify: `--scene setup`, `--scene setup-cancelled` and `--scene setup-failed`; UI script against a
 project whose `mikage.toml` has `setup = ["sleep 60"]`: create a thread, and
 the tree shows `setup-stage-1`; tap `setup-cancel`, and `setup-header` reads
 `Worktree setup cancelled`.
@@ -7561,7 +7568,9 @@ ready (`app.branches`) and, when the branch has an upstream, shows how many comm
 ahead (`details-ahead`, `↑N`) and behind (`details-behind`, `↓N`), leaving out
 a count of zero (`worktree.sync`), and `details-changes` (`Changes`, `Uncommitted` while
 `git status` lists anything or nothing has changed, else `Committed`, `+N
-−N`) toggles the diff panel. Once the worktree is ready, `details-commit` is
+−N`) toggles the diff panel. The `Git` section is left out until the thread has a
+worktree: while its first one is being added or set up, and after that failed
+or was cancelled. Once the worktree is ready, `details-commit` is
 the first Git action that can run now, from the one table (`git_action.rs`)
 that also builds the menu beside it and the buttons of the commit dialog
 (`app.commit`). With uncommitted changes it reads `Commit, push & PR` when
@@ -7639,7 +7648,8 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::git_options` (the button pushes when the menu
   would, and not while the branch is behind)
 - `crates/mikage-ui/src/view.rs::details` (hidden when too narrow; showing it
-  reads a pull request's status again)
+  reads a pull request's status again; no `Git` section before the first
+  worktree)
 - `crates/mikage-ui/src/state.rs::sample`
 - `crates/mikage-ui/src/demo/stage.rs::script`
 

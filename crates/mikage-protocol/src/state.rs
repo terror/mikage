@@ -1251,10 +1251,20 @@ impl State {
       return Progress::Waiting;
     }
 
-    if self.threads.get(&thread).is_some_and(|thread| {
-      matches!(thread.worktree_state, WorktreeState::Failed { .. })
-    }) {
-      return Progress::Failed;
+    match self
+      .threads
+      .get(&thread)
+      .map(|thread| &thread.worktree_state)
+    {
+      Some(WorktreeState::Cancelled) => return Progress::Stopped,
+      Some(WorktreeState::Failed { .. }) => return Progress::Failed,
+      Some(
+        WorktreeState::Adding
+        | WorktreeState::Ready
+        | WorktreeState::Removed
+        | WorktreeState::Setup { .. },
+      )
+      | None => {}
     }
 
     if self.limit(thread).is_some() {
@@ -2263,9 +2273,9 @@ impl State {
       WorktreeState::Adding | WorktreeState::Ready | WorktreeState::Removed => {
         WorktreeState::Adding
       }
-      WorktreeState::Failed { .. } | WorktreeState::Setup { .. } => {
-        WorktreeState::Setup { command: None }
-      }
+      WorktreeState::Cancelled
+      | WorktreeState::Failed { .. }
+      | WorktreeState::Setup { .. } => WorktreeState::Setup { command: None },
     };
 
     Ok(())
@@ -2531,11 +2541,9 @@ impl State {
       state_error::WorktreeNotAdding { id },
     }
 
-    thread.setup.cancel();
+    thread.setup.finish(StageStatus::Cancelled);
 
-    thread.worktree_state = WorktreeState::Failed {
-      message: Setup::CANCELLED.into(),
-    };
+    thread.worktree_state = WorktreeState::Cancelled;
 
     Ok(())
   }
@@ -2652,7 +2660,7 @@ impl State {
       WorktreeState::Adding
       | WorktreeState::Removed
       | WorktreeState::Setup { .. } => {}
-      WorktreeState::Failed { .. } => {
+      WorktreeState::Cancelled | WorktreeState::Failed { .. } => {
         return state_error::WorktreeNotAdding { id }.fail();
       }
       WorktreeState::Ready => thread.base.clone_from(&request.base),
@@ -2666,9 +2674,14 @@ impl State {
   fn worktree_retried(&mut self, id: ThreadId) -> Result<(), StateError> {
     let thread = self.open_thread(id)?;
 
-    ensure! {
-      matches!(thread.worktree_state, WorktreeState::Failed { .. }),
-      state_error::WorktreeNotFailed { id },
+    match thread.worktree_state {
+      WorktreeState::Cancelled | WorktreeState::Failed { .. } => {}
+      WorktreeState::Adding
+      | WorktreeState::Ready
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. } => {
+        return state_error::WorktreeNotFailed { id }.fail();
+      }
     }
 
     thread.setup = Setup::default();

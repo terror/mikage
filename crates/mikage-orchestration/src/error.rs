@@ -539,6 +539,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     reply: String,
   },
+  #[snafu(display("worktree for thread `{id}` failed: setup was cancelled"))]
+  WorktreeCancelled {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("failed to remove the unfinished worktree at `{path}`"))]
   WorktreeClear {
     backtrace: Option<Backtrace>,
