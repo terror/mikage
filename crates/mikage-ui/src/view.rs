@@ -165,7 +165,7 @@ fn escape(s: &mut State, now: i64) -> bool {
     return true;
   }
 
-  if !s.composed().text.text.trim().is_empty() {
+  if !s.composed().is_empty() {
     return false;
   }
 
@@ -519,11 +519,11 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     ))
     .children(component::dialog::dialog(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
-    .on_paste(paste)
+    .on_paste_content(paste)
 }
 
-fn paste(s: &mut State, text: &str, tx: &mut Tx) {
-  if s.paste(text) {
+fn paste(s: &mut State, content: &ClipboardContent, tx: &mut Tx) {
+  if s.paste(content) {
     tx.focus("composer", false);
   }
 }
@@ -2692,7 +2692,7 @@ mod tests {
     let mut app = TestApp::scene(scene::demo);
 
     app
-      .update(|s, tx| paste(s, "bar", tx))
+      .update(|s, tx| paste(s, &"bar".into(), tx))
       .types(Key::Text("baz".into()), Mods::default());
 
     assert_eq!(composed(&app), "barbaz");

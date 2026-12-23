@@ -243,12 +243,10 @@ impl Pump {
 
     let request = v1::PromptRequest::new(
       self.acp.clone(),
-      mem::take(&mut self.preamble)
-        .into_iter()
-        .chain([text])
-        .map(|text| v1::ContentBlock::Text(v1::TextContent::new(text)))
-        .chain(attachments.into_iter().map(AcpSession::block))
-        .collect(),
+      AcpSession::blocks(
+        mem::take(&mut self.preamble).into_iter().chain([text]),
+        attachments,
+      ),
     );
 
     self.work = Work::Prompted {

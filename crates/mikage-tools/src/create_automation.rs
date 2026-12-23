@@ -47,7 +47,7 @@ impl TypedTool for CreateAutomation {
   ) -> Result<Summary, ToolError> {
     let title = arguments
       .title
-      .unwrap_or_else(|| PromptText::title(&arguments.prompt));
+      .unwrap_or_else(|| PromptText::title(&arguments.prompt, &[]));
 
     let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session);
 

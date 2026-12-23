@@ -212,7 +212,7 @@ impl Stage {
       prompt,
     } = new;
 
-    let title = PromptText::title(&prompt.text);
+    let title = PromptText::title(&prompt.text, &prompt.attachments);
 
     let thread = self.thread(base, config, &harness, project, title, now)?;
 
@@ -1043,7 +1043,7 @@ impl Stage {
     let name = &self.model.projects().get(&project)?.name;
 
     let untitled = self.model.threads().get(&thread)?.title
-      == PromptText::title(&text)
+      == PromptText::title(&text, &attachments)
       && self.model.runs_of(thread).next().is_none();
 
     let script = if let Some(request) = AutomationDraft::request(&text) {

@@ -24,6 +24,18 @@ impl AcpSession {
     }
   }
 
+  pub(crate) fn blocks(
+    texts: impl IntoIterator<Item = String>,
+    attachments: Vec<Content>,
+  ) -> Vec<v1::ContentBlock> {
+    texts
+      .into_iter()
+      .filter(|text| !text.trim().is_empty())
+      .map(|text| v1::ContentBlock::Text(v1::TextContent::new(text)))
+      .chain(attachments.into_iter().map(Self::block))
+      .collect()
+  }
+
   pub(crate) fn spawn(
     agent: Agent,
     capabilities: Capabilities,
@@ -314,6 +326,21 @@ mod tests {
         "jsonrpc": "2.0",
         "result": {"outcome": {"outcome": "cancelled"}},
       }),
+    );
+  }
+
+  #[test]
+  fn blocks() {
+    assert_eq!(
+      serde_json::to_value(AcpSession::blocks(
+        ["foo".into(), String::new()],
+        vec![Content::File("/bar".parse().unwrap())],
+      ))
+      .unwrap(),
+      json!([
+        {"type": "text", "text": "foo"},
+        {"type": "resource_link", "name": "bar", "uri": "file:///bar"},
+      ]),
     );
   }
 

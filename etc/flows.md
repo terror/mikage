@@ -4227,7 +4227,8 @@ Coverage:
 
 Behaviour:
 
-- Enter in `composer` submits the trimmed text; empty text does nothing.
+- Enter in `composer` submits the trimmed text. A prompt with attachments
+  needs no text; a composer with neither does nothing.
   Shift+Enter or Option+Enter inserts a newline. With the send shortcut set
   to ⌘Enter (`app.settings`), ⌘Enter submits and Enter, with or without
   Shift or Option, inserts a newline; the hints below and the `send`
@@ -4245,7 +4246,8 @@ Behaviour:
   decline this request` (`app.approval`).
 - Sending to a paused thread resumes its queue (`run.resume`).
 - On the hero it creates a thread titled with the prompt's first line, cut to
-  60 characters (`thread.title`), on the chosen base branch, selects it if the
+  60 characters (`thread.title`), or without text `Attached image`, `Attached
+  images` or `File: NAME`, on the chosen base branch, selects it if the
   hero is still open, applies the model choices made in the picker (`configure`), then sends the
   prompt with the chosen harness. In a thread it sends to that thread. The
   composer's attachments go with the prompt (`app.composer.attach`). The
@@ -4272,7 +4274,10 @@ Coverage:
   none)
 - `tests/ui.rs::attach` (a newline and an attachment)
 - `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths,
-  declining a pending approval)
+  declining a pending approval, attachments without text)
+- `crates/mikage-protocol/src/prompt_text.rs::title`
+- `crates/mikage-provider-acp/src/acp_session.rs::blocks` (blank text is not
+  sent to the agent)
 - `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back, above
   newer text)
 - `crates/mikage-ui/src/view.rs::send_key` (both send keys, idle and
@@ -4295,12 +4300,13 @@ Behaviour:
   is paused, one the agent has not read is listed with the queued runs.
 - The thread's queued runs are listed above the composer in the order they
   will run (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
-  first line. `queued-RUN/remove` cancels that run (`run.cancel`).
+  first line, or its attachments' names when it has no text.
+  `queued-RUN/remove` cancels that run (`run.cancel`).
 - `queued-RUN/edit`, or ⌥↑ in `composer` for the last one listed, loads that
   run's prompt and attachments into the composer. The card starts with `editing`,
   `Editing in the composer` and `editing-cancel`, and `send` is a check labelled
   `Update queued message`. Either send key or `send` updates the run in place
-  (`run.edit`). Updating, `editing-cancel` and Escape bring back what the
+  (`run.edit`); like a new message, it needs text or an attachment. Updating, `editing-cancel` and Escape bring back what the
   composer held before. ⌥↑ does nothing more while editing, and moves the caret
   when nothing is queued.
 - If the run starts or is removed during the edit, editing ends and the text goes
@@ -4366,7 +4372,7 @@ Behaviour: with the composer focused and empty, Up fills it with the last
 prompt a person sent in the selected thread, with the caret at the end, and Up
 again with the one before it; at the oldest it stays. Down walks forward, and
 past the newest it empties the composer. Prompts from agents, tasks and
-automations, and prompts of rewound runs, are skipped; a fork recalls the
+automations, prompts of rewound runs and prompts without text are skipped; a fork recalls the
 prompts it inherited. Attachments are not recalled. Once the recalled text is
 edited it is a draft like any other, and Up and Down move the caret again. A
 composer that already holds text, the hero and an open completion menu keep
@@ -4386,8 +4392,8 @@ focus and nothing is open over the page (a dialog, the palette, Settings or
 Usage, a menu, the model picker, the commit form, the sidebar sheet or a
 maximized inspector), a printable key is inserted at the composer's caret and
 the composer takes focus, so the rest of the word follows it. A paste does the
-same with the clipboard's text, which `app.composer.attach` turns into a file
-when it is large. Shift is allowed; keys with ⌘, ⌥ or Control are not
+same with the clipboard's text, or attaches what it holds
+(`app.composer.attach`). Shift is allowed; keys with ⌘, ⌥ or Control are not
 redirected, and neither is a space or other blank text. Keys that already mean
 something keep their meaning: j, k and o in the Inbox, T and D while the
 inspector shows `Open a surface`, the approval keys, and everything typed or
@@ -4418,19 +4424,33 @@ read by the server when the turn starts. A picker that cannot open shows its
 error in the banner. The browser demo has no file picker, so it shows no
 `attach` button and takes no drops.
 
-Pasting 32 KiB or more of text into the composer, focused or not
-(`app.composer.type`), writes it to `attachments/ID/pasted-text.txt` in the
-data directory, with a new `ID` for each paste, and attaches that file instead of inserting the text. For 8 s, or
-until dismissed, the banner reads `Large paste attached as pasted-text.txt ·
-SIZE · Use ⌘⇧V to keep a large paste inline.` A file that cannot be written
-shows its error in the banner and attaches nothing. ⌘⇧V inserts the text
-whatever its size. An answer to a question carries no attachments, so there,
-and in the browser demo, every paste is inserted.
+Pasting into the composer, focused or not (`app.composer.type`), attaches:
+
+- Copied files, like dropped ones, unless the clipboard also holds text other
+  than their names.
+- An image, as `attachments/ID/pasted-image.png` in the data directory, with a
+  new `ID` for each paste, unless the clipboard also holds text. Text that
+  comes with HTML holding only an image, as when an image is copied in a
+  browser, does not count.
+- 32 KiB or more of text, as `attachments/ID/pasted-text.txt`. For 8 s, or
+  until dismissed, the banner reads `Large paste attached as pasted-text.txt ·
+  SIZE · Use ⌘⇧V to keep a large paste inline.`
+
+Any other text is inserted, and ⌘⇧V inserts text whatever its size. A file that
+cannot be written shows its error in the banner and attaches nothing. An answer
+to a question carries no attachments, so there, and in the browser demo, only
+text is pasted, and always inserted.
+
+When the app has first caught up with the server after its launch, it deletes
+the directories under `attachments` that are at least a day old and that no run
+in the log and no draft, in memory or in `drafts.json`, uses. It deletes
+nothing while another app has the same data directory open, when the drafts
+cannot be read, or while the banner shows an error.
 
 Verify: `--scene attachments`; or UI script: tap `attach`, answer the dialog
 with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
-`+ PATH`. For a large paste: tap `composer`, `{"type": "paste", "text": TEXT}`,
-type, Enter.
+`+ PATH`. For a paste: tap `composer`, `{"type": "paste", "png": PATH}` or
+`{"type": "paste", "text": TEXT}`, Enter.
 
 Coverage:
 
@@ -4438,7 +4458,16 @@ Coverage:
   newline)
 - `crates/mikage-ui/src/state.rs::attach` (picker errors)
 - `crates/mikage-ui/src/state.rs::paste` (a paste at and just under 32 KiB, a
-  second one, and ⌘⇧V, with the composer focused and not)
+  second one, ⌘⇧V, and an image, in a draft and in an answer, with the
+  composer focused and not)
+- `crates/mikage-ui/src/state.rs::paste_editing` (an image pasted into a queued
+  message being edited, saved without text)
+- `crates/mikage-ui/src/state.rs::paste_unwritable`
+- `crates/mikage-ui/src/pasted.rs::new` (what wins on a clipboard that holds
+  several forms)
+- `crates/mikage-ui/src/state.rs::sweep` (what runs and drafts use is kept)
+- `crates/mikage-ui/src/attachments.rs::sweep` (recent directories, another
+  app, unreadable drafts)
 - `crates/mikage-ui/src/state.rs::native_file_dialogs` (the native picker is
   built in)
 - `crates/mikage-ui/src/state.rs::drafts`

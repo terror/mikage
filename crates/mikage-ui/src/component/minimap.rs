@@ -35,7 +35,7 @@ fn card(s: &State, theme: &Theme, peek: Peek) -> Option<El> {
 
   let run = s.model.runs().get(&peek.run)?;
 
-  let prompt = line::flatten(&run.prompt);
+  let prompt = line::flatten(&run.message());
 
   let reply = reply(s, peek.run, run);
 
@@ -158,7 +158,7 @@ pub(crate) fn jump(s: &mut State, run: RunId, tx: &mut Tx) {
 }
 
 fn label(run: &Run) -> String {
-  format!("Jump to message: {}", line::flatten(&run.prompt))
+  format!("Jump to message: {}", line::flatten(&run.message()))
 }
 
 pub(crate) fn minimap(s: &State, theme: &Theme) -> Option<El> {

@@ -9,14 +9,20 @@ impl PromptText {
   pub const TITLE_LEN: usize = 60;
 
   #[must_use]
-  pub fn title(prompt: &str) -> String {
-    prompt
-      .lines()
-      .next()
-      .unwrap_or_default()
-      .chars()
-      .take(Self::TITLE_LEN)
-      .collect()
+  pub fn title(prompt: &str, attachments: &[Attachment]) -> String {
+    let images = attachments
+      .iter()
+      .filter(|attachment| attachment.image().is_some())
+      .count();
+
+    let title = match (prompt.trim(), attachments, images) {
+      ("", [_, ..], 1) => "Attached image".into(),
+      ("", [_, ..], 2..) => "Attached images".into(),
+      ("", [file, ..], 0) => format!("File: {}", file.name()),
+      _ => prompt.lines().next().unwrap_or_default().into(),
+    };
+
+    title.chars().take(Self::TITLE_LEN).collect()
   }
 }
 
@@ -68,14 +74,23 @@ mod tests {
   #[test]
   fn title() {
     #[track_caller]
-    fn case(prompt: &str, expected: &str) {
-      assert_eq!(PromptText::title(prompt), expected);
+    fn case(prompt: &str, attachments: &[&str], expected: &str) {
+      let attachments = attachments
+        .iter()
+        .map(|attachment| attachment.parse().unwrap())
+        .collect::<Vec<Attachment>>();
+
+      assert_eq!(PromptText::title(prompt, &attachments), expected);
     }
 
-    case("", "");
-    case("foo\nbar", "foo");
+    case("", &[], "");
+    case("foo\nbar", &["/foo.png"], "foo");
+    case("", &["/foo.rs", "/bar.png"], "Attached image");
+    case("", &["/foo.png", "/bar.png"], "Attached images");
+    case("", &["/foo.rs", "/bar.rs"], "File: foo.rs");
     case(
       &"é".repeat(PromptText::TITLE_LEN + 1),
+      &[],
       &"é".repeat(PromptText::TITLE_LEN),
     );
   }

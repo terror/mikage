@@ -1994,7 +1994,7 @@ impl Orchestrator {
         Commit::new()
       };
 
-      let titled = user && Self::untitled(state, thread, &prompt.text);
+      let titled = user && Self::untitled(state, thread, &prompt);
 
       let (run, queued) =
         Self::queued(command, thread, harness.clone(), prompt);
@@ -3437,9 +3437,9 @@ impl Orchestrator {
     Ok(vec![Event::ThreadTitled { id, title }])
   }
 
-  fn untitled(state: &State, id: ThreadId, prompt: &str) -> bool {
+  fn untitled(state: &State, id: ThreadId, prompt: &Prompt) -> bool {
     state.threads().get(&id).is_some_and(|thread| {
-      thread.title == PromptText::title(prompt)
+      thread.title == PromptText::title(&prompt.text, &prompt.attachments)
         && state.settings().titles(Some(thread.project))
     }) && state.runs_of(id).next().is_none()
   }
