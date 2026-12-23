@@ -5,7 +5,10 @@ use {
     bstr::{BString, ByteSlice},
     dir::entry::{Kind, Status},
     objs::tree::EntryKind,
-    refs::transaction::{Change, PreviousValue, RefEdit, RefLog},
+    refs::{
+      Category, TargetRef,
+      transaction::{Change, PreviousValue, RefEdit, RefLog},
+    },
     remote::Direction,
     state::InProgress,
     status::{
@@ -39,6 +42,13 @@ impl Repository {
   const INITIALIZING: &str = "initializing";
 
   const PATCH_BYTES: usize = 64 * 1024;
+
+  const UNATTENDED: [(&str, &str); 4] = [
+    ("GCM_INTERACTIVE", "never"),
+    ("GIT_ASKPASS", ""),
+    ("SSH_ASKPASS", "false"),
+    ("SSH_ASKPASS_REQUIRE", "force"),
+  ];
 
   pub(crate) async fn add_worktree(
     &self,
@@ -341,6 +351,19 @@ impl Repository {
     Ok(())
   }
 
+  fn command(dir: &Utf8Path, args: &[&str]) -> Command {
+    let mut command = Command::new("git");
+
+    command
+      .arg("-C")
+      .arg(dir)
+      .args(args)
+      .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap_or(dir))
+      .env("GIT_TERMINAL_PROMPT", "0");
+
+    command
+  }
+
   pub(crate) async fn commit(lease: &Lease, message: &str) -> Result<String> {
     let path = lease.path();
 
@@ -555,6 +578,36 @@ impl Repository {
     })
     .await
     .context(error::RepositoryTask)?
+  }
+
+  pub(crate) async fn fetch(&self, name: &str) -> Result<Option<String>> {
+    let Some((remote, branch)) = self.upstream(name).await? else {
+      return Ok(None);
+    };
+
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+
+    let refspec = format!("+refs/heads/{branch}:{tracking}");
+
+    let args = [
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-recurse-submodules",
+      "--no-write-fetch-head",
+      "--",
+      &remote,
+      &refspec,
+    ];
+
+    let output = Self::command(&self.root, &args)
+      .envs(Self::UNATTENDED)
+      .output_shared()
+      .await;
+
+    command_output(&format!("git {}", args.join(" ")), output)?;
+
+    self.resolve(&tracking).await.map(Some)
   }
 
   pub(crate) async fn files(&self) -> Result<Vec<String>> {
@@ -827,13 +880,8 @@ impl Repository {
     args: &[&str],
     index: Option<&Path>,
   ) -> Result<Vec<u8>> {
-    let output = Command::new("git")
-      .arg("-C")
-      .arg(dir)
-      .args(args)
+    let output = Self::command(dir, args)
       .envs(index.map(|index| ("GIT_INDEX_FILE", index)))
-      .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap_or(dir))
-      .env("GIT_TERMINAL_PROMPT", "0")
       .output_shared()
       .await;
 
@@ -1333,6 +1381,68 @@ impl Repository {
       .await?;
 
     Ok(())
+  }
+
+  async fn upstream(&self, name: &str) -> Result<Option<(String, String)>> {
+    let name = name.to_owned();
+
+    Self::blocking(&self.root, move |repository| {
+      let Some(reference) =
+        repository.try_find_reference(name.as_str()).ok().flatten()
+      else {
+        return Ok(None);
+      };
+
+      let name = match reference.target() {
+        TargetRef::Object(_) => reference.name().to_owned(),
+        TargetRef::Symbolic(name) => name.to_owned(),
+      };
+
+      let remotes = repository
+        .remote_names()
+        .iter()
+        .filter_map(|remote| remote.to_str().ok().map(str::to_owned))
+        .collect::<BTreeSet<String>>();
+
+      let Some((category, short)) = name.category_and_short_name() else {
+        return Ok(None);
+      };
+
+      let Ok(short) = short.to_str() else {
+        return Ok(None);
+      };
+
+      let target = match category {
+        Category::LocalBranch => repository
+          .branch_remote_name(short, Direction::Fetch)
+          .and_then(|remote| remote.as_symbol().map(str::to_owned))
+          .filter(|remote| remotes.contains(remote))
+          .zip(
+            repository
+              .branch_remote_ref_name(name.as_ref(), Direction::Fetch)
+              .and_then(Result::ok),
+          )
+          .and_then(|(remote, merge)| {
+            let (category, branch) = merge.category_and_short_name()?;
+
+            (category == Category::LocalBranch)
+              .then_some((remote, branch.to_str().ok()?.to_owned()))
+          })
+          .or_else(|| Some(("origin".into(), short.into()))),
+        Category::RemoteBranch => remotes.iter().rev().find_map(|remote| {
+          let branch =
+            short.strip_prefix(remote.as_str())?.strip_prefix('/')?;
+
+          Some((remote.clone(), branch.to_owned()))
+        }),
+        _ => None,
+      };
+
+      Ok(target.filter(|(remote, branch)| {
+        remotes.contains(remote) && branch != "HEAD"
+      }))
+    })
+    .await
   }
 
   pub(crate) async fn url(path: &Utf8Path, remote: &str) -> Result<String> {

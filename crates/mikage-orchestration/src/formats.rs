@@ -899,6 +899,11 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       ),
       (Scope::Global, SettingKey::Keep, "any".into()),
       (Scope::Global, SettingKey::SettleInactive, "off".into()),
+      (
+        Scope::Global,
+        SettingKey::StartFromRemote,
+        SettingValue::Bool(false),
+      ),
     ]
     .map(|(scope, key, value)| Event::SettingChanged {
       key,
@@ -940,11 +945,19 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Effect::AddWorktree {
       base: Some("foo".into()),
       checkpoint: None,
+      fetch: None,
       thread,
     },
     Effect::AddWorktree {
       base: Some("foo".into()),
       checkpoint: Some("bar".into()),
+      fetch: None,
+      thread,
+    },
+    Effect::AddWorktree {
+      base: None,
+      checkpoint: None,
+      fetch: Some("foo".into()),
       thread,
     },
     Effect::CleanWorktree {

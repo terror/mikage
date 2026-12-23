@@ -2429,6 +2429,19 @@ mod tests {
   }
 
   #[test]
+  fn worktree_creation() {
+    TestApp::scene(scene::worktrees)
+      .press("worktree.start-from-remote")
+      .requests([Request::Command(Command::ConfigureSettings {
+        changes: vec![mikage_protocol::Change {
+          key: SettingKey::StartFromRemote,
+          scope: mikage_protocol::Scope::Global,
+          value: Some(SettingValue::Bool(false)),
+        }],
+      })]);
+  }
+
+  #[test]
   fn cleanup_days_keep_what_was_typed() {
     let days = |days: u64| mikage_protocol::Change {
       key: SettingKey::DeleteInactive,
@@ -3805,7 +3818,7 @@ mod tests {
 
   #[test]
   fn cleanup() {
-    let mut app = TestApp::scene(scene::demo);
+    let mut app = TestApp::sized((1100.0, 1400.0), scene::demo);
 
     let unchanged = mikage_protocol::Change {
       key: SettingKey::DeleteUnchanged,

@@ -33,18 +33,18 @@ Summary
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
-| [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
+| [Git](#git) | 13 | 48 | 138 | 1 | 4 | 204 |
 | [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
-| [Settings](#settings) | 6 | 31 | 75 | 8 | 0 | 120 |
+| [Settings](#settings) | 7 | 30 | 75 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 128 | 297 | 474 | 26 | 35 | 960 |
+| **Total** | 130 | 296 | 473 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 187 | 120 | 9 | 3 | 390 |
-| common | 43 | 101 | 233 | 9 | 10 | 396 |
+| common | 45 | 100 | 232 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
@@ -557,9 +557,9 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **Workspace mode selector (composer context strip)** (core). The hero's `placement` menu offers "New worktree" and "Current checkout" with a line on each, and hides the `branch` chip for the latter; once started, `details-worktree` reads "Current checkout" (component/placement.rs, component/details.rs; flows `app.composer.placement`, `thread.checkout`). No "Previous worktree" mode, no ⇧⌘X, no details radio group.
 - `missing` **Reuse previous worktree** (common). No "Previous worktree" item; a new thread always gets a fresh `mikage/THREAD` worktree.
 - `missing` **Default workspace mode for new threads** (common). Only one mode exists; no Threads settings pane (settings has General and Appearance only, `app.settings`).
-- `partial` **Base branch for a new worktree (branch picker in worktree mode)** (core). Hero `branch` chip lists up to 40 local and remote refs and sets `base` (composer.rs, `app.composer.branch`, `project.branches`); `base` is resolved to a commit at create time (repository.rs). Missing: "From X"/"From X (remote)" label, search, badges (current/worktree/remote/default), default-ref preselection, "Start from remote" switch and fetch, ⇧⌘G.
+- `partial` **Base branch for a new worktree (branch picker in worktree mode)** (core). Hero `branch` chip lists up to 40 local and remote refs and sets `base` (composer.rs, `app.composer.branch`, `project.branches`); `base` is resolved to a commit at create time (repository.rs). Missing: "From X"/"From X (remote)" label, search, badges (current/worktree/remote/default), default-ref preselection, the picker's "Start from remote" switch (the setting exists, `worktree.start-from-remote`), ⇧⌘G.
 - `missing` **WorktreeBaseBranchPicker (standalone)** (niche). No scheduled tasks; no standalone picker.
-- `missing` **Start new worktrees from remote (setting)** (common). Base is used as given; nothing is fetched before `git worktree add` (orchestrator.rs).
+- `done` **Start new worktrees from remote (setting)** (common). `worktree.start-from-remote`, on by default and per project, fetches the base branch's tracked remote branch, else the same-named branch on `origin`, before `git worktree add` and starts from the fetched commit; the local branch is left alone (worktrees.rs, repository.rs; flow `worktree.start-from-remote`). Departures: a fetch that fails or takes over 15 seconds falls back to the local branch instead of failing the thread; there is no "Fetch base branch" setup stage and no fallback to the remote's default branch.
 - `missing` **Multi-repo selection for a new worktree (WorktreeRepositoriesControl)** (common). A project is exactly one git repository (`project.open` resolves `--show-toplevel`, repository.rs).
 - `missing` **Adding repositories to a running worktree thread** (niche). No multi-repo projects.
 - `partial` **Worktree creation and location** (core). Worktrees are created at `DATA/worktrees/THREAD` (orchestrator.rs) with `git worktree add -b mikage/THREAD PATH [BASE]` (repository.rs, `worktree.add`). Missing: configurable location setting, `<root>/<repo>/<branch>` layout, `~` expansion, remembered previous roots.
@@ -1133,7 +1133,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Worktrees and cleanup
 
 - `missing` **Worktree location** (core). Worktrees always go to `DIR/worktrees/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`, `:345`).
-- `partial` **Start new worktrees from remote** (common). A thread can start from any branch, tag or commit, including remote branches offered by the branch picker (`thread.create`, `app.composer.branch`). Missing: fetching and defaulting to the base branch's tracked remote, and the switch.
+- `done` **Start new worktrees from remote** (common). Settings → Worktrees › Creation has `Start from remote`, on by default, per project too (`worktree.start-from-remote`, `app.settings.worktrees`).
 - `missing` **Worktree submodules** (niche). `git worktree add` does not populate submodules.
 - `partial` **Worktree branch naming** (common). Every branch is `mikage/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`). Missing: a custom prefix, semantic names from the first message, and custom instructions.
 - `partial` **Worktree cleanup rules** (core). Settling a thread by hand removes its worktree unless another open thread shares it or it has uncommitted changes, keeping the branch (`thread.close`, `worktree.remove`). Merged, inactive and unchanged rules with project overrides and a keep setting run hourly and on demand (`worktree.cleanup`), set on Settings → Worktrees (`app.settings.worktrees`). Missing: the deleted-threads and settled-after-N-days rules.

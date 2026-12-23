@@ -25,6 +25,8 @@ impl Orchestrator {
 
   const DATABASE: &str = "mikage.redb";
 
+  const HEAD: &str = "HEAD";
+
   const LOGS: &str = "logs";
 
   const MAX_CHILDREN: usize = 4;
@@ -92,12 +94,19 @@ impl Orchestrator {
 
   fn adopt(
     &self,
+    state: &State,
     command: CommandId,
     id: AutomationId,
     spec: &AutomationSpec,
   ) -> (ThreadId, Commit) {
-    let (thread, mut commit) =
-      self.thread_created(command, spec.project, &spec.title, None, None);
+    let (thread, mut commit) = self.thread_created(
+      state,
+      command,
+      spec.project,
+      &spec.title,
+      None,
+      None,
+    );
 
     commit
       .events
@@ -644,20 +653,23 @@ impl Orchestrator {
 
         (None, Some(root))
       }
-      Placement::Worktree { base: Some(base) } => (
-        Some(Repository::open(&root).await?.resolve(&base).await?),
-        None,
-      ),
+      Placement::Worktree { base: Some(base) } => {
+        let commit = Repository::open(&root).await?.resolve(&base).await?;
+
+        (Some((base, commit)), None)
+      }
       Placement::Worktree { base: None } => (None, None),
     };
 
-    let (id, commit) =
-      self.thread_created(command, project, title, base, checkout);
+    self.log().decide(|state| {
+      let (id, commit) =
+        self.thread_created(state, command, project, title, base, checkout);
 
-    let commit =
-      commit.receipt(command, &Response::ThreadCreated { thread: id });
-
-    self.log().decide(|_| Ok((id, commit)))
+      Ok((
+        id,
+        commit.receipt(command, &Response::ThreadCreated { thread: id }),
+      ))
+    })
   }
 
   async fn decline(&self, session: SessionId) {
@@ -756,6 +768,7 @@ impl Orchestrator {
         Effect::AddWorktree {
           base: None,
           checkpoint: None,
+          fetch: None,
           thread,
         }
         .enqueue(command)
@@ -1183,12 +1196,21 @@ impl Orchestrator {
 
     match effect {
       Effect::AddWorktree {
-        base, checkpoint, ..
+        base,
+        checkpoint,
+        fetch,
+        ..
       } => {
         self
           .0
           .worktrees
-          .prepare(id, &thread, base.as_deref(), checkpoint.as_deref())
+          .prepare(
+            id,
+            &thread,
+            base.as_deref(),
+            checkpoint.as_deref(),
+            fetch.as_deref(),
+          )
           .await
       }
       Effect::CleanWorktree { .. } | Effect::DeleteWorktree { .. } => {
@@ -1590,7 +1612,7 @@ impl Orchestrator {
     self.admit(state, &automation.spec, home)?;
 
     let (thread, commit) = home.map_or_else(
-      || self.adopt(command, id, &automation.spec),
+      || self.adopt(state, command, id, &automation.spec),
       |thread| (thread, Commit::new()),
     );
 
@@ -1670,6 +1692,7 @@ impl Orchestrator {
       let effect = Effect::AddWorktree {
         base: Some(base),
         checkpoint,
+        fetch: None,
         thread: id,
       };
 
@@ -2017,7 +2040,7 @@ impl Orchestrator {
       timing,
       tools: OnceLock::new(),
       waiting: Mutex::default(),
-      worktrees: Worktrees::new(data, log),
+      worktrees: Worktrees::new(data, log, timing),
     })))
   }
 
@@ -2033,7 +2056,7 @@ impl Orchestrator {
         return Ok((thread, Commit::new()));
       }
 
-      let (thread, commit) = self.adopt(command, id, &automation.spec);
+      let (thread, commit) = self.adopt(state, command, id, &automation.spec);
 
       Ok((
         thread,
@@ -2543,6 +2566,7 @@ impl Orchestrator {
     let add = Effect::AddWorktree {
       base: state.thread(thread)?.base.clone(),
       checkpoint: None,
+      fetch: None,
       thread,
     };
 
@@ -3282,6 +3306,7 @@ impl Orchestrator {
         Effect::AddWorktree {
           base: current.base.clone(),
           checkpoint: None,
+          fetch: None,
           thread,
         }
         .enqueue(command)
@@ -3835,13 +3860,20 @@ impl Orchestrator {
 
   fn thread_created(
     &self,
+    state: &State,
     command: CommandId,
     project: ProjectId,
     title: &str,
-    base: Option<String>,
+    base: Option<(String, String)>,
     checkout: Option<Utf8PathBuf>,
   ) -> (ThreadId, Commit) {
     let id = ThreadId::generate();
+
+    let (name, base) = base.unzip();
+
+    let fetch = (checkout.is_none()
+      && state.settings().start_from_remote(Some(project)))
+    .then(|| name.unwrap_or_else(|| Self::HEAD.into()));
 
     (
       id,
@@ -3850,6 +3882,7 @@ impl Orchestrator {
           Effect::AddWorktree {
             base,
             checkpoint: None,
+            fetch,
             thread: id,
           }
           .enqueue(command),
@@ -4980,6 +5013,7 @@ mod tests {
             Effect::AddWorktree {
               base: None,
               checkpoint: None,
+              fetch: None,
               thread,
             },
             Effect::StartTurn {
@@ -5209,6 +5243,155 @@ mod tests {
     let checkout = create(None).await.unwrap().checkout().await;
 
     assert!(!checkout.path().join("mikage.toml").exists());
+  }
+
+  #[tokio::test]
+  async fn fetch_timeout() {
+    let fixture = Fixture::new(Timing {
+      fetch: Duration::from_millis(100),
+      ..Timing::default()
+    });
+
+    let repository = Checkout::new(&fixture.repository);
+
+    repository.git(&["remote", "add", "origin", "ssh://foo/bar"]);
+
+    for (key, value) in [
+      ("ssh.variant", "simple"),
+      (
+        "core.sshCommand",
+        "while kill -0 $PPID 2>/dev/null; do sleep 0.1; done; :",
+      ),
+    ] {
+      repository.git(&["config", key, value]);
+    }
+
+    assert_eq!(
+      fixture
+        .start()
+        .await
+        .checkout()
+        .await
+        .git(&["rev-parse", "HEAD"]),
+      repository.git(&["rev-parse", "HEAD"]),
+    );
+  }
+
+  #[tokio::test]
+  async fn start_from_remote() {
+    let fixture = Fixture::default();
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let remote = fixture.repository.with_file_name("remote");
+
+    repository.git(&["init", "-q", "--bare", remote.as_str()]);
+
+    repository.git(&["remote", "add", "origin", remote.as_str()]);
+
+    let head = |branch: &str| repository.git(&["rev-parse", branch]);
+
+    let push = |branch: &str| {
+      repository.git(&["checkout", "-q", "--detach"]);
+
+      repository.commit(branch);
+
+      let commit = head("HEAD");
+
+      repository.git(&[
+        "push",
+        "-q",
+        "origin",
+        &format!("HEAD:refs/heads/{branch}"),
+      ]);
+
+      repository.git(&[
+        "update-ref",
+        "-d",
+        &format!("refs/remotes/origin/{branch}"),
+      ]);
+
+      repository.git(&["checkout", "-q", "-"]);
+
+      commit
+    };
+
+    for branch in ["foo", "baz", "qux"] {
+      repository.git(&["branch", branch]);
+    }
+
+    let current = repository.git(&["branch", "--show-current"]);
+
+    let [ahead, renamed, diverged] = [&current, "bar", "baz"].map(push);
+
+    repository.git(&["config", "branch.foo.remote", "origin"]);
+
+    repository.git(&["config", "branch.foo.merge", "refs/heads/bar"]);
+
+    repository.git(&["checkout", "-q", "baz"]);
+
+    repository.commit("corge");
+
+    repository.git(&["checkout", "-q", "-"]);
+
+    let local = head("baz");
+
+    let project = fixture.project().await;
+
+    let case = async |base: Option<&str>, expected: &str| {
+      let thread = fixture
+        .create_in(
+          project,
+          "foo",
+          Placement::Worktree {
+            base: base.map(str::to_owned),
+          },
+        )
+        .await;
+
+      let checkout = thread.checkout().await;
+
+      assert_eq!(
+        (checkout.git(&["rev-parse", "HEAD"]), thread.thread().base),
+        (expected.to_owned(), Some(expected.to_owned())),
+        "{base:?}",
+      );
+    };
+
+    case(None, &ahead).await;
+
+    case(Some("foo"), &renamed).await;
+
+    case(Some("baz"), &diverged).await;
+
+    assert_eq!(head("baz"), local);
+
+    case(Some("qux"), &head("qux")).await;
+
+    case(Some("origin/bar"), &renamed).await;
+
+    repository.git(&["remote", "set-url", "origin", "/foo"]);
+
+    case(Some("foo"), &head("foo")).await;
+
+    repository.git(&["remote", "set-url", "origin", remote.as_str()]);
+
+    fixture
+      .orchestrator
+      .execute(
+        None,
+        Command::ConfigureSettings {
+          changes: vec![Change {
+            key: SettingKey::StartFromRemote,
+            scope: Scope::Project(project),
+            value: Some(SettingValue::Bool(false)),
+          }],
+        },
+      )
+      .await
+      .unwrap();
+
+    case(Some("foo"), &head("foo")).await;
   }
 
   #[tokio::test]
@@ -6628,6 +6811,7 @@ mod tests {
       let effect = Effect::AddWorktree {
         base: None,
         checkpoint: None,
+        fetch: None,
         thread,
       };
 
@@ -7390,6 +7574,7 @@ mod tests {
     let add = Effect::AddWorktree {
       base: None,
       checkpoint: None,
+      fetch: None,
       thread,
     };
 
@@ -10774,6 +10959,7 @@ mod tests {
       let add = Effect::AddWorktree {
         base: None,
         checkpoint: None,
+        fetch: None,
         thread: thread.id,
       };
 
@@ -12065,6 +12251,7 @@ mod tests {
     repository.git(&["remote", "add", "origin", "https://github.com/foo/bar"]);
 
     for (key, value) in [
+      ("protocol.https.allow", "never"),
       ("remote.origin.pushurl", "ssh://foo/bar"),
       ("ssh.variant", "simple"),
       (
@@ -12146,6 +12333,8 @@ mod tests {
       "remote.origin.pushurl",
       remote.path().as_str(),
     ]);
+
+    repository.git(&["config", "protocol.https.allow", "never"]);
 
     let (thread, checkout) = open(&fixture, "bar").await;
 

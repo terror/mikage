@@ -198,18 +198,31 @@ pub(crate) fn worktrees(s: &State, theme: &Theme, now: i64) -> El {
   col()
     .w_full()
     .gap(space::SPACE_3)
-    .child(settings::heading(theme, Pane::Worktrees.setting()))
+    .child(settings::heading(theme, "Creation"))
     .child(settings::group(
       theme,
-      [settings::setting(
-        theme,
-        "Applies to",
-        "Set rules for all projects, or choose them for one.",
-        threads::scope(s, theme, "worktrees-scope"),
-      )]
-      .into_iter()
-      .chain(modes)
-      .chain(rows.into_iter().flatten()),
+      [
+        settings::setting(
+          theme,
+          "Applies to",
+          "Set defaults for all projects, or override them for one.",
+          threads::scope(s, theme, "worktrees-scope"),
+        ),
+        threads::flag(
+          s,
+          theme,
+          project,
+          SettingKey::StartFromRemote,
+          settings.start_from_remote(project),
+        ),
+      ],
+    ))
+    .child(
+      settings::heading(theme, Pane::Worktrees.setting()).pt(space::SPACE_4),
+    )
+    .child(settings::group(
+      theme,
+      modes.into_iter().chain(rows.into_iter().flatten()),
     ))
     .child(settings::heading(theme, "Cleanup now").pt(space::SPACE_4))
     .child(self::now(s, theme, now))

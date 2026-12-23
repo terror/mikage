@@ -4,10 +4,12 @@ pub(crate) struct Worktrees {
   changing: tokio::sync::Mutex<()>,
   cleaning: tokio::sync::Mutex<()>,
   diffing: tokio::sync::Mutex<()>,
+  fetching: tokio::sync::Mutex<()>,
   leases: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   log: Arc<Log>,
   reserved: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   root: Utf8PathBuf,
+  timing: Timing,
 }
 
 impl Worktrees {
@@ -24,27 +26,46 @@ impl Worktrees {
     worktree: &Utf8Path,
     base: Option<&str>,
     parent: Option<&Utf8Path>,
+    fetch: Option<&str>,
   ) -> Result<Option<(Owned, bool)>> {
+    let owned = {
+      let _changing = self.changing.lock().await;
+
+      let Some(owned) =
+        self.own(&self.log.read(), Some(repository.root()), worktree)
+      else {
+        return Ok(None);
+      };
+
+      Self::vacate(&owned)?;
+
+      repository.clear_worktree(&owned).await?;
+
+      owned
+    };
+
+    if worktree.exists() {
+      return Ok(Some((owned, false)));
+    }
+
+    let fetched = match fetch {
+      Some(name) => self.fetch(repository, name).await,
+      None => None,
+    };
+
+    let base = match (fetched, base, parent) {
+      (Some(fetched), _, _) => Some(fetched),
+      (None, Some(base), _) => Some(base.to_owned()),
+      (None, None, Some(parent)) => Some(Repository::head(parent).await?),
+      (None, None, None) => None,
+    };
+
     let _changing = self.changing.lock().await;
 
     let Some(owned) =
       self.own(&self.log.read(), Some(repository.root()), worktree)
     else {
       return Ok(None);
-    };
-
-    Self::vacate(&owned)?;
-
-    repository.clear_worktree(&owned).await?;
-
-    if worktree.exists() {
-      return Ok(Some((owned, false)));
-    }
-
-    let base = match (base, parent) {
-      (Some(base), _) => Some(base.to_owned()),
-      (None, Some(parent)) => Some(Repository::head(parent).await?),
-      (None, None) => None,
     };
 
     repository
@@ -373,7 +394,7 @@ impl Worktrees {
       | WorktreeState::Removed
       | WorktreeState::Setup { .. } => {
         let prepared = self
-          .prepare(id, &thread, thread.base.as_deref(), None)
+          .prepare(id, &thread, thread.base.as_deref(), None, None)
           .await;
 
         let events = match prepared {
@@ -518,6 +539,35 @@ impl Worktrees {
     }
   }
 
+  async fn fetch(&self, repository: &Repository, name: &str) -> Option<String> {
+    let timeout = self.timing.fetch;
+
+    let fetched = tokio::time::timeout(timeout, async {
+      let _fetching = self.fetching.lock().await;
+
+      repository.fetch(name).await
+    })
+    .await
+    .ok()
+    .context(error::Timeout {
+      command: "git fetch",
+      timeout,
+    });
+
+    match fetched {
+      Ok(Ok(fetched)) => fetched,
+      Ok(Err(error)) | Err(error) => {
+        eprintln!(
+          "starting from the local `{name}` of `{}`: {}",
+          repository.root(),
+          ErrorChain(&error),
+        );
+
+        None
+      }
+    }
+  }
+
   pub(crate) async fn follow(
     &self,
     seen: &mut BTreeMap<Utf8PathBuf, Position>,
@@ -601,15 +651,17 @@ impl Worktrees {
     self.leases.borrow().contains(worktree)
   }
 
-  pub(crate) fn new(data: &Utf8Path, log: Arc<Log>) -> Self {
+  pub(crate) fn new(data: &Utf8Path, log: Arc<Log>, timing: Timing) -> Self {
     Self {
       changing: tokio::sync::Mutex::default(),
       cleaning: tokio::sync::Mutex::default(),
       diffing: tokio::sync::Mutex::default(),
+      fetching: tokio::sync::Mutex::default(),
       leases: Arc::default(),
       log,
       reserved: Arc::default(),
       root: data.join(Self::DIRECTORY),
+      timing,
     }
   }
 
@@ -674,6 +726,7 @@ impl Worktrees {
     thread: &Thread,
     base: Option<&str>,
     checkpoint: Option<&str>,
+    fetch: Option<&str>,
   ) -> Result<Vec<Event>> {
     let _reserved = self.reserve(&thread.worktree).await;
 
@@ -708,6 +761,7 @@ impl Worktrees {
         &thread.worktree,
         base,
         parent.as_deref(),
+        fetch,
       )
       .await?;
 
@@ -735,6 +789,8 @@ impl Worktrees {
     }
 
     let head = Repository::head(&thread.worktree).await?;
+
+    let base = base.filter(|_| fetch.is_none());
 
     let mut events = vec![Event::WorktreeAdded {
       base: Some(base.map_or_else(|| head.clone(), Into::into)),

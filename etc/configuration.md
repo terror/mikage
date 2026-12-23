@@ -22,6 +22,7 @@ readable before the log opens stays in a file or a flag.
 | Text generation: harness, model, titles, summaries, suggested prompts | log | `text.harness`, `harness.NAME.text-model`, `text.titles`, `text.summaries`, `text.suggestions` (global, project) | done |
 | Worktree cleanup rules | log | `worktree.delete-merged`, `worktree.delete-inactive`, `worktree.delete-unchanged`, `worktree.keep` (global, project), `worktree.cleanup` (project) | done |
 | Settle inactive threads | log | `thread.settle-inactive` (global, project) | done |
+| Start new worktrees from the remote | log | `worktree.start-from-remote` (global, project) | done |
 | Keep awake while agents work | log | `agents.keep-awake` (global) | done |
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |

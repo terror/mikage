@@ -1328,7 +1328,9 @@ Behaviour:
   `placement` is `{type: worktree, base?}`, described here, or `{type:
   checkout}` (`thread.checkout`); there is no default. The thread starts with `worktree_state` `adding` and worktree path
   `DIR/worktrees/THREAD`.
-- A queued effect then runs `git worktree add -b mikage/THREAD PATH [BASE]` in
+- A queued effect then fetches the base's remote branch when
+  `worktree.start-from-remote` is on (`worktree.start-from-remote`), runs
+  `git worktree add -b mikage/THREAD PATH [BASE]` in
   the project root, clones paths (`worktree.clone`), runs setup commands
   (`worktree.setup`), and records
   `worktree-added` with `base` set to the new worktree's HEAD commit, `branch`
@@ -2752,7 +2754,8 @@ Behaviour:
   (`server.harness-config`) and `harness.NAME.favorites` and
   `harness.NAME.hidden`, the model picker's favourite and hidden models
   (`app.picker`), the worktree cleanup rules (`worktree.cleanup`),
-  `thread.settle-inactive` (`thread.settle-inactive`) and
+  `thread.settle-inactive` (`thread.settle-inactive`),
+  `worktree.start-from-remote` (`worktree.start-from-remote`) and
   `agents.keep-awake` (`server.keep-awake`).
   `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
@@ -3773,6 +3776,57 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
   (a send restores a cleaned worktree)
 - the failed-worktree send path: none
+
+**`worktree.start-from-remote`** Start new worktrees from the remote's latest commit.
+
+Behaviour:
+
+- With `worktree.start-from-remote` on (the default; global, project;
+  `settings.configure`), the effect that adds a new thread's worktree
+  (`thread.create`, also for a thread an automation starts,
+  `automation.fire`) first fetches one branch and starts the worktree from
+  the fetched commit instead of the local one.
+- The branch is the base branch's tracked remote branch (`branch.NAME.remote`
+  and `branch.NAME.merge`), even if its name differs; otherwise the same-named
+  branch on `origin`. A base that is a remote-tracking branch, such as
+  `origin/foo`, fetches that branch. Without a base it is the branch the
+  project's checkout is on.
+- It runs `git fetch --quiet --no-tags --no-recurse-submodules
+  --no-write-fetch-head -- REMOTE
+  +refs/heads/BRANCH:refs/remotes/REMOTE/BRANCH`, so only that remote-tracking
+  ref moves. The local branch is never moved: commits it has that the remote
+  lacks are not in the new worktree and stay on the local branch.
+- Nothing is fetched, and the worktree starts from the local base, when the
+  setting is off, the base is a tag or a commit, the checkout is on no branch,
+  or the project has no such remote.
+- A fetch that fails (offline, no credentials, no such remote branch) or does
+  not finish within 15 seconds is killed and logged as `` starting from the
+  local `NAME` of `ROOT`: CAUSE ``, and the worktree starts from the local
+  base: the thread never fails or stalls on it. Git cannot ask for a password
+  or passphrase (`GIT_TERMINAL_PROMPT=0`, an empty `GIT_ASKPASS`,
+  `SSH_ASKPASS=false` with `SSH_ASKPASS_REQUIRE=force`,
+  `GCM_INTERACTIVE=never`). One fetch runs at a time.
+- It does not apply to a thread in the current checkout (`thread.checkout`),
+  a fork (`thread.fork`), a reopened or restored worktree (`thread.reopen`,
+  `worktree.add`) or a delegated child with its own worktree, which starts
+  from its parent's HEAD (`task.delegate`).
+
+Verify: with a bare repository as `origin` that is one commit ahead of
+`$REPO`, `THREAD=$(t new --repository $REPO foo)`, then `git -C
+DIR/worktrees/$THREAD rev-parse HEAD` prints the remote's commit; after
+`mikage config set worktree.start-from-remote false` a new thread starts from
+the local commit.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::start_from_remote` (the
+  remote ahead, a tracked branch with another name, a diverged local branch, a
+  remote-tracking base, a missing remote branch, a failed fetch, the setting
+  off)
+- `crates/mikage-orchestration/src/orchestrator.rs::fetch_timeout` (a fetch
+  that hangs)
+- `crates/mikage-ui/src/view.rs::worktree_creation` (the switch)
+- `tests/config.rs::config` (the key and its default)
 
 **`worktree.clone`** Start new worktrees with the project's build output.
 
@@ -5512,13 +5566,18 @@ Coverage:
   switch, reset and remove)
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 
-**`app.settings.worktrees`** Choose worktree cleanup rules and run cleanup.
+**`app.settings.worktrees`** Choose how worktrees start, their cleanup rules, and run cleanup.
 
 Behaviour:
 
-- `settings-worktrees` (`Worktrees`) opens `Cleanup`: `worktrees-scope` picks
-  All projects or one project, each change sending `configure-settings` for
-  that scope (`settings.configure`, `worktree.cleanup`). Under a project,
+- `settings-worktrees` (`Worktrees`) opens `Creation`: `worktrees-scope` picks
+  All projects or one project, each change in the pane sending
+  `configure-settings` for that scope (`settings.configure`). `Start from
+  remote` is the switch `worktree.start-from-remote`, on by default
+  (`worktree.start-from-remote`); under a project it reads `Overridden for
+  this project.` or `Inherited from All projects.`, and
+  `start-from-remote-reset` (`Use All projects`) clears the override.
+- `Cleanup` (`worktree.cleanup`): under a project,
   `worktree-cleanup` (`Automatic worktree cleanup`) picks Inherit (clears
   `worktree.cleanup`), Off or Custom; the rules show for All projects and for
   Custom.
@@ -5537,13 +5596,15 @@ Behaviour:
   (`N removed, N kept[, N failed]`), or `Cleanup hasn't run yet.`
 - The demo removes every settled or archived thread's worktree.
 
-Verify: `--scene worktrees`; UI script: tap `settings`, `settings-worktrees`,
+Verify: `--scene worktrees --size 1200x1200`, tall enough to show `Cleanup
+now`; UI script: tap `settings`, `settings-worktrees`,
 `worktree.delete-unchanged`, `cleanup-now`; `cleanup-summary` reads `0
 removed, 0 kept`.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::cleanup`
+- `crates/mikage-ui/src/view.rs::worktree_creation`
 - `crates/mikage-ui/src/view.rs::cleanup_days_keep_what_was_typed`
 - `crates/mikage-ui/src/view.rs::cleanup_days_stay_with_scope`
 - `crates/mikage-protocol/src/state/tests.rs::rules`
