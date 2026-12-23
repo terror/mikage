@@ -46,28 +46,35 @@ fn glyph(theme: &Theme, status: StageStatus) -> El {
 fn header(theme: &Theme, thread: &Thread, checkout: bool, now: i64) -> El {
   let p = theme.palette;
 
-  let cancelled = thread.setup.cancelled;
-
-  let title = match (&thread.worktree_state, checkout) {
-    (WorktreeState::Failed { .. }, _) if cancelled => {
-      "Worktree setup cancelled"
+  let (title, tone) = match (&thread.worktree_state, checkout) {
+    (WorktreeState::Cancelled, _) => {
+      ("Worktree setup cancelled", Some(p.ink_secondary))
     }
-    (WorktreeState::Failed { .. }, false) => "Worktree setup failed",
-    (WorktreeState::Failed { .. }, true) => "Checkout could not be opened",
-    (_, false) => "Setting up worktree…",
-    (_, true) => "Opening checkout…",
+    (WorktreeState::Failed { .. }, false) => {
+      ("Worktree setup failed", Some(p.danger))
+    }
+    (WorktreeState::Failed { .. }, true) => {
+      ("Checkout could not be opened", Some(p.danger))
+    }
+    (
+      WorktreeState::Adding
+      | WorktreeState::Ready
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. },
+      false,
+    ) => ("Setting up worktree…", None),
+    (
+      WorktreeState::Adding
+      | WorktreeState::Ready
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. },
+      true,
+    ) => ("Opening checkout…", None),
   };
 
-  let pending = thread.worktree_state.pending();
-
-  let label = if pending {
-    shimmer::shimmer(theme, "shimmer", title, typography::BODY)
-  } else {
-    text(title).font(typography::BODY).color(if cancelled {
-      p.ink_secondary
-    } else {
-      p.danger
-    })
+  let label = match tone {
+    Some(tone) => text(title).font(typography::BODY).color(tone),
+    None => shimmer::shimmer(theme, "shimmer", title, typography::BODY),
   };
 
   let elapsed = thread.setup.started().map(|started| {
@@ -104,10 +111,10 @@ pub(crate) fn setup(
   let thread = s.model.threads().get(&id)?;
 
   let message = match &thread.worktree_state {
-    WorktreeState::Adding | WorktreeState::Setup { .. } => None,
-    WorktreeState::Failed { message } => {
-      (!thread.setup.cancelled).then_some(message)
-    }
+    WorktreeState::Adding
+    | WorktreeState::Cancelled
+    | WorktreeState::Setup { .. } => None,
+    WorktreeState::Failed { message } => Some(message),
     WorktreeState::Ready | WorktreeState::Removed => return None,
   };
 

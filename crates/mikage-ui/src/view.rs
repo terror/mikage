@@ -2385,6 +2385,13 @@ mod tests {
       .requests([])
       .press("toggle-details")
       .requests([Request::Command(Command::Refresh { thread })]);
+
+    TestApp::scene(|s| {
+      scene::setup(s);
+      s.preferences.sidebar = Visibility::Hidden;
+    })
+    .shown("details-worktree")
+    .absent("details-changes");
   }
 
   #[test]

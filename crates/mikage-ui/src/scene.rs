@@ -241,6 +241,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("settings", |s| detached(s, settings)),
   ("settled", |s| detached(s, settled)),
   ("setup", |s| detached(s, setup)),
+  ("setup-cancelled", |s| detached(s, setup_cancelled)),
   ("setup-failed", |s| detached(s, setup_failed)),
   ("sheet", |s| detached(s, sheet)),
   ("shell", |s| detached(s, shell)),
@@ -2759,6 +2760,52 @@ pub(crate) fn setup(s: &mut State) {
     ]
     .map(str::to_owned)
     .into(),
+  );
+}
+
+pub(crate) fn setup_cancelled(s: &mut State) {
+  let thread = populate(s).spare();
+
+  preparing(
+    s,
+    thread,
+    vec![
+      (
+        13_200,
+        Event::WorktreeProgressed {
+          stage: WorktreeStage::CheckingOut,
+          thread,
+        },
+      ),
+      (
+        11_400,
+        Event::WorktreePlanned {
+          commands: SETUP.map(str::to_owned).into(),
+          thread,
+        },
+      ),
+      (
+        11_400,
+        Event::WorktreeSetup {
+          command: SETUP[0].into(),
+          thread,
+        },
+      ),
+      (3_000, Event::WorktreeCancelled { thread }),
+    ],
+  );
+
+  let (run, _) = s.model.last_run(thread).unwrap();
+
+  apply(
+    s,
+    &Event::RunFailed {
+      id: run,
+      message: format!(
+        "worktree for thread `{thread}` failed: setup was cancelled"
+      ),
+      transcript: Transcript::default(),
+    },
   );
 }
 

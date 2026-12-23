@@ -2,13 +2,10 @@ use super::*;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Setup {
-  pub cancelled: bool,
   pub stages: Vec<SetupStage>,
 }
 
 impl Setup {
-  pub const CANCELLED: &str = "setup was cancelled";
-
   fn advance(&mut self) {
     for stage in &mut self.stages {
       if stage.status == StageStatus::Running {
@@ -46,11 +43,6 @@ impl Setup {
         status: StageStatus::Running,
       }),
     }
-  }
-
-  pub(crate) fn cancel(&mut self) {
-    self.cancelled = true;
-    self.finish(StageStatus::Cancelled);
   }
 
   #[must_use]

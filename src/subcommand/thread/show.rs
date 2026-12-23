@@ -50,8 +50,15 @@ impl Show {
 
     println!("{}\n{}", thread.title, thread.worktree);
 
-    if let WorktreeState::Failed { message } = &thread.worktree_state {
-      println!("[worktree failed: {message}]");
+    match &thread.worktree_state {
+      WorktreeState::Cancelled => println!("[worktree setup cancelled]"),
+      WorktreeState::Failed { message } => {
+        println!("[worktree failed: {message}]");
+      }
+      WorktreeState::Adding
+      | WorktreeState::Ready
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. } => {}
     }
 
     for (id, run) in remote.state.conversation(self.thread) {
