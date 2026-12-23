@@ -857,6 +857,17 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
     now - 40 * MINUTE,
   );
 
+  stage.emit(
+    Event::UpstreamChanged {
+      thread: sidebar,
+      upstream: Some(Upstream {
+        ahead: 2,
+        behind: 0,
+      }),
+    },
+    now - 40 * MINUTE,
+  );
+
   let sidebar_run = finish(
     stage,
     sidebar_session,

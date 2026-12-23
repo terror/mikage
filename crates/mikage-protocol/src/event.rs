@@ -282,6 +282,10 @@ pub enum Event {
   ThreadWoke {
     id: ThreadId,
   },
+  UpstreamChanged {
+    thread: ThreadId,
+    upstream: Option<Upstream>,
+  },
   UsageRecorded {
     at: Timestamp,
     run: RunId,
@@ -335,6 +339,15 @@ pub enum Event {
   },
   WorktreeSetup {
     command: String,
+    thread: ThreadId,
+  },
+  WorktreeSynced {
+    commit: String,
+    pushed: bool,
+    thread: ThreadId,
+  },
+  WorktreeSyncing {
+    sync: SyncKind,
     thread: ThreadId,
   },
 }

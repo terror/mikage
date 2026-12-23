@@ -21,6 +21,7 @@ pub struct Thread {
   pub state: ThreadState,
   pub title: String,
   pub uncommitted: bool,
+  pub upstream: Option<Upstream>,
   pub viewed: Option<RunId>,
   pub worktree: Utf8PathBuf,
   pub worktree_state: WorktreeState,

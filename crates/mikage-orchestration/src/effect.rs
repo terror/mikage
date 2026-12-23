@@ -56,6 +56,12 @@ pub(crate) enum Effect {
     run: RunId,
     thread: ThreadId,
   },
+  Sync {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    branch: Option<String>,
+    sync: SyncKind,
+    thread: ThreadId,
+  },
   Title {
     harness: HarnessName,
     run: RunId,
@@ -92,11 +98,13 @@ impl Effect {
           thread: *thread,
         },
       }],
-      Self::Commit { thread, .. } => vec![Event::WorktreeCommitFailed {
-        commit: None,
-        message: message.into(),
-        thread: *thread,
-      }],
+      Self::Commit { thread, .. } | Self::Sync { thread, .. } => {
+        vec![Event::WorktreeCommitFailed {
+          commit: None,
+          message: message.into(),
+          thread: *thread,
+        }]
+      }
       Self::CloseThread { .. }
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
@@ -121,7 +129,8 @@ impl Effect {
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
       | Self::Rewind { .. }
-      | Self::StartTurn { .. } => Some(self.thread()),
+      | Self::StartTurn { .. }
+      | Self::Sync { .. } => Some(self.thread()),
       Self::Suggest { .. } | Self::Summarize { .. } | Self::Title { .. } => {
         None
       }
@@ -140,6 +149,7 @@ impl Effect {
       | Self::StartTurn { .. }
       | Self::Suggest { .. }
       | Self::Summarize { .. }
+      | Self::Sync { .. }
       | Self::Title { .. } => false,
     }
   }
@@ -156,6 +166,7 @@ impl Effect {
       | Self::StartTurn { thread, .. }
       | Self::Suggest { thread, .. }
       | Self::Summarize { thread, .. }
+      | Self::Sync { thread, .. }
       | Self::Title { thread, .. } => *thread,
     }
   }
@@ -198,6 +209,7 @@ mod tests {
         "remove-worktree",
         "rewind",
         "start-turn",
+        "sync",
       ]
       .map(str::to_owned)
       .into(),

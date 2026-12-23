@@ -1007,6 +1007,12 @@ impl State {
       Confirm::Provider { action, harness } => {
         self.confirm_provider(action, &harness);
       }
+      Confirm::Push { branch, thread } => {
+        self.run(Command::Push {
+          branch: Some(branch),
+          thread,
+        });
+      }
       Confirm::RemoveProject(project) => {
         self.run(Command::RemoveProject {
           force: true,
@@ -1748,7 +1754,7 @@ impl State {
     }
 
     match self.popover {
-      Some(Popover::Permissions | Popover::Placement) => {
+      Some(Popover::Git | Popover::Permissions | Popover::Placement) => {
         return Layer::Popover;
       }
       Some(Popover::Picker(_)) => return Layer::Picker,
@@ -2608,14 +2614,18 @@ impl State {
   pub(crate) fn picker(&self) -> Option<&Picker> {
     match &self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Permissions | Popover::Placement) | None => None,
+      Some(Popover::Git | Popover::Permissions | Popover::Placement) | None => {
+        None
+      }
     }
   }
 
   pub(crate) fn picker_mut(&mut self) -> Option<&mut Picker> {
     match &mut self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Permissions | Popover::Placement) | None => None,
+      Some(Popover::Git | Popover::Permissions | Popover::Placement) | None => {
+        None
+      }
     }
   }
 
@@ -2870,6 +2880,36 @@ impl State {
     });
 
     projects
+  }
+
+  pub(crate) fn pull(&mut self) {
+    if let Some(thread) = self.thread() {
+      self.run(Command::Pull { thread });
+    }
+  }
+
+  pub(crate) fn push(&mut self) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let branch = self
+      .model
+      .threads()
+      .get(&thread)
+      .and_then(|thread| thread.branch.clone());
+
+    if self.asks_to_commit(thread)
+      && let Some(branch) = branch
+    {
+      self.dialog = Some(Dialog::Confirm(Confirm::Push { branch, thread }));
+
+      return;
+    }
+
+    let branch = branch.filter(|_| self.model.in_checkout(thread));
+
+    self.run(Command::Push { branch, thread });
   }
 
   pub(crate) fn put_away_commit(&mut self) {
@@ -3366,6 +3406,8 @@ impl State {
       | Command::OpenScratch
       | Command::PauseAutomation { .. }
       | Command::Probe { .. }
+      | Command::Pull { .. }
+      | Command::Push { .. }
       | Command::RemoveProject { .. }
       | Command::RenameThread { .. }
       | Command::ReopenThread { .. }

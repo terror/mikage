@@ -18,6 +18,11 @@ Nothing an agent does reaches your own files until you say so.
 remote, the same button can push them and open a pull request. Leave the message
 empty and mikage writes one for you.
 
+The arrow beside it has more. **Push** sends the commits you have without making
+a new one, and **Pull** brings in what the remote has when that needs no merge.
+The branch's row counts the commits you are ahead of and behind the remote, such
+as ↑2 ↓1, and an action that can't run says why.
+
 A thread in your current checkout commits every changed file there, yours too, to
 the branch you're on. If that's your main branch, mikage asks first.
 

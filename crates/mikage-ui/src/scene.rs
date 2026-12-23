@@ -176,6 +176,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("fork", |s| detached(s, fork)),
   ("fork-source", |s| detached(s, fork_source)),
   ("fresh", |s| detached(s, fresh)),
+  ("git-options", |s| detached(s, git_options)),
   ("hero", |s| detached(s, hero)),
   ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
@@ -1066,6 +1067,25 @@ pub(crate) fn fork_source(s: &mut State) {
     .thread;
 
   s.select(Selection::Thread(source));
+}
+
+pub(crate) fn git_options(s: &mut State) {
+  pull_request(s);
+
+  let thread = s.thread().unwrap();
+
+  apply(
+    s,
+    &Event::UpstreamChanged {
+      thread,
+      upstream: Some(Upstream {
+        ahead: 2,
+        behind: 1,
+      }),
+    },
+  );
+
+  s.popover = Some(Popover::Git);
 }
 
 pub(crate) fn hero(s: &mut State) {

@@ -186,6 +186,10 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display(
+    "Current branch has no upstream configured. Push with upstream first."
+  ))]
+  NoUpstream { backtrace: Option<Backtrace> },
   #[snafu(display("thread `{id}` is not at a usage limit"))]
   NotLimited {
     backtrace: Option<Backtrace>,
@@ -238,6 +242,8 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_provider::Error,
   },
+  #[snafu(display("Branch has diverged from upstream. Rebase/merge first."))]
+  PullDiverged { backtrace: Option<Backtrace> },
   #[snafu(display(
     "Cannot create a pull request from `{branch}`, the default branch."
   ))]
@@ -265,6 +271,15 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display(
+    "A run is queued or running in this worktree. Pull when it finishes."
+  ))]
+  PullRunning {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("Commit or discard your changes before pulling."))]
+  PullUncommitted { backtrace: Option<Backtrace> },
   #[snafu(display("thread `{id}` queue is not paused"))]
   QueueNotPaused {
     backtrace: Option<Backtrace>,

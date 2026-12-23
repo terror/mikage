@@ -224,7 +224,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
-`find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
+`find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
@@ -4341,6 +4341,49 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `crates/mikage-ui/src/view.rs::details`
 
+**`worktree.sync`** Count commits ahead and behind, pull and push.
+
+Behaviour:
+
+- A thread's `upstream {ahead, behind}` is how many commits its branch has
+  that its upstream lacks and the reverse, from `git rev-list --count
+  --left-right HEAD...@{upstream}`; it is absent on a detached HEAD and for a
+  branch with no upstream. It is read whenever `diff.changes` is, and after
+  every commit, pull and push, against the upstream as last fetched: nothing
+  fetches in the background.
+- `push {branch?, thread}` pushes the branch as it is and commits nothing,
+  also with uncommitted changes. It needs a remote (``thread `ID` has no remote
+  to push to``), and on the default branch the branch named, as
+  `worktree.commit` does.
+- `pull {thread}` fetches the branch's upstream, without prompts and for at
+  most 15 seconds as `worktree.start-from-remote` does, then fast-forwards to it. It is
+  refused with `A run is queued or running in this worktree. Pull when it
+  finishes.` while the thread, or another thread in the same worktree, has a
+  queued or running run.
+- Both record `worktree-syncing {sync, thread}` and run as an effect behind
+  the thread's other work; the thread's `commit` is `committing` with phase
+  `pushing` or `pulling` meanwhile, and one git action runs at a time
+  (``thread `ID` already has a commit in progress``). They end with
+  `worktree-synced {commit, pushed, thread}`, which leaves `uncommitted` alone,
+  or with `worktree-commit-failed {message}`.
+- A pull fails, changing nothing, with `Commit or discard your changes before
+  pulling.` when `git status` lists anything, `Current branch has no upstream
+  configured. Push with upstream first.`, `Branch has diverged from upstream.
+  Rebase/merge first.` when both sides have commits after the fetch, the
+  shared-worktree message of `worktree.commit`, or git's own message. A
+  branch that is only ahead stays as it is.
+
+Verify: `--scene git-options`; in the web demo (`MIKAGE_DEMO=1`) the branch
+row reads `↑2` until `git-push` is clicked.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::sync` (no upstream, a push
+  that leaves uncommitted changes, a dirty and a diverged pull, a fast-forward,
+  a running run)
+- `crates/mikage-protocol/src/state/tests.rs::commit`
+- `crates/mikage-ui/src/view.rs::git_options`
+
 **`diff.changes`** Track each thread's changes.
 
 Behaviour: after every run ends, and on `refresh {thread}`, which the app sends
@@ -4354,7 +4397,8 @@ status` lists anything) differs from the stored one, `worktree-changed` is
 recorded for every open thread on that worktree; one with another base keeps its
 own list and takes only `uncommitted`. So is `worktree-branched
 {branch, remote}` when the worktree is on another branch or the repository's
-remote has changed.
+remote has changed, and `upstream-changed {thread, upstream?}` when the
+branch's standing against its upstream has (`worktree.sync`).
 
 Verify: `t send $THREAD tool`; after the run `t list --json` shows `changes`
 with path `foo` and `additions` 1.
@@ -6497,7 +6541,9 @@ folder in a project's checkout) reveals the worktree in Finder, `details-editor`
 NAME`; Zed, Cursor, VS Code, Xcode or Finder), `details-editors` chooses the
 editor, `details-branch` (the worktree's branch, such as `mikage/fix-login`) copies the
 branch name (`details-detached`, `Detached HEAD`, in a project's checkout on no
-branch), and `details-changes` (`Changes`, `Uncommitted` while
+branch) and, when the branch has an upstream, shows how many commits it is
+ahead (`details-ahead`, `↑N`) and behind (`details-behind`, `↓N`), leaving out
+a count of zero (`worktree.sync`), and `details-changes` (`Changes`, `Uncommitted` while
 `git status` lists anything or nothing has changed, else `Committed`, `+N
 −N`) toggles the diff panel. Once the worktree is ready, `details-commit` reads
 `Commit, push & PR` when the thread has a remote, uncommitted changes and no
@@ -6517,8 +6563,21 @@ while another thread there has a queued or running run. While a commit runs it s
 phase (`Generating commit message…`, `Committing…`, `Pushing…`,
 `Generating PR content…`, `Creating pull request…`) with the help `Git
 action in progress.`. `details-commit-options` (`Git action options`)
-offers `Commit…` and, with a remote, `Commit & push…` (`Push` on a clean
-worktree) and, without a pull request, `Create PR`; the ones with `…` open `commit-message` (`Leave empty to
+opens `git-menu`: `git-commit` (`Commit…`) and, with a remote,
+`git-commit-push` (`Commit & push…`), `git-push` (`Push`, which pushes the
+commits there are and commits nothing) and `git-pull` (`Pull`), and, where a
+pull request can be opened, `git-pr` (`Create PR`). An item that cannot run is
+dimmed and says why under its name: `Git action in progress.`; for the commit
+items `Worktree is clean. Make changes before committing.` or what blocks the
+checkout; for Push `Detached HEAD: check out a branch before pushing.`, `Branch
+is behind upstream. Pull/rebase before pushing.` or `No local commits to
+push.`; for Pull `Detached HEAD: check out a branch before pulling.`, `Current
+branch has no upstream configured. Push with upstream first.`, `Commit or
+discard your changes before pulling.`, `Branch has diverged from upstream.
+Rebase/merge first.` or `A run is queued or running in this worktree. Pull when
+it finishes.`. A click outside or Escape closes the menu. Push on the default
+branch asks `Push BRANCH?` first, as a commit there does. While a pull runs the
+row reads `Pulling…`. The ones with `…` open `commit-message` (`Leave empty to
 auto-generate`), which commits on Enter and closes on Escape or when another
 thread is selected. Once sent it stays, dimmed, until the server accepts the
 commit; while the app is offline or when the server refuses, it keeps its

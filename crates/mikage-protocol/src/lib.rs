@@ -70,13 +70,14 @@ pub use self::{
   setting_key::SettingKind, setting_key_error::SettingKeyError,
   setting_value::SettingValue, settings::Settings, skew::Skew,
   slash_command::SlashCommand, state::State, state_error::StateError,
-  stop_reason::StopReason, support::Support, tail::Tail, task::Task,
-  task_id::TaskId, task_outcome::TaskOutcome, task_state::TaskState,
-  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  timestamp::Timestamp, timestamp_error::TimestampError, tokens::Tokens,
+  stop_reason::StopReason, support::Support, sync_kind::SyncKind, tail::Tail,
+  task::Task, task_id::TaskId, task_outcome::TaskOutcome,
+  task_state::TaskState, thread::Thread, thread_id::ThreadId,
+  thread_state::ThreadState, timestamp::Timestamp,
+  timestamp_error::TimestampError, tokens::Tokens,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
-  update::Update, usage::Usage, usage_entry::UsageEntry,
+  update::Update, upstream::Upstream, usage::Usage, usage_entry::UsageEntry,
   usage_limit::UsageLimit, usage_total::UsageTotal, workspace::Workspace,
   worktree_state::WorktreeState,
 };
@@ -208,6 +209,7 @@ mod state;
 mod state_error;
 mod stop_reason;
 mod support;
+mod sync_kind;
 mod tail;
 mod task;
 mod task_id;
@@ -225,6 +227,7 @@ mod tool_detail;
 mod tool_kind;
 mod transcript;
 mod update;
+mod upstream;
 mod usage;
 mod usage_entry;
 mod usage_limit;

@@ -28,6 +28,11 @@
 {"type":"worktree-commit-phase","phase":"describing","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-phase","phase":"opening","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-failed","commit":"foo","message":"bar","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"upstream-changed","thread":"00000000-0000-0000-0000-000000000001","upstream":{"ahead":1,"behind":2}}
+{"type":"worktree-syncing","sync":"pull","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"worktree-commit-phase","phase":"pulling","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"worktree-synced","commit":"foo","pushed":true,"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"upstream-changed","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-started","capabilities":["audio-prompts","configure","embedded-context","image-prompts","list-sessions","load-session","mcp-http","mcp-sse","steer"],"harness":"foo","id":"00000000-0000-0000-0000-000000000001","native":"bar","since":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-commands","commands":[{"description":"foo","hint":"bar","name":"baz"}],"id":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-configured","id":"00000000-0000-0000-0000-000000000001","options":[{"category":"foo","current":"bar","id":"baz","name":"qux","values":[{"name":"foo","value":"bar"}]}]}
@@ -183,6 +188,8 @@
 {"type":"start-turn","harness":"foo","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"suggest","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"summarize","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"sync","branch":"foo","sync":"push","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"sync","sync":"pull","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"title","harness":"foo","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"automation-created","automation":"00000000-0000-0000-0000-000000000001"}
 {"type":"automation-opened","thread":"00000000-0000-0000-0000-000000000001"}

@@ -579,6 +579,12 @@ impl Repository {
     .context(error::RepositoryTask)?
   }
 
+  pub(crate) async fn fast_forward(path: &Utf8Path) -> Result {
+    Self::git(path, &["merge", "--ff-only", "--quiet", "@{upstream}"]).await?;
+
+    Ok(())
+  }
+
   pub(crate) async fn fetch(&self, name: &str) -> Result<Option<String>> {
     let Some((remote, branch)) = self.upstream(name).await? else {
       return Ok(None);
@@ -1250,6 +1256,29 @@ impl Repository {
     Ok(Self {
       root: Utf8PathBuf::try_from(root).context(error::RootUtf8)?,
     })
+  }
+
+  pub(crate) async fn tracking(path: &Utf8Path) -> Result<Option<Upstream>> {
+    let counts = match Self::git(
+      path,
+      &["rev-list", "--count", "--left-right", "HEAD...@{upstream}"],
+    )
+    .await
+    {
+      Ok(counts) => counts,
+      Err(Error::CommandStatus { .. }) => return Ok(None),
+      Err(error) => return Err(error),
+    };
+
+    Ok(
+      counts
+        .trim()
+        .split_once('\t')
+        .map(|(ahead, behind)| Upstream {
+          ahead: ahead.parse().unwrap_or_default(),
+          behind: behind.parse().unwrap_or_default(),
+        }),
+    )
   }
 
   fn tree(repository: &gix::Repository) -> Result<(ObjectId, bool)> {

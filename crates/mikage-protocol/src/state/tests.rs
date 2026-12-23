@@ -295,6 +295,7 @@ fn apply() {
           state: ThreadState::Closed,
           title: "qux".into(),
           uncommitted: false,
+          upstream: None,
           viewed: None,
           worktree: format!("/{}", history.thread).into(),
           worktree_state: WorktreeState::Ready,
@@ -2497,6 +2498,45 @@ fn commit() {
       message: "baz".into(),
     },
   );
+
+  let upstream = Some(Upstream {
+    ahead: 1,
+    behind: 2,
+  });
+
+  let history = history.events([
+    changed(thread),
+    Event::UpstreamChanged { thread, upstream },
+    Event::WorktreeSyncing {
+      sync: SyncKind::Push,
+      thread,
+    },
+  ]);
+
+  assert_eq!(
+    commit(&history),
+    CommitState::Committing {
+      phase: CommitPhase::Queued,
+    },
+  );
+
+  let history = history.event(|_| Event::WorktreeSynced {
+    commit: "foo".into(),
+    pushed: true,
+    thread,
+  });
+
+  assert_eq!(
+    commit(&history),
+    CommitState::Committed {
+      commit: "foo".into(),
+      pushed: true,
+    },
+  );
+
+  assert!(history.state().threads()[&thread].uncommitted);
+
+  assert_eq!(history.state().threads()[&thread].upstream, upstream);
 }
 
 #[test]

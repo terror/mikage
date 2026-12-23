@@ -66,6 +66,13 @@ fn confirm(
 
       ("commit", CONFIRM, title, body, action)
     }
+    Confirm::Push { branch, .. } => (
+      "commit",
+      CONFIRM,
+      format!("Push {branch}?"),
+      format!("This pushes your commits straight to {branch}."),
+      "Push",
+    ),
     Confirm::DeleteThread(id) => (
       "delete",
       CONFIRM,
@@ -141,11 +148,12 @@ fn confirm(
     }
   };
 
-  let variant = if matches!(confirm, Confirm::Commit { .. }) {
-    ButtonVariant::Primary
-  } else {
-    ButtonVariant::Danger
-  };
+  let variant =
+    if matches!(confirm, Confirm::Commit { .. } | Confirm::Push { .. }) {
+      ButtonVariant::Primary
+    } else {
+      ButtonVariant::Danger
+    };
 
   let confirm = confirm.clone();
 

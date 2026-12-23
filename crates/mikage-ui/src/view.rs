@@ -2091,6 +2091,35 @@ mod tests {
       .requests([Request::Command(Command::Refresh { thread })]);
   }
 
+  #[test]
+  fn git_options() {
+    TestApp::scene(|s| {
+      scene::git_options(s);
+      s.preferences.sidebar = Visibility::Hidden;
+    })
+    .says("Branch is behind upstream. Pull/rebase before pushing.")
+    .says("Branch has diverged from upstream. Rebase/merge first.");
+
+    let mut app = TestApp::scene(|s| {
+      scene::pull_request(s);
+      s.preferences.sidebar = Visibility::Hidden;
+    });
+
+    let thread = app.state().thread().unwrap();
+
+    app
+      .press("details-commit-options")
+      .says(
+        "Current branch has no upstream configured. Push with upstream first.",
+      )
+      .press("git-push")
+      .absent("git-menu")
+      .requests([Request::Command(Command::Push {
+        branch: None,
+        thread,
+      })]);
+  }
+
   fn page(state: &State) -> Option<Page> {
     state.palette.as_ref().unwrap().page
   }
