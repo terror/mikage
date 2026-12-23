@@ -5337,7 +5337,9 @@ Behaviour:
   `delete-inactive` reads `Off` until switched on, which starts at 8 days, and
   then `delete-inactive-days` takes 1 to 3650, saved on Return or when it loses
   focus for the scope it was typed in (anything else, or the value it already
-  has, is dropped); `worktree-keep` picks Uncommitted changes,
+  has, is dropped). The field keeps what was typed while the change is on its
+  way, and shows the saved value again once it loses focus; `worktree-keep`
+  picks Uncommitted changes,
   Edited tracked files or Any local files, its description under the title.
 - `Cleanup now`: `cleanup-now` (`Delete now`) sends `cleanup` (`cli.cleanup`)
   and reads `Deleting…` while it runs. With no rule on for any project it is
@@ -5353,6 +5355,7 @@ removed, 0 kept`.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::cleanup`
+- `crates/mikage-ui/src/view.rs::cleanup_days_keep_what_was_typed`
 - `crates/mikage-ui/src/view.rs::cleanup_days_stay_with_scope`
 - `crates/mikage-protocol/src/state/tests.rs::rules`
 

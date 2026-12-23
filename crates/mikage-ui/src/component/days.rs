@@ -8,15 +8,20 @@ fn commit(
   key: SettingKey,
   current: u64,
 ) {
-  let Some(edit) = s.days.take(&(scope, key.clone())) else {
+  let Some(edit) = s.days.get_mut(&(scope, key.clone())) else {
     return;
   };
 
   let value = key.value(edit.text.trim());
 
-  if value != SettingValue::Integer(current)
-    && key.definition().kind.accepts(&value)
-  {
+  if !key.definition().kind.accepts(&value) {
+    edit.text = current.to_string();
+    edit.anchor = edit.text.len();
+    edit.focus = edit.text.len();
+    return;
+  }
+
+  if value != SettingValue::Integer(current) {
     set(s, scope, key, Some(value));
   }
 }
@@ -70,6 +75,7 @@ pub(crate) fn days(
   let edit = s
     .days
     .get(&(scope, key.clone()))
+    .filter(|edit| edit.focused)
     .cloned()
     .unwrap_or_else(|| TextEdit::new(days.to_string()));
 
@@ -102,9 +108,13 @@ pub(crate) fn days(
               let key = key.clone();
 
               move |s: &mut State| {
-                s.days.entry((scope, key.clone()), || {
-                  TextEdit::new(days.to_string())
-                })
+                let id = (scope, key.clone());
+
+                if s.days.get(&id).is_some_and(|edit| !edit.focused) {
+                  s.days.clear();
+                }
+
+                s.days.entry(id, || TextEdit::new(days.to_string()))
               }
             })
             .on_submit(move |s: &mut State, _: &mut Tx| {

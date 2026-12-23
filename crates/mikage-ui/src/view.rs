@@ -2340,15 +2340,9 @@ mod tests {
 
     app
       .press("delete-inactive-days")
-      .update(|s, _| {
-        s.days.set(
-          (
-            mikage_protocol::Scope::Project(first),
-            SettingKey::DeleteInactive,
-          ),
-          TextEdit::new("15"),
-        );
-      })
+      .types(Key::Backspace, Mods::default())
+      .types(Key::Backspace, Mods::default())
+      .types(Key::Text("15".into()), Mods::default())
       .press("worktrees-scope")
       .pick(second)
       .press("delete-inactive-days")
@@ -2356,6 +2350,45 @@ mod tests {
       .requests([Request::Command(Command::ConfigureSettings {
         changes: vec![days(first, 15)],
       })]);
+  }
+
+  #[test]
+  fn cleanup_days_keep_what_was_typed() {
+    let days = |days: u64| mikage_protocol::Change {
+      key: SettingKey::DeleteInactive,
+      scope: mikage_protocol::Scope::Global,
+      value: Some(SettingValue::Integer(days)),
+    };
+
+    let mut app = TestApp::scene(scene::worktrees);
+
+    app
+      .press("delete-inactive-days")
+      .types(Key::Backspace, Mods::default())
+      .types(Key::Backspace, Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([]);
+
+    assert_eq!(app.texts("delete-inactive-days"), ["14"]);
+
+    app
+      .types(Key::Backspace, Mods::default())
+      .types(Key::Backspace, Mods::default())
+      .types(Key::Text("7".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([Request::Command(Command::ConfigureSettings {
+        changes: vec![days(7)],
+      })]);
+
+    assert_eq!(app.texts("delete-inactive-days"), ["7"]);
+
+    app
+      .update(|s, _| s.model.apply(&days(7).into()).unwrap())
+      .press("settings-general")
+      .press("settings-worktrees")
+      .requests([]);
+
+    assert_eq!(app.texts("delete-inactive-days"), ["7"]);
   }
 
   #[test]
