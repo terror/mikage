@@ -7,5 +7,6 @@ pub enum Pane {
   General,
   Providers,
   Threads,
+  Tools,
   Worktrees,
 }

@@ -35,16 +35,16 @@ Summary
 | [Providers](#providers) | 13 | 50 | 19 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
-| [Settings](#settings) | 9 | 31 | 72 | 8 | 0 | 120 |
-| [Platform](#platform) | 10 | 23 | 48 | 10 | 15 | 106 |
-| **Total** | 150 | 319 | 430 | 26 | 35 | 960 |
+| [Settings](#settings) | 9 | 32 | 71 | 8 | 0 | 120 |
+| [Platform](#platform) | 10 | 24 | 47 | 10 | 15 | 106 |
+| **Total** | 150 | 321 | 428 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 79 | 195 | 104 | 9 | 3 | 390 |
-| common | 55 | 115 | 207 | 9 | 10 | 396 |
+| common | 55 | 117 | 205 | 9 | 10 | 396 |
 | niche | 16 | 9 | 119 | 8 | 22 | 174 |
 
 Navigation
@@ -1108,7 +1108,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Agents panes (brief)
 
 - `partial` **Providers** (core). Harnesses are the built-ins plus `harness.NAME.*` settings (label, program, args, env, secrets, enabled, base, text model; `server.harness-config`), probed at startup, on every change, on Refresh and at a re-check interval set in the pane (1, 5, 15 or 60 minutes) with status, version, verdict, account, sign-in methods and model catalog (`harness.probe`); Settings → Providers switches them on and off, edits, resets, removes and adds them, and favourites or hides models (`app.settings.providers`). Agents do the same through `configure_settings` (`mcp.configure_settings`). Missing: account sign-out, custom models and auto-update.
-- `missing` **Tools (MCP servers)** (common). mikage serves only its own tools over its MCP listener (`mcp.listener`, invariant 8); agents keep using MCP servers from their own config. No user-added MCP servers or "Found in your agents" import.
+- `partial` **Tools (MCP servers)** (common). Settings → Tools lists `MCP servers` with `Add server`, a switch, edit and remove per server, and the empty state `No MCP servers` (`crates/mikage-ui/src/component/mcp_servers.rs`, `app.settings.tools`, `--scene mcp-servers`); the dialog takes a name, a command with arguments and environment variables or a URL with headers. Missing: the "Found in your agents" import, per-tool approvals and disabled skills.
 - `missing` **Browser** (common). No in-app browser.
 - `missing` **Devices** (niche). No simulator or emulator support.
 - `missing` **SnapShots** (niche). No screen capture for prompts.
@@ -1324,7 +1324,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `done` **Deferred tool exposure** (common). `exposure = "proxy"` lists only `cancel_task`, `delegate_task`, `tool_search` (at most 10 results, crates/mikage-mcp/src/registry.rs) and `tool_call` (`mcp.exposure`). Not present: a dynamic mode that adds found tools to the list, and an always-load hint.
 - `partial` **Tool access by mode** (core). Each call resolves the caller session's thread and project from its token, and tools act only within the caller's project and task family (crates/mikage-tools/src/lib.rs `descends`; `mcp.send_message`, `mcp.cancel_task`); failures are tool errors, not protocol errors (lib.rs `failure`). A child started with `delegate_task` runs with at most its parent session's `mode`: the same value when its harness offers it, else the closest lower-ranked mode, else its most restrictive (`task.delegate`, crates/mikage-protocol/src/config_option.rs `ceiling`). `list_projects`, `add_project` and `remove_project` reach every project, not only the caller's, with no approval, but `remove_project` needs a session with full access (`mcp.add_project`, `mcp.remove_project`). `create_automation` and `update_automation` cap an automation's mode at the caller session's (`mcp.create_automation`), and `send_message` refuses a thread with more access than the caller's session (`mcp.send_message`). Missing: the ranking knows only the built-in adapters' mode values.
 - `partial` **Every tool with its parameters** (core). 17 tools (`add_project`, `cancel_task`, `commit_changes`, `configure_settings`, `create_automation`, `create_pull_request`, `delegate_task`, `fork_thread`, `list_automations`, `list_projects`, `list_settings`, `list_threads`, `read_thread`, `remove_project`, `send_message`, `triage_thread`, `update_automation`; crates/mikage-tools/src/lib.rs) plus `tool_search`/`tool_call`, against 105. `fork_thread` is the reference's `thread_transfer` `fork` (`mcp.fork_thread`); `merge_back` and `status` are missing. Most missing toolkits belong to other areas (worktrees, PRs, issues, preview, workflows). Platform-relevant gaps: `task_status`, `thread_wait`, `send_to_user`, `request_secret`, `environment_read`, `mcp_servers_read`.
-- `missing` **User MCP servers for agents** (common). Sessions get only mikage's own server (crates/mikage-provider-acp/src/acp.rs; Pi via env in crates/mikage-provider-pi/src/pi.rs). User servers come only from each harness's own config.
+- `partial` **User MCP servers for agents** (common). `mcp.NAME.*` settings (`server.mcp-servers`; the same name rule, a command with arguments and environment or a URL with headers, `enabled`), edited in Settings → Tools and with `mikage config`, secrets and headers in `secrets.json`. Every new session gets the enabled ones beside mikage's own: ACP agents in `session/new` (`crates/mikage-provider-acp/src/acp.rs`; a URL only when the agent advertises HTTP MCP), Pi through its extension (`crates/mikage-provider-pi/src/extension.ts`). Agents cannot change them (`mcp.configure_settings`). Missing: the import from agents' own configs, OAuth, `${NAME}` references, per-project overrides, disabled skills and the MCP gateway.
 
 ### Telemetry, privacy and diagnostics
 

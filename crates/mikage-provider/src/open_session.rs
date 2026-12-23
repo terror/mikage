@@ -8,4 +8,5 @@ pub struct OpenSession {
   pub log: Utf8PathBuf,
   pub mcp: Option<Mcp>,
   pub resume: Option<Resume>,
+  pub servers: Vec<McpServer>,
 }

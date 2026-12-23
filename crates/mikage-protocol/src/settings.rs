@@ -44,6 +44,23 @@ impl Settings {
       state_error::SettingInvalid { key: key.clone(), value: value.clone() },
     }
 
+    let other = match key {
+      SettingKey::McpCommand { server } => Some(SettingKey::McpUrl {
+        server: server.clone(),
+      }),
+      SettingKey::McpUrl { server } => Some(SettingKey::McpCommand {
+        server: server.clone(),
+      }),
+      _ => None,
+    };
+
+    if let Some(other) = other {
+      ensure! {
+        self.get(scope, &other).is_none(),
+        state_error::McpTransport { key: key.clone(), other },
+      }
+    }
+
     self
       .values
       .entry(scope)
@@ -192,6 +209,13 @@ impl Settings {
           | SettingKey::Keep
           | SettingKey::KeepAwake
           | SettingKey::Label { .. }
+          | SettingKey::McpArgs { .. }
+          | SettingKey::McpCommand { .. }
+          | SettingKey::McpEnabled { .. }
+          | SettingKey::McpEnv { .. }
+          | SettingKey::McpHeader { .. }
+          | SettingKey::McpSecret { .. }
+          | SettingKey::McpUrl { .. }
           | SettingKey::Option { .. }
           | SettingKey::Program { .. }
           | SettingKey::Reprobe
@@ -229,6 +253,96 @@ impl Settings {
       .get(Scope::Global, key)
       .and_then(SettingValue::list)
       .unwrap_or_default()
+  }
+
+  #[must_use]
+  pub fn mcp_servers(&self) -> Vec<McpServerInfo> {
+    let mut servers = self
+      .values(Scope::Global)
+      .filter_map(|(key, value)| {
+        let transport = match (key, value) {
+          (SettingKey::McpCommand { .. }, SettingValue::Text(command)) => {
+            McpTransport::Command {
+              args: Vec::new(),
+              command: command.clone(),
+              env: BTreeMap::new(),
+              secrets: BTreeSet::new(),
+            }
+          }
+          (SettingKey::McpUrl { .. }, SettingValue::Text(url)) => {
+            McpTransport::Url {
+              headers: BTreeSet::new(),
+              url: url.clone(),
+            }
+          }
+          _ => return None,
+        };
+
+        let name = key.server()?.clone();
+
+        Some((
+          name.clone(),
+          McpServerInfo {
+            enabled: true,
+            name,
+            transport,
+          },
+        ))
+      })
+      .collect::<BTreeMap<McpName, McpServerInfo>>();
+
+    for (key, value) in self.values(Scope::Global) {
+      let Some(server) = key.server().and_then(|name| servers.get_mut(name))
+      else {
+        continue;
+      };
+
+      match (key, value, &mut server.transport) {
+        (
+          SettingKey::McpArgs { .. },
+          SettingValue::List(list),
+          McpTransport::Command { args, .. },
+        ) => args.clone_from(list),
+        (SettingKey::McpEnabled { .. }, SettingValue::Bool(enabled), _) => {
+          server.enabled = *enabled;
+        }
+        (
+          SettingKey::McpEnv { variable, .. },
+          SettingValue::Text(value),
+          McpTransport::Command { env, .. },
+        ) => {
+          env.insert(variable.clone(), value.clone());
+        }
+        (
+          SettingKey::McpHeader { header, .. },
+          _,
+          McpTransport::Url { headers, .. },
+        ) => {
+          headers.insert(header.clone());
+        }
+        (
+          SettingKey::McpSecret { variable, .. },
+          _,
+          McpTransport::Command { secrets, .. },
+        ) => {
+          secrets.insert(variable.clone());
+        }
+        _ => {}
+      }
+    }
+
+    servers
+      .into_values()
+      .map(|mut server| {
+        if let McpTransport::Command { env, secrets, .. } =
+          &mut server.transport
+        {
+          env.retain(|variable, _| !secrets.contains(variable));
+        }
+
+        server
+      })
+      .collect()
   }
 
   pub(crate) fn remove(&mut self, scope: Scope) {

@@ -99,6 +99,15 @@ fn confirm(
         .to_owned(),
       "Confirm",
     ),
+    Confirm::McpServer(server) => (
+      "mcp-remove",
+      CONFIRM,
+      format!("Remove the MCP server \u{201c}{server}\u{201d}?"),
+      "Its settings and stored secrets are removed, and new agent sessions \
+       stop getting it."
+        .to_owned(),
+      "Remove",
+    ),
     Confirm::Provider { action, harness } => {
       let label = s.label(harness);
 
@@ -189,7 +198,11 @@ fn confirm(
   ))
 }
 
-pub(crate) fn dialog(s: &State, theme: &Theme, window: f32) -> Option<El> {
+pub(crate) fn dialog(
+  s: &State,
+  theme: &Theme,
+  [window, height]: [f32; 2],
+) -> Option<El> {
   match s.dialog.as_ref()? {
     Dialog::AddProject(form) => {
       Some(project_form::project_form(theme, window, form))
@@ -199,6 +212,9 @@ pub(crate) fn dialog(s: &State, theme: &Theme, window: f32) -> Option<El> {
     }
     Dialog::Commit(dialog) => commit::commit(s, theme, window, dialog),
     Dialog::Confirm(confirm) => self::confirm(s, theme, window, confirm),
+    Dialog::McpServer(form) => {
+      Some(mcp_servers::form(theme, [window, height], form))
+    }
     Dialog::Rewind(run) => rewind::rewind(s, theme, window, *run),
     Dialog::Snooze(form) => Some(triage::custom(theme, window, form)),
   }

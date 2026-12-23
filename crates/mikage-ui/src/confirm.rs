@@ -13,6 +13,7 @@ pub(crate) enum Confirm {
   },
   DeleteThread(ThreadId),
   DeleteThreads(Vec<ThreadId>),
+  McpServer(McpName),
   Provider {
     action: ProviderAction,
     harness: HarnessName,

@@ -2,16 +2,27 @@ use super::*;
 
 const INPUT: f32 = 280.0;
 
-const NAME: f32 = 176.0;
+pub(crate) const NAME: f32 = 176.0;
 
-fn add(theme: &Theme, key: String, label: &'static str) -> El {
+const VARIABLES: [&str; 2] = [
+  "Variables",
+  "API keys, base URLs and other settings for the provider's process. Secret \
+   values stay on the server, out of the event log.",
+];
+
+pub(crate) fn add(theme: &Theme, key: String, label: &'static str) -> El {
   Button::new(key, label)
     .size(ButtonSize::Sm)
     .variant(ButtonVariant::Outline)
     .build(theme)
 }
 
-fn arguments<L>(theme: &Theme, prefix: &str, draft: &Instance, lens: &L) -> El
+pub(crate) fn arguments<L>(
+  theme: &Theme,
+  prefix: &str,
+  draft: &Instance,
+  lens: &L,
+) -> El
 where
   L: for<'a> Fn(&'a mut State) -> &'a mut Instance + Clone + 'static,
 {
@@ -308,7 +319,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
       [
         program(theme, "instance", draft, &lens, info),
         arguments(theme, "instance", draft, &lens),
-        variables(theme, "instance", draft, &lens),
+        variables(theme, "instance", draft, &lens, VARIABLES),
         model,
       ],
     ))
@@ -329,7 +340,7 @@ where
   [
     program(theme, prefix, draft, lens, info),
     arguments(theme, prefix, draft, lens),
-    variables(theme, prefix, draft, lens),
+    variables(theme, prefix, draft, lens, VARIABLES),
   ]
 }
 
@@ -495,11 +506,17 @@ where
   )
 }
 
-fn remove(theme: &Theme, key: String) -> El {
+pub(crate) fn remove(theme: &Theme, key: String) -> El {
   icon_button::icon_button(theme, key, &glyph::CROSS, 28.0, "Remove")
 }
 
-fn variables<L>(theme: &Theme, prefix: &str, draft: &Instance, lens: &L) -> El
+pub(crate) fn variables<L>(
+  theme: &Theme,
+  prefix: &str,
+  draft: &Instance,
+  lens: &L,
+  [title, description]: [&str; 2],
+) -> El
 where
   L: for<'a> Fn(&'a mut State) -> &'a mut Instance + Clone + 'static,
 {
@@ -591,9 +608,8 @@ where
 
   block(
     theme,
-    "Variables",
-    "API keys, base URLs and other settings for the provider's process. \
-     Secret values stay on the server, out of the event log.",
+    title,
+    description,
     col()
       .w_full()
       .gap(space::SPACE_2)

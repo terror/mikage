@@ -168,6 +168,7 @@ impl Exchange {
           log: path.join("log"),
           mcp: None,
           resume: None,
+          servers: Vec::new(),
         }))
         .await
         .unwrap_or_else(|error| panic!("{caller}: {}", ErrorChain(&error)));

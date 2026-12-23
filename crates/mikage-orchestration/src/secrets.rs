@@ -1,17 +1,13 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
-pub(crate) struct Secrets(BTreeMap<HarnessName, BTreeMap<String, String>>);
+pub(crate) struct Secrets(BTreeMap<SecretOwner, BTreeMap<String, String>>);
 
 impl Secrets {
   const PATH: &str = "secrets.json";
 
-  pub(crate) fn get(
-    &self,
-    harness: &HarnessName,
-    variable: &str,
-  ) -> Option<&str> {
-    self.0.get(harness)?.get(variable).map(String::as_str)
+  pub(crate) fn get(&self, owner: &SecretOwner, name: &str) -> Option<&str> {
+    self.0.get(owner)?.get(name).map(String::as_str)
   }
 
   pub(crate) fn load(data: &Utf8Path) -> Result<Self> {
@@ -58,24 +54,24 @@ impl Secrets {
 
   pub(crate) fn set(
     &mut self,
-    harness: &HarnessName,
-    variable: &str,
+    owner: &SecretOwner,
+    name: &str,
     value: Option<String>,
   ) {
     match value {
       Some(value) => {
         self
           .0
-          .entry(harness.clone())
+          .entry(owner.clone())
           .or_default()
-          .insert(variable.into(), value);
+          .insert(name.into(), value);
       }
       None => {
-        if let Some(variables) = self.0.get_mut(harness) {
-          variables.remove(variable);
+        if let Some(values) = self.0.get_mut(owner) {
+          values.remove(name);
 
-          if variables.is_empty() {
-            self.0.remove(harness);
+          if values.is_empty() {
+            self.0.remove(owner);
           }
         }
       }
@@ -95,7 +91,7 @@ mod tests {
 
     assert_eq!(Secrets::load(data).unwrap(), Secrets::default());
 
-    let foo = "foo".parse::<HarnessName>().unwrap();
+    let foo = SecretOwner::Harness("foo".parse().unwrap());
 
     let mut secrets = Secrets::default();
 

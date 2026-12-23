@@ -6,7 +6,7 @@ pub struct Acp {
 }
 
 impl Acp {
-  const MCP: &'static str = "mikage";
+  pub(crate) const MCP: &'static str = "mikage";
 
   const PROBE_TIMEOUT: Duration = Duration::from_mins(2);
 
@@ -260,6 +260,41 @@ impl Acp {
     }
   }
 
+  fn server(
+    capabilities: &Capabilities,
+    server: McpServer,
+  ) -> Option<v1::McpServer> {
+    match server {
+      McpServer::Http { headers, name, url } => {
+        capabilities.contains(Capability::McpHttp).then(|| {
+          v1::McpServer::Http(
+            v1::McpServerHttp::new(name.to_string(), url).headers(
+              headers
+                .into_iter()
+                .map(|(name, value)| v1::HttpHeader::new(name, value))
+                .collect(),
+            ),
+          )
+        })
+      }
+      McpServer::Stdio {
+        args,
+        command,
+        env,
+        name,
+      } => Some(v1::McpServer::Stdio(
+        v1::McpServerStdio::new(name.to_string(), command)
+          .args(args)
+          .env(
+            env
+              .into_iter()
+              .map(|(name, value)| v1::EnvVariable::new(name, value))
+              .collect(),
+          ),
+      )),
+    }
+  }
+
   pub(crate) async fn start(&self, request: OpenSession) -> Result<Opened> {
     let log = File::create(&request.log).context(error::LogCreate {
       path: request.log.clone(),
@@ -282,6 +317,12 @@ impl Acp {
       .mcp
       .map(|mcp| Self::mcp(&capabilities, mcp))
       .into_iter()
+      .chain(
+        request
+          .servers
+          .into_iter()
+          .filter_map(|server| Self::server(&capabilities, server)),
+      )
       .collect::<Vec<v1::McpServer>>();
 
     let meta = unprompted.then(Notice::request);
@@ -522,6 +563,62 @@ mod tests {
         ],
       }),
     );
+  }
+
+  #[test]
+  fn server() {
+    #[track_caller]
+    fn case(
+      capabilities: &[Capability],
+      server: McpServer,
+      expected: &serde_json::Value,
+    ) {
+      assert_eq!(
+        serde_json::to_value(Acp::server(
+          &capabilities.iter().copied().collect(),
+          server,
+        ))
+        .unwrap(),
+        *expected,
+      );
+    }
+
+    let stdio = || McpServer::Stdio {
+      args: vec!["bar".into()],
+      command: "baz".into(),
+      env: [("QUX".into(), "quux".into())].into(),
+      name: "foo".parse().unwrap(),
+    };
+
+    let http = || McpServer::Http {
+      headers: [("Bar".into(), "baz".into())].into(),
+      name: "foo".parse().unwrap(),
+      url: "https://qux".into(),
+    };
+
+    case(
+      &[],
+      stdio(),
+      &serde_json::json!({
+        "name": "foo",
+        "command": "baz",
+        "args": ["bar"],
+        "env": [{"name": "QUX", "value": "quux"}],
+      }),
+    );
+
+    case(
+      &[Capability::McpHttp],
+      http(),
+      &serde_json::json!({
+        "type": "http",
+        "name": "foo",
+        "url": "https://qux",
+        "headers": [{"name": "Bar", "value": "baz"}],
+      }),
+    );
+
+    case(&[Capability::McpSse], http(), &serde_json::Value::Null);
   }
 
   fn fake(key: &str, value: &str) -> Harness {
@@ -1126,6 +1223,7 @@ mod tests {
           log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
           mcp: None,
           resume: None,
+          servers: Vec::new(),
         })
         .await
         .err()

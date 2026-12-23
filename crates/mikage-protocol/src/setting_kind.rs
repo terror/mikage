@@ -184,6 +184,86 @@ impl SettingKind {
         risk: Risk::Free,
         scopes: &[ScopeKind::Global],
       },
+      Self::McpArgs => &Definition {
+        default: None,
+        description: "The arguments an MCP server's command starts with, as \
+          a JSON array.",
+        key: "mcp.{server}.args",
+        kind: Kind::List,
+        label: "Arguments",
+        pane: Pane::Tools,
+        risk: Risk::Owner,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::McpCommand => &Definition {
+        default: None,
+        description: "The executable that runs an MCP server over stdin and \
+          stdout, a name on PATH or a path. Every new agent session gets the \
+          server beside mikage's own.",
+        key: "mcp.{server}.command",
+        kind: Kind::Text,
+        label: "Command",
+        pane: Pane::Tools,
+        risk: Risk::Owner,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::McpEnabled => &Definition {
+        default: None,
+        description: "Whether new agent sessions get the MCP server. Unset, \
+          they do.",
+        key: "mcp.{server}.enabled",
+        kind: Kind::Bool,
+        label: "Enabled",
+        pane: Pane::Tools,
+        risk: Risk::Owner,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::McpEnv => &Definition {
+        default: None,
+        description: "An environment variable an MCP server's command starts \
+          with.",
+        key: "mcp.{server}.env.{variable}",
+        kind: Kind::Variable,
+        label: "Environment variable",
+        pane: Pane::Tools,
+        risk: Risk::Owner,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::McpHeader => &Definition {
+        default: None,
+        description: "A header sent to an MCP server's URL, whose value serve \
+          keeps in DATA/secrets.json instead of the event log.",
+        key: "mcp.{server}.header.{header}",
+        kind: Kind::Secret,
+        label: "Header",
+        pane: Pane::Tools,
+        risk: Risk::Owner,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::McpSecret => &Definition {
+        default: None,
+        description: "An environment variable an MCP server's command starts \
+          with, whose value serve keeps in DATA/secrets.json instead of the \
+          event log.",
+        key: "mcp.{server}.secret.{variable}",
+        kind: Kind::Secret,
+        label: "Secret variable",
+        pane: Pane::Tools,
+        risk: Risk::Owner,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::McpUrl => &Definition {
+        default: None,
+        description: "The address of an MCP server reached over streamable \
+          HTTP. Every new session of an agent that supports it gets the \
+          server beside mikage's own.",
+        key: "mcp.{server}.url",
+        kind: Kind::Url,
+        label: "URL",
+        pane: Pane::Tools,
+        risk: Risk::Owner,
+        scopes: &[ScopeKind::Global],
+      },
       Self::Option => &Definition {
         default: None,
         description: "The value new threads give one of the harness's options. \

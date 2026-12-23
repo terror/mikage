@@ -44,6 +44,30 @@ pub enum SettingKey {
   Label {
     harness: HarnessName,
   },
+  McpArgs {
+    server: McpName,
+  },
+  McpCommand {
+    server: McpName,
+  },
+  McpEnabled {
+    server: McpName,
+  },
+  McpEnv {
+    server: McpName,
+    variable: String,
+  },
+  McpHeader {
+    header: String,
+    server: McpName,
+  },
+  McpSecret {
+    server: McpName,
+    variable: String,
+  },
+  McpUrl {
+    server: McpName,
+  },
   Option {
     harness: HarnessName,
     option: String,
@@ -98,6 +122,13 @@ impl SettingKey {
       | Self::Harness
       | Self::Keep
       | Self::KeepAwake
+      | Self::McpArgs { .. }
+      | Self::McpCommand { .. }
+      | Self::McpEnabled { .. }
+      | Self::McpEnv { .. }
+      | Self::McpHeader { .. }
+      | Self::McpSecret { .. }
+      | Self::McpUrl { .. }
       | Self::Reprobe
       | Self::SettleInactive
       | Self::StartFromRemote
@@ -106,6 +137,15 @@ impl SettingKey {
       | Self::TextHarness
       | Self::Titles => None,
     }
+  }
+
+  #[must_use]
+  pub fn header(name: &str) -> bool {
+    !name.is_empty()
+      && name.len() <= Self::VARIABLE
+      && name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
   }
 
   fn parse_harness(s: &str) -> Option<Self> {
@@ -149,6 +189,83 @@ impl SettingKey {
     }
   }
 
+  fn parse_mcp(s: &str) -> Option<Self> {
+    let (server, rest) = s.strip_prefix("mcp.")?.split_once('.')?;
+
+    let server = server.parse::<McpName>().ok()?;
+
+    match rest {
+      "args" => Some(Self::McpArgs { server }),
+      "command" => Some(Self::McpCommand { server }),
+      "enabled" => Some(Self::McpEnabled { server }),
+      "url" => Some(Self::McpUrl { server }),
+      _ => {
+        if let Some(header) = rest
+          .strip_prefix("header.")
+          .filter(|header| Self::header(header))
+        {
+          return Some(Self::McpHeader {
+            header: header.into(),
+            server,
+          });
+        }
+
+        let variable = |prefix: &str| {
+          rest
+            .strip_prefix(prefix)
+            .filter(|variable| Self::variable(variable))
+            .map(str::to_owned)
+        };
+
+        if let Some(variable) = variable("env.") {
+          return Some(Self::McpEnv { server, variable });
+        }
+
+        variable("secret.").map(|variable| Self::McpSecret { server, variable })
+      }
+    }
+  }
+
+  #[must_use]
+  pub fn server(&self) -> Option<&McpName> {
+    match self {
+      Self::McpArgs { server }
+      | Self::McpCommand { server }
+      | Self::McpEnabled { server }
+      | Self::McpEnv { server, .. }
+      | Self::McpHeader { server, .. }
+      | Self::McpSecret { server, .. }
+      | Self::McpUrl { server } => Some(server),
+      Self::Args { .. }
+      | Self::Base { .. }
+      | Self::BranchPrefix
+      | Self::Cleanup
+      | Self::DeleteInactive
+      | Self::DeleteLogs
+      | Self::DeleteMerged
+      | Self::DeleteUnchanged
+      | Self::Enabled { .. }
+      | Self::Env { .. }
+      | Self::Favorites { .. }
+      | Self::Harness
+      | Self::Hidden { .. }
+      | Self::Keep
+      | Self::KeepAwake
+      | Self::Label { .. }
+      | Self::Option { .. }
+      | Self::Program { .. }
+      | Self::Reprobe
+      | Self::Secret { .. }
+      | Self::SettleInactive
+      | Self::StartFromRemote
+      | Self::Suggestions
+      | Self::Summaries
+      | Self::TextHarness
+      | Self::TextModel { .. }
+      | Self::Titles => None,
+    }
+  }
+
   #[must_use]
   pub(crate) fn unit(kind: SettingKind) -> Option<Self> {
     match kind {
@@ -168,6 +285,13 @@ impl SettingKey {
       | SettingKind::Favorites
       | SettingKind::Hidden
       | SettingKind::Label
+      | SettingKind::McpArgs
+      | SettingKind::McpCommand
+      | SettingKind::McpEnabled
+      | SettingKind::McpEnv
+      | SettingKind::McpHeader
+      | SettingKind::McpSecret
+      | SettingKind::McpUrl
       | SettingKind::Option
       | SettingKind::Program
       | SettingKind::Secret
@@ -203,15 +327,21 @@ impl Display for SettingKey {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let key = self.definition().key;
 
-    let Some(harness) = self.harness() else {
-      return write!(f, "{key}");
+    let key = match (self.harness(), self.server()) {
+      (Some(harness), _) => key.replace("{harness}", &harness.to_string()),
+      (None, Some(server)) => key.replace("{server}", &server.to_string()),
+      (None, None) => return write!(f, "{key}"),
     };
 
-    let key = key.replace("{harness}", &harness.to_string());
-
     match self {
-      Self::Env { variable, .. } | Self::Secret { variable, .. } => {
+      Self::Env { variable, .. }
+      | Self::McpEnv { variable, .. }
+      | Self::McpSecret { variable, .. }
+      | Self::Secret { variable, .. } => {
         write!(f, "{}", key.replace("{variable}", variable))
+      }
+      Self::McpHeader { header, .. } => {
+        write!(f, "{}", key.replace("{header}", header))
       }
       Self::Option { option, .. } => {
         write!(f, "{}", key.replace("{option}", option))
@@ -229,6 +359,7 @@ impl FromStr for SettingKey {
       .filter(|kind| kind.definition().key == s)
       .find_map(Self::unit)
       .or_else(|| Self::parse_harness(s))
+      .or_else(|| Self::parse_mcp(s))
       .context(setting_key_error::Unknown { key: s })
   }
 }
@@ -341,6 +472,46 @@ mod tests {
     case("harness.foo.option.", None);
     case("harness.Foo.option.bar", None);
     case("harness.foo.bar", None);
+
+    let foo = || "foo".parse::<McpName>().unwrap();
+
+    case("mcp.foo.args", Some(SettingKey::McpArgs { server: foo() }));
+    case(
+      "mcp.foo.command",
+      Some(SettingKey::McpCommand { server: foo() }),
+    );
+    case(
+      "mcp.foo.enabled",
+      Some(SettingKey::McpEnabled { server: foo() }),
+    );
+    case(
+      "mcp.foo.env.BAR",
+      Some(SettingKey::McpEnv {
+        server: foo(),
+        variable: "BAR".into(),
+      }),
+    );
+    case(
+      "mcp.foo.header.X-Bar_0",
+      Some(SettingKey::McpHeader {
+        header: "X-Bar_0".into(),
+        server: foo(),
+      }),
+    );
+    case(
+      "mcp.foo.secret.BAR",
+      Some(SettingKey::McpSecret {
+        server: foo(),
+        variable: "BAR".into(),
+      }),
+    );
+    case("mcp.foo.url", Some(SettingKey::McpUrl { server: foo() }));
+    case("mcp.foo.env.BAR-BAZ", None);
+    case("mcp.foo.header.", None);
+    case("mcp.foo.header.bar:baz", None);
+    case("mcp.foo.bar", None);
+    case("mcp.Foo.command", None);
+    case("mcp.mikage.command", None);
     case("foo", None);
 
     assert_eq!(

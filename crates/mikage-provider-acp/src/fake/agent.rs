@@ -14,6 +14,7 @@ pub(crate) struct Agent {
   notices: bool,
   on_cancel: OnCancel,
   prompt: Option<RequestId>,
+  servers: Vec<McpServer>,
   session: SessionId,
   settings: Settings,
   tools: Tools,
@@ -178,6 +179,7 @@ impl Agent {
       notices: false,
       on_cancel: OnCancel::Finish,
       prompt: None,
+      servers: Vec::new(),
       session: SessionId::new(format!("foo-{}", RunId::generate())),
       settings,
       tools,
@@ -225,14 +227,21 @@ impl Agent {
     self.cwd = Utf8PathBuf::try_from(request.cwd)
       .map_err(|_| v1::Error::invalid_params())?;
 
-    self.mcp =
-      request
-        .mcp_servers
-        .into_iter()
-        .find_map(|server| match server {
-          McpServer::Http(server) => Some(server),
-          _ => None,
-        });
+    let (mikage, servers) = request
+      .mcp_servers
+      .into_iter()
+      .partition::<Vec<McpServer>, _>(|server| match server {
+        McpServer::Http(server) => server.name == Acp::MCP,
+        McpServer::Stdio(server) => server.name == Acp::MCP,
+        _ => false,
+      });
+
+    self.mcp = mikage.into_iter().find_map(|server| match server {
+      McpServer::Http(server) => Some(server),
+      _ => None,
+    });
+
+    self.servers = servers;
 
     self.notices = request
       .meta
@@ -397,6 +406,7 @@ impl Agent {
 
         vec![say("bar"), say("baz")]
       }
+      Scenario::Servers => vec![say(serde_json::to_string(&self.servers)?)],
       Scenario::Steps => vec![
         read("foo", None),
         read("bar", None),

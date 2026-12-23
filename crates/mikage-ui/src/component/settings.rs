@@ -723,6 +723,7 @@ pub(crate) fn settings(
     Pane::Keybindings => keybindings(s, theme),
     Pane::Providers => providers::providers(s, theme),
     Pane::Threads => threads::threads(s, theme),
+    Pane::Tools => mcp_servers::mcp_servers(s, theme),
     Pane::Worktrees => worktrees::worktrees(s, theme, now),
   };
 
