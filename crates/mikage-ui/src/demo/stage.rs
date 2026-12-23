@@ -850,6 +850,25 @@ impl Stage {
           now,
         );
       }
+      Command::StartSideChat {
+        attachments,
+        text,
+        thread,
+      } => {
+        let prompt = Prompt {
+          attachments,
+          fresh: false,
+          text: text.to_string(),
+        };
+
+        let (side, harness) = self.start_side_chat(&prompt, thread, now)?;
+
+        self.reply(command, Response::ThreadCreated { thread: side });
+
+        if !prompt.text.is_empty() || !prompt.attachments.is_empty() {
+          return self.send(harness, false, prompt, side, now);
+        }
+      }
       Command::Stop { run } => return self.stop(run, now),
       Command::ViewThread { run, thread } => self.view(run, thread, now),
     }
@@ -1110,8 +1129,10 @@ impl Stage {
 
     let name = &self.model.projects().get(&project)?.name;
 
-    let untitled = self.model.threads().get(&thread)?.title
-      == PromptText::title(&text, &attachments)
+    let current = self.model.threads().get(&thread)?;
+
+    let untitled = (current.title == PromptText::title(&text, &attachments)
+      || current.side_chat() && current.title == Thread::SIDE_CHAT)
       && self.model.runs_of(thread).next().is_none();
 
     let script = if let Some(request) = AutomationDraft::request(&text) {
@@ -1152,6 +1173,44 @@ impl Stage {
     self.scripts.insert(run, script);
 
     self.promote(thread, now)
+  }
+
+  fn start_side_chat(
+    &mut self,
+    prompt: &Prompt,
+    source: ThreadId,
+    now: i64,
+  ) -> Option<(ThreadId, HarnessName)> {
+    let current = self.model.threads().get(&source)?.clone();
+
+    let harness = current.harness?;
+
+    let id = ThreadId::generate();
+
+    let title = PromptText::title(&prompt.text, &prompt.attachments);
+
+    let events = [
+      Event::ThreadCreated {
+        id,
+        parent: Some(source),
+        pending: false,
+        project: current.project,
+        title: if title.is_empty() {
+          Thread::SIDE_CHAT.into()
+        } else {
+          title
+        },
+        worktree: current.worktree,
+      },
+      Event::SideChatStarted { id },
+    ];
+
+    self.reopen(source, now);
+
+    events
+      .into_iter()
+      .all(|event| self.emit(event, now))
+      .then_some((id, harness))
   }
 
   pub(crate) fn step(&mut self, run: RunId) -> Option<Wake> {
@@ -1520,6 +1579,39 @@ mod tests {
     assert_eq!(stage.model.threads()[&thread].changes, []);
 
     assert_eq!(stage.diffs[&thread], []);
+  }
+
+  #[test]
+  fn side_chat() {
+    let (mut stage, _receiver, thread) = seeded();
+
+    let runs = stage.model.runs_of(thread).count();
+
+    let run = stage
+      .handle(Request::Command(Command::StartSideChat {
+        attachments: Vec::new(),
+        text: "why redb?".parse().unwrap(),
+        thread,
+      }))
+      .unwrap()
+      .run;
+
+    while stage.step(run).is_some() {}
+
+    let run = &stage.model.runs()[&run];
+
+    assert_eq!(
+      run.state,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+    );
+
+    let side = &stage.model.threads()[&run.thread];
+
+    assert_eq!((side.side_chat(), side.parent), (true, Some(thread)));
+
+    assert_eq!(stage.model.runs_of(thread).count(), runs);
   }
 
   #[test]

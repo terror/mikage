@@ -14,11 +14,16 @@ pub(crate) fn rewind(
 
   let checkout = s.model.in_checkout(*thread);
 
-  let files = checkpoint.is_some() && !checkout;
+  let shared = s.model.side_chat_conflict(*thread);
+
+  let files = checkpoint.is_some() && !checkout && !shared;
 
   let description = if checkout {
     "Rewind chat to before this message. Your prompt returns to the composer. \
      This thread works in your own checkout, so files stay as they are."
+  } else if shared {
+    "Rewind chat to before this message. Your prompt returns to the composer. \
+     A side chat shares this worktree, so files stay as they are."
   } else if files {
     "Rewind chat to before this message. Your prompt returns to the composer. \
      \u{201c}Revert files too\u{201d} also undoes the edits made since."

@@ -431,6 +431,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` has not started"))]
+  ThreadNotStarted {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` has a running run"))]
   ThreadRunning {
     backtrace: Option<Backtrace>,
@@ -483,6 +488,14 @@ pub enum Error {
     "thread `{id}` shares its worktree with a queued or running run"
   ))]
   WorktreeShared {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display(
+    "thread `{id}` shares its worktree with a side chat, so its files cannot \
+     be restored; delete the side chat or rewind only the conversation"
+  ))]
+  WorktreeSideChat {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },

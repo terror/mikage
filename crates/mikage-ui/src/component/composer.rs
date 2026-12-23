@@ -26,7 +26,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
       .or_else(|| worktree(s, theme))
       .or_else(|| notice(s, theme))
       .or_else(|| neighbor(s, theme)),
-    fresh(s, theme),
+    fresh(s, theme, thread.filter(|_| s.fresh())),
   ];
 
   let face = editor(s, theme, running, now);
@@ -354,7 +354,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     ),
   };
 
-  let submit = question.filter(|(_, input)| *input).map(|(id, _)| {
+  let answer = question.filter(|(_, input)| *input).map(|(id, _)| {
     Button::new(format!("question-{id}/submit"), "Submit")
       .variant(ButtonVariant::Primary)
       .size(ButtonSize::Sm)
@@ -395,7 +395,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .child(el().key("toolbar-spacer").grow(1.0))
         .child(picker::picker(s, theme))
         .children(context::context(s, theme))
-        .children(submit)
+        .children(answer)
         .children(s.thread().and_then(|_| {
           permissions::permissions(
             s,
@@ -412,16 +412,23 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
             s.preferences.send_key,
             [s.follow_up(false), s.follow_up(true)],
             verb,
+            submit,
           )
           .key(key),
         ),
     )
 }
 
-fn fresh(s: &State, theme: &Theme) -> Option<El> {
+pub(crate) fn fresh(
+  s: &State,
+  theme: &Theme,
+  thread: Option<ThreadId>,
+) -> Option<El> {
   let p = theme.palette;
 
-  s.fresh().then(|| {
+  let thread = thread.filter(|thread| s.fresh_in(*thread))?;
+
+  Some(
     row()
       .key("fresh")
       .w_full()
@@ -454,12 +461,12 @@ fn fresh(s: &State, theme: &Theme) -> Option<El> {
           .size(ButtonSize::Sm)
           .variant(ButtonVariant::Ghost)
           .build(theme)
-          .on_press(|s: &mut State, tx: &mut Tx| {
-            s.composed_mut().fresh = false;
-            tx.focus("composer", false);
+          .on_press(move |s: &mut State, tx: &mut Tx| {
+            s.draft_in_mut(thread).fresh = false;
+            tx.focus(s.field_of(thread), false);
           }),
-      )
-  })
+      ),
+  )
 }
 
 fn menu(s: &State, theme: &Theme) -> Option<El> {
@@ -482,6 +489,9 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
   let rows = completions.iter().enumerate().skip(start).take(ROWS).map(
     |(index, completion)| {
       let (glyph, name, detail) = match completion {
+        Completion::Btw => {
+          (None, "/btw".to_owned(), "Same as /side".to_owned())
+        }
         Completion::Clear => (
           None,
           "/clear".to_owned(),
@@ -500,6 +510,11 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
             directory.to_owned(),
           )
         }
+        Completion::Side => (
+          None,
+          "/side".to_owned(),
+          "Ask a side question in a new side chat".to_owned(),
+        ),
       };
 
       selectable::selectable(
@@ -818,7 +833,7 @@ fn question(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
-fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
+pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   let p = theme.palette;
 
   let queued = s.queued(thread);
@@ -903,8 +918,8 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
         )
         .label("Edit queued message")
         .on_press(move |s: &mut State, tx: &mut Tx| {
-          s.edit_queued(run);
-          tx.focus("composer", false);
+          s.within(thread, |s| s.edit_queued(run));
+          tx.focus(s.field_of(thread), false);
         }),
       )
       .child(
@@ -961,13 +976,14 @@ fn remove(theme: &Theme, index: usize, attachment: &Attachment) -> El {
   .on_press(move |s: &mut State| s.detach(&removed))
 }
 
-fn send(
+pub(crate) fn send(
   theme: &Theme,
   state: SendState,
   running: Option<RunId>,
   key: SendKey,
   [follow_up, alternate]: [FollowUp; 2],
   verb: &str,
+  submit: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
   let p = theme.palette;
 

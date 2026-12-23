@@ -30,7 +30,7 @@ use {
       details, elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
       jobs::Jobs, layout::Layout, list::List, loading, palette, part::Part,
       permission::Permission, receipt::Receipt, send_state::SendState,
-      settings, sidebar, stamp::Stamp, status::Status, step::Step,
+      settings, side_chat, sidebar, stamp::Stamp, status::Status, step::Step,
       tally::Tally, terminals, transcript, usage, work_kind::WorkKind,
     },
     confirm::Confirm,

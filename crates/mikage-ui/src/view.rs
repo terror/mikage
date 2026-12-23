@@ -132,6 +132,13 @@ fn divider(
 }
 
 fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
+  if let Some(side) = s.side_chat()
+    && matches!(s.front(), Layer::Inspector | Layer::Page)
+    && (s.front() == Layer::Inspector || tx.focus_within(side_chat::KEY))
+  {
+    return side_chat::escape(s, side, now, tx);
+  }
+
   if matches!(s.front(), Layer::Inspector | Layer::Page) {
     if tx.focus_within(comment::BOX) {
       s.cancel_comment(tx);
@@ -457,7 +464,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     (Key::Text(text), false)
       if !typing
         && s.thread().is_some()
-        && s.preferences.inspector == Visibility::Shown
+        && s.inspecting()
         && s.diff.tab == Visibility::Hidden =>
     {
       inspector::shortcut(s, text, tx) || typed(s, event, tx)
@@ -644,9 +651,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let inset = cx.titlebar_inset();
 
-  let inspected = s
-    .thread()
-    .filter(|_| s.preferences.inspector == Visibility::Shown);
+  let inspected = s.thread().filter(|_| s.inspecting());
 
   let window = cx.window_width();
 
@@ -706,11 +711,19 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     width + 1.0
   };
 
-  let aside = if narrow {
-    0.0
-  } else {
-    inspected.map_or(0.0, |_| panel + 1.0)
+  let beside = match s.side_chat() {
+    Some(side) => Some(side_chat::side_chat(s, &theme, side, panel, now)),
+    None => inspected
+      .map(|thread| inspector::inspector(s, &theme, thread, 0.0, panel, now)),
   };
+
+  let (docked, sheet) = if narrow {
+    (None, beside)
+  } else {
+    (beside, None)
+  };
+
+  let aside = if docked.is_some() { panel + 1.0 } else { 0.0 };
 
   let details = s
     .thread()
@@ -738,8 +751,8 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       ]
     }));
 
-  let shell = match inspected {
-    Some(thread) if !narrow => shell
+  let shell = match docked {
+    Some(docked) => shell
       .child(divider(
         &theme,
         "inspector-resize",
@@ -756,8 +769,8 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
           }
         },
       ))
-      .child(inspector::inspector(s, &theme, thread, 0.0, panel, now)),
-    _ => shell,
+      .child(docked),
+    None => shell,
   };
 
   let shell = if narrow {
@@ -765,17 +778,15 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       .w_full()
       .h_full()
       .child(shell)
-      .children(inspected.into_iter().flat_map(|thread| {
+      .children(sheet.into_iter().flat_map(|sheet| {
         [
           el()
             .key("inspector-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(theme.palette.scrim)
             .cursor(Cursor::Default)
-            .on_press(|s: &mut State| {
-              s.preferences.inspector = Visibility::Hidden;
-            }),
-          inspector::inspector(s, &theme, thread, 0.0, panel, now)
+            .on_press(|s: &mut State| s.close_panel()),
+          sheet
             .pin(None, Some(0.0), Some(0.0), Some(0.0))
             .elevate(&shadow::pop(theme.palette))
             .transition(
@@ -2749,6 +2760,147 @@ mod tests {
       },
       "site",
     );
+  }
+
+  #[test]
+  fn side_chat() {
+    let mut app = TestApp::scene(scene::demo);
+
+    let source = app.state().thread().unwrap();
+
+    let Thread {
+      project, worktree, ..
+    } = app.state().model.threads()[&source].clone();
+
+    let start = |text: &str| Command::StartSideChat {
+      attachments: Vec::new(),
+      text: text.parse().unwrap(),
+      thread: source,
+    };
+
+    let ask = |app: &mut TestApp, field: &str, text: &str| {
+      app
+        .press(field)
+        .types(Key::Text(text.into()), Mods::default())
+        .types(Key::Enter, Mods::default());
+    };
+
+    ask(&mut app, "composer", "/btw foo");
+
+    app
+      .requests([Request::Command(start("foo"))])
+      .update(|s, _| assert!(s.composed().is_empty()))
+      .reply(start("foo"), Err("bar".into()))
+      .error("Could not start a side chat: bar");
+
+    assert_eq!(app.state().composed().text.text, "/side foo");
+
+    app.update(|s, _| s.composed_mut().text = TextEdit::default());
+
+    let side = ThreadId::generate();
+
+    app
+      .event(Event::ThreadCreated {
+        id: side,
+        parent: Some(source),
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree,
+      })
+      .event(Event::SideChatStarted { id: side })
+      .absent("side-chat")
+      .message(Message::Reply {
+        command: start(""),
+        result: Ok(Response::ThreadCreated { thread: side }),
+      })
+      .shown("side-chat")
+      .types(Key::Text("bar".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([
+        Request::Command(Command::Machine),
+        Request::Command(Command::Send {
+          attachments: Vec::new(),
+          harness: Some(HarnessName::default_harness()),
+          mode: SendMode::Queue,
+          text: "bar".parse().unwrap(),
+          thread: side,
+        }),
+      ]);
+
+    assert_eq!(app.state().selection, Selection::Thread(source));
+
+    ask(&mut app, "side-composer", "/side baz");
+
+    app
+      .requests([Request::Command(start("baz"))])
+      .press("toggle-panel")
+      .absent("side-chat")
+      .shown("inspector")
+      .update(|s, _| {
+        s.sides.insert(source, side);
+      })
+      .absent("inspector")
+      .press("close-side-chat")
+      .shown("inspector")
+      .requests([Request::Command(Command::Diff {
+        options: DiffOptions {
+          ignore_whitespace: true,
+          ..DiffOptions::default()
+        },
+        thread: source,
+      })])
+      .update(|s, _| {
+        s.preferences.inspector = Visibility::Hidden;
+        s.sides.insert(source, side);
+      })
+      .press("side-chat-open")
+      .absent("side-chat")
+      .press("open-parent")
+      .absent("side-chat");
+
+    assert_eq!(app.state().selection, Selection::Thread(source));
+  }
+
+  #[test]
+  fn side_chat_escape() {
+    let mut app = TestApp::scene(scene::side_chat);
+
+    let side = app.state().side_chat().unwrap();
+
+    let session = app.state().model.live_sessions(side).next().unwrap().0;
+
+    let (answered, _) = app.state().model.last_run(side).unwrap();
+
+    let run = RunId::generate();
+
+    app
+      .event(Event::RunQueued {
+        attachments: Vec::new(),
+        fresh: false,
+        id: run,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread: side,
+      })
+      .event(Event::RunStarted {
+        id: run,
+        prompt: "foo".into(),
+        session,
+      })
+      .press("side-composer")
+      .key(Key::Escape)
+      .requests([
+        Request::Command(Command::ViewThread {
+          run: answered,
+          thread: side,
+        }),
+        Request::Command(Command::Stop { run }),
+      ])
+      .shown("side-chat")
+      .key(Key::Escape)
+      .absent("side-chat");
   }
 
   #[test]

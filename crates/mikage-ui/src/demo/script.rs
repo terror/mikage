@@ -1318,6 +1318,7 @@ fn tool(kind: ToolKind, title: &str, output: Option<&str>) -> Vec<(u64, Beat)> {
 
 pub(crate) fn title(project: &str, prompt: &str) -> &'static str {
   match (project, prompt.trim_end().ends_with('?')) {
+    ("mikage", true) if prompt.contains("redb") => "Why the log uses redb",
     ("mikage", false) => "Sidebar toggle shortcut",
     ("mikage", true) => "Server events in the UI",
     _ => "Dark mode styles",
@@ -1326,6 +1327,21 @@ pub(crate) fn title(project: &str, prompt: &str) -> &'static str {
 
 pub(crate) fn turn(project: &str, prompt: &str) -> VecDeque<(u64, Beat)> {
   let beats = match (project, prompt.trim_end().ends_with('?')) {
+    ("mikage", true) if prompt.contains("redb") => [
+      tool(
+        ToolKind::Read,
+        "Read crates/mikage-storage/src/store.rs",
+        None,
+      ),
+      message(
+        "Because the log needs one transaction that covers events, their \
+         effects and the receipt. redb gives that in a single file, with no \
+         C library to build and no server to run.\n\nSQLite would work too. \
+         It adds SQL that nothing here needs, since every read goes through \
+         `State`.",
+      ),
+    ]
+    .concat(),
     ("mikage", false) => [
       thought("Let me find where this is handled before I change anything."),
       tool(

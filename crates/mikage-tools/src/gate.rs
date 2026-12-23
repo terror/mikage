@@ -133,6 +133,7 @@ impl Gate {
         let parent = state
           .threads()
           .get(&caller.thread)
+          .filter(|thread| !thread.side_chat())
           .and_then(|thread| thread.parent);
 
         ensure! {
@@ -140,7 +141,9 @@ impl Gate {
             && state
               .threads()
               .get(thread)
-              .is_some_and(|target| target.project == caller.project)
+              .is_some_and(|target| {
+                target.project == caller.project && !target.side_chat()
+              })
             && (Some(*thread) == parent
               || (*thread != caller.thread
                 && descends(state, *thread, caller.thread))),
@@ -210,6 +213,7 @@ impl Gate {
       | Command::RunAutomation { .. }
       | Command::Send { .. }
       | Command::SignIn { .. }
+      | Command::StartSideChat { .. }
       | Command::Stop { .. }
       | Command::ViewThread { .. } => return tool_error::PersonOnly.fail(),
     }

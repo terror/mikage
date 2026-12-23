@@ -153,6 +153,19 @@ pub(crate) fn header(
       )
     };
 
+    if let Some(parent) = thread.parent.filter(|_| thread.side_chat())
+      && let Some(source) = s.model.threads().get(&parent)
+    {
+      chips = chips.child(
+        Button::new("open-parent", "Open parent thread")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Quiet)
+          .build(theme)
+          .help(source.title.clone())
+          .on_press(move |s: &mut State| s.select(Selection::Thread(parent))),
+      );
+    }
+
     if !docked {
       chips = chips.child(toggles(s, theme, narrow));
     }
@@ -227,7 +240,7 @@ pub(crate) fn toggles(s: &State, theme: &Theme, narrow: bool) -> El {
 
   let toggles = row().gap(space::SPACE_1).center_y().children(details);
 
-  if s.preferences.inspector == Visibility::Shown {
+  if s.inspecting() {
     return toggles;
   }
 

@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 32 | 27 | 1 | 6 | 82 |
-| [Composer](#composer) | 17 | 31 | 30 | 1 | 3 | 82 |
+| [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
-| [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
+| [Panels](#panels) | 29 | 50 | 116 | 1 | 1 | 197 |
 | [Settings](#settings) | 6 | 31 | 75 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 126 | 295 | 478 | 26 | 35 | 960 |
+| **Total** | 127 | 296 | 476 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 186 | 121 | 9 | 3 | 390 |
-| common | 41 | 100 | 236 | 9 | 10 | 396 |
+| common | 42 | 101 | 234 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
@@ -210,13 +210,13 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **@ model mentions** (common). `@` searches files only.
 - `n/a` **@ machine mentions** (niche). mikage has no linked machines: the app talks to one `mikage serve` (AGENTS.md, first paragraph).
 - `missing` **# pull requests** (common). No pull-request listing anywhere (`gh` is used only to create pull requests).
-- `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). A built-in `/clear` replaces the harness's own (`app.composer.fresh`). Missing: built-in commands (/model, /side, /btw, /fork), hiding provider fork when a built-in exists, skills in the menu, "Commands" group label; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
+- `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). The built-in `/side`, `/btw` (`app.side-chat`) and `/clear` (`app.composer.fresh`) replace the harness's own. Missing: built-in commands (/model, /fork), hiding provider fork when a built-in exists, skills in the menu, "Commands" group label; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
 - `missing` **$ skills** (common). No skill discovery or `$` trigger.
 - `missing` **: skill expander** (niche). No skills.
 - `missing` **/model** (common). Typing `/model` sends it to the harness as text.
 - `missing` **/usage-limits** (niche). Codex's own `/usage-limits` passes through as a harness command; there is no panel above the composer, though limits are recorded (`run.quota`) and shown on the Usage page.
 - `missing` **/goal** (niche). No standing-goal concept; a harness that advertises `/goal` gets it as plain prompt text.
-- `missing` **/side and /btw** (common). No side chats.
+- `done` **/side and /btw** (common). `/side [prompt]` or `/btw [prompt]` in a started thread opens a side chat beside it, forked from its conversation and answering while its run goes on; without a prompt the pane opens focused, and a failure reads `Could not start a side chat: ERROR` in the banner (crates/mikage-ui/src/component/side_chat.rs; flows `thread.side-chat`, `app.side-chat`, `--scene side-chat`).
 - `missing` **/fork** (common). No built-in slash commands; the same fork is `Fork from last response` in the thread menu and palette (`app.fork`).
 - `done` **/clear (fresh session)** (common). `/clear`, from the menu or typed, arms the composer: `Your next message starts a fresh session` with `Keep the current session` (crates/mikage-ui/src/component/composer.rs, `app.composer.fresh`). Staged attachments and review comments go with that message. Unlike the reference, it is kept with the draft over a restart, and `mikage thread send --fresh` does the same (`cli.thread-send`).
 
@@ -641,7 +641,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **What a rewind restores** (core). Rewound runs are hidden from transcript, `read_thread` and handoff; the session ends; with files the worktree is restored (tracked + untracked, ignored kept, index reset, HEAD kept); the prompt text replaces the composer and it is focused (orchestrator.rs, repository.rs, state.rs, `thread.rewind`). Missing: restoring the run's attachments, appending to an existing draft instead of replacing it, recreating a deleted worktree first.
 - `partial` **Rewind pre-checks and client errors** (common). "Interrupt the current turn before reverting checkpoints." is shown in the banner (`app.rewind`). Other pre-checks (offline, attachments preparing, thread changed) are not reported specifically.
 - `partial` **Server-side rewind failures** (common). Fails with ``run `ID` has no checkpoint``, ``thread `ID` shares its worktree with a queued or running run``, already-rewound, closed, busy (`thread.rewind`). Missing: index-lock message and the exact shared-workspace wording.
-- `partial` **Restore-isolation safety check** (niche). Blocks file restore while any queued or running run uses the same worktree (orchestrator.rs, `rewind_shared`); idle side chats and subagent rules do not apply (no side chats).
+- `partial` **Restore-isolation safety check** (niche). Blocks file restore while any queued or running run uses the same worktree (orchestrator.rs, `rewind_shared`), and while a side chat in it, even an idle one, has run a tool that can write (`State::side_chat_conflict`; flow `thread.side-chat`). Missing: the same rule for idle subagents.
 - `missing` **Multi-repo rewind and skipped repositories** (niche). Single-repo projects only.
 - `different` **Provider-native revert (Codex)** (niche). ACP and Pi offer no way to cut an agent's history back to a turn, so rewind ends the session and the next prompt opens a fresh session whose first turn carries the kept turns as a handoff (flows.md `thread.rewind`, `run.handoff`). Codex runs over the ACP adapter, not its native thread API.
 - `partial` **Fork from this response** (common). `run-ID/fork` creates "TITLE fork" from that run and opens it (`thread.fork`, `app.fork`); its worktree is a new branch at the run's end checkpoint, with the turn's changes uncommitted. Shown for every harness (handoff, not a native fork). Missing: the pulse while forking and the "did not reach this client" error.
@@ -810,7 +810,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Panel animations setting** (common). panels open instantly; the design names `motion.glide` for the inspector (etc/design/README.md) but nothing animates it and there is no duration setting.
 - `missing` **Proactive panels** (common). no setting or heuristics.
 - `missing` **Device surface** (niche). no simulator support (out of scope, see the [roadmap](roadmap.md#out-of-scope)).
-- `missing` **Pull request, linked items, issue, subagent and side chat surfaces** (common). no surfaces; child threads only nest in the sidebar (state.rs `lineage`). Covered by other areas of the spec.
+- `partial` **Pull request, linked items, issue, subagent and side chat surfaces** (common). A side chat opens in a pane that takes the right panel's place (crates/mikage-ui/src/component/side_chat.rs; flow `app.side-chat`). Missing: a tab strip that holds several side chats beside Diff, a Side chat row in the launcher, and pull request, linked items, issue and subagent surfaces; other child threads only nest in the sidebar (state.rs `lineage`). Covered by other areas of the spec.
 
 ### Thread details card
 
@@ -837,7 +837,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Repositories section** (common). threads are single-repository.
 - `missing` **Servers section** (common). no port discovery.
 - `missing` **Automations section** (common). no scheduled tasks (see [roadmap milestone 22](roadmap.md#22-scheduled-tasks-and-webhooks)).
-- `missing` **Lineage and Side chats sections** (common). child threads nest in the sidebar (crates/mikage-ui/src/state.rs `lineage`; flow `task.delegate`) but the card has no lineage section; no side chats.
+- `missing` **Lineage and Side chats sections** (common). child threads nest in the sidebar (crates/mikage-ui/src/state.rs `lineage`; flow `task.delegate`) but the card has no Lineage or Side chats section.
 - `partial` **Agent tasks block** (niche). the agent's plan renders inline in the transcript ("Plan · 1 of 3 done", crates/mikage-ui/src/component/plan.rs), not in the card.
 - `missing` **Usage limits block** (common). Thread details show the machine's CPU, memory and disk instead (`app.details`, design README §18); limits are on the Usage page.
 - `different` **Context window block** (common). The thread's context window is a ring in the composer, beside the model, instead of a row in the details (flow `app.composer.context`).

@@ -579,6 +579,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       id: id(3),
       run: id(8),
     },
+    Event::SideChatStarted { id: id(3) },
     Event::RunQueued {
       attachments: Vec::new(),
       fresh: false,

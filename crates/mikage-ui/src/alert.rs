@@ -78,12 +78,9 @@ impl Alert {
   fn root(model: &mikage_protocol::State, run: RunId) -> Option<ThreadId> {
     let thread = model.runs().get(&run)?.thread;
 
-    model
-      .threads()
-      .get(&thread)?
-      .parent
-      .is_none()
-      .then_some(thread)
+    let data = model.threads().get(&thread)?;
+
+    (data.parent.is_none() || data.side_chat()).then_some(thread)
   }
 }
 
@@ -199,6 +196,37 @@ mod tests {
     case(&model, &completed(run, StopReason::Cancelled, "qux"), None);
 
     case(&model, &completed(nested, StopReason::EndTurn, "qux"), None);
+
+    let (side, asked) = (ThreadId::generate(), RunId::generate());
+
+    for event in [
+      Event::ThreadCreated {
+        id: side,
+        parent: Some(parent),
+        pending: false,
+        project,
+        title: "baz".into(),
+        worktree: "/bar".into(),
+      },
+      Event::SideChatStarted { id: side },
+      Event::RunQueued {
+        attachments: Vec::new(),
+        fresh: false,
+        id: asked,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread: side,
+      },
+    ] {
+      model.apply(&event).unwrap();
+    }
+
+    case(
+      &model,
+      &completed(asked, StopReason::EndTurn, "qux"),
+      Some((side, "baz", "qux")),
+    );
 
     case(
       &model,

@@ -151,6 +151,12 @@ pub enum Command {
     thread: ThreadId,
     until: Option<Timestamp>,
   },
+  StartSideChat {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
+    text: PromptText,
+    thread: ThreadId,
+  },
   Stop {
     run: RunId,
   },

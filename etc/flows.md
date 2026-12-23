@@ -220,8 +220,8 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
-`question-input`, `readme`, `receipts`, `review`, `settings`,
-`slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
+`question-input`, `readme`, `receipts`, `review`, `settings`, `side-chat`,
+`side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
 still takes its mode from `--theme dark` or `--theme light`.
 
@@ -1696,9 +1696,11 @@ Behaviour:
 - Fails with ``run `ID` not found``, ``run `ID` is already rewound``,
   ``thread `ID` has a queued or running run``, ``thread `ID` is closed``,
   and, with `files`, ``run `ID` has no checkpoint``, ``thread `ID` shares
-  its worktree with a queued or running run`` (a delegated task working in the
-  same checkout) or `` `PATH` is a project's folder or not a worktree mikage
-  made, so its files cannot be rewound `` (`worktree.remove`).
+  its worktree with a queued or running run`` (a delegated task or a side chat
+  working in the same checkout), ``thread `ID` shares its worktree with a side
+  chat, so its files cannot be restored; delete the side chat or rewind only the
+  conversation`` (`thread.side-chat`) or `` `PATH` is a project's folder or not a
+  worktree mikage made, so its files cannot be rewound `` (`worktree.remove`).
 
 Verify: `cli.thread-rewind`; in the app, `app.rewind`.
 
@@ -1711,6 +1713,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_race` (a prompt sent
   during a rewind; files that cannot be restored)
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
+- `crates/mikage-orchestration/src/orchestrator.rs::side_chat` (refused until
+  the side chat is deleted)
 - `crates/mikage-orchestration/src/orchestrator.rs::worktree_opened_as_project`
   (files refused, the conversation rewound)
 - `crates/mikage-orchestration/src/repository.rs::checkpoint` (restore)
@@ -1756,6 +1760,47 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::fork` (snapshot, harness and
   options, source deleted)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
+
+**`thread.side-chat`** Ask a side question while a thread keeps working.
+
+Behaviour:
+
+- `start-side-chat {thread, text, attachments}` creates a thread whose parent is
+  THREAD, commits `side-chat-started {id}` with it and answers `thread-created`.
+  With a prompt the same commit queues it, titled like any first prompt
+  (`thread.title`); without one the thread is `Side chat` until its first
+  message.
+- A side chat is a thread with its own session and queue, so it answers while
+  the parent's run goes on and never waits for it. Nothing is added to the
+  parent's conversation. Its `fork` has `side` set and holds the parent's
+  finished runs that are not rewound; it takes the parent's harness and options
+  (`harness.lock`).
+- It works in the parent's checkout with the parent's access; no worktree is
+  added, except to bring back one that cleanup removed. Its first session gets
+  the parent's turns so far, the running one marked `Assistant (still
+  working)`, and is told to leave files, git and running processes as they are
+  unless the message asks for changes (`run.handoff`).
+- While either is working, the other cannot restore files (`thread.rewind`) or
+  commit (`worktree.commit`). Restoring also fails once the other has run a tool
+  that can write (an edit, a delete, a move, a command or one of an unknown
+  kind), until the side chat is deleted, since the checkout may hold its
+  changes. One that only read or searched blocks nothing.
+- A settled parent is reopened. Fails with ``thread `ID` has not started`` when
+  the parent has no harness yet.
+- Only a person can start one. Its agent cannot message the parent and the
+  parent's agent cannot message it (`mcp.send_message`).
+
+Verify: in the app, `app.side-chat`; or `start-side-chat` over the protocol,
+then `t show --json` on both threads.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::side_chat` (answers while
+  the parent runs, handoff, shared worktree, no prompt, restore refused, not
+  started)
+- `crates/mikage-protocol/src/state/tests.rs::side_chat` (inherited runs,
+  harness and options, errors)
+- `crates/mikage-protocol/src/state/tests.rs::side_chat_conflict`
 
 **`thread.view`** Track what the user has read.
 
@@ -2209,7 +2254,12 @@ conversation so far:` followed by `User: PROMPT` and `Assistant: MESSAGES` for e
 of the thread's conversation (a fork's inherited runs first, `thread.fork`)
 that is not rewound (`thread.rewind`), from the latest fresh start on
 (`run.fresh`), and `Continue from here.`. A thread with
-no finished runs gets no prefix.
+no finished runs gets no prefix. A side chat's prefix (`thread.side-chat`) opens
+with `This is a side chat about another conversation, which goes on without it
+in this same checkout. That conversation so far:`, also has the parent's turns
+since it was started and the one still running, and ends with `Answer the message
+below. Leave files, git and running processes as they are unless it asks you to
+change them.`
 
 Verify: complete a run, restart `serve`, then `t send $THREAD echo`; the
 fake agent lacks `loadSession`, so its answer repeats the prefix it received.
@@ -2222,6 +2272,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind` (rewound runs left
   out)
 - `crates/mikage-orchestration/src/orchestrator.rs::fork` (inherited runs)
+- `crates/mikage-orchestration/src/orchestrator.rs::side_chat` (the running
+  turn)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` and
   `crates/mikage-provider-pi/src/pi.rs::conformance` (handoff text reaches the
   agent once, also after a prompt whose attachment is missing)
@@ -3494,7 +3546,8 @@ Coverage:
 Behaviour: arguments `thread_id`, `message`, `delivery` (`queue`, default, or
 `interrupt`) and `request_id`. The target must be the caller's parent or a
 thread started, directly or not, from the caller; otherwise ``thread `ID` is not
-a thread started from this thread or its parent``. When the caller's session has
+a thread started from this thread or its parent``. A side chat and its parent
+cannot message each other (`thread.side-chat`). When the caller's session has
 a mode option, a target with more access fails with ``thread `ID` has mode
 `MODE`, above this session's mode `CEILING` ``: its chosen mode, or the one its
 running session has since switched to, ranks above the caller's
@@ -3893,9 +3946,9 @@ Behaviour:
   second commit while one is in progress fails with ``thread `ID` already has
   a commit in progress``; a worktree that is not ready fails with ``thread
   `ID` has no ready worktree``. The commit runs after the thread's current
-  turn, also one the agent started on its own. While a delegated task works in
-  the same checkout it fails with ``thread `ID` shares its worktree with a
-  queued or running run``. Until the commit is made, no run starts in that
+  turn, also one the agent started on its own. While a delegated task or a
+  side chat works in the same checkout it fails with ``thread `ID` shares its
+  worktree with a queued or running run``. Until the commit is made, no run starts in that
   checkout; one queued meanwhile, there or in a task that shares it, waits.
 - Before it writes the message and again before it commits, the effect reads
   the branch the worktree is on. With `branch` it fails unless that is the one:
@@ -4974,10 +5027,11 @@ Behaviour:
 
 - Typing `/` at the start of the composer lists the session's slash commands
   matching the text up to the first space (`slash-menu`, rows `slash-N`); with
-  none, `No matching command.` In a thread with messages `/clear` (`Start a
-  fresh session; earlier messages stay visible`) comes first, for every harness
-  and before a session exists, in place of the harness's own
-  (`app.composer.fresh`).
+  none, `No matching command.` In a thread with messages `/side` (`Ask a side
+  question in a new side chat`), `/btw` (`Same as /side`, `app.side-chat`) and
+  `/clear` (`Start a fresh session; earlier messages stay visible`,
+  `app.composer.fresh`) come first, for every harness and before a session
+  exists, in place of the harness's own.
 - Typing `@` starts a file mention: the app fetches `project.files` for the
   thread (or project) once per mention, so files added since the last one
   are listed, and lists up to 50 matches, showing `Searching
@@ -4992,8 +5046,8 @@ Verify: `--scene slash`; or UI script: type `@`, wait, Tab; read `composer`.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again; one
-  `/clear`)
+- `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again;
+  mikage's own commands first, one `/clear`)
 - `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
 - `crates/mikage-ui/src/view.rs::slash_files_refused`
 
@@ -5898,7 +5952,8 @@ from here?`) over a scrim. `rewind-cancel`, the scrim and Escape close it, and
 it closes by itself when the turn is rewound elsewhere.
 `rewind-keep` (`Revert and keep changes`) rewinds the thread to before the
 run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
-when the run has a checkpoint and the thread has its own worktree) also restores
+when the run has a checkpoint and the thread has its own worktree that no side
+chat may have changed, `thread.side-chat`) also restores
 the worktree; either puts the
 run's prompt and attachments in the composer, above any draft already there,
 and focuses it. While the thread has a queued or
@@ -5937,6 +5992,44 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::fork` (the button on a run with only tool
   calls)
 - the lineage rows: none (scenes only)
+
+**`app.side-chat`** Ask a side question beside a thread.
+
+Behaviour:
+
+- Sending `/side QUESTION` or `/btw QUESTION`, in any case, in a started thread
+  sends `start-side-chat` (`thread.side-chat`) with the question and the
+  composer's attachments, empties the composer and opens `side-chat` on the
+  right when the server answers. The keyboard stays in the main composer.
+  Without a question the pane opens with `side-composer` focused. When it fails,
+  the banner reads `Could not start a side chat: ERROR` and the text comes back.
+- The pane takes the right panel's place, width and `inspector-resize` edge (a
+  sheet over the thread in a narrow window). It shows the side chat's own
+  transcript (`side-transcript`, or `side-chat-empty` before the first message),
+  with its approvals, questions, queued messages and `Stop`, and a text-only
+  composer whose `side-send` works like `send` (`app.composer.queue`). `/side`
+  sent there starts another side chat of the same thread.
+- `side-chat-open` (`Open in main view`) selects the side chat. `close-side-chat`,
+  or Escape in the pane when there is no queued message being edited and no run
+  to stop, closes the pane, keeps the thread, and shows the diff panel again if
+  it was open. `toggle-panel` and opening a diff replace the pane with the diff
+  panel.
+- The app remembers each thread's pane until it quits. A side chat shown in the
+  pane is marked read (`app.unread`).
+- In the sidebar a side chat nests under its parent (`app.sidebar`). Its header
+  in the main view has `open-parent` (`Open parent thread`), and its transcript
+  shows only its own runs. The browser demo answers side chats in memory.
+
+Verify: `--scene side-chat`, `--scene side-chat-main`; UI script: send `wait`,
+then `/side echo`; `side-chat` shows the answer while `run-ID/working` still
+shows in the thread.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::side_chat` (started, failed, focused without a
+  question, sent from the pane, replaced, closed, opened and back)
+- `crates/mikage-ui/src/view.rs::side_chat_escape`
+- `crates/mikage-ui/src/demo/stage.rs::side_chat`
 
 **`app.details`** Show thread details.
 
@@ -6247,8 +6340,8 @@ Behaviour:
 - While the window is not focused, live events post a system notification titled
   with the thread's title: `Needs approval: TITLE` for an approval in any
   thread; the first non-blank line of the answer (up to 140 characters, or
-  `Finished`) when a root thread's run completes, but not when it was cancelled;
-  `Failed: MESSAGE` when a root thread's run fails and `Usage limit reached:
+  `Finished`) when the run of a root thread or a side chat completes, but not
+  when it was cancelled; `Failed: MESSAGE` when such a run fails and `Usage limit reached:
   MESSAGE` when it hits a usage limit. Clicking a notification
   selects its thread.
 - The dock badge shows the number of threads with a pending approval, and clears
