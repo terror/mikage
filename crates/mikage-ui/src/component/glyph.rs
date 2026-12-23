@@ -234,6 +234,12 @@ pub(crate) static KEYBOARD: Icon = Icon {
   body: r#"<rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 8H6.01M10 8H10.01M14 8H14.01M18 8H18.01M8 12H8.01M12 12H12.01M16 12H16.01M7 16H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static LINK: Icon = Icon {
+  name: "mikage-link",
+  view: 24.0,
+  body: r#"<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static LOCK: Icon = Icon {
   name: "mikage-lock",
   view: 24.0,

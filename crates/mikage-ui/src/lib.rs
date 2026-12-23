@@ -80,6 +80,7 @@ use {
     launch::Launch,
     layer::Layer,
     limit::Limit,
+    linked::Linked,
     listing::Listing,
     location::Location,
     mcp_form::McpForm,
@@ -191,17 +192,17 @@ use {
     Command, CommitPhase, CommitState, CompactionState, ConfigOption,
     ConfigValue, ContextWindow, Cost, DiffOptions, DiffScope, Event,
     FileChange, FileContents, FileDiff, HarnessInfo, HarnessName, Item, Job,
-    JobKind, Keep, Machine, McpName, McpServerInfo, McpTransport, Notification,
-    Origin, Placement, PlanEntry, PlanStatus, Probe, ProbeStatus, Progress,
-    Project, ProjectId, PromptText, Publish, PullRequest, PullRequestState,
-    PullRequestStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Record,
-    Reduction, Response, ResumeWhen, Retry, RetryState, ReviewCommentId,
-    ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
-    SettingKey, SettingValue, SetupStage, Skew, SlashCommand, StageKind,
-    StageStatus, StopReason, Support, SyncKind, Tail, Task, TaskId,
-    TaskOutcome, Thread, ThreadId, ThreadState, Timestamp, Tokens,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Transport,
-    Update, Upstream, Usage, UsageLimit, UsageTotal, WorktreeStage,
+    JobKind, Keep, Link, LinkedPrompt, Machine, McpName, McpServerInfo,
+    McpTransport, Notification, Origin, Placement, PlanEntry, PlanStatus,
+    Probe, ProbeStatus, Progress, Project, ProjectId, PromptText, Publish,
+    PullRequest, PullRequestState, PullRequestStatus, Quota, QuotaMeter,
+    QuotaPool, QuotaState, Record, Reduction, Response, ResumeWhen, Retry,
+    RetryState, ReviewCommentId, ReviewDecision, Run, RunId, RunState,
+    Schedule, SendMode, SessionId, SettingKey, SettingValue, SetupStage, Skew,
+    SlashCommand, StageKind, StageStatus, StopReason, Support, SyncKind, Tail,
+    Task, TaskId, TaskOutcome, Thread, ThreadId, ThreadState, Timestamp,
+    Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
+    Transport, Update, Upstream, Usage, UsageLimit, UsageTotal, WorktreeStage,
     WorktreeState,
   },
   rune::{
@@ -375,6 +376,7 @@ mod lane;
 mod launch;
 mod layer;
 mod limit;
+mod linked;
 mod listing;
 mod location;
 mod logo;
@@ -500,6 +502,7 @@ pub fn run() {
   })
   .on_key_capture(view::key)
   .on_modifiers(State::hold)
+  .on_open_url(State::open_link)
   .settle_ready(Duration::from_secs(5), |s: &State| s.thumbnails.settled())
   .on_ready(|_| {
     if let Err(error) = rune::set_app_icon(ICON) {

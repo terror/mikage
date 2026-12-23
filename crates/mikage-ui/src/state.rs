@@ -61,6 +61,8 @@ pub(crate) struct State {
   pub(crate) keymap_problems: Vec<String>,
   pub(crate) keymap_saved: Option<(Utf8PathBuf, Keymap)>,
   pub(crate) launched: i64,
+  pub(crate) link: Option<Link>,
+  pub(crate) linked: Option<Linked>,
   pub(crate) machine: Option<Machine>,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) menu: Option<(AppHandle<State>, MenuBar)>,
@@ -1354,6 +1356,56 @@ impl State {
       .max();
 
     self.select(next.map_or(Selection::Project(project), Selection::Thread));
+  }
+
+  fn deliver_link(&mut self) -> bool {
+    if !matches!(self.connection, Connection::Live(_)) {
+      return false;
+    }
+
+    let Some(link) = self.link.take() else {
+      return false;
+    };
+
+    let selection = match &link {
+      Link::New {
+        project: Some(name),
+        ..
+      } => self
+        .projects()
+        .into_iter()
+        .find(|project| self.model.projects()[project].name == *name)
+        .map(Selection::Project)
+        .ok_or_else(|| format!("mikage has no project named `{name}`")),
+      Link::New { project: None, .. } => {
+        Ok(self.project().map_or(Selection::None, Selection::Project))
+      }
+      Link::Thread(thread) => self
+        .model
+        .threads()
+        .contains_key(thread)
+        .then_some(Selection::Thread(*thread))
+        .ok_or_else(|| format!("mikage has no thread `{thread}`")),
+    };
+
+    match selection {
+      Ok(selection) => {
+        self.modal = None;
+        self.palette = None;
+
+        self.select(selection);
+
+        if let Link::New { prompt, .. } = link {
+          self.place_prompt(prompt);
+        }
+
+        true
+      }
+      Err(error) => {
+        self.error = Some(Self::unopened(error));
+        false
+      }
+    }
   }
 
   pub(crate) fn dequeue(&mut self, run: RunId) {
@@ -2677,6 +2729,8 @@ impl State {
       keymap_problems: Vec::new(),
       keymap_saved: None,
       launched: 0,
+      link: None,
+      linked: None,
       machine: None,
       #[cfg(not(target_arch = "wasm32"))]
       menu: None,
@@ -2942,6 +2996,24 @@ impl State {
     }
 
     tx.focus_when_shown("find", false);
+  }
+
+  pub(crate) fn open_link(&mut self, url: &str, tx: &mut Tx) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some((handle, _)) = &self.menu {
+      handle.focus();
+    }
+
+    match url.parse::<Link>() {
+      Ok(link) => {
+        self.link = Some(link);
+
+        if self.deliver_link() {
+          tx.focus_when_shown("composer", false);
+        }
+      }
+      Err(error) => self.error = Some(Self::unopened(error)),
+    }
   }
 
   pub(crate) fn open_palette(&mut self, page: Option<Page>, tx: &mut Tx) {
@@ -3282,6 +3354,19 @@ impl State {
     {
       self.undo = Some((Undo::Unpinned(vec![thread]), unix_ms()));
     }
+  }
+
+  fn place_prompt(&mut self, prompt: LinkedPrompt) {
+    let draft = self.composed_mut();
+
+    self.linked =
+      Some(if draft.has_message() && draft.text.text != prompt.text() {
+        Linked::Waiting(prompt)
+      } else {
+        draft.text = TextEdit::new(prompt.text());
+
+        Linked::Placed(prompt.hidden())
+      });
   }
 
   pub(crate) fn placement(&self, project: ProjectId) -> Placement {
@@ -3776,6 +3861,8 @@ impl State {
         if self.preferences.inspector == Visibility::Shown {
           self.refresh();
         }
+
+        self.deliver_link();
       }
       Message::Created { draft, thread } => {
         if self.draft_key() == draft {
@@ -4326,6 +4413,14 @@ impl State {
 
   pub(crate) fn reopen(&mut self, thread: ThreadId) {
     self.run(Command::ReopenThread { thread });
+  }
+
+  pub(crate) fn replace_draft(&mut self) {
+    if let Some(Linked::Waiting(prompt)) = self.linked.take() {
+      self.drafts.remove(&self.draft_key());
+
+      self.place_prompt(prompt);
+    }
   }
 
   fn reply(&mut self, command: Command, result: Result<Response, String>) {
@@ -5292,6 +5387,7 @@ impl State {
     self.find = None;
     self.cursor = None;
     self.popover = None;
+    self.linked = None;
     self.context_hint.reset();
 
     if self.composed().is_empty() {
@@ -6127,6 +6223,10 @@ impl State {
       .as_ref()
       .filter(|(_, at)| now - at < Undo::DURATION)
       .map(|(undo, _)| undo)
+  }
+
+  fn unopened(error: impl Display) -> String {
+    format!("Could not open the link: {error}")
   }
 
   pub(crate) fn unready(&self, harness: &HarnessName) -> Option<&Probe> {

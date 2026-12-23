@@ -11,6 +11,7 @@ pub(crate) enum Action {
   ArchiveThread,
   CancelSetup,
   CopyBranch,
+  CopyLink,
   CopyPath,
   CopyThread,
   CopyThreadId,
@@ -52,7 +53,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 46] = [
+  pub(crate) const ALL: [Self; 47] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -65,6 +66,7 @@ impl Action {
     Self::NextTurn,
     Self::ForkThread,
     Self::CopyThread,
+    Self::CopyLink,
     Self::RenameThread,
     Self::PinThread,
     Self::SettleThread,
@@ -117,6 +119,7 @@ impl Action {
         s.run(Command::CancelWorktree { thread: thread? });
       }
       Self::CopyBranch
+      | Self::CopyLink
       | Self::CopyPath
       | Self::CopyThread
       | Self::CopyThreadId => tx.copy(self.clip(thread, s)?),
@@ -245,7 +248,8 @@ impl Action {
         data.is_some_and(|thread| thread.worktree_state.pending())
       }
       Self::CopyBranch => data.is_some_and(|thread| thread.branch.is_some()),
-      Self::CopyPath
+      Self::CopyLink
+      | Self::CopyPath
       | Self::CopyThread
       | Self::CopyThreadId
       | Self::FindInThread
@@ -291,6 +295,7 @@ impl Action {
 
     match self {
       Self::CopyBranch => data?.branch.clone(),
+      Self::CopyLink => Some(Link::Thread(thread).to_string()),
       Self::CopyPath => Some(data?.worktree.to_string()),
       Self::CopyThread => Some(s.markdown(thread)),
       Self::CopyThreadId => Some(thread.to_string()),
@@ -312,6 +317,7 @@ impl Action {
       Self::ArchiveThread => "archive-thread",
       Self::CancelSetup => "cancel-worktree-setup",
       Self::CopyBranch => "copy-branch",
+      Self::CopyLink => "copy-link",
       Self::CopyPath => "copy-path",
       Self::CopyThread => "copy-thread",
       Self::CopyThreadId => "copy-thread-id",
@@ -369,9 +375,10 @@ impl Action {
       | Self::CopyBranch
       | Self::CopyPath
       | Self::CopyThreadId => None,
-      Self::CopyThread | Self::OpenEditor | Self::Page(Page::CopyOther) => {
-        Some((Menu::Thread, 3))
-      }
+      Self::CopyLink
+      | Self::CopyThread
+      | Self::OpenEditor
+      | Self::Page(Page::CopyOther) => Some((Menu::Thread, 3)),
       Self::FindInThread
       | Self::NextTurn
       | Self::Page(Page::Files)
@@ -479,6 +486,9 @@ impl Action {
       }
       Self::CopyBranch => {
         ActionSpec::new(Area::Threads, &glyph::BRANCH, "Branch")
+      }
+      Self::CopyLink => {
+        ActionSpec::new(Area::Threads, &glyph::LINK, "Copy link")
       }
       Self::CopyPath => ActionSpec::new(Area::Threads, &glyph::FOLDER, "Path"),
       Self::CopyThread => {
@@ -714,6 +724,11 @@ mod tests {
       Some("/data/worktrees/port-sidebar-to-splitview"),
     );
     case(&state, Action::CopyThreadId, Some(&thread.to_string()));
+    case(
+      &state,
+      Action::CopyLink,
+      Some(&format!("mikage://threads/{thread}")),
+    );
     case(&state, Action::ToggleSidebar, None);
   }
 

@@ -225,7 +225,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
-`find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
+`find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `linked-draft`, `linked-prompt`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `mcp-server-add`, `mcp-server-edit`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `setup`, `setup-failed`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
@@ -5454,7 +5454,7 @@ Coverage:
 Behaviour: secondary-clicking a row opens `Pin` / `Unpin` (⇧⌘P) for open
 threads, `Settle` (⇧⌘S) for open threads or `Un-settle` (⇧⌘S,
 `app.sidebar.settle`) for settled ones, and `Mark unread` (`app.unread`) on a
-thread whose answer has been read, then `Rename…`, then `Copy other` with `Thread ID`,
+thread whose answer has been read, then `Rename…`, then `Copy link` (`app.links`) and `Copy other` with `Thread ID`,
 `Branch` (when the thread has one) and `Path`. Clicking the breadcrumb title
 (`crumb-title`, which shows a chevron on hover) opens the same menu worded `Pin
 thread`, `Settle thread` or `Un-settle thread` and `Rename thread`, with `Mark unread`
@@ -5465,7 +5465,7 @@ from last response` (`app.fork`), disabled until a run has finished.
 
 Verify: UI script: secondary-click `thread-ID` or tap `crumb-title`, then
 `menu-pick` an id (`find`, `branch-off`, `fork`, `pin`, `settle`, `unsettle`, `unread`, `rename`,
-`thread-id`, `branch` or `path`).
+`link`, `thread-id`, `branch` or `path`).
 
 Coverage:
 
@@ -6155,7 +6155,7 @@ Behaviour:
   (`app.transcript.setup`), `Find in
   thread` (⌘F, `app.find`), `Go to file` (⌘P, `app.file`), `Previous turn` and `Next turn` (`app.minimap`),
   `Fork from last response` (`app.fork`), `Copy thread`
-  (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
+  (⇧⌘C, with the title beside it), `Copy link` (`app.links`), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Mark unread` (`app.unread`), `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open inbox` (⌘I), `Open scheduled tasks`, `Open
@@ -6253,7 +6253,7 @@ Behaviour:
   (⌘R), `Fork from last response`; `Find in thread` (⌘F), `Previous turn`,
   `Next turn`; `Rename thread` (F2), `Pin thread` (⇧⌘P), `Settle thread`
   (⇧⌘S), `Snooze thread`,
-  `Wake thread`, `Mark unread`; `Copy thread` (⇧⌘C), `Copy other` (a submenu: `Thread ID`,
+  `Wake thread`, `Mark unread`; `Copy thread` (⇧⌘C), `Copy link`, `Copy other` (a submenu: `Thread ID`,
   `Branch`, `Path`), `Open in EDITOR`; `Archive thread`, `Delete thread`.
 - `Window` is Rune's: Minimize (⌘M), Zoom, Close (⌘W) and Bring All to Front.
   Close goes to the app as a key first, so ⌘W closes the terminal tab while
@@ -6831,6 +6831,45 @@ Verify: unit.
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::markdown`
+
+**`app.links`** Open a thread or a prefilled prompt from a link.
+
+Behaviour: the app bundle registers the `mikage` URL scheme
+(`CFBundleURLTypes` in `crates/mikage-desktop/assets/Info.plist`; `bin/app`
+gives the development bundle `mikage-dev`, and both builds read either). macOS
+hands a link to the running app, or starts the app and hands it over; the app
+comes forward and holds the link until it is connected.
+
+- `mikage://threads/ID` opens that thread. `Copy link`, in the thread menus
+  (`app.thread-menu`), the palette (`app.palette`) and the menu bar
+  (`app.menu`), copies it.
+- `mikage://new?prompt=TEXT` opens the new-thread page (`app.hero`) of the
+  current project with the prompt in the composer, and `&project=NAME` names
+  another project mikage already has. The `linked` notice says `Prompt added
+  from a link. Read it before you send.` until `linked-dismiss`. A draft that
+  is already there stays: the notice asks `This thread already has a draft.
+  Replace it with the linked prompt?` with `linked-dismiss` (`Keep draft`) and
+  `linked-replace` (`Replace draft`).
+- A prompt is at most 8,000 characters, percent-encoded UTF-8 with `+` for a
+  space. Line endings become `\n`, and characters that do not show (controls,
+  zero-width and bidirectional marks, tags, a joiner outside an emoji) are
+  removed; the notice then says how many and that the prompt may be malicious.
+  A prompt of only such characters is refused.
+- A link never sends a message, starts a run, adds a project or changes a
+  setting. Other parameters are ignored. A link that is not one of these two,
+  names a thread or project mikage does not have, or does not parse is dropped
+  with `Could not open the link: REASON` in the notice (`app.connect`).
+
+Verify: `--scene linked-prompt`, `--scene linked-draft`; UI script: a step
+`{"t": 1, "open_url": "mikage://new?prompt=foo"}` delivers a link as macOS
+does, then read `linked` and `composer` in the tree.
+
+Coverage:
+
+- `crates/mikage-protocol/src/link.rs::from_str`
+- `crates/mikage-protocol/src/linked_prompt.rs::from_str`
+- `crates/mikage-ui/src/view.rs::links`
+- `crates/mikage-ui/src/action.rs::clip` (`Copy link`)
 
 **`app.retry`** Retry a failed or stopped run.
 

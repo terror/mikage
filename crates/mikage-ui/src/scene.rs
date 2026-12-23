@@ -192,6 +192,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("keybindings", |s| detached(s, keybindings)),
   ("launcher", |s| detached(s, launcher)),
   ("limited", |s| detached(s, limited)),
+  ("linked-draft", |s| detached(s, linked_draft)),
+  ("linked-prompt", |s| detached(s, linked_prompt)),
   ("loading", |s| detached(s, loading)),
   ("machine", |s| detached(s, machine)),
   ("mcp-server-add", |s| detached(s, mcp_server_add)),
@@ -1400,6 +1402,25 @@ pub(crate) fn limited(s: &mut State) {
   apply(s, &Event::QueuePaused { thread });
 
   s.select(Selection::Thread(thread));
+}
+
+pub(crate) fn linked_draft(s: &mut State) {
+  hero(s);
+
+  s.composed_mut().text = TextEdit::new("Keep the old names as aliases.");
+
+  s.linked = Some(Linked::Waiting(
+    "Write release notes for the next version".parse().unwrap(),
+  ));
+}
+
+pub(crate) fn linked_prompt(s: &mut State) {
+  hero(s);
+
+  s.composed_mut().text =
+    TextEdit::new("Write release notes for the next version");
+
+  s.linked = Some(Linked::Placed(2));
 }
 
 pub(crate) fn loading(s: &mut State) {

@@ -3,6 +3,7 @@ use super::*;
 pub(crate) fn banner(s: &State, theme: &Theme) -> Option<El> {
   let pills = notice(s, theme)
     .into_iter()
+    .chain(linked(s, theme))
     .chain(clones::clones(s, theme))
     .collect::<Vec<El>>();
 
@@ -28,6 +29,39 @@ pub(crate) fn breathing(theme: &Theme) -> El {
       motion::BREATHE_LOW,
       1.0,
     ))
+}
+
+fn linked(s: &State, theme: &Theme) -> Option<El> {
+  let linked = s.linked.as_ref()?;
+
+  let dismiss = |label: &'static str| {
+    Button::new("linked-dismiss", label)
+      .size(ButtonSize::Sm)
+      .build(theme)
+      .on_press(|s: &mut State| s.linked = None)
+  };
+
+  let actions = match linked {
+    Linked::Placed(_) => dismiss("Dismiss"),
+    Linked::Waiting(_) => row()
+      .gap(space::SPACE_1_5)
+      .child(dismiss("Keep draft"))
+      .child(
+        Button::new("linked-replace", "Replace draft")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Primary)
+          .build(theme)
+          .on_press(State::replace_draft),
+      ),
+  };
+
+  Some(pill(
+    theme,
+    "linked",
+    icon(&glyph::LINK, 14.0).color(theme.palette.ink_secondary),
+    linked.text(),
+    actions,
+  ))
 }
 
 fn notice(s: &State, theme: &Theme) -> Option<El> {
