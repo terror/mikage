@@ -17,7 +17,7 @@ pub(crate) enum Subcommand {
   Automation(automation::Automations),
   #[command(
     about = "Remove worktrees that the cleanup rules match and print what \
-             happened"
+             happened, or list the old logs the next sweep removes"
   )]
   Cleanup(cleanup::Cleanup),
   #[command(about = "Read and change settings", name = "config")]

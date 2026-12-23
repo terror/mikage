@@ -62,6 +62,17 @@ impl SettingKind {
         risk: Risk::Ask,
         scopes: &[ScopeKind::Global, ScopeKind::Project],
       },
+      Self::DeleteLogs => &Definition {
+        default: Some("30"),
+        description: "Delete an agent session's logs this many days after it \
+          ends. Current logs are kept.",
+        key: "logs.delete-old",
+        kind: Kind::Days,
+        label: "Delete old logs",
+        pane: Pane::General,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global],
+      },
       Self::DeleteMerged => &Definition {
         default: Some("false"),
         description: "Remove worktrees and their branches once the branch's \

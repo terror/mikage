@@ -17,7 +17,7 @@ use {
     worktree_path::WorktreePath, worktrees::Worktrees,
   },
   camino::{Utf8Component, Utf8Path, Utf8PathBuf},
-  chrono::Local,
+  chrono::{DateTime, Local, Utc},
   mikage_prompts::{Continuation, Template},
   mikage_protocol::{
     Access, AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind,
@@ -50,7 +50,7 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     mem,
     ops::Range,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -81,8 +81,8 @@ pub use self::{
 
 pub use self::{
   delegation::Delegation, error::Error, failure::Failure, notice::Notice,
-  orchestrator::Orchestrator, reply::Reply, subscription::Subscription,
-  timing::Timing, tool_server::ToolServer,
+  old_log::OldLog, orchestrator::Orchestrator, reply::Reply,
+  subscription::Subscription, timing::Timing, tool_server::ToolServer,
 };
 
 #[cfg(any(test, feature = "fixture"))]
@@ -118,6 +118,7 @@ mod live;
 mod log;
 mod monitor;
 mod notice;
+mod old_log;
 mod orchestrator;
 mod owed;
 mod owned;

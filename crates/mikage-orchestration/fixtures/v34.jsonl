@@ -153,6 +153,7 @@
 {"type":"setting-changed","key":"harness.foo.option.bar","scope":"project:00000000-0000-0000-0000-000000000001"}
 {"type":"setting-changed","key":"harness.reprobe","scope":"global","value":1}
 {"type":"setting-changed","key":"harness.reprobe","scope":"global"}
+{"type":"setting-changed","key":"logs.delete-old","scope":"global","value":1}
 {"type":"setting-changed","key":"agents.keep-awake","scope":"global","value":false}
 {"type":"setting-changed","key":"text.suggestions","scope":"global","value":false}
 {"type":"setting-changed","key":"text.summaries","scope":"global","value":true}

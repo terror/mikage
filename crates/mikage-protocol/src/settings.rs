@@ -76,6 +76,14 @@ impl Settings {
       .collect()
   }
 
+  #[must_use]
+  pub fn delete_logs(&self) -> Option<u64> {
+    self
+      .resolve(Scope::Global, &SettingKey::DeleteLogs)?
+      .value
+      .integer()
+  }
+
   fn enabled(&self, project: Option<ProjectId>, key: &SettingKey) -> bool {
     self
       .resolve(project.into(), key)
@@ -173,6 +181,7 @@ impl Settings {
           | SettingKey::BranchPrefix
           | SettingKey::Cleanup
           | SettingKey::DeleteInactive
+          | SettingKey::DeleteLogs
           | SettingKey::DeleteMerged
           | SettingKey::DeleteUnchanged
           | SettingKey::Enabled { .. }

@@ -35,17 +35,17 @@ Summary
 | [Providers](#providers) | 13 | 50 | 19 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
-| [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
-| [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 147 | 319 | 433 | 26 | 35 | 960 |
+| [Settings](#settings) | 8 | 31 | 73 | 8 | 0 | 120 |
+| [Platform](#platform) | 10 | 23 | 48 | 10 | 15 | 106 |
+| **Total** | 148 | 320 | 431 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 77 | 197 | 104 | 9 | 3 | 390 |
-| common | 55 | 113 | 209 | 9 | 10 | 396 |
-| niche | 15 | 9 | 120 | 8 | 22 | 174 |
+| common | 55 | 114 | 208 | 9 | 10 | 396 |
+| niche | 16 | 9 | 119 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -1176,8 +1176,8 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `different` **Continue threads after restarts** (common). After a restart running runs fail with `server restarted` and sessions end, by design (AGENTS.md invariant 5, `server.recover`); queued runs stay queued. mikage does not resume interrupted turns.
 - `missing` **Background activity** (niche). Probes run once at startup and after a non-ready session; no power policy.
 - `done` **Keep awake while agents work** (common). The switch in Settings › General › Maintenance, `agents.keep-awake` (default on), also reached by `mikage config` and `configure_settings` (`server.keep-awake`, `app.settings`).
-- `missing` **Artifacts and logs retention** (niche). Session logs in `DIR/logs` are never deleted (`server.logs`).
-- `partial` **Cleanup now** (niche). Worktree cleanup has Delete now (`app.settings.worktrees`) and `mikage cleanup` (`cli.cleanup`); storage (logs) has none.
+- `done` **Artifacts and logs retention** (niche). `Delete old logs` in Settings › General › Maintenance, Off or 1 to 3650 days (`logs.delete-old`, 30 at first where the reference starts Off), deletes the logs of sessions that ended that long ago (`server.logs`, `app.settings`). mikage keeps no browser artifacts to delete.
+- `partial` **Cleanup now** (niche). Worktree cleanup has Delete now (`app.settings.worktrees`) and `mikage cleanup` (`cli.cleanup`). Old logs go when `serve` starts and once a day, and `mikage cleanup --logs` lists what would go (`server.logs`). Missing: Delete now and a Last run report for logs.
 - `partial` **Diagnostics** (common). Per-session agent stderr in `DIR/logs/SESSION.log` and server stderr in `DIR/serve.log` (`server.logs`); failures appear in the banner (`app.errors`). Missing: a Diagnostics page with resource monitor, process table, live logs, recent failures and trace export.
 
 ### Labs
@@ -1242,11 +1242,11 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Persistence and migrations
 
-- `done` **Data directory layout** (core). `--data DIR` (default platform data dir + `mikage`, src/arguments.rs) holds `mikage.redb`, `token`, `secrets.json`, `logs/SESSION.log`, `worktrees/ID` (orchestrator.rs), `serve.log` (`server.serve`, `server.logs`) and the app's `drafts.json` (`app.composer.draft`) and `attachments/ID` (pasted images and large pastes, `app.composer.attach`). App settings live apart in `MIKAGE_CONFIG` (`app.settings`). Not present: a pid/address file, a CLI env var.
+- `done` **Data directory layout** (core). `--data DIR` (default platform data dir + `mikage`, src/arguments.rs) holds `mikage.redb`, `token`, `secrets.json`, `logs/SESSION.log`, `worktrees/ID` (orchestrator.rs), `serve.log` and its last rotation `serve.log.1` (`server.serve`, `server.logs`) and the app's `drafts.json` (`app.composer.draft`) and `attachments/ID` (pasted images and large pastes, `app.composer.attach`). App settings live apart in `MIKAGE_CONFIG` (`app.settings`). Not present: a pid/address file, a CLI env var.
 - `done` **Event store with command receipts** (core). One redb file. AGENTS.md Invariant 1; `server.receipts` (orchestrator.rs `receipts`, store.rs `receipt`), `storage.integrity`.
 - `done` **Numbered forward migrations** (core). `migrations::MIGRATIONS` (crates/mikage-storage/src/migrations.rs) run in the write transaction that opens the database (store.rs); a newer version is refused with ``database `PATH` has schema version `N`, but this mikage reads up to `M`: upgrade mikage`` and the app banner shows it (`storage.integrity`, `app.connect`); a fixture of the current version's shapes guards them. Not present: a backup before migrating. Not present: progress reporting for long migrations.
 - `n/a` **V1 to V2 database migration** (niche). A one-off split of the reference's own database; mikage migrates its one database in place (`storage.integrity`).
-- `missing` **Storage cleanup rules** (common). `logs/SESSION.log`, `logs/SESSION.ts`, and the append-only `serve.log` grow forever; no rule, no Delete now.
+- `partial` **Storage cleanup rules** (common). `logs.delete-old` (default 30 days, `off` for never) deletes `logs/SESSION.log` and `logs/SESSION.ts` of sessions that ended that long ago, never a running session's, when `serve` starts and once a day; the last 10 MiB of a `serve.log` over that size move to `serve.log.1` (`server.logs`, `Orchestrator::tidy`). `mikage cleanup --logs` lists what would go (`cli.cleanup`). Missing: Delete now and Last run for logs. The database is not compacted.
 - `missing` **Reclaim database space** (common). No redb compaction; no free-page accounting.
 - `missing` **`<cli> doctor` repair** (common). No such command.
 - `partial` **settings.json hot reload** (common). Server configuration is settings in the log, applied as each change commits (`settings.configure`, `server.harness-config`); the app's `settings.json` is read at launch and a bad file shows ``failed to parse settings `PATH` `` (`app.settings`). Missing: a server settings file, reload on save, running on defaults while invalid.

@@ -28,7 +28,7 @@ impl Orchestrator {
 
   const HEAD: &str = "HEAD";
 
-  const LOGS: &str = "logs";
+  pub(crate) const LOGS: &str = "logs";
 
   const MAX_CHILDREN: usize = 4;
 
@@ -38,6 +38,10 @@ impl Orchestrator {
     "missed a scheduled run because the server was not running at that time";
 
   const SCRATCH: &str = "scratch";
+
+  const SERVE_LOG: &str = "serve.log";
+
+  const SERVE_LOG_LIMIT: u64 = 10 << 20;
 
   const SUGGESTION_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -3190,6 +3194,31 @@ impl Orchestrator {
     }
   }
 
+  fn rotate(path: &Utf8Path, limit: u64) -> io::Result<bool> {
+    let mut log =
+      match std::fs::File::options().read(true).write(true).open(path) {
+        Ok(log) => log,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+          return Ok(false);
+        }
+        Err(error) => return Err(error),
+      };
+
+    let len = log.metadata()?.len();
+
+    if len <= limit {
+      return Ok(false);
+    }
+
+    log.seek(SeekFrom::Start(len - limit))?;
+
+    io::copy(&mut log, &mut std::fs::File::create(format!("{path}.1"))?)?;
+
+    log.set_len(0)?;
+
+    Ok(true)
+  }
+
   fn run_automation(
     &self,
     command: CommandId,
@@ -3315,6 +3344,10 @@ impl Orchestrator {
     self.keep(self.clone().sweep());
 
     self.keep(self.clone().sync_pull_requests());
+
+    self.tidy(Timestamp::now());
+
+    self.keep(self.clone().tidy_daily());
   }
 
   fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
@@ -4568,6 +4601,44 @@ impl Orchestrator {
           ErrorChain(&error)
         );
       }
+    }
+  }
+
+  fn tidy(&self, now: Timestamp) {
+    let old = OldLog::find(&self.log().read(), &self.0.data, now);
+
+    match old {
+      Ok(old) => {
+        for log in old {
+          if let Err(error) = std::fs::remove_file(&log.path) {
+            eprintln!("error: failed to remove `{}`: {error}", log.path);
+          }
+        }
+      }
+      Err(error) => {
+        eprintln!("error: failed to find old logs: {}", ErrorChain(&error));
+      }
+    }
+
+    let path = self.0.data.join(Self::SERVE_LOG);
+
+    if let Err(error) = Self::rotate(&path, Self::SERVE_LOG_LIMIT) {
+      eprintln!("error: failed to rotate `{path}`: {error}");
+    }
+  }
+
+  async fn tidy_daily(self) {
+    let period = self.0.timing.logs;
+
+    let mut interval =
+      tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    loop {
+      interval.tick().await;
+
+      self.tidy(Timestamp::now());
     }
   }
 
@@ -12070,6 +12141,120 @@ mod tests {
     thread.becomes(WorktreeState::Ready).await;
 
     assert_eq!(stages(), expected(StageStatus::Done));
+  }
+
+  #[tokio::test]
+  async fn logs() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let harness = "foo".parse::<HarnessName>().unwrap();
+
+    let start = async || {
+      orchestrator
+        .start_session(fixture.thread().await, &harness)
+        .await
+        .unwrap()
+    };
+
+    let (running, ended) = (start().await, start().await);
+
+    orchestrator.end_session(ended).await.unwrap();
+
+    let unknown = SessionId::generate();
+
+    let directory = fixture.data.join("logs");
+
+    let path = |name: &str| directory.join(name);
+
+    let names = [
+      format!("{running}.log"),
+      format!("{ended}.log"),
+      format!("{ended}.ts"),
+      format!("{unknown}.log"),
+      "foo.log".into(),
+    ];
+
+    for name in &names {
+      std::fs::write(path(name), "foo").unwrap();
+    }
+
+    for name in &names[..3] {
+      std::fs::File::options()
+        .write(true)
+        .open(path(name))
+        .unwrap()
+        .set_modified(SystemTime::UNIX_EPOCH)
+        .unwrap();
+    }
+
+    let found = |days: u64| {
+      OldLog::find(
+        &orchestrator.log().read(),
+        &fixture.data,
+        Timestamp::now() + Duration::from_hours(days * 24),
+      )
+      .unwrap()
+    };
+
+    let mut old = names[1..4]
+      .iter()
+      .map(|name| OldLog {
+        bytes: 3,
+        path: path(name),
+      })
+      .collect::<Vec<OldLog>>();
+
+    old.sort_by(|a, b| a.path.cmp(&b.path));
+
+    assert_eq!(found(29), []);
+
+    assert_eq!(found(31), old);
+
+    let set = |value: SettingValue| {
+      orchestrator
+        .log()
+        .append(Event::SettingChanged {
+          key: SettingKey::DeleteLogs,
+          scope: Scope::Global,
+          value: Some(value),
+        })
+        .unwrap();
+    };
+
+    set("off".into());
+
+    assert_eq!(found(31), []);
+
+    set(SettingValue::Integer(1));
+
+    orchestrator.tidy(Timestamp::now() + Duration::from_hours(2 * 24));
+
+    let mut left = directory
+      .read_dir_utf8()
+      .unwrap()
+      .map(|entry| entry.unwrap().file_name().to_owned())
+      .filter(|name| names.contains(name))
+      .collect::<Vec<String>>();
+
+    left.sort();
+
+    assert_eq!(left, [names[0].clone(), names[4].clone()]);
+
+    let log = fixture.data.join("foo");
+
+    std::fs::write(&log, "foo").unwrap();
+
+    assert!(!Orchestrator::rotate(&log, 3).unwrap());
+
+    assert!(Orchestrator::rotate(&log, 2).unwrap());
+
+    assert_eq!(
+      [&log, &fixture.data.join("foo.1")]
+        .map(|path| std::fs::read_to_string(path).unwrap()),
+      ["", "oo"],
+    );
   }
 
   #[tokio::test]

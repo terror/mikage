@@ -427,7 +427,7 @@ fn cleanup() {
       .sum()
   }
 
-  let server = Server::new();
+  let mut server = Server::new();
 
   server
     .cli("cleanup")
@@ -465,6 +465,32 @@ fn cleanup() {
     .success();
 
   assert!(!worktree.exists());
+
+  let log = server
+    .data
+    .join("logs")
+    .join(format!("{}.log", SessionId::generate()));
+
+  fs::write(&log, "foo").unwrap();
+
+  File::options()
+    .write(true)
+    .open(&log)
+    .unwrap()
+    .set_modified(SystemTime::UNIX_EPOCH)
+    .unwrap();
+
+  server
+    .cli("cleanup")
+    .arg("--logs")
+    .stdout(format!("{}\t3 B\n1 removable, 3 B\n", log.display()))
+    .success();
+
+  assert!(log.exists());
+
+  server.restart();
+
+  assert!(!log.exists());
 }
 
 #[test]
