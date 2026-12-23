@@ -5,12 +5,8 @@ use super::*;
 #[strum(serialize_all = "kebab-case")]
 pub(crate) enum Effect {
   AddWorktree {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    base: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    checkpoint: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    fetch: Option<String>,
+    #[serde(flatten)]
+    request: WorktreeRequest,
     thread: ThreadId,
   },
   CleanWorktree {

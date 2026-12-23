@@ -35,7 +35,7 @@ use {
     SettingValue, Settings, SetupTail, State, StateError, StopReason, SyncKind,
     Tail, Task, TaskId, TaskOutcome, TaskState, Thread, ThreadId, Timestamp,
     ToolContent, ToolDetail, ToolKind, Transcript, Transport, Update, Upstream,
-    UsageLimit, Workspace, WorktreeStage, WorktreeState,
+    UsageLimit, Workspace, WorktreeRequest, WorktreeStage, WorktreeState,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,

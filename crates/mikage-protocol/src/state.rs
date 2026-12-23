@@ -370,6 +370,10 @@ impl State {
         thread.branch.clone_from(branch);
         thread.named = named;
         thread.remote.clone_from(remote);
+        thread.request = WorktreeRequest {
+          base: base.clone(),
+          ..WorktreeRequest::default()
+        };
         thread.setup.finish(StageStatus::Done);
         thread.worktree_state = WorktreeState::Ready;
       }
@@ -430,6 +434,9 @@ impl State {
         let thread = self.adding_worktree(*thread)?;
         thread.setup.begin((*stage).into());
         thread.worktree_state = WorktreeState::Adding;
+      }
+      Event::WorktreeRequested { request, thread } => {
+        self.adding_worktree(*thread)?.request.clone_from(request);
       }
       Event::WorktreeSetup { command, thread } => {
         let thread = self.adding_worktree(*thread)?;
@@ -2085,6 +2092,7 @@ impl State {
         pull_request: None,
         remote: None,
         renamed: false,
+        request: WorktreeRequest::default(),
         setup: Setup::default(),
         state: ThreadState::Open(Open::default()),
         title: title.into(),

@@ -1124,6 +1124,14 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       title: "foo".into(),
       worktree: "/qux".into(),
     },
+    Event::WorktreeRequested {
+      request: WorktreeRequest {
+        base: Some("foo".into()),
+        checkpoint: Some("bar".into()),
+        fetch: Some("baz".into()),
+      },
+      thread: id(20),
+    },
     Event::WorktreeProgressed {
       stage: WorktreeStage::Fetching,
       thread: id(20),
@@ -1141,21 +1149,25 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   let effects = vec![
     Effect::AddWorktree {
-      base: Some("foo".into()),
-      checkpoint: None,
-      fetch: None,
+      request: WorktreeRequest {
+        base: Some("foo".into()),
+        ..WorktreeRequest::default()
+      },
       thread,
     },
     Effect::AddWorktree {
-      base: Some("foo".into()),
-      checkpoint: Some("bar".into()),
-      fetch: None,
+      request: WorktreeRequest {
+        base: Some("foo".into()),
+        checkpoint: Some("bar".into()),
+        fetch: None,
+      },
       thread,
     },
     Effect::AddWorktree {
-      base: None,
-      checkpoint: None,
-      fetch: Some("foo".into()),
+      request: WorktreeRequest {
+        fetch: Some("foo".into()),
+        ..WorktreeRequest::default()
+      },
       thread,
     },
     Effect::CleanWorktree {

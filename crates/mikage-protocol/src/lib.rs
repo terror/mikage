@@ -86,8 +86,8 @@ pub use self::{
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
   transport::Transport, update::Update, upstream::Upstream, usage::Usage,
   usage_entry::UsageEntry, usage_limit::UsageLimit, usage_total::UsageTotal,
-  workspace::Workspace, worktree_stage::WorktreeStage,
-  worktree_state::WorktreeState,
+  workspace::Workspace, worktree_request::WorktreeRequest,
+  worktree_stage::WorktreeStage, worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -262,6 +262,7 @@ mod usage_entry;
 mod usage_limit;
 mod usage_total;
 mod workspace;
+mod worktree_request;
 mod worktree_stage;
 mod worktree_state;
 

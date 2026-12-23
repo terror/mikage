@@ -294,6 +294,7 @@ fn apply() {
           pull_request: None,
           remote: None,
           renamed: true,
+          request: WorktreeRequest::default(),
           setup: Setup::default(),
           state: ThreadState::Closed,
           title: "qux".into(),
@@ -2324,23 +2325,35 @@ fn worktree() {
     },
   );
 
-  let history =
-    History::default()
-      .adds("foo")
-      .event(|history| Event::WorktreeSetup {
-        command: "foo".into(),
-        thread: history.thread,
-      });
+  let request = WorktreeRequest {
+    base: Some("qux".into()),
+    checkpoint: Some("quux".into()),
+    fetch: Some("corge".into()),
+  };
+
+  let history = History::default()
+    .adds("foo")
+    .event(|history| Event::WorktreeRequested {
+      request: request.clone(),
+      thread: history.thread,
+    })
+    .event(|history| Event::WorktreeSetup {
+      command: "foo".into(),
+      thread: history.thread,
+    });
 
   let thread = history.thread;
 
   let setup = history.state().threads()[&thread].clone();
 
   assert_eq!(
-    setup.worktree_state,
-    WorktreeState::Setup {
-      command: Some("foo".into()),
-    },
+    (&setup.request, &setup.worktree_state),
+    (
+      &request,
+      &WorktreeState::Setup {
+        command: Some("foo".into()),
+      },
+    ),
   );
 
   let files = vec![FileChange {
@@ -2363,6 +2376,10 @@ fn worktree() {
       changes: files,
       named: Some("bar".into()),
       remote: Some("baz".into()),
+      request: WorktreeRequest {
+        base: Some("foo".into()),
+        ..WorktreeRequest::default()
+      },
       setup: Setup {
         cancelled: false,
         stages: vec![SetupStage {

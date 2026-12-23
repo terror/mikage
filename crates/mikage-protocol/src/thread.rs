@@ -17,6 +17,8 @@ pub struct Thread {
   pub pull_request: Option<PullRequest>,
   pub remote: Option<String>,
   pub renamed: bool,
+  #[serde(skip)]
+  pub request: WorktreeRequest,
   pub setup: Setup,
   #[serde(flatten)]
   pub state: ThreadState,

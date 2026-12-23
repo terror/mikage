@@ -439,9 +439,7 @@ impl Worktrees {
       WorktreeState::Adding
       | WorktreeState::Removed
       | WorktreeState::Setup { .. } => {
-        let prepared = self
-          .prepare(id, &thread, thread.base.as_deref(), None, None)
-          .await;
+        let prepared = self.prepare(id, &thread, &thread.request).await;
 
         let events = match prepared {
           Err(error)
@@ -802,10 +800,16 @@ impl Worktrees {
     &self,
     id: ThreadId,
     thread: &Thread,
-    base: Option<&str>,
-    checkpoint: Option<&str>,
-    fetch: Option<&str>,
+    request: &WorktreeRequest,
   ) -> Result<Vec<Event>> {
+    let WorktreeRequest {
+      base,
+      checkpoint,
+      fetch,
+    } = request;
+
+    let (base, fetch) = (base.as_deref(), fetch.as_deref());
+
     let _reserved = self.reserve(&thread.worktree).await;
 
     let root = self.log.project(thread.project)?.root;
@@ -831,7 +835,9 @@ impl Worktrees {
       ) => added?,
     };
 
-    if let Some(checkpoint) = checkpoint {
+    if let Some(checkpoint) = checkpoint
+      && matches!(added, Some((_, true)))
+    {
       self.restore(id, checkpoint).await?;
     }
 
