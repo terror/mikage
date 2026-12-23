@@ -204,17 +204,18 @@ impl Stage {
 
   fn create(&mut self, new: NewThread, now: i64) -> Option<Wake> {
     let NewThread {
-      base,
       config,
       draft,
       harness,
+      placement,
       project,
       prompt,
     } = new;
 
     let title = PromptText::title(&prompt.text, &prompt.attachments);
 
-    let thread = self.thread(base, config, &harness, project, title, now)?;
+    let thread =
+      self.thread(config, &harness, placement, project, title, now)?;
 
     self.outbox.send(Message::Created { draft, thread });
 
@@ -395,9 +396,9 @@ impl Stage {
     let spec = automation.spec;
 
     let thread = self.thread(
-      None,
       spec.config,
       &spec.harness,
+      Placement::Worktree { base: None },
       spec.project,
       spec.title,
       now,
@@ -730,6 +731,7 @@ impl Stage {
         Response::Branches {
           branches: script::BRANCHES.map(String::from).to_vec(),
           current: Some(script::BRANCHES[0].into()),
+          default: Some(script::BRANCHES[0].into()),
         },
       ),
       Command::Cancel { run } => return self.cancel(run, now),
@@ -739,6 +741,7 @@ impl Stage {
         message,
         publish,
         thread,
+        ..
       } => self.commit(message, publish, thread, now),
       Command::Configure {
         option,
@@ -752,6 +755,7 @@ impl Stage {
       | Command::Harnesses
       | Command::Message { .. }
       | Command::OpenScratch
+      | Command::Refresh { .. }
       | Command::UpdateAutomation { .. } => {}
       Command::DeleteAutomation { automation } => {
         self.emit(Event::AutomationDeleted { id: automation }, now);
@@ -1271,14 +1275,29 @@ impl Stage {
 
   fn thread(
     &mut self,
-    base: Option<String>,
     config: BTreeMap<String, String>,
     harness: &HarnessName,
+    placement: Placement,
     project: ProjectId,
     title: String,
     now: i64,
   ) -> Option<ThreadId> {
     let thread = ThreadId::generate();
+
+    let main = script::BRANCHES[0];
+
+    let (base, branch, worktree) = match placement {
+      Placement::Checkout => (
+        main.into(),
+        main.into(),
+        self.model.projects().get(&project)?.root.clone(),
+      ),
+      Placement::Worktree { base } => (
+        base.unwrap_or_else(|| main.into()),
+        format!("mikage/{thread}"),
+        script::worktree(&title),
+      ),
+    };
 
     let created = self.emit(
       Event::ThreadCreated {
@@ -1286,8 +1305,8 @@ impl Stage {
         parent: None,
         pending: true,
         project,
-        worktree: script::worktree(&title),
         title,
+        worktree,
       },
       now,
     );
@@ -1313,8 +1332,8 @@ impl Stage {
 
     self.emit(
       Event::WorktreeAdded {
-        base: Some(base.unwrap_or_else(|| "main".into())),
-        branch: Some(format!("mikage/{thread}")),
+        base: Some(base),
+        branch: Some(branch),
         remote: Some(script::REMOTE.into()),
         thread,
       },
@@ -1542,6 +1561,7 @@ mod tests {
 
     assert_eq!(
       stage.handle(Request::Command(Command::Commit {
+        branch: None,
         message: None,
         publish: Publish::Push,
         thread,

@@ -694,8 +694,8 @@ locally before anything is sent. `--server` (else `MIKAGE_ADDRESS`, else
 `127.0.0.1:7271`) is accepted anywhere after `thread`, and `--data` falls
 back to `MIKAGE_DATA`.
 
-**`cli.thread-new`** `mikage thread new [--repository DIR] [--base REV] [--json]
-TITLE`
+**`cli.thread-new`** `mikage thread new [--repository DIR] [--base REV |
+--checkout] [--json] TITLE`
 
 Behaviour:
 
@@ -708,6 +708,8 @@ Behaviour:
   parents`.
 - An unknown `--base` fails with `` error: server error: no branch or commit
   named `REV` ``.
+- With `--checkout` the thread works in the project's own checkout instead of a
+  new worktree (`thread.checkout`).
 
 Verify:
 
@@ -985,11 +987,13 @@ Coverage:
 
 - `tests/thread.rs::lifecycle`
 
-**`cli.thread-commit`** `mikage thread commit [--message MESSAGE] [--push]
-THREAD`
+**`cli.thread-commit`** `mikage thread commit [--branch BRANCH] [--message
+MESSAGE] [--push] THREAD`
 
 Behaviour: commits the thread's changes (`worktree.commit`), with a generated
 message unless `--message` is given, waits for the commit and prints its hash.
+`--branch` commits only when the thread is on BRANCH, and is needed to commit to
+the default branch.
 A failed commit exits 1 with its message.
 
 Verify: `t commit $THREAD` after a fake agent writes a file.
@@ -1134,14 +1138,16 @@ Coverage:
 
 - `tests/thread.rs::triage` (list, refusal, removal by root)
 
-**`cli.run`** `mikage run [--harness NAME] [--repository DIR] PROMPT`
+**`cli.run`** `mikage run [--checkout] [--harness NAME] [--repository DIR]
+PROMPT`
 
 Behaviour:
 
 - Opens the project, creates a thread titled with PROMPT's first line, cut to
   60 characters, sends PROMPT to it (`run.send`) with NAME (default: the
   default harness, `settings.configure`), and streams assistant text to stdout.
-  Each tool call prints `→ TITLE` on a new line.
+  Each tool call prints `→ TITLE` on a new line. With `--checkout` the thread
+  works in the project's own checkout (`thread.checkout`).
 - When the session asks for approval it prints the title and numbered options,
   then `choice (blank to decline):` (or `answer (blank to decline):` for a
   question) and reads a line from stdin. A number in range selects that option;
@@ -1257,12 +1263,17 @@ Coverage:
 
 Behaviour: `branches {project}` answers local and remote-tracking branches, most
 recently committed first, leaving out mikage's own `mikage/...` branches and
-`.../HEAD` aliases, plus the current branch (null when HEAD is detached). The
-app's branch chip uses it (`app.composer.branch`).
+`.../HEAD` aliases, plus the `current` branch (null when HEAD is detached) and
+the `default` one: what the remote's `HEAD` names, else the first of
+`init.defaultBranch`, `main` and `master` that exists, else null. The app's
+branch chip (`app.composer.branch`) and its question before a commit
+(`app.details`) use it.
 
 Verify: unit; in the app, click `branch` on the project hero and read the menu.
 
-Coverage: none.
+Coverage:
+
+- `crates/mikage-orchestration/src/repository.rs::trunk` (the default branch)
 
 **`project.files`** List files for `@` mentions.
 
@@ -1311,8 +1322,9 @@ Threads
 
 Behaviour:
 
-- `create-thread {project, title, base?}` answers `thread-created` at once. The
-  thread starts with `worktree_state` `adding` and worktree path
+- `create-thread {project, title, placement}` answers `thread-created` at once.
+  `placement` is `{type: worktree, base?}`, described here, or `{type:
+  checkout}` (`thread.checkout`); there is no default. The thread starts with `worktree_state` `adding` and worktree path
   `DIR/worktrees/THREAD`.
 - A queued effect then runs `git worktree add -b mikage/THREAD PATH [BASE]` in
   the project root, clones paths (`worktree.clone`), runs setup commands
@@ -1343,6 +1355,46 @@ Coverage:
 - `crates/mikage-orchestration/src/repository.rs::worktree`
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
 
+**`thread.checkout`** Let a thread work in the project's own checkout.
+
+Behaviour:
+
+- `create-thread` with `placement {type: checkout}` makes a thread whose
+  worktree path is the project's root. Only a person can ask for it, in the app
+  (`app.composer.placement`) or with `--checkout` (`cli.thread-new`,
+  `cli.run`); no agent tool offers it. `No project` is refused with `a thread
+  without a project needs a new worktree`, and a repository without commits with
+  `` git repository `PATH` has no commits: commit once before opening it ``.
+- The `worktree.add` effect only records `base` (its `HEAD` commit), `branch`
+  and `remote`: nothing is cloned and no setup command runs. mikage does not own
+  the directory (`worktree.remove`), so rewinding, settling, reopening, deleting
+  and cleanup leave its files, index, `HEAD`, branches and stash as they are.
+  `thread.rewind` with `files` is refused.
+- Checkpoints (`run.checkpoint`) add objects and `refs/mikage/checkpoints` refs
+  to the repository and nothing else, also in the middle of a merge or rebase.
+- Threads in one checkout run at the same time, as in the reference app; the app
+  says so (`app.composer.strip`). A commit waits for its own thread's turn and
+  fails while another thread there has a queued or running run
+  (`worktree.commit`).
+- While a thread in a checkout is open, the server looks every second for a
+  switched branch, a new commit or a changed index and refreshes `diff.changes`,
+  so `branch` follows what the person does outside mikage.
+- A thread delegated with a shared workspace works in its parent's checkout; a
+  fork gets a new worktree.
+
+Verify: `t new --repository $REPO --checkout foo`; `t list --json` shows
+`worktree` at the repository, and `git -C $REPO worktree list` one entry.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::checkout` (staged, unstaged,
+  untracked, ignored and stashed changes through the thread's whole life)
+- `crates/mikage-orchestration/src/orchestrator.rs::checkout_bases` (two threads
+  started at different commits)
+- `crates/mikage-orchestration/src/orchestrator.rs::checkout_follows`
+- `crates/mikage-orchestration/src/orchestrator.rs::checkout_refused`
+- `tests/thread.rs::checkout`
+
 **`thread.close`** Close (settle) a thread.
 
 Behaviour:
@@ -1361,7 +1413,8 @@ Behaviour:
   before the run starts.
 - The state rejects closing a thread with a running session (``thread `ID` has
   running sessions``).
-- Unless another open thread shares the worktree, it queues its removal
+- Unless another open thread shares the worktree or it is a project's folder,
+  it queues its removal
   (`worktree.remove`), which keeps a worktree with uncommitted changes. The
   `mikage/THREAD` branch is kept.
 
@@ -3790,7 +3843,7 @@ Coverage:
 
 Behaviour:
 
-- `commit {thread, message?, push}` records `worktree-committing {message,
+- `commit {thread, branch?, message?, push}` records `worktree-committing {message,
   push}`, queues the commit and answers `done` at once. `push` on a thread
   without a `remote` fails with ``thread `ID` has no remote to push to``; a
   second commit while one is in progress fails with ``thread `ID` already has
@@ -3800,8 +3853,21 @@ Behaviour:
   the same checkout it fails with ``thread `ID` shares its worktree with a
   queued or running run``. Until the commit is made, no run starts in that
   checkout; one queued meanwhile, there or in a task that shares it, waits.
-- The effect runs `git add --all`. A blank or missing message is generated
-  (phase `generating`): `text.harness`, else the thread's harness, with
+- Before it writes the message and again before it commits, the effect reads
+  the branch the worktree is on. With `branch` it fails unless that is the one:
+  `` `PATH` is no longer on `BRANCH`: nothing was committed ``. Without it, the
+  default branch (`project.branches`) is refused: `` `BRANCH` is the default
+  branch of `PATH`: commit to it from the app or with `mikage thread commit
+  --branch BRANCH` ``. In a project's checkout (`thread.checkout`) it also
+  refuses a detached `HEAD` (`` `PATH` is not on a branch: switch to one before
+  committing ``) and a merge, rebase, cherry-pick, revert, bisect or patch in
+  progress (`` `PATH` is in the middle of a merge: finish or abort it before
+  committing ``).
+- The commit takes every changed file (`git add --all`), also ones the agent did
+  not touch. When `git commit` fails, for example because a hook refused, the
+  index is put back as it was. A blank or missing message is generated from a
+  copy of the index (phase `generating`): `text.harness`, else the thread's
+  harness, with
   `harness.NAME.text-model` (`harness.text`) gets the branch, the
   staged `git diff --cached --stat` and a capped staged patch, and answers a
   JSON `subject` (imperative, at most 72 characters, no trailing period) and
@@ -3809,7 +3875,9 @@ Behaviour:
   the message. It then runs `git commit --quiet --message MESSAGE` (phase
   `committing`) in the worktree with the user's git configuration and, with
   `push`, `git push --quiet --set-upstream REMOTE HEAD` (phase `pushing`)
-  with terminal prompts disabled. A push that takes more than 10 minutes is
+  with terminal prompts disabled. From a project's checkout it pushes
+  `refs/heads/BRANCH` to the branch's own push remote, else the thread's, and
+  leaves an upstream that is already set. A push that takes more than 10 minutes is
   stopped and fails with `` `git push` did not finish within 600s ``. Each phase is recorded as
   `worktree-commit-phase`. It records `worktree-committed {commit, pushed}`
   and clears `uncommitted` on every thread sharing the worktree; the thread's
@@ -3828,8 +3896,16 @@ line and `- baz` (the fake agent's generated message).
 
 Coverage:
 
+- `crates/mikage-orchestration/src/orchestrator.rs::checkout_commit` (the
+  default branch, another remote)
+- `crates/mikage-orchestration/src/orchestrator.rs::checkout_commit_refused`
+  (also a failing hook)
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
 - `crates/mikage-orchestration/src/orchestrator.rs::commit_message`
+- `crates/mikage-orchestration/src/repository.rs::staged` (the index is left
+  alone)
+- `crates/mikage-orchestration/src/repository.rs::write_index` (no lock is left
+  behind, and another's is kept)
 - `crates/mikage-orchestration/src/orchestrator.rs::crash_commit` (the server
   stops before each write)
 - `crates/mikage-orchestration/src/orchestrator.rs::lease` (waits for a turn
@@ -3851,7 +3927,8 @@ Behaviour:
 - `commit {thread, message?, pr: true, push: true}` fails at once on a thread
   without a remote with `Add an "origin" remote before creating a pull request.` and on
   a detached worktree with `Cannot create a pull request from detached
-  HEAD.`; otherwise it records `worktree-committing {message, pr: true, push:
+  HEAD.`; the commit fails with ``Cannot create a pull request from `BRANCH`,
+  the default branch.`` on that branch. Otherwise it records `worktree-committing {message, pr: true, push:
   true}` and queues the commit like `worktree.commit`.
 - The effect first checks GitHub through `gh` on the server: no `gh` fails
   with `GitHub is not available on this server: Install the GitHub
@@ -3866,7 +3943,8 @@ Behaviour:
   given) and the branch is pushed; a clean worktree pushes `HEAD`. If `gh pr
   view` finds an open pull request for the branch it is reused. Otherwise
   (phase `describing`) the text harness gets the base and head branches, the
-  commit log, diff stat and capped patch since the thread's base, and the
+  commit log, diff stat and capped patch since the thread's base (in a
+  project's checkout, since the branch left the remote's default one), and the
   thread's prompts, and answers a JSON `title` and Markdown `body`; `gh pr
   create --title TITLE --body BODY` opens the pull request (phase `opening`),
   or `gh pr create --fill` if generation failed. The pull request is read back
@@ -3894,14 +3972,17 @@ Coverage:
 
 **`diff.changes`** Track each thread's changes.
 
-Behaviour: after every run ends the server diffs the thread's worktree against
+Behaviour: after every run ends, and on `refresh {thread}`, which the app sends
+when a thread in a project's checkout is selected or its window gets the focus,
+the server diffs the thread's worktree against
 the thread's base (or the base of a thread sharing the worktree, else `HEAD`),
 counting committed, staged, unstaged and untracked (not ignored) changes. If the
 per-file `{path, additions, deletions}` list or `uncommitted` (whether `git
 status` lists anything) differs from the stored one, `worktree-changed` is
-recorded for every open thread on that worktree. So is `worktree-branched
+recorded for every open thread on that worktree; one with another base keeps its
+own list and takes only `uncommitted`. So is `worktree-branched
 {branch, remote}` when the worktree is on another branch or the repository's
-remote has changed; a thread in a checkout mikage did not make has no branch.
+remote has changed.
 
 Verify: `t send $THREAD tool`; after the run `t list --json` shows `changes`
 with path `foo` and `additions` 1.
@@ -4392,8 +4473,7 @@ Coverage:
 
 Behaviour: selecting a project (or the first project when nothing is selected)
 shows `hero`: `What should we build in NAME?`, the composer, and under it
-`hero-options`: `checkout` (`New worktree`, as every thread gets its own),
-`branch` (`app.composer.branch`) and `permissions`
+`hero-options`: `placement` (`app.composer.placement`), `branch` (`app.composer.branch`) and `permissions`
 (`app.composer.permissions`). ⌘N, the sidebar's `new-thread` row and
 the `New thread` action select the current project's hero and focus its
 composer; with no project the row opens a thread without one
@@ -4700,7 +4780,8 @@ Coverage:
 
 Behaviour: on the hero, `branch`, under the composer, shows the current branch
 and opens a menu of up to 40 branches from `project.branches`; choosing one sets the base for the next
-thread in that project. The choice is cleared when the selection changes.
+thread in that project. The choice is cleared when the selection changes. The
+chip is hidden for `Current checkout` (`app.composer.placement`).
 
 On a detached HEAD the chip reads `HEAD` and still lists the branches. The
 chip is hidden until the branches are listed. When they cannot be, it reads
@@ -4714,6 +4795,24 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::branch` (the label, `HEAD` when detached)
 - `crates/mikage-ui/src/view.rs::branch_stays_with_project`
 - `crates/mikage-ui/src/view.rs::branches_listed_again`
+
+**`app.composer.placement`** Choose where a new thread works.
+
+Behaviour: on a project's hero, `placement`, under the composer, opens
+`placement-menu` with `placement-worktree` (`New worktree`, `A separate copy on
+its own branch`) and `placement-checkout` (`Current checkout`, `Your own files in
+PATH, on BRANCH`, or `not on a branch` on a detached HEAD). It starts at `New
+worktree` every time: the choice is cleared when the selection changes and is not
+a setting. The branch is read again when the window gets the focus. `No project`
+has no chip. Once the thread exists its place is fixed and `details-worktree`
+shows it (`app.details`).
+
+Verify: `--scene placement`; UI script: tap `placement`, `placement-checkout`,
+type a prompt and press Enter; the new thread's details read `Current checkout`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::placement`
 
 **`app.composer.permissions`** Choose how much the agent may do unasked.
 
@@ -4825,7 +4924,13 @@ Behaviour:
   `notice-setup` (`Open provider setup`) opens Settings on Providers
   (`app.settings.providers`); a signed-out harness with an `agent` method also
   gets `notice-sign-in` (`harness.sign-in`). `worktree-notice` shows
-  `Creating worktree`, `Setting up` or `Worktree setup failed`.
+  `Creating worktree`, `Setting up` or `Worktree setup failed` (`Opening
+  checkout` or `Checkout could not be opened` in a project's checkout).
+- `neighbor` reads `TITLE is working in this checkout too` when another thread
+  has a queued or running run in the project's checkout this thread works in, or
+  the hero has chosen, and `TITLE has queued messages for this checkout` when
+  its queue is paused, such as at a usage limit (`run.limit`); `neighbor-open` selects it. A delegated task and its
+  parent do not name each other.
 - `fresh` shows below either (`app.composer.fresh`).
 
 Verify: `--scene signed-out`; UI script against a
@@ -4834,6 +4939,7 @@ fake harness that is not signed in.
 Coverage:
 
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
+- `crates/mikage-ui/src/view.rs::shared_checkout`
 
 **`app.stop`** Stop a run.
 
@@ -5640,7 +5746,8 @@ from here?`) over a scrim. `rewind-cancel`, the scrim and Escape close it, and
 it closes by itself when the turn is rewound elsewhere.
 `rewind-keep` (`Revert and keep changes`) rewinds the thread to before the
 run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
-when the run has a checkpoint) also restores the worktree; either puts the
+when the run has a checkpoint and the thread has its own worktree) also restores
+the worktree; either puts the
 run's prompt and attachments in the composer, above any draft already there,
 and focuses it. While the thread has a queued or
 running run, the button shows `Interrupt the current turn before reverting
@@ -5656,6 +5763,7 @@ Coverage:
 - `crates/mikage-ui/src/demo/stage.rs::rewind` (the browser demo reverts files)
 - `crates/mikage-ui/src/state.rs::edit` (the draft is kept)
 - `crates/mikage-ui/src/state.rs::rewind_dialog_closes_with_its_turn`
+- `crates/mikage-ui/src/view.rs::rewind_in_checkout`
 
 **`app.fork`** Fork from a response.
 
@@ -5683,11 +5791,12 @@ Coverage:
 Behaviour: `toggle-details` and `Toggle thread details` show `details`, a
 sidebar 280 wide between the conversation and the diff panel, when the two have
 at least 996 points between them. Its bar takes the header's panel buttons. Under
-`Workspace` and `Git`, `details-worktree` reveals the worktree in
-Finder, `details-editor` opens it in the chosen installed editor (`Open in
+`Workspace` and `Git`, `details-worktree` (with `Current checkout` beside the
+folder in a project's checkout) reveals the worktree in Finder, `details-editor` opens it in the chosen installed editor (`Open in
 NAME`; Zed, Cursor, VS Code, Xcode or Finder), `details-editors` chooses the
 editor, `details-branch` (the worktree's branch, `mikage/THREAD`) copies the
-branch name, and `details-changes` (`Changes`, `Uncommitted` while
+branch name (`details-detached`, `Detached HEAD`, in a project's checkout on no
+branch), and `details-changes` (`Changes`, `Uncommitted` while
 `git status` lists anything or nothing has changed, else `Committed`, `+N
 −N`) toggles the diff panel. Once the worktree is ready, `details-commit` reads
 `Commit, push & PR` when the thread has a remote, uncommitted changes and no
@@ -5696,7 +5805,14 @@ commits with a generated message (`worktree.commit`,
 `worktree.pull-request`); with a remote, a clean committed worktree and no pull
 request it reads `Create PR`, and with a pull request `Push` unless the last
 commit was pushed. Otherwise it is dimmed with the help `Worktree
-is clean. Make changes before committing.`; while a commit runs it shows the
+is clean. Make changes before committing.`. On the default branch there is no
+pull request to offer, and committing or pushing first asks in `commit-dialog`:
+`Commit to BRANCH?`, saying it goes straight to that branch and includes every
+changed file, also ones the agent didn't touch (`Push BRANCH?` when there is
+nothing to commit). `commit-confirm` commits to that branch only, and the
+question closes when the branch changes. In a project's checkout it also asks
+while the default branch is unknown, and commits are off on a detached HEAD and
+while another thread there has a queued or running run. While a commit runs it shows the
 phase (`Generating commit message…`, `Committing…`, `Pushing…`,
 `Generating PR content…`, `Creating pull request…`) with the help `Git
 action in progress.`. `details-commit-options` (`Git action options`)
@@ -5717,7 +5833,8 @@ the request fails or the connection drops.
 Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
 `inspector`. `--scene demo` shows the branch and `Commit, push & PR` rows,
 `--scene commit-generating` shows `Generating commit message…`, `--scene
-pull-request` shows `#128 Add a sidebar shortcut`, `--scene push-failed` shows
+pull-request` shows `#128 Add a sidebar shortcut`, `--scene checkout`,
+`checkout-commit` and `checkout-shared` show a thread in the project's checkout, `--scene push-failed` shows
 the error under `Push` and `--scene machine` shows a full memory and disk; clicking `details-commit`
 in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into `Committed` and
 shows the pull request.
@@ -5725,6 +5842,7 @@ shows the pull request.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::commit`
+- `crates/mikage-ui/src/view.rs::commit_in_checkout`
 - `crates/mikage-ui/src/view.rs::details` (hidden when too narrow)
 - `crates/mikage-ui/src/state.rs::sample`
 - `crates/mikage-ui/src/demo/stage.rs::script`
@@ -5778,7 +5896,9 @@ without turns `No completed turns yet.` (`inspector-empty`). Until the first
 response for the thread and options arrives `inspector-loading` reads
 `Loading changes…`, `Loading uncommitted changes…`, `Loading checkpoint
 diff…` or `Loading tool call diff…`; a failed fetch shows its error in red
-(`inspector-error`) above the files.
+(`inspector-error`) above the files. In a project's checkout
+`inspector-checkout`, under the toolbar, says that the scope holds every change
+there, also ones the agent didn't make.
 
 Verify: `--scene inspector`, `--scene launcher`, `--scene turn`, `--scene tool-diff`,
 `--scene no-turns`, `--scene diff-error`; UI script: tap `inspector-scope`

@@ -168,10 +168,7 @@ mod tests {
       serde_json::json!({"mode": "plan"}),
     );
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), caller.project, "baz", None)
-      .await
-      .unwrap();
+    let thread = fixture.create(caller.project, "baz").await.id;
 
     orchestrator
       .configure(thread, "mode".into(), "bypassPermissions".into())

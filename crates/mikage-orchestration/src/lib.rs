@@ -4,11 +4,12 @@ use {
     commit_prompt::CommitPrompt, effect::Effect, gh::Gh, git_error::GitError,
     github::GitHub, grant::Grant, handoff::Handoff, handoff_turn::HandoffTurn,
     harnesses::Harnesses, lease::Lease, live::Live, log::Log, monitor::Monitor,
-    owed::Owed, owned::Owned, project_file::ProjectFile, prompt::Prompt,
-    pull_request_prompt::PullRequestPrompt, repository::Repository,
-    secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
-    snapshot::Snapshot, start::Start, step_group::StepGroup, stream::Stream,
-    streams::Streams, summaries::Summaries, summarizing::Summarizing,
+    owed::Owed, owned::Owned, position::Position, project_file::ProjectFile,
+    prompt::Prompt, pull_request_prompt::PullRequestPrompt,
+    repository::Repository, secrets::Secrets, sessions::Sessions,
+    setup_command::SetupCommand, snapshot::Snapshot, start::Start,
+    step_group::StepGroup, stream::Stream, streams::Streams,
+    summaries::Summaries, summarizing::Summarizing,
     summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
     waiter::Waiter, waiting::Waiting, worktrees::Worktrees,
   },
@@ -21,13 +22,13 @@ use {
     Change, CleanupEntry, CleanupId, CleanupOutcome, Command, CommandId,
     CommitPhase, CommitState, ConfigOption, Delivery, DiffOptions, DiffScope,
     ErrorChain, Event, Exposure, FileChange, FileDiff, HarnessInfo,
-    HarnessName, Item, Keep, Machine, Origin, Probe, ProbeStatus, Project,
-    ProjectId, PromptText, Publish, PullRequest, Record, Response, ResumeWhen,
-    Run, RunId, RunState, Schedule, SendMode, SessionId, SessionState,
-    SettingKey, SettingValue, Settings, State, StateError, StopReason, Tail,
-    Task, TaskId, TaskOutcome, TaskState, Thread, ThreadId, Timestamp,
-    ToolContent, ToolDetail, ToolKind, Transcript, Update, UsageLimit,
-    Workspace, WorktreeState,
+    HarnessName, Item, Keep, Machine, Origin, Placement, Probe, ProbeStatus,
+    Project, ProjectId, PromptText, Publish, PullRequest, Record, Response,
+    ResumeWhen, Run, RunId, RunState, Schedule, SendMode, SessionId,
+    SessionState, SettingKey, SettingValue, Settings, State, StateError,
+    StopReason, Tail, Task, TaskId, TaskOutcome, TaskState, Thread, ThreadId,
+    Timestamp, ToolContent, ToolDetail, ToolKind, Transcript, Update,
+    UsageLimit, Workspace, WorktreeState,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,
@@ -51,7 +52,7 @@ use {
     str::FromStr,
     string::FromUtf8Error,
     sync::{Arc, Mutex, OnceLock},
-    time::Duration,
+    time::{Duration, SystemTime},
   },
   strum::VariantNames,
   sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System},
@@ -111,6 +112,7 @@ mod notice;
 mod orchestrator;
 mod owed;
 mod owned;
+mod position;
 mod project_file;
 mod prompt;
 #[cfg(any(test, feature = "fixture"))]

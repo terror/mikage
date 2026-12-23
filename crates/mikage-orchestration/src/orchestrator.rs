@@ -95,7 +95,7 @@ impl Orchestrator {
     spec: &AutomationSpec,
   ) -> (ThreadId, Commit) {
     let (thread, mut commit) =
-      self.thread_created(command, spec.project, &spec.title, None);
+      self.thread_created(command, spec.project, &spec.title, None, None);
 
     commit
       .events
@@ -271,7 +271,10 @@ impl Orchestrator {
       .end_threads(
         |_| vec![id],
         |state, _| {
-          let remove = (!Worktrees::shared(state, id, &thread.worktree))
+          let kept = state.in_checkout(id)
+            || Worktrees::shared(state, id, &thread.worktree);
+
+          let remove = (!kept)
             .then(|| Effect::RemoveWorktree { thread: id }.enqueue(command));
 
           Commit::new()
@@ -300,6 +303,7 @@ impl Orchestrator {
     &self,
     command: CommandId,
     thread: ThreadId,
+    branch: Option<&str>,
     message: Option<&str>,
     publish: Publish,
   ) -> Result {
@@ -309,24 +313,25 @@ impl Orchestrator {
       .map(str::to_owned);
 
     self.log().commit(|state| {
-      let Thread { branch, remote, .. } = state.thread(thread)?;
+      let current = state.thread(thread)?;
 
       ensure! {
-        publish != Publish::PullRequest || remote.is_some(),
+        publish != Publish::PullRequest || current.remote.is_some(),
         error::PullRequestNoRemote { id: thread },
       }
 
       ensure! {
-        publish != Publish::PullRequest || branch.is_some(),
+        publish != Publish::PullRequest || current.branch.is_some(),
         error::PullRequestDetached { id: thread },
       }
 
       ensure! {
-        publish == Publish::Commit || remote.is_some(),
+        publish == Publish::Commit || current.remote.is_some(),
         error::NoRemote { id: thread },
       }
 
       let effect = Effect::Commit {
+        branch: branch.map(str::to_owned),
         message: message.clone(),
         publish,
         thread,
@@ -353,9 +358,7 @@ impl Orchestrator {
   ) -> Result<String> {
     self.phase(id, CommitPhase::Generating)?;
 
-    Repository::stage(lease).await?;
-
-    let (files, patch) = Repository::staged(&thread.worktree).await?;
+    let (files, patch) = Repository::staged(lease).await?;
 
     let prompt = CommitPrompt {
       branch: thread.branch.as_deref(),
@@ -384,6 +387,7 @@ impl Orchestrator {
     &self,
     id: ThreadId,
     thread: &Thread,
+    agreed: Option<&str>,
     message: Option<&str>,
     publish: Publish,
   ) -> Result<Vec<Event>> {
@@ -391,7 +395,23 @@ impl Orchestrator {
 
     let worktree = &thread.worktree;
 
-    let remote = Repository::open(worktree).await?.remote().await?;
+    let checkout = self.log().read().in_checkout(id);
+
+    let branch = Self::landing(worktree, checkout, agreed, publish).await?;
+
+    let thread = &Thread {
+      branch: branch.clone(),
+      ..thread.clone()
+    };
+
+    let landing = branch.as_deref().filter(|_| checkout);
+
+    let repository = Repository::open(worktree).await?;
+
+    let remote = match landing {
+      Some(branch) => repository.remote_of(branch).await?,
+      None => repository.remote().await?,
+    };
 
     let gh = self.0.gh.lock().unwrap().clone();
 
@@ -436,6 +456,10 @@ impl Orchestrator {
         None => self.commit_message(id, thread, &lease).await?,
       };
 
+      if let Some(branch) = &branch {
+        Self::landing(worktree, checkout, Some(branch), publish).await?;
+      }
+
       self.phase(id, CommitPhase::Committing)?;
 
       Repository::commit(&lease, &message).await?
@@ -458,10 +482,14 @@ impl Orchestrator {
 
       self.phase(id, CommitPhase::Pushing)?;
 
-      Repository::push(worktree, &remote, self.0.timing.network).await?;
+      Repository::push(worktree, &remote, landing, self.0.timing.network)
+        .await?;
 
       if publish == Publish::PullRequest {
-        self.pull_request(id, thread, &github).await.map(Some)
+        self
+          .pull_request(id, thread, landing.and(Some(&remote)), &github)
+          .await
+          .map(Some)
       } else {
         Ok(None)
       }
@@ -597,16 +625,35 @@ impl Orchestrator {
     command: CommandId,
     project: ProjectId,
     title: &str,
-    base: Option<&str>,
+    placement: Placement,
   ) -> Result<ThreadId> {
     let root = self.log().project(project)?.root;
 
-    let base = match base {
-      Some(base) => Some(Repository::open(&root).await?.resolve(base).await?),
-      None => None,
+    let (base, checkout) = match placement {
+      Placement::Checkout => {
+        ensure! {
+          self.log().read().scratch() != Some(project),
+          error::CheckoutScratch,
+        }
+
+        Repository::open(&root).await?;
+
+        ensure! {
+          Repository::head(&root).await.is_ok(),
+          error::RepositoryEmpty { path: root },
+        }
+
+        (None, Some(root))
+      }
+      Placement::Worktree { base: Some(base) } => (
+        Some(Repository::open(&root).await?.resolve(&base).await?),
+        None,
+      ),
+      Placement::Worktree { base: None } => (None, None),
     };
 
-    let (id, commit) = self.thread_created(command, project, title, base);
+    let (id, commit) =
+      self.thread_created(command, project, title, base, checkout);
 
     let commit =
       commit.receipt(command, &Response::ThreadCreated { thread: id });
@@ -847,11 +894,18 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::Commit {
+        branch,
         message,
         publish,
         thread,
       } => {
-        self.commit_changes(command, thread, message.as_deref(), publish)?;
+        self.commit_changes(
+          command,
+          thread,
+          branch.as_deref(),
+          message.as_deref(),
+          publish,
+        )?;
         Ok(Response::Done)
       }
       Command::Configure {
@@ -863,12 +917,16 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::Branches { project } => {
-        let (branches, current) =
-          Repository::open(&self.log().project(project)?.root)
-            .await?
-            .branches()
-            .await?;
-        Ok(Response::Branches { branches, current })
+        let repository =
+          Repository::open(&self.log().project(project)?.root).await?;
+
+        let (branches, current) = repository.branches().await?;
+
+        Ok(Response::Branches {
+          branches,
+          current,
+          default: repository.trunk().await?,
+        })
       }
       Command::ConfigureSettings { changes } => {
         self.0.harnesses.configure(changes)?;
@@ -880,12 +938,12 @@ impl Orchestrator {
         })
       }
       Command::CreateThread {
-        base,
+        placement,
         project,
         title,
       } => Ok(Response::ThreadCreated {
         thread: self
-          .create_thread(command, project, &title, base.as_deref())
+          .create_thread(command, project, &title, placement)
           .await?,
       }),
       Command::Delegate {
@@ -975,6 +1033,10 @@ impl Orchestrator {
       }
       Command::Probe { harness } => {
         self.0.harnesses.reprobe(harness.as_ref())?;
+        Ok(Response::Done)
+      }
+      Command::Refresh { thread } => {
+        self.0.worktrees.refresh(thread).await?;
         Ok(Response::Done)
       }
       Command::RemoveProject { force, project } => {
@@ -1131,10 +1193,19 @@ impl Orchestrator {
         Ok(Vec::new())
       }
       Effect::Commit {
-        message, publish, ..
+        branch,
+        message,
+        publish,
+        ..
       } => {
         self
-          .commit_worktree(id, &thread, message.as_deref(), *publish)
+          .commit_worktree(
+            id,
+            &thread,
+            branch.as_deref(),
+            message.as_deref(),
+            *publish,
+          )
           .await
       }
       Effect::RemoveWorktree { .. } => {
@@ -1542,6 +1613,19 @@ impl Orchestrator {
     }
   }
 
+  async fn follow(self) {
+    let mut interval = tokio::time::interval(self.0.timing.poll);
+
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    let mut seen = BTreeMap::new();
+
+    loop {
+      interval.tick().await;
+      self.0.worktrees.follow(&mut seen).await;
+    }
+  }
+
   async fn fork_thread(
     &self,
     command: CommandId,
@@ -1736,6 +1820,52 @@ impl Orchestrator {
         }
       }
     });
+  }
+
+  async fn landing(
+    worktree: &Utf8Path,
+    checkout: bool,
+    agreed: Option<&str>,
+    publish: Publish,
+  ) -> Result<Option<String>> {
+    if checkout && let Some(operation) = Repository::operation(worktree).await?
+    {
+      return error::CheckoutInProgress {
+        operation,
+        path: worktree,
+      }
+      .fail();
+    }
+
+    let branch = Repository::branch(worktree).await?;
+
+    if let Some(agreed) = agreed {
+      ensure! {
+        branch.as_deref() == Some(agreed),
+        error::BranchMoved { branch: agreed, path: worktree },
+      }
+    }
+
+    let Some(current) = &branch else {
+      ensure!(!checkout, error::CheckoutDetached { path: worktree });
+      return Ok(None);
+    };
+
+    if Repository::open(worktree).await?.trunk().await?.as_ref()
+      == Some(current)
+    {
+      ensure! {
+        publish != Publish::PullRequest,
+        error::PullRequestDefault { branch: current },
+      }
+
+      ensure! {
+        agreed.is_some(),
+        error::BranchDefault { branch: current, path: worktree },
+      }
+    }
+
+    Ok(branch)
   }
 
   fn live(&self, thread: ThreadId) -> Option<SessionId> {
@@ -2022,6 +2152,7 @@ impl Orchestrator {
     &self,
     id: ThreadId,
     thread: &Thread,
+    remote: Option<&String>,
     github: &GitHub<'_>,
   ) -> Result<PullRequest> {
     if let Some(pull_request) = github.existing().await? {
@@ -2032,11 +2163,19 @@ impl Orchestrator {
 
     let base = github.default_branch().await?;
 
-    let (commits, stat, patch) = Repository::summary(
-      &thread.worktree,
-      thread.base.as_deref().unwrap_or("HEAD"),
-    )
-    .await?;
+    let shared = match remote {
+      Some(remote) => {
+        Repository::merge_base(&thread.worktree, &format!("{remote}/{base}"))
+          .await
+          .ok()
+      }
+      None => None,
+    };
+
+    let from = shared.as_deref().or(thread.base.as_deref());
+
+    let (commits, stat, patch) =
+      Repository::summary(&thread.worktree, from.unwrap_or("HEAD")).await?;
 
     let prompt = PullRequestPrompt {
       base: &base,
@@ -2694,6 +2833,8 @@ impl Orchestrator {
     self.keep(self.clone().work());
 
     self.keep(self.clone().react());
+
+    self.keep(self.clone().follow());
 
     self.keep(self.clone().schedule());
 
@@ -3480,6 +3621,7 @@ impl Orchestrator {
     project: ProjectId,
     title: &str,
     base: Option<String>,
+    checkout: Option<Utf8PathBuf>,
   ) -> (ThreadId, Commit) {
     let id = ThreadId::generate();
 
@@ -3500,7 +3642,7 @@ impl Orchestrator {
           pending: true,
           project,
           title: title.into(),
-          worktree: self.0.worktrees.path(id),
+          worktree: checkout.unwrap_or_else(|| self.0.worktrees.path(id)),
         }),
     )
   }
@@ -4323,7 +4465,12 @@ mod tests {
     assert_eq!(fixture.project().await, project);
 
     let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
+      .create_thread(
+        CommandId::generate(),
+        project,
+        "foo",
+        Placement::Worktree { base: None },
+      )
       .await
       .unwrap();
 
@@ -4776,9 +4923,16 @@ mod tests {
 
     let project = fixture.project().await;
 
-    let create = async |base| {
+    let create = async |base: Option<&str>| {
+      let base = base.map(str::to_owned);
+
       orchestrator
-        .create_thread(CommandId::generate(), project, "qux", base)
+        .create_thread(
+          CommandId::generate(),
+          project,
+          "qux",
+          Placement::Worktree { base },
+        )
         .await
         .map(|thread| fixture.handle(thread))
     };
@@ -4868,7 +5022,7 @@ mod tests {
     let id = CommandId::generate();
 
     let thread = orchestrator
-      .create_thread(id, project, "foo", None)
+      .create_thread(id, project, "foo", Placement::Worktree { base: None })
       .await
       .unwrap();
 
@@ -4877,7 +5031,7 @@ mod tests {
         .execute(
           Some(id),
           Command::CreateThread {
-            base: None,
+            placement: Placement::Worktree { base: None },
             project,
             title: "foo".into(),
           },
@@ -4944,7 +5098,9 @@ mod tests {
       orchestrator.execute(
         Some(id),
         Command::CreateThread {
-          base: Some("HEAD".into()),
+          placement: Placement::Worktree {
+            base: Some("HEAD".into()),
+          },
           project,
           title: "foo".into(),
         },
@@ -6433,14 +6589,57 @@ mod tests {
     fixture.wait(|_| references().is_empty()).await;
   }
 
+  async fn commit_in(
+    fixture: &Fixture,
+    thread: ThreadHandle<'_>,
+    branch: Option<&str>,
+    publish: Publish,
+  ) -> std::result::Result<String, String> {
+    fixture
+      .orchestrator
+      .commit_changes(
+        CommandId::generate(),
+        thread.id,
+        branch,
+        Some("bar"),
+        publish,
+      )
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        !matches!(
+          state.threads()[&thread.id].commit,
+          Some(CommitState::Committing { .. })
+        )
+      })
+      .await;
+
+    match thread.thread().commit.unwrap() {
+      CommitState::Committed { commit, .. } => Ok(commit),
+      CommitState::Failed { message } => Err(message),
+      CommitState::Committing { .. } => unreachable!(),
+    }
+  }
+
   fn contents(checkout: &Checkout) -> Vec<String> {
     let files = checkout.git(&["ls-files", "--cached", "--others"]);
+
+    let references = checkout.git(&["show-ref", "--head"]);
 
     [
       checkout.git(&["ls-files", "--stage"]),
       checkout.git(&["status", "--branch", "--ignored", "--porcelain"]),
+      checkout.git(&["stash", "list"]),
+      checkout.git(&["reflog"]),
     ]
     .into_iter()
+    .chain(
+      references
+        .lines()
+        .filter(|line| !line.contains(" refs/mikage/"))
+        .map(str::to_owned),
+    )
     .chain(
       files
         .lines()
@@ -6489,9 +6688,23 @@ mod tests {
 
     assert!(!run.run().rewound);
 
+    orchestrator.view_thread(run.id, thread.id).unwrap();
+
     rewind(false).await.unwrap();
 
     assert!(run.run().rewound);
+
+    orchestrator
+      .settle_inactive(Timestamp::now() + Duration::from_hours(8 * 24))
+      .await;
+
+    assert_eq!(thread.thread().state, ThreadState::Closed);
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), thread.id)
+      .unwrap();
+
+    thread.becomes(WorktreeState::Ready).await;
 
     assert_eq!(contents(&checkout), before);
 
@@ -6549,6 +6762,353 @@ mod tests {
     orchestrator.effect(&delete).await.unwrap();
 
     assert_eq!(contents(&checkout), before);
+  }
+
+  #[tokio::test]
+  async fn checkout() {
+    let fixture = Fixture::default();
+
+    let repository = Checkout::new(&fixture.repository);
+
+    repository
+      .write("foo", "foo")
+      .write(".gitignore", "bar")
+      .write(
+        "mikage.toml",
+        indoc::indoc! {r#"
+          [worktree]
+          clone = ["bar"]
+          setup = ["echo foo > corge"]
+        "#},
+      )
+      .commit("foo");
+
+    repository.write("foo", "stash").git(&["stash", "--quiet"]);
+
+    repository.write("foo", "staged").git(&["add", "foo"]);
+
+    repository
+      .write("foo", "unstaged")
+      .write("bar", "ignored")
+      .write("baz", "untracked");
+
+    let before = contents(&repository);
+
+    let project = fixture.project().await;
+
+    let thread = fixture.create_in(project, "foo", Placement::Checkout).await;
+
+    let checkout = thread.checkout().await;
+
+    assert_eq!(checkout.path(), repository.path());
+
+    let Thread {
+      base,
+      branch,
+      worktree_state,
+      ..
+    } = thread.thread();
+
+    assert_eq!(
+      (base, branch, worktree_state),
+      (
+        Some(repository.git(&["rev-parse", "HEAD"])),
+        Some(repository.git(&["branch", "--show-current"])),
+        WorktreeState::Ready,
+      ),
+    );
+
+    let run = thread.send("baz").await;
+
+    assert!(run.completes().await.checkpoint.is_some());
+
+    assert_eq!(contents(&repository), before);
+
+    leaves_alone(&fixture, thread).await;
+  }
+
+  #[tokio::test]
+  async fn checkout_bases() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let project = fixture.project().await;
+
+    let foo = fixture.create_in(project, "foo", Placement::Checkout).await;
+
+    foo.checkout().await;
+
+    repository.write("foo", "bar\n").commit("foo");
+
+    let bar = fixture.create_in(project, "bar", Placement::Checkout).await;
+
+    bar.checkout().await;
+
+    repository.write("bar", "baz\n");
+
+    for thread in [foo, bar] {
+      orchestrator.0.worktrees.refresh(thread.id).await.unwrap();
+    }
+
+    let paths = |thread: ThreadHandle<'_>| {
+      thread
+        .thread()
+        .changes
+        .into_iter()
+        .map(|change| change.path)
+        .collect::<Vec<String>>()
+    };
+
+    assert_eq!(paths(foo), ["bar", "foo"]);
+
+    assert_eq!(paths(bar), ["bar"]);
+  }
+
+  #[tokio::test]
+  async fn checkout_commit() {
+    let fixture = Fixture::default();
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
+
+    repository.identify().git(&[
+      "init",
+      "-q",
+      "--bare",
+      remote.path().as_str(),
+    ]);
+
+    repository.git(&["remote", "add", "bar", remote.path().as_str()]);
+
+    repository.git(&["branch", "-M", "main"]);
+
+    let thread = fixture
+      .create_in(fixture.project().await, "foo", Placement::Checkout)
+      .await;
+
+    thread.checkout().await;
+
+    repository.write("foo", "bar\n").git(&["add", "foo"]);
+
+    repository.write("foo", "baz\n").write("bar", "bar\n");
+
+    assert_eq!(
+      commit_in(&fixture, thread, Some("main"), Publish::Commit).await,
+      Ok(repository.git(&["rev-parse", "HEAD"])),
+    );
+
+    assert_eq!(repository.git(&["status", "--porcelain"]), "");
+
+    repository.git(&["checkout", "-q", "-b", "qux"]);
+
+    repository.write("qux", "foo\n");
+
+    let commit = commit_in(&fixture, thread, None, Publish::Push)
+      .await
+      .unwrap();
+
+    assert_eq!(
+      remote.git(&["for-each-ref", "--format=%(refname) %(objectname)"]),
+      format!("refs/heads/qux {commit}"),
+    );
+  }
+
+  #[tokio::test]
+  async fn checkout_commit_refused() {
+    let fixture = Fixture::default();
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let path = repository.path();
+
+    repository.identify().git(&["branch", "-M", "main"]);
+
+    repository.git(&["remote", "add", "bar", "/qux"]);
+
+    repository.git(&["checkout", "-q", "-b", "qux"]);
+
+    repository.write("qux", "foo\n").commit("qux");
+
+    repository.git(&["checkout", "-q", "main"]);
+
+    repository.write("foo", "foo\n").commit("foo");
+
+    let thread = fixture
+      .create_in(fixture.project().await, "foo", Placement::Checkout)
+      .await;
+
+    thread.checkout().await;
+
+    repository.write("foo", "bar\n").git(&["add", "foo"]);
+
+    repository.write("foo", "baz\n").write("bar", "bar\n");
+
+    let refused = async |branch, publish, message: String| {
+      let before = contents(&repository);
+      assert_eq!(
+        commit_in(&fixture, thread, branch, publish).await,
+        Err(message),
+      );
+      assert_eq!(contents(&repository), before);
+    };
+
+    refused(
+      None,
+      Publish::Commit,
+      format!(
+        "`main` is the default branch of `{path}`: commit to it from the app \
+         or with `mikage thread commit --branch main`"
+      ),
+    )
+    .await;
+
+    refused(
+      Some("main"),
+      Publish::PullRequest,
+      "Cannot create a pull request from `main`, the default branch.".into(),
+    )
+    .await;
+
+    refused(
+      Some("foo"),
+      Publish::Commit,
+      format!("`{path}` is no longer on `foo`: nothing was committed"),
+    )
+    .await;
+
+    let hook = path.join(".git/hooks/pre-commit");
+
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+
+    std::fs::write(&hook, "#!/bin/sh\necho foo >&2\nexit 1\n").unwrap();
+
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))
+      .unwrap();
+
+    refused(
+      Some("main"),
+      Publish::Commit,
+      "`git commit --quiet --message bar` failed: foo".into(),
+    )
+    .await;
+
+    std::fs::remove_file(hook).unwrap();
+
+    repository.git(&["checkout", "-q", "--detach"]);
+
+    refused(
+      Some("main"),
+      Publish::Commit,
+      format!("`{path}` is no longer on `main`: nothing was committed"),
+    )
+    .await;
+
+    refused(
+      None,
+      Publish::Commit,
+      format!("`{path}` is not on a branch: switch to one before committing"),
+    )
+    .await;
+
+    repository.git(&["checkout", "-q", "main"]);
+
+    repository.write("qux", "bar\n").commit("qux");
+
+    process::Command::new("git")
+      .args(["-C", path.as_str(), "merge", "--quiet", "qux"])
+      .output()
+      .unwrap();
+
+    refused(
+      Some("main"),
+      Publish::Commit,
+      format!(
+        "`{path}` is in the middle of a merge: finish or abort it before \
+         committing"
+      ),
+    )
+    .await;
+
+    let before = contents(&repository);
+
+    thread.send("baz").await.completes().await;
+
+    assert_eq!(contents(&repository), before);
+  }
+
+  #[tokio::test]
+  async fn checkout_follows() {
+    let fixture = Fixture::new(Timing {
+      poll: Duration::from_millis(1),
+      ..Timing::default()
+    });
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let thread = fixture
+      .create_in(fixture.project().await, "foo", Placement::Checkout)
+      .await;
+
+    thread.checkout().await;
+
+    for (args, branch) in [
+      (vec!["checkout", "-q", "-b", "foo"], Some("foo")),
+      (vec!["checkout", "-q", "--detach"], None),
+    ] {
+      repository.git(&args);
+
+      fixture
+        .wait(|state| state.threads()[&thread.id].branch.as_deref() == branch)
+        .await;
+    }
+  }
+
+  #[tokio::test]
+  async fn checkout_refused() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = fixture.project().await;
+
+    let refused = async |project, expected: String| {
+      assert_eq!(
+        orchestrator
+          .create_thread(
+            CommandId::generate(),
+            project,
+            "foo",
+            Placement::Checkout,
+          )
+          .await
+          .unwrap_err()
+          .to_string(),
+        expected,
+      );
+    };
+
+    refused(
+      orchestrator.open_scratch().await.unwrap(),
+      "a thread without a project needs a new worktree".into(),
+    )
+    .await;
+
+    let repository = Checkout::new(&fixture.repository);
+
+    repository.git(&["update-ref", "-d", "HEAD"]);
+
+    refused(
+      project,
+      format!(
+        "git repository `{}` has no commits: commit once before opening it",
+        repository.path(),
+      ),
+    )
+    .await;
   }
 
   #[tokio::test]
@@ -6698,6 +7258,7 @@ mod tests {
       .commit_changes(
         CommandId::generate(),
         parent.id,
+        None,
         Some("foo"),
         Publish::Commit,
       )
@@ -7473,6 +8034,7 @@ mod tests {
         .execute(
           None,
           Command::Commit {
+            branch: None,
             message: None,
             publish: Publish::Push,
             thread: local.id,
@@ -9399,7 +9961,7 @@ mod tests {
         CommandId::generate(),
         state.threads()[&thread].project,
         "bar",
-        None,
+        Placement::Worktree { base: None },
       )
       .await
       .unwrap();
@@ -9603,7 +10165,12 @@ mod tests {
     let command = CommandId::generate();
 
     let thread = orchestrator
-      .create_thread(command, project, "foo", None)
+      .create_thread(
+        command,
+        project,
+        "foo",
+        Placement::Worktree { base: None },
+      )
       .await
       .unwrap();
 
@@ -10019,7 +10586,12 @@ mod tests {
           let project = orchestrator.open_project(&repository).await.unwrap();
 
           let thread = orchestrator
-            .create_thread(CommandId::generate(), project, "foo", None)
+            .create_thread(
+              CommandId::generate(),
+              project,
+              "foo",
+              Placement::Worktree { base: None },
+            )
             .await
             .unwrap();
 
@@ -10141,6 +10713,7 @@ mod tests {
           .commit_changes(
             CommandId::generate(),
             thread,
+            None,
             Some("bar"),
             Publish::Commit,
           )
@@ -10556,7 +11129,12 @@ mod tests {
 
     let (removed, created) = tokio::join!(
       orchestrator.remove_project(command, project, true),
-      orchestrator.create_thread(CommandId::generate(), project, "bar", None),
+      orchestrator.create_thread(
+        CommandId::generate(),
+        project,
+        "bar",
+        Placement::Worktree { base: None }
+      ),
     );
 
     removed.unwrap();
@@ -11084,6 +11662,7 @@ mod tests {
       .execute(
         None,
         Command::Commit {
+          branch: None,
           message: message.map(str::to_owned),
           publish,
           thread: thread.id,
@@ -11199,6 +11778,7 @@ mod tests {
         .execute(
           None,
           Command::Commit {
+            branch: None,
             message: None,
             publish: Publish::PullRequest,
             thread: local.id,

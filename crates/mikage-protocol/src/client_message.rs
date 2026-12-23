@@ -22,13 +22,13 @@ mod tests {
     case(
       &ClientMessage::Command {
         command: Command::CreateThread {
-          base: None,
+          placement: Placement::Worktree { base: None },
           project: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
           title: "bar".into(),
         },
         id: 0,
       },
-      r#"{"type":"command","command":{"type":"create-thread","project":"00000000-0000-0000-0000-000000000000","title":"bar"},"id":0}"#,
+      r#"{"type":"command","command":{"type":"create-thread","placement":{"type":"worktree"},"project":"00000000-0000-0000-0000-000000000000","title":"bar"},"id":0}"#,
     );
 
     case(

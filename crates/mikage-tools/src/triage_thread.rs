@@ -129,10 +129,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), caller.project, "bar", None)
-      .await
-      .unwrap();
+    let thread = fixture.create(caller.project, "bar").await.id;
 
     let tool = TriageThread(Gate::new(orchestrator));
 

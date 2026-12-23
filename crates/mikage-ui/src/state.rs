@@ -17,7 +17,6 @@ pub(crate) struct State {
   pub(crate) automation_draft: AutomationDraft,
   pub(crate) automation_filter: AutomationFilter,
   pub(crate) badge: u32,
-  pub(crate) base: Slot<ProjectId, String>,
   pub(crate) behind: bool,
   pub(crate) branches: HashMap<ProjectId, Listing<Branches>>,
   pub(crate) builtins: Vec<HarnessInfo>,
@@ -57,6 +56,7 @@ pub(crate) struct State {
   pub(crate) model: mikage_protocol::State,
   pub(crate) palette: Option<CommandPalette>,
   pub(crate) pasted: Option<(String, i64)>,
+  pub(crate) placement: Slot<ProjectId, Placement>,
   pub(crate) popover: Option<Popover>,
   pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
@@ -260,6 +260,17 @@ impl State {
           .all(|option| option.kind == ApprovalOptionKind::Other))
   }
 
+  fn asks_to_commit(&self, thread: ThreadId) -> bool {
+    let Some(data) = self.model.threads().get(&thread) else {
+      return false;
+    };
+
+    match self.branches.get(&data.project).and_then(Listing::ready) {
+      Some(_) => self.on_default(thread),
+      None => self.model.in_checkout(thread) && data.branch.is_some(),
+    }
+  }
+
   pub(crate) fn attach(
     &mut self,
     attachments: impl IntoIterator<Item = Attachment>,
@@ -371,7 +382,9 @@ impl State {
     self.select(Selection::Project(project));
 
     if let Some(branch) = branch {
-      self.base.set(project, branch);
+      self
+        .placement
+        .set(project, Placement::Worktree { base: Some(branch) });
     }
   }
 
@@ -631,15 +644,29 @@ impl State {
       return;
     };
 
-    let sent = self.run(Command::Commit {
-      message,
-      publish,
-      thread,
-    });
+    let branch = self
+      .model
+      .threads()
+      .get(&thread)
+      .and_then(|thread| thread.branch.clone());
 
-    if sent && let Some(form) = self.commits.get_mut(&thread) {
-      form.phase = FormPhase::Sent;
+    if publish != Publish::PullRequest
+      && self.asks_to_commit(thread)
+      && let Some(branch) = branch
+    {
+      self.dialog = Some(Dialog::Confirm(Confirm::Commit {
+        branch,
+        message,
+        publish,
+        thread,
+      }));
+
+      return;
     }
+
+    let branch = branch.filter(|_| self.model.in_checkout(thread));
+
+    self.send_commit(branch, message, publish, thread);
   }
 
   pub(crate) fn commit_form(&self) -> Option<&CommitForm> {
@@ -845,6 +872,12 @@ impl State {
           terminals::focus(tx, id);
         }
       }
+      Confirm::Commit {
+        branch,
+        message,
+        publish,
+        thread,
+      } => self.send_commit(Some(branch), message, publish, thread),
       Confirm::DeleteThread(thread) => {
         self.run(Command::DeleteThread { thread });
       }
@@ -1396,6 +1429,17 @@ impl State {
       WindowFocus::Blurred
     };
 
+    if focused
+      && self.connection.remote().is_some()
+      && let Some(project) = self.hero()
+    {
+      self.run(Command::Branches { project });
+    }
+
+    if focused {
+      self.revisit();
+    }
+
     self.view();
   }
 
@@ -1493,7 +1537,9 @@ impl State {
     }
 
     match self.popover {
-      Some(Popover::Permissions) => return Layer::Popover,
+      Some(Popover::Permissions | Popover::Placement) => {
+        return Layer::Popover;
+      }
       Some(Popover::Picker(_)) => return Layer::Picker,
       None => {}
     }
@@ -1846,6 +1892,34 @@ impl State {
     }
   }
 
+  pub(crate) fn neighbor(&self) -> Option<(ThreadId, &Thread)> {
+    let threads = self.model.threads();
+
+    let (own, worktree) = if let Some(id) = self.thread() {
+      let thread = threads.get(&id).filter(|_| self.model.in_checkout(id))?;
+
+      (Some((id, thread)), &thread.worktree)
+    } else {
+      let project = self
+        .hero()
+        .filter(|hero| self.placement(*hero) == Placement::Checkout)?;
+
+      (None, &self.model.projects().get(&project)?.root)
+    };
+
+    threads
+      .iter()
+      .map(|(id, thread)| (*id, thread))
+      .filter(|(id, thread)| {
+        thread.worktree == *worktree
+          && self.model.active(*id)
+          && own.is_none_or(|(own, data)| {
+            own != *id && thread.parent != Some(own) && data.parent != Some(*id)
+          })
+      })
+      .min_by_key(|(id, _)| self.model.running(*id).is_none())
+  }
+
   fn nested(&self, thread: &Thread) -> bool {
     thread
       .parent
@@ -1864,7 +1938,6 @@ impl State {
       automation_draft: AutomationDraft::default(),
       automation_filter: AutomationFilter::default(),
       badge: 0,
-      base: Slot::default(),
       behind: false,
       branches: HashMap::new(),
       builtins: Vec::new(),
@@ -1903,6 +1976,7 @@ impl State {
       model: mikage_protocol::State::default(),
       palette: None,
       pasted: None,
+      placement: Slot::default(),
       popover: None,
       preferences: Preferences::default(),
       #[cfg(not(target_arch = "wasm32"))]
@@ -1953,6 +2027,17 @@ impl State {
 
   pub(crate) fn offline(&self) -> bool {
     matches!(self.connection, Connection::Offline { .. })
+  }
+
+  pub(crate) fn on_default(&self, thread: ThreadId) -> bool {
+    self.model.threads().get(&thread).is_some_and(|thread| {
+      thread.branch.is_some()
+        && self
+          .branches
+          .get(&thread.project)
+          .and_then(Listing::ready)
+          .is_some_and(|branches| branches.default == thread.branch)
+    })
   }
 
   pub(crate) fn open_automation(&mut self, id: AutomationId) {
@@ -2243,14 +2328,14 @@ impl State {
   pub(crate) fn picker(&self) -> Option<&Picker> {
     match &self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Permissions) | None => None,
+      Some(Popover::Permissions | Popover::Placement) | None => None,
     }
   }
 
   pub(crate) fn picker_mut(&mut self) -> Option<&mut Picker> {
     match &mut self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Permissions) | None => None,
+      Some(Popover::Permissions | Popover::Placement) | None => None,
     }
   }
 
@@ -2267,6 +2352,14 @@ impl State {
     {
       self.undo = Some((Undo::Unpinned(thread), unix_ms()));
     }
+  }
+
+  pub(crate) fn placement(&self, project: ProjectId) -> Placement {
+    self
+      .placement
+      .get(&project)
+      .cloned()
+      .unwrap_or(Placement::Worktree { base: None })
   }
 
   pub(crate) fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
@@ -2314,14 +2407,17 @@ impl State {
       tx.wake_after(Duration::from_millis(Self::DEBOUNCE.unsigned_abs()));
     }
 
-    let inspected = self
+    let shown = self
       .thread()
-      .filter(|_| self.preferences.inspector == Visibility::Shown)
+      .filter(|thread| {
+        self.preferences.inspector == Visibility::Shown
+          || self.model.in_checkout(*thread)
+      })
       .and_then(|thread| self.model.threads().get(&thread))
       .map(|thread| thread.project);
 
     if self.connection.remote().is_some()
-      && let Some(project) = self.hero().or(inspected)
+      && let Some(project) = self.hero().or(shown)
       && !self.branches.contains_key(&project)
     {
       self.list_branches(project);
@@ -2839,6 +2935,7 @@ impl State {
         self.error = Some(error);
       }
       Command::Machine => self.machine = None,
+      Command::Refresh { .. } => {}
       Command::Resolve {
         approval,
         response: ApprovalResponse::Answered { text },
@@ -3007,12 +3104,17 @@ impl State {
     match (command, response) {
       (
         Command::Branches { project },
-        Response::Branches { branches, current },
+        Response::Branches {
+          branches,
+          current,
+          default,
+        },
       ) => {
         self.branches.insert(
           project,
           Listing::Ready(Branches {
             current,
+            default,
             names: branches,
           }),
         );
@@ -3220,6 +3322,16 @@ impl State {
       .entry(DraftKey::Thread(thread))
       .or_default()
       .review
+  }
+
+  fn revisit(&mut self) {
+    if self.connection.remote().is_some()
+      && let Some(thread) = self
+        .thread()
+        .filter(|thread| self.model.in_checkout(*thread))
+    {
+      self.run(Command::Refresh { thread });
+    }
   }
 
   pub(crate) fn rewind(&mut self, run: RunId, files: bool, tx: &mut Tx) {
@@ -3469,7 +3581,7 @@ impl State {
   }
 
   pub(crate) fn select(&mut self, selection: Selection) {
-    self.base.clear();
+    self.placement.clear();
     self.frame = self.frame.put_away();
     self.find = None;
     self.cursor = None;
@@ -3502,6 +3614,8 @@ impl State {
     if self.preferences.inspector == Visibility::Shown {
       self.refresh();
     }
+
+    self.revisit();
 
     self.view();
   }
@@ -3572,10 +3686,10 @@ impl State {
         };
 
         self.request(Request::Create(NewThread {
-          base: self.base.get(&project).cloned(),
           config: self.choices().config(&harness),
           draft: self.draft_key(),
           harness,
+          placement: self.placement(project),
           project,
           prompt,
         }))
@@ -3588,6 +3702,25 @@ impl State {
         text,
         thread,
       }),
+    }
+  }
+
+  fn send_commit(
+    &mut self,
+    branch: Option<String>,
+    message: Option<String>,
+    publish: Publish,
+    thread: ThreadId,
+  ) {
+    let sent = self.run(Command::Commit {
+      branch,
+      message,
+      publish,
+      thread,
+    });
+
+    if sent && let Some(form) = self.commits.get_mut(&thread) {
+      form.phase = FormPhase::Sent;
     }
   }
 
@@ -4969,7 +5102,6 @@ pub(crate) mod tests {
         paused: true,
       }),
       Request::Create(NewThread {
-        base: None,
         config: [
           ("mode".into(), "baz".into()),
           ("model".into(), "bar".into()),
@@ -4977,6 +5109,7 @@ pub(crate) mod tests {
         .into(),
         draft: DraftKey::Automation,
         harness: "foo".parse().unwrap(),
+        placement: Placement::Worktree { base: None },
         project: spec.project,
         prompt: Prompt {
           attachments: Vec::new(),
@@ -5583,15 +5716,19 @@ pub(crate) mod tests {
 
     let project = state.hero().unwrap();
 
-    state.base.set(project, "foo".into());
+    let placement = Placement::Worktree {
+      base: Some("foo".into()),
+    };
+
+    state.placement.set(project, placement.clone());
 
     state.submit(false);
 
     recording.requests([Request::Create(NewThread {
-      base: Some("foo".into()),
       config: BTreeMap::new(),
       draft: DraftKey::Hero,
       harness: "claude-code".parse().unwrap(),
+      placement: placement.clone(),
       project,
       prompt: Prompt {
         attachments: vec![attachment.clone(), attachment],
@@ -5600,7 +5737,7 @@ pub(crate) mod tests {
       },
     })]);
 
-    assert_eq!(state.base.get(&project).map(String::as_str), Some("foo"));
+    assert_eq!(state.placement(project), placement);
 
     let created = || Message::Created {
       draft: DraftKey::Hero,

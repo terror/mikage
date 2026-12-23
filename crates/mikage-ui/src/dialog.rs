@@ -15,6 +15,14 @@ impl Dialog {
         s.thread() == Some(*thread)
           && s.drawer().and_then(|drawer| drawer.terminal(*id)).is_some()
       }
+      Self::Confirm(Confirm::Commit { branch, thread, .. }) => {
+        s.thread() == Some(*thread)
+          && s
+            .model
+            .threads()
+            .get(thread)
+            .is_some_and(|thread| thread.branch.as_ref() == Some(branch))
+      }
       Self::Confirm(Confirm::DeleteThread(thread)) => {
         s.model.threads().contains_key(thread)
       }

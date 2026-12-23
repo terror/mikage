@@ -26,8 +26,8 @@ Principles
    runs each harness unchanged, speaks its native protocol at the edge, and adds
    capabilities only as MCP tools with a token per session.
 3. **Isolated by default.** Every thread gets its own worktree and branch, and
-   every run a checkpoint. Nothing touches your checkout until you commit, and
-   any run can be rewound.
+   every run a checkpoint. Nothing touches your checkout unless you start a
+   thread there, and any run can be rewound.
 4. **Agents are operators too.** What a person can do in the app, an agent can
    do through MCP tools and the CLI: start threads, delegate, message, wait.
 5. **Native and fast.** One Rust binary holds the server, the store and the

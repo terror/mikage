@@ -4,4 +4,5 @@ use super::*;
 pub(crate) enum Popover {
   Permissions,
   Picker(Picker),
+  Placement,
 }

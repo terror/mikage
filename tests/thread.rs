@@ -60,6 +60,57 @@ fn cancel() {
 }
 
 #[test]
+fn checkout() {
+  let server = Server::new();
+
+  let repository = &server.repository;
+
+  for args in [
+    &["config", "user.name", "foo"][..],
+    &["config", "user.email", "foo@bar"],
+    &["config", "commit.gpgsign", "false"],
+    &["branch", "-M", "main"],
+  ] {
+    Server::git(repository, args);
+  }
+
+  let thread = server
+    .cli("thread")
+    .args(["new", "--checkout", "foo"])
+    .read()
+    .trim()
+    .parse::<ThreadId>()
+    .unwrap();
+
+  let run = server.send(thread, "tool");
+
+  server.wait(run, &Turn::completed(""));
+
+  assert_eq!(fs::read_to_string(repository.join("foo")).unwrap(), "bar\n");
+
+  assert!(!server.worktree(thread).exists());
+
+  let commit = || server.cli("thread").arg("commit").arg(&thread);
+
+  let path = fs::canonicalize(repository).unwrap();
+
+  commit()
+    .stderr(format!(
+      "error: `main` is the default branch of `{}`: commit to it from the app \
+       or with `mikage thread commit --branch main`\n",
+      path.display(),
+    ))
+    .failure();
+
+  let commit = commit().args(["--branch", "main"]).read();
+
+  assert_eq!(
+    fs::read_to_string(repository.join(".git/refs/heads/main")).unwrap(),
+    commit,
+  );
+}
+
+#[test]
 fn commit() {
   let server = Server::new();
 

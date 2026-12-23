@@ -158,6 +158,10 @@ pub(crate) const SCENES: &[Scene] = &[
   ("automations", |s| detached(s, automations)),
   ("automations-empty", |s| detached(s, automations_empty)),
   ("automations-picker", |s| detached(s, automations_picker)),
+  ("checkout", |s| detached(s, checkout)),
+  ("checkout-commit", |s| detached(s, checkout_commit)),
+  ("checkout-rewind", |s| detached(s, checkout_rewind)),
+  ("checkout-shared", |s| detached(s, checkout_shared)),
   ("commit", |s| detached(s, commit)),
   ("commit-generating", |s| detached(s, commit_generating)),
   ("defaults", |s| detached(s, defaults)),
@@ -189,6 +193,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("permissions", |s| detached(s, permissions)),
   ("picker", |s| detached(s, picker)),
   ("picker-setup", |s| detached(s, picker_setup)),
+  ("placement", |s| detached(s, placement)),
   ("provider-add", |s| detached(s, provider_add)),
   ("provider-edit", |s| detached(s, provider_edit)),
   ("providers", |s| detached(s, providers)),
@@ -692,6 +697,119 @@ pub(crate) fn automations_picker(s: &mut State) {
   s.popover = Some(Popover::Picker(Picker::default()));
 }
 
+pub(crate) fn checkout(s: &mut State) {
+  let demo = populate(s);
+
+  list_branches(s, demo.project);
+
+  let session = checkout_thread(s, demo.project, "Tighten the README intro");
+
+  let thread = s.model.sessions()[&session].thread;
+
+  Turn::new(
+    session,
+    "Cut the README intro to two sentences.",
+    4 * MINUTE,
+  )
+  .completed(
+    3 * MINUTE,
+    vec![message(
+      "The intro is two sentences now: what mikage is, and how to start it.",
+    )],
+  )
+  .play(s, unix_ms());
+
+  apply(
+    s,
+    &Event::WorktreeChanged {
+      files: vec![
+        FileChange {
+          additions: 2,
+          deletions: 9,
+          path: "README.md".into(),
+        },
+        FileChange {
+          additions: 14,
+          deletions: 3,
+          path: "notes/ideas.md".into(),
+        },
+      ],
+      thread,
+      uncommitted: true,
+    },
+  );
+
+  s.select(Selection::Thread(thread));
+}
+
+pub(crate) fn checkout_commit(s: &mut State) {
+  checkout(s);
+  s.commit(None, Publish::Commit);
+}
+
+pub(crate) fn checkout_rewind(s: &mut State) {
+  checkout(s);
+
+  let thread = s.thread().unwrap();
+
+  s.dialog = s
+    .model
+    .runs_of(thread)
+    .next()
+    .map(|(id, _)| Dialog::Rewind(id));
+}
+
+pub(crate) fn checkout_shared(s: &mut State) {
+  checkout(s);
+
+  let project = s.project().unwrap();
+
+  let session = checkout_thread(s, project, "Update the changelog");
+
+  Turn::new(session, "Add this week's changes.", MINUTE).play(s, unix_ms());
+}
+
+fn checkout_thread(
+  s: &mut State,
+  project: ProjectId,
+  title: &str,
+) -> SessionId {
+  let thread = ThreadId::generate();
+
+  let session = SessionId::generate();
+
+  let worktree = s.model.projects()[&project].root.clone();
+
+  for event in [
+    Event::ThreadCreated {
+      id: thread,
+      parent: None,
+      pending: true,
+      project,
+      title: title.into(),
+      worktree,
+    },
+    Event::WorktreeAdded {
+      base: Some("main".into()),
+      branch: Some("main".into()),
+      remote: Some("origin".into()),
+      thread,
+    },
+    Event::SessionStarted {
+      capabilities: Capabilities::default(),
+      harness: HarnessName::default_harness(),
+      id: session,
+      native: None,
+      since: None,
+      thread,
+    },
+  ] {
+    apply(s, &event);
+  }
+
+  session
+}
+
 pub(crate) fn commit(s: &mut State) {
   demo(s);
   s.compose_commit(Publish::Commit);
@@ -1186,6 +1304,12 @@ pub(crate) fn picker(s: &mut State) {
   s.select(Selection::Project(demo.project));
 
   s.popover = Some(Popover::Picker(Picker::default()));
+}
+
+pub(crate) fn placement(s: &mut State) {
+  hero(s);
+  list_branches(s, s.hero().unwrap());
+  s.popover = Some(Popover::Placement);
 }
 
 pub(crate) fn picker_setup(s: &mut State) {
@@ -2832,6 +2956,17 @@ pub(crate) fn jobs(s: &mut State) {
         ),
       ],
     },
+  );
+}
+
+pub(crate) fn list_branches(s: &mut State, project: ProjectId) {
+  s.branches.insert(
+    project,
+    Listing::Ready(Branches {
+      current: Some("main".into()),
+      default: Some("main".into()),
+      names: demo::script::BRANCHES.map(Into::into).to_vec(),
+    }),
   );
 }
 

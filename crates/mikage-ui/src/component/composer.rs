@@ -24,7 +24,8 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   let strips = [
     editing(s, theme)
       .or_else(|| worktree(s, theme))
-      .or_else(|| notice(s, theme)),
+      .or_else(|| notice(s, theme))
+      .or_else(|| neighbor(s, theme)),
     fresh(s, theme),
   ];
 
@@ -92,6 +93,10 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
     return None;
   }
 
+  let Placement::Worktree { base } = s.placement(project) else {
+    return None;
+  };
+
   let chip = |label| {
     chip::chip(
       theme,
@@ -105,7 +110,7 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
     .hover_fill(p.fill_hover)
   };
 
-  let Branches { current, names } = match s.branches.get(&project)? {
+  let Branches { current, names, .. } = match s.branches.get(&project)? {
     Listing::Failed => {
       return Some(
         chip("List branches again".into())
@@ -117,10 +122,7 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
     Listing::Ready(branches) => branches,
   };
 
-  let label = s
-    .base
-    .get(&project)
-    .cloned()
+  let label = base
     .or_else(|| current.clone())
     .unwrap_or_else(|| "HEAD".into());
 
@@ -140,9 +142,10 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
       tx.popup_menu(menu.clone(), "branch", move |s: &mut State, picked, _| {
         if let Some(picked) = picked.map(ToString::to_string) {
           if Some(&picked) == current.as_ref() {
-            s.base.clear();
+            s.placement.clear();
           } else {
-            s.base.set(project, picked);
+            s.placement
+              .set(project, Placement::Worktree { base: Some(picked) });
           }
         }
       });
@@ -565,6 +568,55 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
+fn neighbor(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
+
+  let (id, thread) = s.neighbor()?;
+
+  let doing = if s.model.running(id).is_none() && thread.paused() {
+    "has queued messages for this checkout"
+  } else {
+    "is working in this checkout too"
+  };
+
+  Some(
+    row()
+      .key("neighbor")
+      .w_full()
+      .h(32.0)
+      .pl(14.0)
+      .pr(space::SPACE_1)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(status_glyph::status_glyph(theme, Status::of_thread(s, id)))
+      .child(
+        row()
+          .gap(space::SPACE_1)
+          .center_y()
+          .shrink()
+          .min_w(0.0)
+          .child(
+            text(line::flatten(&thread.title))
+              .font(typography::UI)
+              .color(p.ink)
+              .truncate_fade()
+              .shrink()
+              .min_w(0.0)
+              .help(thread.title.clone()),
+          )
+          .child(text(doing).font(typography::UI).color(p.ink_secondary)),
+      )
+      .child(el().grow(1.0))
+      .child(
+        Button::new("neighbor-open", "Open")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Ghost)
+          .build(theme)
+          .on_press(move |s: &mut State| s.select(Selection::Thread(id))),
+      ),
+  )
+}
+
 fn notice(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
@@ -649,27 +701,6 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
 }
 
 fn options(s: &State, theme: &Theme) -> El {
-  let p = theme.palette;
-
-  let worktree = s
-    .hero()
-    .filter(|project| s.model.scratch() != Some(*project))
-    .map(|_| {
-      row()
-        .key("checkout")
-        .h(28.0)
-        .px(space::SPACE_2_5)
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .help("Each thread runs in its own worktree")
-        .child(icon(&glyph::FOLDER, 12.0).color(p.ink_tertiary))
-        .child(
-          text("New worktree")
-            .font(typography::UI)
-            .color(p.ink_tertiary),
-        )
-    });
-
   row()
     .key("hero-options")
     .w_full()
@@ -677,7 +708,7 @@ fn options(s: &State, theme: &Theme) -> El {
     .px(space::SPACE_1_5)
     .gap(space::SPACE_1)
     .center_y()
-    .children(worktree)
+    .children(placement::placement(s, theme))
     .children(project(s, theme))
     .child(el().grow(1.0))
     .children(branch(s, theme))
@@ -685,7 +716,7 @@ fn options(s: &State, theme: &Theme) -> El {
       s,
       theme,
       typography::UI,
-      p.ink_tertiary,
+      theme.palette.ink_tertiary,
     ))
 }
 
@@ -1091,17 +1122,23 @@ pub(crate) fn unavailable(
 fn worktree(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  let thread = s.model.threads().get(&s.thread()?)?;
+  let id = s.thread()?;
+
+  let thread = s.model.threads().get(&id)?;
+
+  let (adding, failed) = if s.model.in_checkout(id) {
+    ("Opening checkout", "Checkout could not be opened")
+  } else {
+    ("Creating worktree", "Worktree setup failed")
+  };
 
   let (status, title, detail) = match &thread.worktree_state {
     WorktreeState::Adding | WorktreeState::Setup { command: None } => {
-      (Status::Working, "Creating worktree".to_owned(), None)
+      (Status::Working, adding.to_owned(), None)
     }
-    WorktreeState::Failed { message } => (
-      Status::Failed,
-      "Worktree setup failed".to_owned(),
-      Some(message.clone()),
-    ),
+    WorktreeState::Failed { message } => {
+      (Status::Failed, failed.to_owned(), Some(message.clone()))
+    }
     WorktreeState::Ready | WorktreeState::Removed => return None,
     WorktreeState::Setup {
       command: Some(command),

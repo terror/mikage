@@ -29,6 +29,43 @@ fn confirm(
         "Confirm",
       )
     }
+    Confirm::Commit {
+      branch,
+      publish,
+      thread,
+      ..
+    } => {
+      let pushed = *publish != Publish::Commit;
+
+      let (title, body, action) = if !s.model.threads().get(thread)?.uncommitted
+      {
+        (
+          format!("Push {branch}?"),
+          format!("This pushes your commits straight to {branch}."),
+          "Push",
+        )
+      } else if pushed {
+        (
+          format!("Commit to {branch}?"),
+          format!(
+            "This commits and pushes straight to {branch}. It includes every \
+             changed file, also ones the agent didn\u{2019}t touch."
+          ),
+          "Commit and push",
+        )
+      } else {
+        (
+          format!("Commit to {branch}?"),
+          format!(
+            "This commits straight to {branch}. It includes every changed \
+             file, also ones the agent didn\u{2019}t touch."
+          ),
+          "Commit",
+        )
+      };
+
+      ("commit", CONFIRM, title, body, action)
+    }
     Confirm::DeleteThread(id) => (
       "delete",
       CONFIRM,
@@ -104,6 +141,12 @@ fn confirm(
     }
   };
 
+  let variant = if matches!(confirm, Confirm::Commit { .. }) {
+    ButtonVariant::Primary
+  } else {
+    ButtonVariant::Danger
+  };
+
   let confirm = confirm.clone();
 
   Some(shell(
@@ -114,7 +157,7 @@ fn confirm(
     [
       cancel(theme, key),
       Button::new(format!("{key}-confirm"), action)
-        .variant(ButtonVariant::Danger)
+        .variant(variant)
         .build(theme)
         .on_press(move |s: &mut State, tx: &mut Tx| {
           s.confirm(confirm.clone(), tx);

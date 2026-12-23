@@ -397,6 +397,7 @@ impl Round {
         orchestrator.commit_changes(
           command,
           thread,
+          None,
           Some("foo"),
           Publish::Commit,
         )

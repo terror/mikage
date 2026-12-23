@@ -20,7 +20,7 @@ fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
     .child(label.grow(1.0).shrink().min_w(0.0))
 }
 
-fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
+fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
   let p = theme.palette;
 
   let phase = match &thread.commit {
@@ -39,12 +39,27 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
 
   let push = thread.remote.is_some();
 
-  let pr = push && thread.pull_request.is_none();
+  let pr = push && thread.pull_request.is_none() && !s.on_default(id);
 
-  let uncommitted = thread.uncommitted && phase.is_none();
+  let checkout = s.model.in_checkout(id);
+
+  let blocked = if !checkout {
+    None
+  } else if thread.branch.is_none() {
+    Some("Switch to a branch before committing.")
+  } else if s.model.worktree_busy(id) {
+    Some("Another thread has unfinished work in this checkout.")
+  } else {
+    None
+  };
+
+  let idle = phase.is_none() && blocked.is_none();
+
+  let uncommitted = thread.uncommitted && idle;
 
   let (label, publish) = match phase {
     Some(phase) => (phase_label(phase), None),
+    None if blocked.is_some() => ("Commit", None),
     None if uncommitted && pr => {
       ("Commit, push & PR", Some(Publish::PullRequest))
     }
@@ -63,11 +78,11 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
   } else if thread.uncommitted {
     menu.item(PopupItem::new("compose", "Commit & push…").enabled(uncommitted))
   } else {
-    menu.item(PopupItem::new("push", "Push").enabled(phase.is_none()))
+    menu.item(PopupItem::new("push", "Push").enabled(idle))
   };
 
   let menu = if pr {
-    menu.item(PopupItem::new("pr", "Create PR").enabled(phase.is_none()))
+    menu.item(PopupItem::new("pr", "Create PR").enabled(idle))
   } else {
     menu
   };
@@ -92,12 +107,21 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
 
   let action = match (publish, phase) {
     (Some(publish), _) => {
-      action.on_press(move |s: &mut State| s.commit(None, publish))
+      let action =
+        action.on_press(move |s: &mut State| s.commit(None, publish));
+
+      if checkout {
+        action.help("Includes every changed file in your checkout")
+      } else {
+        action
+      }
     }
     (None, Some(_)) => action.help("Git action in progress."),
-    (None, None) => {
-      action.help("Worktree is clean. Make changes before committing.")
-    }
+    (None, None) => action.help(blocked.unwrap_or(if checkout {
+      "Checkout is clean. Make changes before committing."
+    } else {
+      "Worktree is clean. Make changes before committing."
+    })),
   };
 
   let options = el()
@@ -215,8 +239,15 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
   .collect()
 }
 
-pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
+pub(crate) fn details(
+  s: &State,
+  theme: &Theme,
+  id: ThreadId,
+  thread: &Thread,
+) -> El {
   let p = theme.palette;
+
+  let checkout = s.model.in_checkout(id);
 
   let strong = p.ink.alpha(0.8);
 
@@ -232,10 +263,22 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
     theme,
     "details-worktree",
     &glyph::FOLDER,
-    text(folder)
-      .font(typography::UI_STRONG)
-      .color(p.ink_secondary)
-      .truncate_middle(),
+    row()
+      .gap(space::SPACE_1_5)
+      .center_y()
+      .child(
+        text(folder)
+          .font(typography::UI_STRONG)
+          .color(p.ink_secondary)
+          .truncate_middle()
+          .shrink()
+          .min_w(0.0),
+      )
+      .children(checkout.then(|| {
+        text("Current checkout")
+          .font(typography::UI)
+          .color(p.ink_tertiary)
+      })),
   )
   .w_full()
   .help("Reveal in Finder")
@@ -301,6 +344,23 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
       )
   });
 
+  let detached = checkout
+    && thread.branch.is_none()
+    && thread.worktree_state == WorktreeState::Ready;
+
+  let detached = detached.then(|| {
+    item(
+      theme,
+      "details-detached",
+      &glyph::BRANCH,
+      text("Detached HEAD")
+        .font(typography::UI_STRONG)
+        .color(p.ink_tertiary),
+    )
+    .w_full()
+    .help("The checkout is not on a branch")
+  });
+
   let branch = thread.branch.clone().map(|branch| {
     item(
       theme,
@@ -317,7 +377,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
   });
 
   let commit = if thread.worktree_state == WorktreeState::Ready {
-    commit(s, theme, thread)
+    commit(s, theme, id, thread)
   } else {
     Vec::new()
   };
@@ -401,6 +461,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
         .children(editor)
         .child(section(theme, "Git").mt(space::SPACE_3))
         .children(branch)
+        .children(detached)
         .child(changes)
         .children(commit)
         .scroll(ScrollSpec::default()),

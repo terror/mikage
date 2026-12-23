@@ -32,15 +32,7 @@ pub(crate) fn caller(project: ProjectId, thread: ThreadId) -> Caller {
 }
 
 pub(crate) async fn parent(fixture: &Fixture) -> Caller {
-  let orchestrator = &fixture.orchestrator;
-
   let project = fixture.project().await;
 
-  caller(
-    project,
-    orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap(),
-  )
+  caller(project, fixture.create(project, "foo").await.id)
 }

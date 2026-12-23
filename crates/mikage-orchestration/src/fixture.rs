@@ -19,9 +19,20 @@ impl Fixture {
     project: ProjectId,
     title: &str,
   ) -> ThreadHandle<'_> {
+    self
+      .create_in(project, title, Placement::Worktree { base: None })
+      .await
+  }
+
+  pub async fn create_in(
+    &self,
+    project: ProjectId,
+    title: &str,
+    placement: Placement,
+  ) -> ThreadHandle<'_> {
     let thread = self
       .orchestrator
-      .create_thread(CommandId::generate(), project, title, None)
+      .create_thread(CommandId::generate(), project, title, placement)
       .await
       .unwrap();
 

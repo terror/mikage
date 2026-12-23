@@ -16,6 +16,7 @@ pub enum Response {
   Branches {
     branches: Vec<String>,
     current: Option<String>,
+    default: Option<String>,
   },
   CleanupStarted {
     cleanup: CleanupId,

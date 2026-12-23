@@ -700,7 +700,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
         && s.preferences.details == Visibility::Shown
         && window - sidebar - aside >= DETAILED
     })
-    .and_then(|thread| s.model.threads().get(&thread));
+    .and_then(|id| Some((id, s.model.threads().get(&id)?)));
 
   let shell = shell
     .child(main(
@@ -712,10 +712,10 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       narrow,
       details.is_some(),
     ))
-    .children(details.into_iter().flat_map(|thread| {
+    .children(details.into_iter().flat_map(|(id, thread)| {
       [
         el().w(1.0).h_full().fill(theme.palette.line),
-        details::details(s, &theme, thread),
+        details::details(s, &theme, id, thread),
       ]
     }));
 
@@ -1353,6 +1353,7 @@ mod tests {
         s.project().unwrap(),
         Listing::Ready(Branches {
           current: Some("foo".into()),
+          default: None,
           names: vec!["foo".into()],
         }),
       );
@@ -1916,6 +1917,7 @@ mod tests {
     let thread = app.state().thread().unwrap();
 
     let commit = |message: Option<&str>, publish: Publish| Command::Commit {
+      branch: None,
       message: message.map(Into::into),
       publish,
       thread,
@@ -1970,6 +1972,50 @@ mod tests {
       .reply(push, Ok(Response::Done));
 
     assert_eq!(message(&app), None);
+  }
+
+  #[test]
+  fn commit_in_checkout() {
+    let mut app = TestApp::scene(|s| {
+      scene::checkout(s);
+      s.preferences.sidebar = Visibility::Hidden;
+    });
+
+    let thread = app.state().thread().unwrap();
+
+    let (run, _) = app.state().model.last_run(thread).unwrap();
+
+    let commit = |branch: &str, publish| {
+      [Request::Command(Command::Commit {
+        branch: Some(branch.into()),
+        message: None,
+        publish,
+        thread,
+      })]
+    };
+
+    let switched = |branch: Option<&str>| Event::WorktreeBranched {
+      branch: branch.map(Into::into),
+      remote: Some("origin".into()),
+      thread,
+    };
+
+    app
+      .press("details-commit")
+      .says("Commit to main?")
+      .requests([])
+      .press("commit-confirm")
+      .requests(commit("main", Publish::Push))
+      .press("details-commit")
+      .event(switched(Some("foo")))
+      .requests([Request::Command(Command::ViewThread { run, thread })])
+      .absent("commit-dialog")
+      .press("details-commit")
+      .requests(commit("foo", Publish::PullRequest))
+      .event(switched(None))
+      .press("details-commit")
+      .shown("details-detached")
+      .requests([]);
   }
 
   #[test]
@@ -2357,6 +2403,7 @@ mod tests {
           s.hero().unwrap(),
           Listing::Ready(Branches {
             current: current.map(Into::into),
+            default: None,
             names: vec!["foo".into()],
           }),
         );
@@ -2371,6 +2418,99 @@ mod tests {
   }
 
   #[test]
+  fn placement() {
+    let mut app = TestApp::scene(scene::hero);
+
+    let project = app.state().hero().unwrap();
+
+    app
+      .update(|s, _| scene::list_branches(s, project))
+      .shown("branch")
+      .press("placement")
+      .says("Your own files in /src/mikage, on main")
+      .press("placement-checkout")
+      .absent("placement-menu")
+      .absent("branch")
+      .update(|s, _| {
+        s.composed_mut().text = TextEdit::new("foo");
+        s.submit(false);
+      })
+      .requests([Request::Create(NewThread {
+        config: BTreeMap::new(),
+        draft: DraftKey::Hero,
+        harness: "claude-code".parse().unwrap(),
+        placement: Placement::Checkout,
+        project,
+        prompt: Prompt {
+          attachments: Vec::new(),
+          fresh: false,
+          text: "foo".into(),
+        },
+      })])
+      .update(|s, _| s.select(Selection::Project(project)));
+
+    assert_eq!(
+      app.state().placement(project),
+      Placement::Worktree { base: None },
+    );
+  }
+
+  #[test]
+  fn rewind_in_checkout() {
+    TestApp::scene(scene::checkout_rewind)
+      .shown("rewind-keep")
+      .absent("rewind-files");
+  }
+
+  #[test]
+  fn shared_checkout() {
+    let mut app = TestApp::scene(|s| {
+      scene::checkout_shared(s);
+      s.preferences.sidebar = Visibility::Hidden;
+    });
+
+    let (neighbor, _) = app.state().neighbor().unwrap();
+
+    app
+      .press("details-commit")
+      .requests([])
+      .press("neighbor-open")
+      .requests([Request::Command(Command::Refresh { thread: neighbor })]);
+
+    assert_eq!(app.state().thread(), Some(neighbor));
+
+    TestApp::scene(|s| {
+      scene::checkout_shared(s);
+
+      let (neighbor, _) = s.neighbor().unwrap();
+
+      let (run, _) = s.model.running(neighbor).unwrap();
+
+      for event in [
+        Event::RunQueued {
+          attachments: Vec::new(),
+          fresh: false,
+          id: RunId::generate(),
+          origin: Origin::User,
+          prompt: "foo".into(),
+          steer: false,
+          thread: neighbor,
+        },
+        Event::QueuePaused { thread: neighbor },
+        Event::RunLimited {
+          id: run,
+          message: "bar".into(),
+          resets: None,
+          transcript: Transcript::default(),
+        },
+      ] {
+        s.model.apply(&event).unwrap();
+      }
+    })
+    .says("has queued messages for this checkout");
+  }
+
+  #[test]
   fn branch_stays_with_project() {
     let mut app = TestApp::scene(|s| {
       scene::hero(s);
@@ -2381,6 +2521,7 @@ mod tests {
         s.hero().unwrap(),
         Listing::Ready(Branches {
           current: Some("main".into()),
+          default: None,
           names: vec!["foo".into()],
         }),
       );
@@ -2411,10 +2552,10 @@ mod tests {
         s.submit(false);
       })
       .requests([Request::Create(NewThread {
-        base: None,
         config: BTreeMap::new(),
         draft: DraftKey::Hero,
         harness: "claude-code".parse().unwrap(),
+        placement: Placement::Worktree { base: None },
         project,
         prompt: Prompt {
           attachments: Vec::new(),
@@ -3294,13 +3435,12 @@ mod tests {
     let project = app.state().model.threads()[&thread].project;
 
     assert_eq!(
-      (
-        app.state().selection,
-        app.state().base.get(&project).cloned()
-      ),
+      (app.state().selection, app.state().placement(project),),
       (
         Selection::Project(project),
-        Some(format!("mikage/{thread}")),
+        Placement::Worktree {
+          base: Some(format!("mikage/{thread}")),
+        },
       ),
     );
   }

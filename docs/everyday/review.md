@@ -18,6 +18,9 @@ Nothing an agent does reaches your own files until you say so.
 remote, the same button can push them and open a pull request. Leave the message
 empty and mikage writes one for you.
 
+A thread in your current checkout commits every changed file there, yours too, to
+the branch you're on. If that's your main branch, mikage asks first.
+
 Pull requests go through GitHub's [`gh`](https://cli.github.com) tool, so
 install it and sign in first.
 

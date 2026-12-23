@@ -59,7 +59,9 @@ Threads, runs and sessions
 - A **project** is a git repository. The scratch project, `No project`, is a
   repository mikage creates in its data directory.
 - A **thread** belongs to a project, gets a worktree under
-  `$DATA/worktrees/ID` on branch `mikage/ID`, and is locked to one harness.
+  `$DATA/worktrees/ID` on branch `mikage/ID`, and is locked to one harness. A
+  person can start one in the project's own checkout instead; mikage does not own
+  that directory, so it never resets, cleans, moves or removes it.
 - A **run** is one prompt and the agent's turn in reply. Runs queue per thread;
   a session runs one at a time. Each run checkpoints the worktree under
   `refs/mikage/checkpoints`, which is what rewind restores.

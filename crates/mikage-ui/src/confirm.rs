@@ -6,6 +6,12 @@ pub(crate) enum Confirm {
     id: u32,
     thread: ThreadId,
   },
+  Commit {
+    branch: String,
+    message: Option<String>,
+    publish: Publish,
+    thread: ThreadId,
+  },
   DeleteThread(ThreadId),
   Provider {
     action: ProviderAction,
