@@ -30,20 +30,20 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 32 | 27 | 1 | 6 | 82 |
-| [Composer](#composer) | 16 | 30 | 32 | 1 | 3 | 82 |
+| [Composer](#composer) | 16 | 31 | 31 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
 | [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 293 | 484 | 26 | 35 | 960 |
+| **Total** | 122 | 294 | 483 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 184 | 123 | 9 | 3 | 390 |
+| core | 71 | 185 | 122 | 9 | 3 | 390 |
 | common | 39 | 100 | 238 | 9 | 10 | 396 |
 | niche | 12 | 9 | 123 | 8 | 22 | 174 |
 
@@ -185,7 +185,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 
 - `partial` **Per-thread and per-project drafts** (core). Each thread keeps its own draft, and the hero one draft for every project (a36cbdb): text (with cursor, `TextEdit`) and attachments; an empty draft is dropped (crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `drafts`; flow `app.composer.draft`). Missing from the draft: model, options and harness (one global `harness`/`config`, crates/mikage-ui/src/state.rs), base branch (`base` is cleared on every selection change, crates/mikage-ui/src/state.rs), reply target, context chips other than review comments.
 - `done` **Draft persistence** (core). Every thread's draft and the hero's, text, attachment paths and review comments, are saved to `drafts.json` in the data directory 300 ms after the last change, on every selection change and on quit, and restored at launch; once the app has caught up with the server, drafts of threads that no longer exist are dropped (crates/mikage-ui/src/drafts.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `persist_drafts`; flow `app.composer.draft`). Attachments are paths, so nothing is too large to keep, and there is one window, so no cross-tab merge. What a draft holds is tracked under Per-thread and per-project drafts.
-- `missing` **Unsent draft in sidebar** (core). The sidebar lists threads only (crates/mikage-ui/src/component/sidebar.rs); hero drafts are invisible once you leave them.
+- `partial` **Unsent draft in sidebar** (core). A thread with an unsent message shows a pencil in its row, and `New thread` reads `Draft` while the hero holds one (crates/mikage-ui/src/component/sidebar.rs, `State::drafted`; flows `app.sidebar`, `--scene drafts`). Missing: the draft card with its project and first line, Discard and its undo.
 - `done` **Send keeps draft until accepted** (core). Offline sends keep the draft and show "Not connected to the mikage server." (`request` returns false, crates/mikage-ui/src/state.rs; flow `app.offline`). When the server rejects `create-thread`, `configure` or `send`, the prompt and attachments go back into the thread's composer, or the hero's if no thread was created, unless the user has typed or attached since, with "Message not sent: REASON" (`Message::Unsent`, crates/mikage-ui/src/socket.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `unsent`; flow `app.composer.submit`). A `Create` that fails after the thread exists selects that thread with the prompt in its composer.
 
 ### Prompt editor

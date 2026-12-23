@@ -4244,6 +4244,11 @@ Behaviour:
   closed threads most recent first, each as a dimmed one-line row with its
   project chip, grouped or flat. Archived threads are listed only in Settings
   (`app.settings.archive`).
+- A thread holding a message that was typed but not sent, and that is not the
+  one open, shows a pencil before its time (`thread-ID/draft`, `Unsent
+  draft`); flat, an idle one reads `Unsent draft`. `new-thread` reads `Draft`
+  (`new-thread/draft`) while the new thread page holds one and another page
+  is open.
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows
   shown, in the order shown, skipping threads hidden in collapsed groups. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
 - Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
@@ -4253,7 +4258,8 @@ Behaviour:
 Verify: UI script: create two threads, click `thread-ID`, read `crumb` in the
 tree. `--scene sidebar` and `--scene sidebar-flat` show the grouped and flat
 lists; `--scene sidebar-settled` shows a parent with an open child in the list
-and a settled child on the `Settled` shelf.
+and a settled child on the `Settled` shelf; `--scene drafts` shows a thread
+and the new thread page with unsent drafts.
 
 Coverage:
 
