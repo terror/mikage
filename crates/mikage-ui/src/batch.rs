@@ -133,29 +133,16 @@ mod tests {
     batch.extend(order[2], &order, None);
 
     assert_eq!(picked(&batch, &order), [2]);
-  }
 
-  #[test]
-  fn retain() {
-    let [foo, bar, baz] = [
-      ThreadId::generate(),
-      ThreadId::generate(),
-      ThreadId::generate(),
-    ];
+    batch.extend(order[4], &order, None);
 
-    let mut batch = Batch::default();
+    batch.retain(|thread| thread != order[4]);
 
-    batch.extend(baz, &[foo, bar, baz], Some(foo));
+    assert_eq!(picked(&batch, &order), [2, 3]);
 
-    batch.retain(|thread| thread != baz);
+    batch.extend(order[0], &order, None);
 
-    assert_eq!(
-      batch,
-      Batch {
-        span: None,
-        threads: [foo, bar].into(),
-      },
-    );
+    assert_eq!(picked(&batch, &order), [0, 2, 3]);
   }
 
   #[test]

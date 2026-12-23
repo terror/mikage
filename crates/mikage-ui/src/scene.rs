@@ -371,6 +371,13 @@ struct Demo {
   failed: ThreadId,
   main: ThreadId,
   project: ProjectId,
+  spares: vec::IntoIter<ThreadId>,
+}
+
+impl Demo {
+  fn spare(&mut self) -> ThreadId {
+    self.spares.next().unwrap()
+  }
 }
 
 struct Turn<'a> {
@@ -596,12 +603,12 @@ fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
 }
 
 pub(crate) fn attachments(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
   let (thread, session) =
-    thread(s, ThreadId::generate(), project, "Match the hero", None);
+    thread(s, demo.spare(), project, "Match the hero", None);
 
   let attachment = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icon.png")
     .parse::<Attachment>()
@@ -624,14 +631,13 @@ pub(crate) fn attachments(s: &mut State) {
 }
 
 pub(crate) fn automation_setup(s: &mut State) {
-  automations(s);
+  let mut demo = automated(s);
 
   let project = named(s, "mikage").unwrap();
 
   let request = Example::Commits.text();
 
-  let (thread, session) =
-    thread(s, ThreadId::generate(), project, request, None);
+  let (thread, session) = thread(s, demo.spare(), project, request, None);
 
   Turn::new(
     session,
@@ -715,7 +721,7 @@ pub(crate) fn automation_thread(s: &mut State) {
   );
 }
 
-pub(crate) fn automations(s: &mut State) {
+fn automated(s: &mut State) -> Demo {
   let demo = populate(s);
 
   let site = named(s, "site").unwrap();
@@ -725,6 +731,12 @@ pub(crate) fn automations(s: &mut State) {
   }
 
   s.select(Selection::Automations);
+
+  demo
+}
+
+pub(crate) fn automations(s: &mut State) {
+  automated(s);
 }
 
 pub(crate) fn automations_empty(s: &mut State) {
@@ -771,12 +783,13 @@ pub(crate) fn branches(s: &mut State) {
   }));
 }
 
-pub(crate) fn checkout(s: &mut State) {
-  let demo = populate(s);
+fn checked_out(s: &mut State) -> Demo {
+  let mut demo = populate(s);
 
   list_branches(s, demo.project);
 
-  let session = checkout_thread(s, demo.project, "Tighten the README intro");
+  let session =
+    checkout_thread(s, demo.spare(), demo.project, "Tighten the README intro");
 
   let thread = s.model.sessions()[&session].thread;
 
@@ -814,6 +827,12 @@ pub(crate) fn checkout(s: &mut State) {
   );
 
   s.select(Selection::Thread(thread));
+
+  demo
+}
+
+pub(crate) fn checkout(s: &mut State) {
+  checked_out(s);
 }
 
 pub(crate) fn checkout_commit(s: &mut State) {
@@ -834,22 +853,22 @@ pub(crate) fn checkout_rewind(s: &mut State) {
 }
 
 pub(crate) fn checkout_shared(s: &mut State) {
-  checkout(s);
+  let mut demo = checked_out(s);
 
   let project = s.project().unwrap();
 
-  let session = checkout_thread(s, project, "Update the changelog");
+  let session =
+    checkout_thread(s, demo.spare(), project, "Update the changelog");
 
   Turn::new(session, "Add this week's changes.", MINUTE).play(s, unix_ms());
 }
 
 fn checkout_thread(
   s: &mut State,
+  thread: ThreadId,
   project: ProjectId,
   title: &str,
 ) -> SessionId {
-  let thread = ThreadId::generate();
-
   let session = SessionId::generate();
 
   let worktree = s.model.projects()[&project].root.clone();
@@ -942,19 +961,14 @@ pub(crate) fn compaction(s: &mut State) {
     }
   }
 
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
   let now = unix_ms();
 
-  let (thread, session) = thread(
-    s,
-    ThreadId::generate(),
-    project,
-    "Cut replay allocations",
-    None,
-  );
+  let (thread, session) =
+    thread(s, demo.spare(), project, "Cut replay allocations", None);
 
   Turn::new(
     session,
@@ -1037,8 +1051,13 @@ pub(crate) fn delete_confirm(s: &mut State) {
 }
 
 pub(crate) fn demo(s: &mut State) {
+  opened(s);
+}
+
+fn opened(s: &mut State) -> Demo {
   let demo = populate(s);
   s.select(Selection::Thread(demo.main));
+  demo
 }
 
 pub(crate) fn diff_error(s: &mut State) {
@@ -1264,7 +1283,7 @@ pub(crate) fn find(s: &mut State) {
 }
 
 pub(crate) fn fork(s: &mut State) {
-  reading(s);
+  let mut demo = explained(s);
 
   let project = s.project().unwrap();
 
@@ -1272,13 +1291,8 @@ pub(crate) fn fork(s: &mut State) {
 
   let forked = s.model.runs_of(source).next().unwrap().0;
 
-  let (fork, session) = thread(
-    s,
-    ThreadId::generate(),
-    project,
-    "Explain the event log fork",
-    None,
-  );
+  let (fork, session) =
+    thread(s, demo.spare(), project, "Explain the event log fork", None);
 
   apply(
     s,
@@ -1415,7 +1429,7 @@ pub(crate) fn limited(s: &mut State) {
     &Event::RunQueued {
       attachments: Vec::new(),
       fresh: false,
-      id: RunId::generate(),
+      id: id_at(now - MINUTE),
       origin: Origin::User,
       prompt: "Then add a test for long titles".into(),
       steer: false,
@@ -1549,17 +1563,12 @@ pub(crate) fn mcp_servers_empty(s: &mut State) {
 }
 
 pub(crate) fn minimap(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
-  let (thread, session) = thread(
-    s,
-    ThreadId::generate(),
-    project,
-    "Speed up log replay",
-    None,
-  );
+  let (thread, session) =
+    thread(s, demo.spare(), project, "Speed up log replay", None);
 
   let now = unix_ms();
 
@@ -1731,7 +1740,7 @@ pub(crate) fn signed_out(s: &mut State) {
 }
 
 pub(crate) fn side_chat(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let source = s.thread().unwrap();
 
@@ -1739,7 +1748,7 @@ pub(crate) fn side_chat(s: &mut State) {
     project, worktree, ..
   } = s.model.threads()[&source].clone();
 
-  let (side, session) = (ThreadId::generate(), SessionId::generate());
+  let (side, session) = (demo.spare(), SessionId::generate());
 
   for event in [
     Event::ThreadCreated {
@@ -2031,8 +2040,6 @@ pub(crate) fn question_input(s: &mut State) {
 }
 
 fn preparing(s: &mut State, thread: ThreadId, stages: Vec<(i64, Event)>) {
-  populate(s);
-
   let now = unix_ms();
 
   let created = vec![
@@ -2125,18 +2132,13 @@ pub(crate) fn queued_many(s: &mut State) {
   s.composed_mut().text = TextEdit::default();
 }
 
-pub(crate) fn reading(s: &mut State) {
-  demo(s);
+fn explained(s: &mut State) -> Demo {
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
-  let (thread, session) = thread(
-    s,
-    ThreadId::generate(),
-    project,
-    "Explain the event log",
-    None,
-  );
+  let (thread, session) =
+    thread(s, demo.spare(), project, "Explain the event log", None);
 
   let run = Turn::new(session, READING_PROMPT, 6 * MINUTE)
     .completed(
@@ -2170,20 +2172,21 @@ pub(crate) fn reading(s: &mut State) {
   s.select(Selection::Thread(thread));
 
   s.expanded.insert(format!("run-{run}/plan-0"));
+
+  demo
+}
+
+pub(crate) fn reading(s: &mut State) {
+  explained(s);
 }
 
 pub(crate) fn fresh(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
-  let (thread, session) = thread(
-    s,
-    ThreadId::generate(),
-    project,
-    "Explain the event log",
-    None,
-  );
+  let (thread, session) =
+    thread(s, demo.spare(), project, "Explain the event log", None);
 
   for turn in [
     Turn::new(session, "What does the event log store?", 9 * MINUTE).completed(
@@ -2315,12 +2318,12 @@ pub(crate) fn remove_confirm(s: &mut State) {
 }
 
 pub(crate) fn reply_image(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
   let (thread, session) =
-    thread(s, ThreadId::generate(), project, "Draw the app icon", None);
+    thread(s, demo.spare(), project, "Draw the app icon", None);
 
   Turn::new(session, "Draw the app icon and show it to me.", MINUTE)
     .completed(
@@ -2337,17 +2340,12 @@ pub(crate) fn reply_image(s: &mut State) {
 }
 
 pub(crate) fn reply_video(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
-  let (thread, session) = thread(
-    s,
-    ThreadId::generate(),
-    project,
-    "Record the animation",
-    None,
-  );
+  let (thread, session) =
+    thread(s, demo.spare(), project, "Record the animation", None);
 
   Turn::new(session, "Record the animation and show it to me.", MINUTE)
     .completed(
@@ -2373,19 +2371,14 @@ pub(crate) fn retry(s: &mut State) {
     })
   }
 
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
   let now = unix_ms();
 
-  let (thread, session) = thread(
-    s,
-    ThreadId::generate(),
-    project,
-    "Draft the release notes",
-    None,
-  );
+  let (thread, session) =
+    thread(s, demo.spare(), project, "Draft the release notes", None);
 
   let run = Turn::new(
     session,
@@ -2713,7 +2706,7 @@ pub(crate) fn settings(s: &mut State) {
 const SETUP: [&str; 2] = ["cargo fetch --locked", "npm ci --prefix www"];
 
 pub(crate) fn setup(s: &mut State) {
-  let thread = ThreadId::generate();
+  let thread = populate(s).spare();
 
   preparing(
     s,
@@ -2763,7 +2756,7 @@ pub(crate) fn setup(s: &mut State) {
 }
 
 pub(crate) fn setup_failed(s: &mut State) {
-  let thread = ThreadId::generate();
+  let thread = populate(s).spare();
 
   preparing(
     s,
@@ -2836,14 +2829,14 @@ pub(crate) fn sheet(s: &mut State) {
 }
 
 pub(crate) fn shell(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   s.mode = Mode::Scene;
 
   let project = s.project().unwrap();
 
   let (thread, session) =
-    thread(s, ThreadId::generate(), project, "Run the checks", None);
+    thread(s, demo.spare(), project, "Run the checks", None);
 
   Turn::new(session, "How do I run the checks?", MINUTE)
     .completed(
@@ -2859,7 +2852,7 @@ pub(crate) fn shell(s: &mut State) {
 }
 
 pub(crate) fn sidebar(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let scratch = ProjectId::generate();
 
@@ -2874,7 +2867,7 @@ pub(crate) fn sidebar(s: &mut State) {
   apply(
     s,
     &Event::ThreadCreated {
-      id: ThreadId::generate(),
+      id: demo.spare(),
       parent: None,
       pending: false,
       project: scratch,
@@ -2902,13 +2895,13 @@ pub(crate) fn sidebar_scoped(s: &mut State) {
 }
 
 pub(crate) fn sidebar_settled(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let tidy = titled(s, "Tidy error types");
 
   let project = s.model.threads()[&tidy].project;
 
-  let (open, settled) = (ThreadId::generate(), ThreadId::generate());
+  let (open, settled) = (demo.spare(), demo.spare());
 
   for (id, title) in [
     (open, "Audit snafu contexts"),
@@ -3556,7 +3549,7 @@ pub(crate) fn thinking(s: &mut State) {
 }
 
 pub(crate) fn tasks(s: &mut State) {
-  let demo = populate(s);
+  let mut demo = populate(s);
 
   let now = unix_ms();
 
@@ -3654,7 +3647,7 @@ pub(crate) fn tasks(s: &mut State) {
   for (title, harness, started, end, state) in children {
     let (child, session) = thread_on(
       s,
-      ThreadId::generate(),
+      demo.spare(),
       demo.project,
       title,
       Some(parent),
@@ -4044,6 +4037,11 @@ fn populate(s: &mut State) -> Demo {
 
   let mut ids = ids.into_iter();
 
+  let spares = (1..=8)
+    .map(|later| ThreadId::generate_at(now.unsigned_abs() + later))
+    .collect::<Vec<ThreadId>>()
+    .into_iter();
+
   let mut thread = |s: &mut State, project, title, parent| {
     thread(s, ids.next().unwrap(), project, title, parent)
   };
@@ -4419,6 +4417,7 @@ fn populate(s: &mut State) -> Demo {
     failed: og,
     main: sidebar,
     project: mikage,
+    spares,
   }
 }
 
@@ -4739,12 +4738,12 @@ pub(crate) fn summary(s: &mut State) {
 }
 
 pub(crate) fn video(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   let project = s.project().unwrap();
 
   let (thread, session) =
-    thread(s, ThreadId::generate(), project, "Match the motion", None);
+    thread(s, demo.spare(), project, "Match the motion", None);
 
   let attachments = [
     concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icon.png"),
@@ -4891,7 +4890,7 @@ pub(crate) fn worklog(s: &mut State) {
 }
 
 pub(crate) fn worktrees(s: &mut State) {
-  demo(s);
+  let mut demo = opened(s);
 
   for (key, value) in [
     (SettingKey::DeleteMerged, SettingValue::Bool(true)),
@@ -4909,11 +4908,7 @@ pub(crate) fn worktrees(s: &mut State) {
 
   let id = CleanupId::generate();
 
-  let threads = [
-    ThreadId::generate(),
-    ThreadId::generate(),
-    ThreadId::generate(),
-  ];
+  let threads = [demo.spare(), demo.spare(), demo.spare()];
 
   apply(
     s,
@@ -4947,4 +4942,31 @@ pub(crate) fn worktrees(s: &mut State) {
   }
 
   s.modal = Some(Modal::Settings(Pane::Worktrees));
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn deterministic() {
+    fn rows(scene: fn(&mut State)) -> Vec<String> {
+      let mut state = State::new();
+
+      scene(&mut state);
+
+      state
+        .rows()
+        .into_iter()
+        .map(|row| match row {
+          Row::Project { id, .. } => state.model.projects()[&id].name.clone(),
+          Row::Thread(id, _) => state.model.threads()[&id].title.clone(),
+        })
+        .collect()
+    }
+
+    for (name, scene) in SCENES {
+      assert_eq!(rows(*scene), rows(*scene), "{name}");
+    }
+  }
 }

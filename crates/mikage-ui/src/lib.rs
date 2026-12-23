@@ -191,6 +191,7 @@ use {
     viewer::Viewer,
     visibility::Visibility,
     vt::Vt,
+    wall_clock::WallClock,
     window_focus::WindowFocus,
   },
   camino::{Utf8Path, Utf8PathBuf},
@@ -515,6 +516,7 @@ mod view;
 mod viewer;
 mod visibility;
 mod vt;
+mod wall_clock;
 mod window_focus;
 
 #[cfg(not(target_arch = "wasm32"))]

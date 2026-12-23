@@ -26,6 +26,7 @@ pub(crate) struct State {
   pub(crate) chimes: Vec<Sound>,
   pub(crate) choices: Choices,
   pub(crate) cite: Option<String>,
+  pub(crate) clock: WallClock,
   pub(crate) cloned: Vec<ProjectId>,
   pub(crate) connection: Connection,
   pub(crate) consent: Consent,
@@ -2777,6 +2778,7 @@ impl State {
       chimes: Vec::new(),
       choices: Choices::default(),
       cite: None,
+      clock: WallClock::default(),
       cloned: Vec::new(),
       connection: Connection::Pending,
       consent: Consent::Unasked,
@@ -5698,12 +5700,10 @@ impl State {
   }
 
   pub(crate) fn snooze_custom(&mut self, threads: Vec<ThreadId>, tx: &mut Tx) {
-    let now = unix_ms();
-
     self.dialog = Some(Dialog::Snooze(SnoozeForm::new(
       threads,
-      now,
-      LocalTime::at(now).offset,
+      self.clock.now(),
+      self.clock.offset,
     )));
 
     tx.focus_when_shown("snooze-date", false);
@@ -5714,8 +5714,7 @@ impl State {
       return;
     };
 
-    let Some(until) = form.until(unix_ms(), |at| LocalTime::at(at).offset)
-    else {
+    let Some(until) = form.until(self.clock.now(), self.clock.offset) else {
       form.phase = FormPhase::Refused(SnoozeForm::ERROR.into());
       return;
     };

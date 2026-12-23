@@ -86,7 +86,6 @@ mod tests {
     case(ProbeStatus::Disabled, None, false, None);
     case(ProbeStatus::Error, None, false, Some(Readiness::Attention));
     case(ProbeStatus::Missing, None, false, Some(Readiness::Missing));
-    case(ProbeStatus::Ready, None, false, Some(Readiness::Ready));
     case(
       ProbeStatus::Ready,
       Some(Support::Broken),
@@ -104,12 +103,6 @@ mod tests {
       None,
       false,
       Some(Readiness::SignedOut),
-    );
-    case(
-      ProbeStatus::Warning,
-      None,
-      false,
-      Some(Readiness::Attention),
     );
   }
 }

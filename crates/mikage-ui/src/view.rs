@@ -4746,7 +4746,16 @@ mod tests {
 
   #[test]
   fn snooze() {
-    let mut app = TestApp::scene(scene::demo);
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+
+      s.clock = WallClock {
+        now: || {
+          i64::from("2026-12-16T10:00:00-05:00".parse::<Timestamp>().unwrap())
+        },
+        offset: |_| -5 * 3600,
+      };
+    });
 
     let (thread, _) = app.state().recent(Shelf::Active)[0];
 
@@ -4762,7 +4771,7 @@ mod tests {
     app
       .secondary(format!("thread-{thread}"))
       .pick("snooze-custom")
-      .shown("snooze-preview");
+      .says("Wakes Wednesday, December 16 at 11:00 AM");
 
     edit(&mut app, "foo");
 
@@ -4773,18 +4782,12 @@ mod tests {
 
     edit(&mut app, "2999-01-01");
 
-    let until = match &app.state().dialog {
-      Some(Dialog::Snooze(form)) => {
-        form.until(0, |at| LocalTime::at(at).offset)
-      }
-      _ => None,
-    };
-
-    assert!(until.is_some());
-
     app
       .types(Key::Enter, Mods::default())
-      .requests([Request::Command(Command::SnoozeThread { thread, until })]);
+      .requests([Request::Command(Command::SnoozeThread {
+        thread,
+        until: Some("2999-01-01T11:00:00-05:00".parse().unwrap()),
+      })]);
 
     assert!(app.state().dialog.is_none());
   }

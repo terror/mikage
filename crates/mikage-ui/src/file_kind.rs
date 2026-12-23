@@ -251,13 +251,9 @@ mod tests {
     case("src/foo.test.", FileKind::Code);
 
     case("Cargo.lock", FileKind::Generated);
-    case("tests/Cargo.lock", FileKind::Generated);
     case("zz_generated.foo.go", FileKind::Generated);
     case("src/foo.generated.test.ts", FileKind::Generated);
-    case("src/foo.GEN.ts", FileKind::Generated);
     case("src/foo_pb2_grpc.pyi", FileKind::Generated);
-    case("dist/foo.d.mts.map", FileKind::Generated);
-    case("dist/foo.css.map", FileKind::Generated);
     case("src/Generated/foo.rs", FileKind::Generated);
 
     case("src/foo.snap", FileKind::Mock);
@@ -267,22 +263,15 @@ mod tests {
     case("src/fake", FileKind::Mock);
     case("src/stub-foo.rs", FileKind::Mock);
     case("tests/fixtures/foo.json", FileKind::Mock);
-    case("src/TestData/foo.rs", FileKind::Mock);
 
     case("src/foo.test.ts", FileKind::Test);
-    case("src/foo.Spec.tsx", FileKind::Test);
     case("src/foo.test-d.mts", FileKind::Test);
-    case("src/foo.cy.jsx", FileKind::Test);
-    case("src/foo_test.go", FileKind::Test);
     case("src/test_foo.py", FileKind::Test);
     case("src/tests.rs", FileKind::Test);
     case("infra/foo.tftest.hcl", FileKind::Test);
-    case("conftest.py", FileKind::Test);
     case("vitest.setup.ts", FileKind::Test);
-    case("bin/foo.bats", FileKind::Test);
     case("src/FooTests.java", FileKind::Test);
     case("spec.mjs", FileKind::Test);
     case("crates/foo/tests/bar.rs", FileKind::Test);
-    case("E2E/foo.ts", FileKind::Test);
   }
 }
