@@ -160,7 +160,13 @@ impl Gate {
           ceiling.config(&automation.spec.config)?;
         }
       }
-      Command::OpenProject { .. } | Command::RemoveProject { .. } => {}
+      Command::OpenProject { .. } => {}
+      Command::RemoveProject { .. } => {
+        ensure! {
+          ceiling.is_some_and(|ceiling| ceiling.full()),
+          tool_error::ProjectAccess,
+        }
+      }
       Command::UpdateAutomation {
         automation: id,
         spec,

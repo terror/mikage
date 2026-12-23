@@ -3347,7 +3347,11 @@ Coverage:
 **`mcp.remove_project`** Tool: remove a project.
 
 Behaviour: arguments `project_id` and `force` (default false). Runs
-`project.remove` and returns `project_id`. Annotated as destructive.
+`project.remove` and returns `project_id`. Only a session whose mode has the
+highest rank (`task.delegate`) may; any other, one without a `mode` option
+included, fails with `` removing a project needs full access, which this
+session does not have: a person can give this thread full access or remove the
+project ``. Annotated as destructive.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t project list`.

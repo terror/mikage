@@ -73,6 +73,10 @@ impl Ceiling {
     config
   }
 
+  pub(crate) fn full(&self) -> bool {
+    Access::of(&self.mode) == Some(Access::Full)
+  }
+
   pub(crate) fn of(state: &State, session: SessionId) -> Option<Self> {
     Category::Mode
       .find(&state.sessions().get(&session)?.options)

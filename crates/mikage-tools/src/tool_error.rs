@@ -24,6 +24,11 @@ pub(crate) enum ToolError {
   Orchestrator { source: mikage_orchestration::Error },
   #[snafu(display("only a person can do that"))]
   PersonOnly,
+  #[snafu(display(
+    "removing a project needs full access, which this session does not have: \
+     a person can give this thread full access or remove the project"
+  ))]
+  ProjectAccess,
   #[snafu(display("project path `{path}` must be absolute"))]
   ProjectRelative { path: String },
   #[snafu(display("setting `{key}` needs a person's approval"))]
