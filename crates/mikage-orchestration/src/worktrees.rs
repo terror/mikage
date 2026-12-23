@@ -13,8 +13,6 @@ pub(crate) struct Worktrees {
 }
 
 impl Worktrees {
-  const BRANCHES: &str = "mikage/";
-
   const CHECKPOINTS: &str = "refs/mikage/checkpoints";
 
   const DIRECTORY: &str = "worktrees";
@@ -22,12 +20,14 @@ impl Worktrees {
   async fn add(
     &self,
     repository: &Repository,
-    branch: &str,
-    worktree: &Utf8Path,
+    id: ThreadId,
+    thread: &Thread,
     base: Option<&str>,
     parent: Option<&Utf8Path>,
     fetch: Option<&str>,
   ) -> Result<Option<(Owned, bool)>> {
+    let worktree = &thread.worktree;
+
     let owned = {
       let _changing = self.changing.lock().await;
 
@@ -60,6 +60,25 @@ impl Worktrees {
       (None, None, None) => None,
     };
 
+    let recorded = thread
+      .branch
+      .clone()
+      .or_else(|| {
+        self
+          .log
+          .read()
+          .threads()
+          .values()
+          .filter(|other| other.worktree == thread.worktree)
+          .find_map(|other| other.branch.clone())
+      })
+      .or_else(|| thread.named.clone());
+
+    let branch = match recorded {
+      Some(branch) => branch,
+      None => self.name(id, repository).await?,
+    };
+
     let _changing = self.changing.lock().await;
 
     let Some(owned) =
@@ -69,14 +88,10 @@ impl Worktrees {
     };
 
     repository
-      .add_worktree(&owned, branch, base.as_deref())
+      .add_worktree(&owned, &branch, base.as_deref())
       .await?;
 
     Ok(Some((owned, true)))
-  }
-
-  pub(crate) fn branch(thread: ThreadId) -> String {
-    format!("{}{thread}", Self::BRANCHES)
   }
 
   pub(crate) async fn checkpoint(
@@ -480,7 +495,7 @@ impl Worktrees {
 
     let closed = !thread.is_open();
 
-    let branch = thread.branch;
+    let (branch, named) = (thread.branch, thread.named);
 
     let merged = match &branch {
       Some(branch) if rules.merged => {
@@ -527,7 +542,7 @@ impl Worktrees {
     }
 
     Ok(Verdict::Remove {
-      branch: branch.filter(|branch| merged && Self::owns(branch)),
+      branch: branch.filter(|branch| merged && named.as_ref() == Some(branch)),
       keep: rules.keep,
     })
   }
@@ -651,6 +666,50 @@ impl Worktrees {
     self.leases.borrow().contains(worktree)
   }
 
+  async fn name(
+    &self,
+    id: ThreadId,
+    repository: &Repository,
+  ) -> Result<String> {
+    let taken = repository
+      .taken()
+      .await?
+      .into_iter()
+      .map(|branch| branch.to_ascii_lowercase())
+      .collect::<Vec<String>>();
+
+    self.log.decide(|state| {
+      let thread = state.thread(id)?;
+
+      let name = state.settings().branch_prefix(Some(thread.project)).name(
+        &thread.title,
+        id,
+        |name| {
+          let name = name.to_ascii_lowercase();
+
+          state.branch_taken(&name)
+            || taken.iter().any(|branch| {
+              branch
+                .strip_prefix(&name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+        },
+      );
+
+      let commit = if thread.is_open() {
+        Commit::new().event(Event::WorktreeBranched {
+          branch: Some(name.clone()),
+          remote: thread.remote.clone(),
+          thread: id,
+        })
+      } else {
+        Commit::new()
+      };
+
+      Ok((name, commit))
+    })
+  }
+
   pub(crate) fn new(data: &Utf8Path, log: Arc<Log>, timing: Timing) -> Self {
     Self {
       changing: tokio::sync::Mutex::default(),
@@ -698,10 +757,6 @@ impl Worktrees {
     Owned::new(&self.root, path, roots)
   }
 
-  fn owns(branch: &str) -> bool {
-    branch.starts_with(Self::BRANCHES)
-  }
-
   pub(crate) fn path(&self, thread: ThreadId) -> Utf8PathBuf {
     self.root.join(thread.to_string())
   }
@@ -740,29 +795,8 @@ impl Worktrees {
       None => None,
     };
 
-    let branch = thread
-      .branch
-      .clone()
-      .or_else(|| {
-        self
-          .log
-          .read()
-          .threads()
-          .values()
-          .filter(|other| other.worktree == thread.worktree)
-          .find_map(|other| other.branch.clone())
-      })
-      .unwrap_or_else(|| Self::branch(id));
-
     let added = self
-      .add(
-        &repository,
-        &branch,
-        &thread.worktree,
-        base,
-        parent.as_deref(),
-        fetch,
-      )
+      .add(&repository, id, thread, base, parent.as_deref(), fetch)
       .await?;
 
     if let Some(checkpoint) = checkpoint {

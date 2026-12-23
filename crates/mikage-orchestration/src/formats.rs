@@ -898,6 +898,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
         SettingValue::Bool(true),
       ),
       (Scope::Global, SettingKey::Keep, "any".into()),
+      (Scope::Global, SettingKey::BranchPrefix, "foo".into()),
       (Scope::Global, SettingKey::SettleInactive, "off".into()),
       (
         Scope::Global,

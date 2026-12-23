@@ -3628,11 +3628,17 @@ fn thread_on(
     },
   );
 
+  let branch = s.model.settings().branch_prefix(Some(project)).name(
+    title,
+    thread,
+    |name| s.model.branch_taken(name),
+  );
+
   apply(
     s,
     &Event::WorktreeAdded {
       base: Some("main".into()),
-      branch: Some(format!("mikage/{thread}")),
+      branch: Some(branch),
       remote: Some("origin".into()),
       thread,
     },

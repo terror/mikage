@@ -1264,7 +1264,8 @@ Coverage:
 **`project.branches`** List branches to start a thread from.
 
 Behaviour: `branches {project}` answers local and remote-tracking branches, most
-recently committed first, leaving out mikage's own `mikage/...` branches and
+recently committed first, leaving out the branches mikage made for threads
+(`worktree.branch-name`) and
 `.../HEAD` aliases, plus the `current` branch (null when HEAD is detached) and
 the `default` one: what the remote's `HEAD` names, else the first of
 `init.defaultBranch`, `main` and `master` that exists, else null. The app's
@@ -1330,7 +1331,8 @@ Behaviour:
   `DIR/worktrees/THREAD`.
 - A queued effect then fetches the base's remote branch when
   `worktree.start-from-remote` is on (`worktree.start-from-remote`), runs
-  `git worktree add -b mikage/THREAD PATH [BASE]` in
+  `git worktree add -b BRANCH PATH [BASE]`, with a branch named after the
+  thread (`worktree.branch-name`), in
   the project root, clones paths (`worktree.clone`), runs setup commands
   (`worktree.setup`), and records
   `worktree-added` with `base` set to the new worktree's HEAD commit, `branch`
@@ -1347,7 +1349,7 @@ Verify:
 ```sh
 THREAD=$(t new --repository $REPO foo)
 sleep 1; t list --json   # worktree_state {"type":"ready"}, base = HEAD
-git -C $REPO worktree list | grep mikage/$THREAD
+git -C $REPO worktree list | grep mikage/foo
 ```
 
 Coverage:
@@ -1420,7 +1422,7 @@ Behaviour:
 - Unless another open thread shares the worktree or it is a project's folder,
   it queues its removal
   (`worktree.remove`), which keeps a worktree with uncommitted changes. The
-  `mikage/THREAD` branch is kept.
+  thread's branch is kept.
 
 Verify: `cli.thread-close`; `test ! -e $DATA/worktrees/$THREAD`.
 
@@ -1451,8 +1453,8 @@ Behaviour:
   worktree from its kept branch (`worktree.add`) in one commit; the worktree
   is pending until it is ready, with the branch's committed contents. That is
   the branch the worktree was last seen on (`diff.changes`), for a thread that
-  shared a worktree the branch of the thread it shared with, or else
-  `mikage/THREAD`. It keeps its base, so the diff still shows the thread's
+  shared a worktree the branch of the thread it shared with, or else the
+  branch mikage made for it (`worktree.branch-name`). It keeps its base, so the diff still shows the thread's
   committed work.
 - Reopening an open thread fails with ``thread `ID` is open`` and commits
   nothing; an unknown thread fails with ``thread `ID` not found``.
@@ -1742,7 +1744,8 @@ Behaviour:
   show that conversation.
 - No native session is forked (ACP `session/fork` is unstable): the fork's
   first session gets the inherited conversation as a handoff (`run.handoff`).
-- The fork gets its own worktree (`worktree.add`) on branch `mikage/ID`, cut
+- The fork gets its own worktree (`worktree.add`) on its own branch
+  (`worktree.branch-name`), cut
   from the commit HEAD was on when RUN ended, with the files restored to RUN's
   end checkpoint (`run.checkpoint`), so the turn's changes and everything
   uncommitted before it are uncommitted changes in the fork. A run without an
@@ -2755,7 +2758,8 @@ Behaviour:
   `harness.NAME.hidden`, the model picker's favourite and hidden models
   (`app.picker`), the worktree cleanup rules (`worktree.cleanup`),
   `thread.settle-inactive` (`thread.settle-inactive`),
-  `worktree.start-from-remote` (`worktree.start-from-remote`) and
+  `worktree.start-from-remote` (`worktree.start-from-remote`),
+  `worktree.branch-prefix` (`worktree.branch-name`) and
   `agents.keep-awake` (`server.keep-awake`).
   `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
@@ -3075,7 +3079,8 @@ Behaviour:
   with origin `task`, records `task-created` (linking the parent's running run,
   if any) and answers `delegated {run, task, thread}`.
 - `workspace` `shared` (default) reuses the parent's worktree; `worktree`
-  creates `DIR/worktrees/CHILD` on branch `mikage/CHILD` from the HEAD of the
+  creates `DIR/worktrees/CHILD` on its own branch (`worktree.branch-name`)
+  from the HEAD of the
   parent's worktree, with setup (`worktree.setup`).
 - Limits: a thread may be at most 2 levels below a root thread (`threads may
   delegate at most 2 levels deep`) and may have at most 4 running tasks
@@ -3734,7 +3739,7 @@ Behaviour:
   worktree is being removed waits, then makes it again.
 - Git failures are retried (`server.effects`); after the last attempt the state
   is `failed` with the error text, for example `` `git worktree add --lock
-  --reason initializing -b mikage/ID PATH` failed: STDERR ``.
+  --reason initializing -b BRANCH PATH` failed: STDERR ``.
 - Sends to a thread whose worktree failed fail with ``worktree for thread `ID`
   failed: MESSAGE``.
 - A run in an open thread whose worktree cleanup removed (`worktree_state`
@@ -3749,7 +3754,7 @@ Behaviour:
   and credentials; a project that needs them initializes them in setup
   (`worktree.setup`), for example `setup = ["git submodule update --init"]`.
 
-Verify: create a thread in a repository where branch `mikage/ID` cannot be
+Verify: create a thread in a repository where its branch cannot be
 created (for example a bare clone), then `t list --json` shows
 `{"type":"failed",...}` and `t send` fails the run with that message.
 
@@ -3827,6 +3832,63 @@ Coverage:
   that hangs)
 - `crates/mikage-ui/src/view.rs::worktree_creation` (the switch)
 - `tests/config.rs::config` (the key and its default)
+
+**`worktree.branch-name`** Name a new worktree's branch after its thread.
+
+Behaviour:
+
+- When a thread first gets its own worktree (`thread.create`, a fork, a
+  delegated child with its own worktree, an automation's thread), the effect
+  names its branch `PREFIX/SLUG` and records it with `worktree-branched`
+  before `git worktree add`, so a retry or a restart uses the same name. A
+  thread in the project's checkout, or in another thread's worktree, gets no
+  name.
+- PREFIX is `worktree.branch-prefix` (default `mikage`; global, project;
+  `settings.configure`): at most 64 letters, digits, `-`, `_` and `/`,
+  not starting with `-` or `/` and without `//`, so every name is a valid
+  ref. A trailing `/` is dropped when it is set, so `mikage/` saves
+  `mikage`. With an empty prefix the branch is the bare SLUG.
+- SLUG is the thread's title at that moment in lowercase: quotes are dropped,
+  every other run of characters that are not ASCII letters or digits becomes
+  one `-`, and a slug over 40 characters is cut after the last whole word
+  that fits (`Add a shortcut that hides the sidebar` gives
+  `mikage/add-a-shortcut-that-hides-the-sidebar`). A title without ASCII
+  letters or digits gives the last 8 hex digits of the thread id.
+- A name is taken when a local branch or a remote-tracking branch of any
+  remote has it, or is nested under it, or a thread has recorded it, all
+  without regard to case; nothing is fetched for this. The name then gets
+  `-2`, `-3` and so on. Names are decided one at a time, so threads created
+  together with the same title get different branches.
+- The branch is never renamed, also not when the thread is (`thread.rename`)
+  or the prefix changes. Everything later uses the branch recorded for the
+  thread: reopening (`thread.reopen`), commits and pull requests
+  (`worktree.commit`, `worktree.pull-request`) and cleanup
+  (`worktree.cleanup`), which deletes only the branch mikage made for the
+  thread. Threads from older logs keep their `mikage/THREAD` branch.
+
+Verify: `t new --repository $REPO 'Foo bar'` twice, then `git -C $REPO branch
+--list 'mikage/*'` lists `mikage/foo-bar` and `mikage/foo-bar-2`; after
+`mikage config set worktree.branch-prefix ''` a thread `baz` is on branch
+`baz`.
+
+Coverage:
+
+- `crates/mikage-protocol/src/branch_prefix.rs::name` (slugs, the cut, the
+  fallback, suffixes)
+- `crates/mikage-protocol/src/branch_prefix.rs::from_str`
+- `crates/mikage-protocol/src/state/tests.rs::named` (the branch mikage made;
+  a shared worktree and a checkout have none)
+- `crates/mikage-orchestration/src/orchestrator.rs::branch_names` (two threads
+  created together, a branch that exists, a nested one, a remote-tracking
+  one, an empty prefix, a title without letters, a rename, the branch list)
+- `crates/mikage-orchestration/src/orchestrator.rs::checkout` (a checkout
+  thread records no name)
+- `crates/mikage-orchestration/src/orchestrator.rs::legacy_branch` (a thread
+  from an older log reopens, commits, opens a pull request and is cleaned up)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (a branch
+  mikage did not make is kept)
+- `crates/mikage-protocol/src/kind.rs::accepts` (a trailing `/` is dropped)
+- `crates/mikage-ui/src/view.rs::worktree_creation` (the field)
 
 **`worktree.clone`** Start new worktrees with the project's build output.
 
@@ -3926,7 +3988,7 @@ Behaviour:
 
 - Settings (`settings.configure`), all off by default:
   `worktree.delete-merged` removes a worktree, and deletes its branch if that is
-  a `mikage/...` one, once merging the branch into the default branch would change nothing
+  the one mikage made for the thread (`worktree.branch-name`), once merging the branch into the default branch would change nothing
   (its commits, or their squashed equivalent, are in it); an open thread's
   branch counts only when it has commits beyond the thread's base.
   `worktree.delete-inactive` (1 to 3650 days, or `off`) removes the worktree of a thread
@@ -5577,6 +5639,11 @@ Behaviour:
   (`worktree.start-from-remote`); under a project it reads `Overridden for
   this project.` or `Inherited from All projects.`, and
   `start-from-remote-reset` (`Use All projects`) clears the override.
+- `Branches`: `Branch prefix` is the text field `branch-prefix`
+  (`worktree.branch-name`), reading `No prefix` when empty, before a dimmed
+  `/thread-title`. Enter or leaving the field saves it without a trailing
+  `/`; a prefix that is not allowed goes back to the saved one.
+  `branch-prefix-reset` clears a project's override.
 - `Cleanup` (`worktree.cleanup`): under a project,
   `worktree-cleanup` (`Automatic worktree cleanup`) picks Inherit (clears
   `worktree.cleanup`), Off or Custom; the rules show for All projects and for
@@ -6106,7 +6173,7 @@ at least 996 points between them. Its bar takes the header's panel buttons. Unde
 `Workspace` and `Git`, `details-worktree` (with `Current checkout` beside the
 folder in a project's checkout) reveals the worktree in Finder, `details-editor` opens it in the chosen installed editor (`Open in
 NAME`; Zed, Cursor, VS Code, Xcode or Finder), `details-editors` chooses the
-editor, `details-branch` (the worktree's branch, `mikage/THREAD`) copies the
+editor, `details-branch` (the worktree's branch, such as `mikage/fix-login`) copies the
 branch name (`details-detached`, `Detached HEAD`, in a project's checkout on no
 branch), and `details-changes` (`Changes`, `Uncommitted` while
 `git status` lists anything or nothing has changed, else `Committed`, `+N

@@ -33,18 +33,18 @@ Summary
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
-| [Git](#git) | 13 | 48 | 138 | 1 | 4 | 204 |
+| [Git](#git) | 13 | 50 | 136 | 1 | 4 | 204 |
 | [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 30 | 75 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 130 | 296 | 473 | 26 | 35 | 960 |
+| **Total** | 130 | 298 | 471 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 187 | 120 | 9 | 3 | 390 |
-| common | 45 | 100 | 232 | 9 | 10 | 396 |
+| common | 45 | 102 | 230 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
@@ -87,7 +87,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 ### Triage: pin, settle, snooze, archive, delete
 
 - `done` **Pin** (core). ⇧⌘P, `Pin thread`/`Unpin thread` in the palette, `Pin`/`Unpin` in the row menu and `Pin thread` in the header menu. Pinned rows sort first with a pin glyph after the project chip, and hovering shows pin-off so a click unpins (flows `thread.pin`, `app.sidebar.pin`; sidebar.rs, thread_menu.rs). Not present: the confirm-unpin setting (default off in the reference). Measured: a 12px pin at 65% gray after the project chip.
-- `partial` **Settle** (core). Hover `Settle`, ⇧⌘S, the row and header menus, and the palette `Settle thread` send `close-thread`, without a confirmation as in the reference; the server stops a running run (and force-ends it after 10 s) and kills its harness before the worktree goes; the thread moves to the Settled shelf (flows `app.sidebar.settle`, `thread.close`; state.rs). Un-settle is the hover undo button on settled rows, `Un-settle` in the row and header menus, ⇧⌘S and the palette's `Un-settle thread`; it sends `reopen-thread`, which restores the worktree from the kept `mikage/ID` branch (flows `thread.reopen`). Sending to a settled thread, or an agent's message to it, un-settles it too. Missing: the app does not navigate to the next thread.
+- `partial` **Settle** (core). Hover `Settle`, ⇧⌘S, the row and header menus, and the palette `Settle thread` send `close-thread`, without a confirmation as in the reference; the server stops a running run (and force-ends it after 10 s) and kills its harness before the worktree goes; the thread moves to the Settled shelf (flows `app.sidebar.settle`, `thread.close`; state.rs). Un-settle is the hover undo button on settled rows, `Un-settle` in the row and header menus, ⇧⌘S and the palette's `Un-settle thread`; it sends `reopen-thread`, which restores the worktree from the thread's kept branch (flows `thread.reopen`). Sending to a settled thread, or an agent's message to it, un-settles it too. Missing: the app does not navigate to the next thread.
 - `partial` **Auto-settle** (common). Open threads settle after 7 days without activity (`thread.settle-inactive`); a reopened, unarchived or woken one waits for its next run. Missing: settling when the pull request merges or closes, keeping threads with a pull request, and `Never` for one thread (pinning does that).
 - `done` **Snooze menu** (core). The hover clock (`snooze-ID`), the row menu's `Snooze ▸`, the header's `Snooze thread ▸` and the palette's `Snooze thread` page offer the reference's presets: In 1 hour, In 3 hours, This evening (dropped once 6 PM has passed), Tomorrow, Next week (Monday 9 AM), each with its time, sorted and deduplicated, then Indefinitely (snooze_choice.rs, component/triage.rs; flows `app.sidebar.triage`, `thread.snooze`). The CLI (`t snooze`) and the `triage_thread` tool snooze too.
 - `missing` **Custom snooze** (common). No `Custom…` date and time dialog; the CLI's `--until` and the tool's `until` take any time.
@@ -555,16 +555,16 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 ### Worktrees and workspace modes
 
 - `partial` **Workspace mode selector (composer context strip)** (core). The hero's `placement` menu offers "New worktree" and "Current checkout" with a line on each, and hides the `branch` chip for the latter; once started, `details-worktree` reads "Current checkout" (component/placement.rs, component/details.rs; flows `app.composer.placement`, `thread.checkout`). No "Previous worktree" mode, no ⇧⌘X, no details radio group.
-- `missing` **Reuse previous worktree** (common). No "Previous worktree" item; a new thread always gets a fresh `mikage/THREAD` worktree.
+- `missing` **Reuse previous worktree** (common). No "Previous worktree" item; a new thread always gets a fresh worktree on its own branch.
 - `missing` **Default workspace mode for new threads** (common). Only one mode exists; no Threads settings pane (settings has General and Appearance only, `app.settings`).
 - `partial` **Base branch for a new worktree (branch picker in worktree mode)** (core). Hero `branch` chip lists up to 40 local and remote refs and sets `base` (composer.rs, `app.composer.branch`, `project.branches`); `base` is resolved to a commit at create time (repository.rs). Missing: "From X"/"From X (remote)" label, search, badges (current/worktree/remote/default), default-ref preselection, the picker's "Start from remote" switch (the setting exists, `worktree.start-from-remote`), ⇧⌘G.
 - `missing` **WorktreeBaseBranchPicker (standalone)** (niche). No scheduled tasks; no standalone picker.
 - `done` **Start new worktrees from remote (setting)** (common). `worktree.start-from-remote`, on by default and per project, fetches the base branch's tracked remote branch, else the same-named branch on `origin`, before `git worktree add` and starts from the fetched commit; the local branch is left alone (worktrees.rs, repository.rs; flow `worktree.start-from-remote`). Departures: a fetch that fails or takes over 15 seconds falls back to the local branch instead of failing the thread; there is no "Fetch base branch" setup stage and no fallback to the remote's default branch.
 - `missing` **Multi-repo selection for a new worktree (WorktreeRepositoriesControl)** (common). A project is exactly one git repository (`project.open` resolves `--show-toplevel`, repository.rs).
 - `missing` **Adding repositories to a running worktree thread** (niche). No multi-repo projects.
-- `partial` **Worktree creation and location** (core). Worktrees are created at `DATA/worktrees/THREAD` (orchestrator.rs) with `git worktree add -b mikage/THREAD PATH [BASE]` (repository.rs, `worktree.add`). Missing: configurable location setting, `<root>/<repo>/<branch>` layout, `~` expansion, remembered previous roots.
-- `missing` **Branch naming settings** (common). Branch is always `mikage/THREAD-UUID` (orchestrator.rs); no prefix setting or generated name.
-- `missing` **Temporary branch names, rename, and collisions** (common). No rename; `mikage/UUID` is permanent and recorded once in `worktree-added` (event.rs).
+- `partial` **Worktree creation and location** (core). Worktrees are created at `DATA/worktrees/THREAD` (orchestrator.rs) with `git worktree add -b BRANCH PATH [BASE]` (repository.rs, `worktree.add`). Missing: configurable location setting, `<root>/<repo>/<branch>` layout, `~` expansion, remembered previous roots.
+- `partial` **Branch naming settings** (common). `Branch prefix` in Settings → Worktrees › Branches (`worktree.branch-prefix`, default `mikage`, may be empty, global or per project) is joined with `/` to a name made from the thread's title without a model (branch_prefix.rs, `worktree.branch-name`, `app.settings.worktrees`). Missing: the "Semantic prefix" and "Custom instructions" modes, which need a model.
+- `partial` **Temporary branch names, rename, and collisions** (common). The name is decided once, before the worktree is added, and a taken name gets `-2`, `-3`, decided one at a time so parallel launches do not collide (worktrees.rs, `worktree.branch-name`); a title without ASCII letters or digits gives the last 8 hex digits of the thread id. Missing: no temporary name and no rename to a generated one (the branch is never renamed), no flattening when a parent ref such as `mikage` exists (the worktree then fails, `worktree.add`), and no explicit names.
 - `missing` **Submodules setting** (common). `git worktree add` only; submodules are never initialised.
 - `missing` **Sparse checkout** (niche). Not supported.
 - `missing` **Fast worktree checkout (Labs, macOS)** (niche). Not supported.
@@ -583,7 +583,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `done` **Archiving a thread with a worktree** (common). Archiving keeps the worktree and sessions as they are (`thread.archive`).
 - `missing` **Missing worktree recreation and "Workspace folder missing"** (common). A missing worktree is only re-added when its `AddWorktree` effect runs again (orchestrator.rs); nothing checks before a turn starts, so a send to a thread whose folder vanished starts the agent in a missing directory, and `diff` returns no files (orchestrator.rs). No "Workspace folder missing" warning.
 - `missing` **Moving a thread's workspace (Move to project / directory / scratch)** (niche). Not supported.
-- `missing` **Branch picker: switching into existing worktrees** (common). No branch switching at all; threads stay on `mikage/THREAD`.
+- `missing` **Branch picker: switching into existing worktrees** (common). No branch switching at all; threads stay on the branch they started on.
 - `partial` **Worktree branch sync** (niche). `branch` is read again after every run and diff (flow `diff.changes`), and every second for a thread in the project's checkout (`Worktrees::follow`, flow `thread.checkout`). Missing: a worktree's switch made between runs shows only at the next one.
 - `partial` **Agent worktree MCP tools** (common). `delegate_task` takes `workspace` `shared` or `worktree` (delegate_task.rs, `mcp.delegate_task`). Missing: worktree handoff, worktree status and list tools.
 - `missing` **Multiple-model sends force worktrees** (niche). No multi-model send.
@@ -595,7 +595,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 ### Branches and checkout
 
 - `partial` **Branch selector in the composer toolbar** (core). Hero-only `branch` chip (composer.rs): shows the current branch or chosen base, menu of 40 refs; hidden once a thread exists and for scratch. Missing: selector on started threads, "Select ref"/"From X" labels, PR/issue badges, right-click copy, ⇧⌘G.
-- `partial` **BranchPicker search, list and pagination** (core). `project.branches` lists local + remote refs by committer date, hiding `mikage/*` and `*/HEAD` (repository.rs); the UI shows the first 40 as a plain popup (composer.rs, inspector.rs). Missing: search field, paging past 40, current/default ordering, badges, "No refs found."
+- `partial` **BranchPicker search, list and pagination** (core). `project.branches` lists local + remote refs by committer date, hiding the branches mikage made for threads and `*/HEAD` (orchestrator.rs, repository.rs); the UI shows the first 40 as a plain popup (composer.rs, inspector.rs). Missing: search field, paging past 40, current/default ordering, badges, "No refs found."
 - `missing` **Create branch from picker** (core). No create-ref command.
 - `missing` **Checkout (local, remote, other worktree)** (core). No checkout command; threads stay on their worktree branch.
 - `missing` **Dirty-tree checkout handling** (common). No checkout.
@@ -1135,7 +1135,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Worktree location** (core). Worktrees always go to `DIR/worktrees/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`, `:345`).
 - `done` **Start new worktrees from remote** (common). Settings → Worktrees › Creation has `Start from remote`, on by default, per project too (`worktree.start-from-remote`, `app.settings.worktrees`).
 - `missing` **Worktree submodules** (niche). `git worktree add` does not populate submodules.
-- `partial` **Worktree branch naming** (common). Every branch is `mikage/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`). Missing: a custom prefix, semantic names from the first message, and custom instructions.
+- `partial` **Worktree branch naming** (common). `Branch prefix` (`worktree.branch-prefix`, default `mikage`) and a name made from the thread's title (`crates/mikage-protocol/src/branch_prefix.rs`, `worktree.branch-name`). Missing: the mode picker, a semantic prefix chosen by a model, and custom instructions.
 - `partial` **Worktree cleanup rules** (core). Settling a thread by hand removes its worktree unless another open thread shares it or it has uncommitted changes, keeping the branch (`thread.close`, `worktree.remove`). Merged, inactive and unchanged rules with project overrides and a keep setting run hourly and on demand (`worktree.cleanup`), set on Settings → Worktrees (`app.settings.worktrees`). Missing: the deleted-threads and settled-after-N-days rules.
 - `missing` **Fast worktree checkout** (niche). Plain `git worktree add`.
 

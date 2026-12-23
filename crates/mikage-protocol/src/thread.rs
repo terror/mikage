@@ -10,6 +10,8 @@ pub struct Thread {
   pub config: BTreeMap<String, String>,
   pub fork: Option<Fork>,
   pub harness: Option<HarnessName>,
+  #[serde(skip)]
+  pub named: Option<String>,
   pub parent: Option<ThreadId>,
   pub project: ProjectId,
   pub pull_request: Option<PullRequest>,

@@ -492,7 +492,7 @@ mod tests {
     case(
       &state,
       Action::CopyBranch,
-      Some(&format!("mikage/{thread}")),
+      Some("mikage/port-sidebar-to-splitview"),
     );
     case(
       &state,

@@ -1236,10 +1236,16 @@ fn thread(
     at,
   );
 
+  let branch = stage.model.settings().branch_prefix(Some(project)).name(
+    title,
+    thread,
+    |name| stage.model.branch_taken(name),
+  );
+
   stage.emit(
     Event::WorktreeAdded {
       base: Some(BRANCHES[0].into()),
-      branch: Some(format!("mikage/{thread}")),
+      branch: Some(branch),
       remote: Some(REMOTE.into()),
       thread,
     },

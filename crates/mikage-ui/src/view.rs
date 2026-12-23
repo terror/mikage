@@ -2430,15 +2430,29 @@ mod tests {
 
   #[test]
   fn worktree_creation() {
+    let change = |key: SettingKey, value: SettingValue| {
+      Request::Command(Command::ConfigureSettings {
+        changes: vec![mikage_protocol::Change {
+          key,
+          scope: mikage_protocol::Scope::Global,
+          value: Some(value),
+        }],
+      })
+    };
+
     TestApp::scene(scene::worktrees)
       .press("worktree.start-from-remote")
-      .requests([Request::Command(Command::ConfigureSettings {
-        changes: vec![mikage_protocol::Change {
-          key: SettingKey::StartFromRemote,
-          scope: mikage_protocol::Scope::Global,
-          value: Some(SettingValue::Bool(false)),
-        }],
-      })]);
+      .requests([change(
+        SettingKey::StartFromRemote,
+        SettingValue::Bool(false),
+      )])
+      .press("branch-prefix")
+      .types(Key::Text("/".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([])
+      .types(Key::Text("/foo/".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([change(SettingKey::BranchPrefix, "mikage/foo".into())]);
   }
 
   #[test]
@@ -3734,7 +3748,7 @@ mod tests {
       .press("crumb-title")
       .menu(&[
         "Find in thread",
-        &format!("New thread on mikage/{thread}"),
+        "New thread on mikage/tidy-error-types",
         "Fork from last response",
         "Pin thread",
         "Snooze thread",
@@ -3768,7 +3782,7 @@ mod tests {
       (
         Selection::Project(project),
         Placement::Worktree {
-          base: Some(format!("mikage/{thread}")),
+          base: Some("mikage/tidy-error-types".into()),
         },
       ),
     );

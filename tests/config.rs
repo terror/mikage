@@ -24,6 +24,7 @@ fn config() {
 
   config(&["list"])
     .stdout(indoc! {"
+      worktree.branch-prefix\tmikage\tdefault
       worktree.delete-merged\tfalse\tdefault
       worktree.delete-unchanged\tfalse\tdefault
       thread.harness\tcodex\tglobal
@@ -97,6 +98,7 @@ fn config() {
     .stdout(indoc! {"
       harness.{harness}.args\tlist\t-\tglobal\task\tThe arguments the harness's program starts with, as a JSON array. Unset, the built-in arguments apply.
       harness.{harness}.base\tharness\t-\tglobal\task\tThe built-in harness an added one copies: its driver, program, arguments and environment. Unset, an added harness is a local ACP command.
+      worktree.branch-prefix\tbranch-prefix\tmikage\tglobal,project\tfree\tStarts the branch of each new worktree, before a name made from the thread's title. For example, mikage or mikage/ produces mikage/add-search. Leave empty for no prefix.
       worktree.cleanup\tcleanup\t-\tproject\task\tWhether this project's worktrees are cleaned up with the rules for all projects, never, or with its own rules. Unset, the rules for all projects apply.
       worktree.delete-inactive\tdays\t-\tglobal,project\task\tRemove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.
       worktree.delete-merged\tbool\tfalse\tglobal,project\task\tRemove worktrees and their branches once the branch's commits are included in the default branch.

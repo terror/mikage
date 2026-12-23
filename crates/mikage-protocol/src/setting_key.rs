@@ -19,6 +19,7 @@ pub enum SettingKey {
   Base {
     harness: HarnessName,
   },
+  BranchPrefix,
   Cleanup,
   DeleteInactive,
   DeleteMerged,
@@ -87,7 +88,8 @@ impl SettingKey {
       | Self::Program { harness }
       | Self::Secret { harness, .. }
       | Self::TextModel { harness } => Some(harness),
-      Self::Cleanup
+      Self::BranchPrefix
+      | Self::Cleanup
       | Self::DeleteInactive
       | Self::DeleteMerged
       | Self::DeleteUnchanged
@@ -148,6 +150,7 @@ impl SettingKey {
   #[must_use]
   pub(crate) fn unit(kind: SettingKind) -> Option<Self> {
     match kind {
+      SettingKind::BranchPrefix => Some(Self::BranchPrefix),
       SettingKind::Cleanup => Some(Self::Cleanup),
       SettingKind::DeleteInactive => Some(Self::DeleteInactive),
       SettingKind::DeleteMerged => Some(Self::DeleteMerged),
@@ -245,6 +248,7 @@ mod tests {
     let foo = || "foo".parse::<HarnessName>().unwrap();
 
     case("thread.harness", Some(SettingKey::Harness));
+    case("worktree.branch-prefix", Some(SettingKey::BranchPrefix));
     case("worktree.cleanup", Some(SettingKey::Cleanup));
     case("worktree.delete-inactive", Some(SettingKey::DeleteInactive));
     case("worktree.delete-merged", Some(SettingKey::DeleteMerged));

@@ -5,6 +5,7 @@ use super::*;
 #[strum(serialize_all = "kebab-case")]
 pub enum Kind {
   Bool,
+  BranchPrefix,
   Cleanup,
   Days,
   Harness,
@@ -24,6 +25,9 @@ impl Kind {
   #[must_use]
   pub fn accepts(self, value: &SettingValue) -> bool {
     match (self, value) {
+      (Self::BranchPrefix, SettingValue::Text(text)) => {
+        text.parse::<BranchPrefix>().is_ok()
+      }
       (Self::Cleanup, SettingValue::Text(text)) => {
         matches!(text.as_str(), "custom" | "off")
       }
@@ -51,6 +55,9 @@ impl Kind {
   pub fn value(self, raw: &str) -> SettingValue {
     match self {
       Self::Bool => raw.parse().map_or_else(|_| raw.into(), SettingValue::Bool),
+      Self::BranchPrefix => raw
+        .parse::<BranchPrefix>()
+        .map_or_else(|_| raw.into(), |prefix| prefix.to_string().into()),
       Self::Cleanup
       | Self::Harness
       | Self::Keep
@@ -70,6 +77,11 @@ impl Display for Kind {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     match self {
       Self::Bool => write!(f, "true or false"),
+      Self::BranchPrefix => write!(
+        f,
+        "at most 64 letters, digits, `-`, `_` and `/`, not starting with \
+         `-` or `/` and without `//`",
+      ),
       Self::Cleanup => write!(f, "`off` or `custom`"),
       Self::Days => write!(f, "`off` or a whole number of days from 1 to 3650"),
       Self::Harness => write!(f, "a harness name"),
@@ -97,6 +109,9 @@ mod tests {
     case(Kind::Bool, "true", true);
     case(Kind::Bool, "false", true);
     case(Kind::Bool, "foo", false);
+    case(Kind::BranchPrefix, "", true);
+    case(Kind::BranchPrefix, "foo/", true);
+    case(Kind::BranchPrefix, "/foo", false);
     case(Kind::Cleanup, "custom", true);
     case(Kind::Cleanup, "off", true);
     case(Kind::Cleanup, "inherit", false);
@@ -126,5 +141,7 @@ mod tests {
 
     assert!(Kind::Secret.accepts(&SettingValue::Bool(true)));
     assert!(!Kind::Secret.accepts(&Kind::Secret.value("foo")));
+
+    assert_eq!(Kind::BranchPrefix.value("foo/"), "foo".to_owned().into());
   }
 }

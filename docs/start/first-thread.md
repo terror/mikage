@@ -21,7 +21,8 @@ repository with at least one commit. No project in mind? Press <kbd>⌥</kbd>
 Every thread gets its own copy of your project, on its own branch. Agents can't
 trip over each other, or over you. The copy starts from the newest commit of
 your branch's remote, so a checkout that has fallen behind doesn't hand the
-agent old code. You can turn that off under **Settings → Worktrees**.
+agent old code. The branch is named after your first message, like
+`mikage/fix-the-login-test`. You can change both under **Settings → Worktrees**.
 
 Would you rather have it work on the files you have open? Press **New worktree**,
 under the message box, and pick **Current checkout**.

@@ -59,7 +59,8 @@ Threads, runs and sessions
 - A **project** is a git repository. The scratch project, `No project`, is a
   repository mikage creates in its data directory.
 - A **thread** belongs to a project, gets a worktree under
-  `$DATA/worktrees/ID` on branch `mikage/ID`, and is locked to one harness. A
+  `$DATA/worktrees/ID` on a branch named after its title, such as
+  `mikage/fix-login`, and is locked to one harness. A
   person can start one in the project's own checkout instead; mikage does not own
   that directory, so it never resets, cleans, moves or removes it. A side
   chat is a thread that starts from its parent's conversation and shares its

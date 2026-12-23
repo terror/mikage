@@ -475,13 +475,26 @@ mod tests {
       client.recv().await,
       ServerMessage::Event(Record {
         at: None,
-        event: Event::WorktreeAdded {
-          base,
-          branch: Some(format!("mikage/{thread}")),
+        event: Event::WorktreeBranched {
+          branch: Some("mikage/foo".into()),
           remote: None,
           thread,
         },
         sequence: 3,
+      }),
+    );
+
+    assert_eq!(
+      client.recv().await,
+      ServerMessage::Event(Record {
+        at: None,
+        event: Event::WorktreeAdded {
+          base,
+          branch: Some("mikage/foo".into()),
+          remote: None,
+          thread,
+        },
+        sequence: 4,
       }),
     );
 
@@ -510,7 +523,7 @@ mod tests {
         ServerMessage::Event(Record {
           at: None,
           event: Event::ThreadClosed { id: thread },
-          sequence: 4,
+          sequence: 5,
         }),
         ServerMessage::Response {
           id: 3,

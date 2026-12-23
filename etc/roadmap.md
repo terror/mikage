@@ -461,7 +461,7 @@ Size: L.
 Goal: settle, snooze and archive threads reversibly, and find any thread fast.
 
 Settle today removes the worktree, so every reversible verb starts with
-reopening a settled thread from its kept `mikage/THREAD` branch.
+reopening a settled thread from its kept branch.
 
 Features:
 

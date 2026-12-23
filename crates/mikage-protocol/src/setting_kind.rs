@@ -27,6 +27,18 @@ impl SettingKind {
         risk: Risk::Ask,
         scopes: &[ScopeKind::Global],
       },
+      Self::BranchPrefix => &Definition {
+        default: Some(BranchPrefix::DEFAULT),
+        description: "Starts the branch of each new worktree, before a name \
+          made from the thread's title. For example, mikage or mikage/ \
+          produces mikage/add-search. Leave empty for no prefix.",
+        key: "worktree.branch-prefix",
+        kind: Kind::BranchPrefix,
+        label: "Branch prefix",
+        pane: Pane::Worktrees,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
       Self::Cleanup => &Definition {
         default: None,
         description: "Whether this project's worktrees are cleaned up with \

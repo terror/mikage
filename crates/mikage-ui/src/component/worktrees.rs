@@ -78,6 +78,111 @@ fn now(s: &State, theme: &Theme, now: i64) -> El {
   )
 }
 
+fn prefix(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
+  let p = theme.palette;
+
+  let settings = s.model.settings();
+
+  let layer = mikage_protocol::Scope::from(project);
+
+  let key = SettingKey::BranchPrefix;
+
+  let definition = key.definition();
+
+  let overridden = settings.get(layer, &key).is_some();
+
+  let current = settings.branch_prefix(project).to_string();
+
+  let edit = s
+    .days
+    .get(&(layer, key.clone()))
+    .filter(|edit| edit.focused)
+    .cloned()
+    .unwrap_or_else(|| TextEdit::new(current.clone()));
+
+  let hint = if edit.text.is_empty() || edit.text.ends_with('/') {
+    "thread-title"
+  } else {
+    "/thread-title"
+  };
+
+  let input = text_input(&edit, typography::UI)
+    .single_line()
+    .key("branch-prefix")
+    .label(definition.label)
+    .placeholder("No prefix", p.ink_tertiary)
+    .color(p.ink)
+    .grow(1.0)
+    .shrink()
+    .min_w(0.0)
+    .on_edit({
+      let current = current.clone();
+
+      move |s: &mut State| {
+        let id = (layer, SettingKey::BranchPrefix);
+
+        if s.days.get(&id).is_some_and(|edit| !edit.focused) {
+          s.days.clear();
+        }
+
+        s.days.entry(id, || TextEdit::new(current.clone()))
+      }
+    })
+    .on_submit({
+      let current = current.clone();
+
+      move |s: &mut State, _: &mut Tx| prefixed(s, layer, &current)
+    });
+
+  settings::setting(
+    theme,
+    definition.label,
+    &threads::origin(project, overridden, definition.description),
+    row()
+      .gap(space::SPACE_3)
+      .center_y()
+      .children(threads::inherit(theme, project, key, overridden))
+      .child(
+        field::field(theme)
+          .w(220.0)
+          .gap(space::SPACE_1_5)
+          .on_focus_within_change(
+            move |s: &mut State, focused: bool, _: &mut Tx| {
+              if !focused {
+                prefixed(s, layer, &current);
+              }
+            },
+          )
+          .child(input)
+          .child(text(hint).font(typography::UI).color(p.ink_tertiary)),
+      ),
+  )
+}
+
+fn prefixed(s: &mut State, scope: mikage_protocol::Scope, current: &str) {
+  let key = SettingKey::BranchPrefix;
+
+  let Some(edit) = s.days.get_mut(&(scope, key.clone())) else {
+    return;
+  };
+
+  let value = key.value(edit.text.trim());
+
+  let accepted = key.definition().kind.accepts(&value);
+
+  let saved = value.text().filter(|_| accepted).unwrap_or(current);
+
+  if edit.text != saved {
+    edit.text = saved.into();
+    edit.anchor = edit.text.len();
+    edit.focus = edit.text.len();
+  }
+
+  if saved != current {
+    set(s, scope, key, Some(value));
+  }
+}
+
 pub(crate) fn set(
   s: &mut State,
   scope: mikage_protocol::Scope,
@@ -217,6 +322,8 @@ pub(crate) fn worktrees(s: &State, theme: &Theme, now: i64) -> El {
         ),
       ],
     ))
+    .child(settings::heading(theme, "Branches").pt(space::SPACE_4))
+    .child(settings::group(theme, [prefix(s, theme, project)]))
     .child(
       settings::heading(theme, Pane::Worktrees.setting()).pt(space::SPACE_4),
     )

@@ -286,6 +286,7 @@ fn apply() {
           config: [("foo".into(), "bar".into())].into(),
           fork: None,
           harness: Some("foo".parse().unwrap()),
+          named: None,
           parent: None,
           project: history.project,
           pull_request: None,
@@ -2025,6 +2026,55 @@ fn usage() {
 }
 
 #[test]
+fn named() {
+  #[track_caller]
+  fn case(worktree: fn(&History) -> String, expected: Option<&str>) {
+    let history = History::default().adds("foo");
+
+    let thread = ThreadId::generate();
+
+    let history = history
+      .event(|history| Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: true,
+        project: history.project,
+        title: "foo".into(),
+        worktree: worktree(history).into(),
+      })
+      .event(|_| Event::WorktreeBranched {
+        branch: Some("Bar".into()),
+        remote: None,
+        thread,
+      })
+      .event(|_| Event::WorktreeAdded {
+        base: None,
+        branch: Some("baz".into()),
+        remote: None,
+        thread,
+      });
+
+    let state = history.state();
+
+    let thread = &state.threads()[&thread];
+
+    assert_eq!(
+      (thread.branch.as_deref(), thread.named.as_deref()),
+      (Some("baz"), expected),
+    );
+
+    assert_eq!(
+      ["bar", "BAZ", "foo"].map(|branch| state.branch_taken(branch)),
+      [expected.is_some(), true, false],
+    );
+  }
+
+  case(|_| "/bar".into(), Some("Bar"));
+  case(|history| format!("/{}", history.thread), None);
+  case(|_| "/foo".into(), None);
+}
+
+#[test]
 fn worktree() {
   #[track_caller]
   fn case(event: fn(&History) -> Event, expected: &WorktreeState) {
@@ -2106,6 +2156,7 @@ fn worktree() {
       base: Some("foo".into()),
       branch: Some("bar".into()),
       changes: files,
+      named: Some("bar".into()),
       remote: Some("baz".into()),
       uncommitted: true,
       worktree_state: WorktreeState::Ready,
@@ -3023,6 +3074,7 @@ fn settings() {
     resolved(&[
       (&harness, "claude-code", None),
       (&reprobe, "5", None),
+      (&SettingKey::BranchPrefix, "mikage", None),
       (&SettingKey::SettleInactive, "7", None),
       (&SettingKey::StartFromRemote, "true", None),
       (&SettingKey::Suggestions, "true", None),
@@ -3086,6 +3138,7 @@ fn settings() {
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "d", Some(project)),
       (&reprobe, "2", Some(global)),
+      (&SettingKey::BranchPrefix, "mikage", None),
       (&SettingKey::SettleInactive, "7", None),
       (&SettingKey::StartFromRemote, "true", None),
       (&SettingKey::Suggestions, "true", None),
@@ -3113,6 +3166,7 @@ fn settings() {
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "b", Some(global)),
       (&reprobe, "5", None),
+      (&SettingKey::BranchPrefix, "mikage", None),
       (&SettingKey::SettleInactive, "7", None),
       (&SettingKey::StartFromRemote, "true", None),
       (&SettingKey::Suggestions, "true", None),
