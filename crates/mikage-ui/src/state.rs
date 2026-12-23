@@ -388,11 +388,15 @@ impl State {
   }
 
   pub(crate) fn attach_paths(&mut self, paths: &[PathBuf]) {
-    self.attach(
-      paths
-        .iter()
-        .filter_map(|path| path.to_str()?.parse::<Attachment>().ok()),
-    );
+    for attachment in paths
+      .iter()
+      .filter_map(|path| path.to_str()?.parse::<Attachment>().ok())
+    {
+      #[cfg(not(target_arch = "wasm32"))]
+      let attachment = self.shrink(attachment);
+
+      self.take(attachment);
+    }
   }
 
   fn attached(&mut self, result: FileDialogFilesResult) {
@@ -3161,10 +3165,18 @@ impl State {
       return false;
     };
 
-    match attachments.save(name, contents) {
+    let shrunk = Shrunk::new(name, contents, Attachment::IMAGE);
+
+    let saved = match &shrunk {
+      None => attachments.save(name, contents),
+      Some(shrunk) => attachments.save(&shrunk.name, &shrunk.contents),
+    };
+
+    match saved {
       Ok(attachment) => {
-        self.attach([attachment]);
-        self.pasted = notice.or(self.pasted.take());
+        if self.take(attachment) {
+          self.pasted = notice.or(self.pasted.take());
+        }
       }
       Err(error) => self.error = Some(error.to_string()),
     }
@@ -5468,6 +5480,35 @@ impl State {
     self.settle_review();
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn shrink(&mut self, attachment: Attachment) -> Attachment {
+    let Some(attachments) = &self.attachments else {
+      return attachment;
+    };
+
+    let Some(shrunk) = Shrunk::read(&attachment, Attachment::IMAGE) else {
+      return attachment;
+    };
+
+    let staged = self.composed().attachments.iter().find(|staged| {
+      staged.name() == shrunk.name
+        && std::fs::read(staged.path())
+          .is_ok_and(|contents| contents == shrunk.contents)
+    });
+
+    if let Some(staged) = staged {
+      return staged.clone();
+    }
+
+    match attachments.save(&shrunk.name, &shrunk.contents) {
+      Ok(attachment) => attachment,
+      Err(error) => {
+        self.error = Some(error.to_string());
+        attachment
+      }
+    }
+  }
+
   pub(crate) fn side_chat(&self) -> Option<ThreadId> {
     self
       .thread()
@@ -5910,6 +5951,35 @@ impl State {
     match &picker.rail {
       Rail::Harness(harness) => harness.clone(),
       Rail::Active | Rail::Favorites => self.active(),
+    }
+  }
+
+  fn take(&mut self, attachment: Attachment) -> bool {
+    let staged = &self.composed().attachments;
+
+    if staged.contains(&attachment) {
+      return true;
+    }
+
+    let admitted =
+      Attachment::admit(staged.iter().chain([&attachment]).map(|attachment| {
+        let size = attachment
+          .path()
+          .metadata()
+          .map_or(0, |metadata| metadata.len());
+
+        (attachment, size)
+      }));
+
+    match admitted {
+      Ok(()) => {
+        self.attach([attachment]);
+        true
+      }
+      Err(refusal) => {
+        self.error = Some(refusal.to_string());
+        false
+      }
     }
   }
 
@@ -7336,26 +7406,78 @@ pub(crate) mod tests {
 
   #[test]
   fn attach() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
     let mut state = State::new();
 
-    let attachment = |path: &str| path.parse::<Attachment>().unwrap();
+    state.attachments = Some(Attachments::open(data).unwrap());
 
-    state.attached(Ok(Some(
-      ["/foo", "bar", "/bar", "/foo"].map(Into::into).into(),
-    )));
+    let file = |name: &str, contents: &[u8]| {
+      let path = data.join(name);
+
+      std::fs::write(&path, contents).unwrap();
+
+      path.as_str().parse::<Attachment>().unwrap()
+    };
+
+    let foo = file("foo", b"foo");
+
+    let bar = file("bar", b"bar");
+
+    let empty = file("baz", b"");
+
+    let image = file(
+      "qux.png",
+      &encode_png_rgba8(2001, 1, &[0; 2001 * 4]).unwrap(),
+    );
+
+    let paths = |attachments: &[&Attachment]| {
+      attachments
+        .iter()
+        .map(|attachment| attachment.path().into())
+        .chain(["bar".into()])
+        .collect::<Vec<PathBuf>>()
+    };
+
+    state.attached(Ok(Some(paths(&[&foo, &bar, &foo]))));
 
     state.attached(Ok(None));
 
-    assert_eq!(
-      state.composed().attachments,
-      [attachment("/foo"), attachment("/bar")],
-    );
+    assert_eq!(state.composed().attachments, [foo.clone(), bar.clone()]);
 
     assert_eq!(state.error, None);
 
-    state.detach(&attachment("/foo"));
+    state.detach(&foo);
 
-    assert_eq!(state.composed().attachments, [attachment("/bar")]);
+    assert_eq!(state.composed().attachments, [bar]);
+
+    state.attached(Ok(Some(paths(&[&image, &empty, &image]))));
+
+    assert_eq!(
+      state.error.as_deref(),
+      Some("'baz' is empty or could not be read."),
+    );
+
+    let [_, shrunk] = &state.composed().attachments[..] else {
+      panic!("expected two attachments");
+    };
+
+    assert_eq!(
+      (
+        shrunk.name(),
+        shrunk.path().starts_with(data.join("attachments")),
+        probe_raster_with_format(
+          &std::fs::read(shrunk.path()).unwrap(),
+          ImageLimits::new(),
+        )
+        .unwrap()
+        .0
+        .encoded_size,
+      ),
+      ("qux.png", true, [2000, 1]),
+    );
 
     state.attached(Err(FileDialogError("foo".into())));
 
@@ -7436,7 +7558,16 @@ pub(crate) mod tests {
 
     let picture = ClipboardContent::new("").with_image(image.clone());
 
+    let wide = ClipboardImage::from_rgba(2001, 1, &[0; 2001 * 4]).unwrap();
+
+    let shrunk =
+      Shrunk::new(Pasted::IMAGE, wide.png(), Attachment::IMAGE).unwrap();
+
+    let wide = ClipboardContent::new("").with_image(wide);
+
     let copied = tempfile::NamedTempFile::new().unwrap();
+
+    std::fs::write(copied.path(), "foo").unwrap();
 
     let name = copied.path().file_name().unwrap().to_str().unwrap();
 
@@ -7479,7 +7610,16 @@ pub(crate) mod tests {
         &[("pasted-image.png", image.png()); 2],
       );
 
-      case(scene::demo, focused, command, &files, "", &[(name, b"")]);
+      case(
+        scene::demo,
+        focused,
+        command,
+        &wide,
+        "",
+        &[("pasted-image.png", shrunk.contents.as_slice()); 2],
+      );
+
+      case(scene::demo, focused, command, &files, "", &[(name, b"foo")]);
 
       case(scene::question_input, focused, command, &picture, "", &[]);
     }

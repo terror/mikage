@@ -270,12 +270,16 @@ use {
     menu_row::MenuRow,
     pasted::Pasted,
     pasted_text::PastedText,
+    shrunk::Shrunk,
     socket::Socket,
     theme::{hex_color::HexColor, theme_file::ThemeFile},
   },
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::{AttachmentError, AttachmentId, Hello},
-  rune::{AppHandle, ClipboardImage, MenuItem},
+  rune::{
+    AppHandle, ClipboardImage, ImageLimits, MenuItem, RasterFormat,
+    encode_jpeg_rgb8, probe_raster_with_format, raster_rgba_contain,
+  },
   serde::de::DeserializeOwned,
   serde_json::Map,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
@@ -455,6 +459,8 @@ mod searched;
 mod selection;
 mod send_key;
 mod shelf;
+#[cfg(not(target_arch = "wasm32"))]
+mod shrunk;
 mod site;
 mod slot;
 mod snippet;

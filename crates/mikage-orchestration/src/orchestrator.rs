@@ -3320,14 +3320,22 @@ impl Orchestrator {
       error::PromptEmpty,
     }
 
-    for attachment in attachments {
-      ensure! {
-        attachment.path().is_file(),
-        error::AttachmentNotFound { attachment: attachment.clone() },
-      }
-    }
+    let sizes = attachments
+      .iter()
+      .map(|attachment| {
+        attachment
+          .path()
+          .metadata()
+          .ok()
+          .filter(std::fs::Metadata::is_file)
+          .map(|metadata| (attachment, metadata.len()))
+          .context(error::AttachmentNotFound {
+            attachment: attachment.clone(),
+          })
+      })
+      .collect::<Result<Vec<(&Attachment, u64)>>>()?;
 
-    Ok(())
+    Ok(Attachment::admit(sizes)?)
   }
 
   pub fn serve(&self, tools: Option<Arc<dyn ToolServer>>) {
@@ -10444,6 +10452,13 @@ mod tests {
     assert_eq!(
       send().await.unwrap_err().to_string(),
       format!("attachment `{path}` is not a file"),
+    );
+
+    std::fs::write(&path, "").unwrap();
+
+    assert_eq!(
+      send().await.unwrap_err().to_string(),
+      "'baz' is empty or could not be read.",
     );
 
     std::fs::write(&path, "qux").unwrap();

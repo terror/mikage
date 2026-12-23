@@ -138,7 +138,7 @@ The data directory
 | `serve.log`, `serve.log.1` | The server's own log, and the last 10 MiB it held before it was last emptied |
 | `logs/` | One stderr log per harness session, deleted some days after the session ends |
 | `worktrees/ID` | Each thread's worktree |
-| `attachments/ID/` | Images, and text too long to keep inline, pasted into the composer. At launch the app deletes those over a day old that nothing uses |
+| `attachments/ID/` | Images, and text too long to keep inline, pasted into the composer, and the smaller copies of large images attached to it. At launch the app deletes those over a day old that nothing uses |
 | `drafts.json` | The app's unsent prompts and review comments, which name threads in the log |
 | `scratch/` | The `No project` repository |
 
