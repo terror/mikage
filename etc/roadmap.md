@@ -905,7 +905,8 @@ cost.
 - Navigation: [Row hover card](parity.md#thread-list-sidebar-inbox), [Unread state](parity.md#thread-list-sidebar-inbox)
   (done: the card, and `Mark unread`; left: the bold title),
   [In-app notifications](parity.md#notifications-and-badges), [Actions-only filter](parity.md#command-palette),
-  [Recent searches](parity.md#search-and-filters), [Multi-select and bulk actions](parity.md#thread-list-sidebar-inbox),
+  [Recent searches](parity.md#search-and-filters), [Multi-select and bulk actions](parity.md#thread-list-sidebar-inbox)
+  (done: selecting, the bar, the menu; left: `Mark unread (N)`),
   [Drag and drop in the list](parity.md#thread-list-sidebar-inbox),
   [Copy thread reference](parity.md#triage-pin-settle-snooze-archive-delete), [Drop folders to add projects](parity.md#projects).
 - Composer: [Unsent draft in sidebar](parity.md#drafts-and-persistence), [Prompt stash](parity.md#recall-suggestions-and-stash),

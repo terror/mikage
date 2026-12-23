@@ -12,6 +12,7 @@ pub(crate) enum Confirm {
     thread: ThreadId,
   },
   DeleteThread(ThreadId),
+  DeleteThreads(Vec<ThreadId>),
   Provider {
     action: ProviderAction,
     harness: HarnessName,

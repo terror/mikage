@@ -29,7 +29,7 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 19 | 36 | 20 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 19 | 37 | 19 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 51 | 19 | 4 | 1 | 87 |
@@ -37,14 +37,14 @@ Summary
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 146 | 319 | 434 | 26 | 35 | 960 |
+| **Total** | 146 | 320 | 433 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 76 | 198 | 104 | 9 | 3 | 390 |
-| common | 55 | 112 | 210 | 9 | 10 | 396 |
+| common | 55 | 113 | 209 | 9 | 10 | 396 |
 | niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
 Navigation
@@ -78,7 +78,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `missing` **Status pill (header and title)** (common). The thread header shows no status (component/header.rs). Design §9.3 specifies a session chip that is not built.
 - `partial` **Unread state** (common). Unread is tracked: `view-thread` is sent on select (flows `thread.view`, `app.unread`), and the row shows `New answer` with a dot. `Mark unread` in the row and header menus, the palette and the menu bar sends `mark-unread`, which forgets what was viewed (`ThreadUnread`; flows `thread.view`, `app.unread`). Missing: the title is not bold when unread (sidebar.rs always uses weight 500, although design §9.2 says `ui-strong` when unread).
 - `partial` **Row keyboard and mouse** (core). Click selects, double-click renames inline with the empty-title error (flows `app.sidebar.rename`), and secondary click opens the row menu (sidebar.rs). The list is one Tab stop: Up and Down move a focus ring between rows and headers, Enter or Space opens the row, F2 (`Rename thread`, rebindable) renames it and gives the ring back, and ⇧F10 or the ContextMenu key opens its menu (flow `app.keyboard`, test `view.rs::keyboard_navigation`). Missing: Left/Right to collapse and expand shelves and groups (Enter or Space on a header folds it). Measured: the rename field has radius 4, 4 padding and a 1px ring, with the text selected; an empty title warns `Thread title cannot be empty`. mikage matches.
-- `missing` **Multi-select and bulk actions** (common). Rows select one thread only.
+- `partial` **Multi-select and bulk actions** (common). ⌘-click toggles a row and ⇧-click selects a range, as do ⇧Up and ⇧Down from the focus ring; Escape clears. With two or more selected, a bar above the sidebar footer and the menu on a selected row offer `Pin (N)`, `Snooze (N)`, `Settle (N)`, `Archive (N)` and `Delete (N)…`, each for the threads it applies to; Delete confirms once with the count, refusals are reported together, and the undo notice counts (batch.rs, bulk.rs, component/selected.rs; flow `app.sidebar.select`). A second ⇧-click replaces the first range instead of adding to it. Missing: `Mark unread (N)`, regenerate titles, and groups.
 - `partial` **Jump to thread by number** (core). ⌘1–⌘9 select the first nine rows of the sidebar's flat list, pinned first and then by recent activity (`State::numbered` over `State::recent`, fixed in f225673), and the palette shows the ⌘N keycap on thread rows (component/palette.rs). Holding ⌘ alone for 200 ms shows a `⌘N` keycap in place of the time on the first nine rows (`Hold`, sidebar.rs), and `Previous thread` (⇧⌘[) and `Next thread` (⇧⌘]) step through the same order, wrapping (flow `app.keyboard`). Missing: Ctrl+Tab and Ctrl+Shift+Tab cycling.
 - `missing` **Recent thread switcher** (niche). The visit history exists (see **History navigation**), but nothing lists it.
 - `missing` **Drag and drop in the list** (common). Rows have no drag handlers. Pinned order is not draggable. Files dropped on a row are not attached.
@@ -93,7 +93,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `partial` **Custom snooze** (common). `Custom…`, last in every snooze menu and on the palette's snooze page, opens `Custom snooze` with a date and a time, filled in with an hour from now, a line that reads the time back, and the reference's error for a time that is not in the future (snooze_form.rs; flows `app.sidebar.triage`). Missing: the `Duration` tab, the `Edit snooze options` link, and pickers for the date and the time: both are typed. The CLI's `--until` and the tool's `until` take any time.
 - `done` **Snoozed state and wake** (core). `ThreadSnoozed`/`ThreadWoke` events; snoozed threads leave the list for the `Snoozed N` shelf and wake back at their time from the server's schedule timer, on `Wake thread now`/`Wake`, or when a permission request arrives; settling clears the snooze (orchestrator.rs `tick`, state.rs; flows `thread.snooze`).
 - `missing` **Snooze options setting** (common). No settings for it; the presets are fixed (snooze_choice.rs).
-- `done` **Undo for triage** (core). Snoozing, archiving and unpinning show `Snoozed,`/`Archived,`/`Unpinned,` with an undo arrow and `⌘Z to undo` in the sidebar footer row for 5 seconds; undo restores the previous snooze time or wakes, unarchives, or pins again (undo.rs, state.rs; flows `app.sidebar.triage`). Settle has no undo toast; Un-settle reverses it.
+- `done` **Undo for triage** (core). Snoozing, archiving and unpinning show `Snoozed,`/`Archived,`/`Unpinned,` with an undo arrow and `⌘Z to undo` in the sidebar footer row for 5 seconds, with a count after a bulk action (`Archived 3,`); undo restores the previous snooze time or wakes, unarchives, or pins again, for all of them (undo.rs, state.rs; flows `app.sidebar.triage`, `app.sidebar.select`). Settle has no undo toast; Un-settle reverses it.
 - `done` **Archive** (core). `Archive`/`Unarchive` in the row and header menus and the palette, `t archive`/`t unarchive` and the `triage_thread` tool; archived threads leave the sidebar, board and palette thread list, keeping their worktree; archiving a thread with an active run is refused, and the menu item is disabled (flows `thread.archive`, `app.sidebar.triage`).
 - `partial` **Archive page** (common). Settings › Archive lists archived threads grouped by project with `Created AGO`, Unarchive and Delete buttons, and the empty state `No archived threads` (component/triage.rs; flows `app.settings.archive`). Missing: search.
 - `done` **Delete** (core). `Delete…` in the row menu, `Delete` in the header menu, the palette, the Archive page, `t delete` and the `triage_thread` tool. The app confirms first (`Delete thread "TITLE"?`, `This permanently clears conversation history for this thread.`) and opens the newest active thread in the project afterwards. `ThreadDeleted` drops the thread and its runs, sessions, approvals and tasks from `State` (the log keeps the events) and queues removing its worktree (flows `thread.delete`, `app.sidebar.triage`).

@@ -195,6 +195,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("loading", |s| detached(s, loading)),
   ("machine", |s| detached(s, machine)),
   ("minimap", |s| detached(s, minimap)),
+  ("multi-select", |s| detached(s, multi_select)),
   ("multiline", |s| detached(s, multiline)),
   ("new-project", |s| detached(s, new_project)),
   ("no-turns", |s| detached(s, no_turns)),
@@ -1449,6 +1450,14 @@ pub(crate) fn minimap(s: &mut State) {
   }
 
   s.select(Selection::Thread(thread));
+}
+
+pub(crate) fn multi_select(s: &mut State) {
+  sidebar(s);
+
+  let rows = s.row_threads();
+
+  s.batch.extend(rows[3], &rows, Some(rows[1]));
 }
 
 pub(crate) fn multiline(s: &mut State) {
@@ -4328,10 +4337,7 @@ pub(crate) fn triage(s: &mut State) {
   s.snoozed = Visibility::Shown;
 
   s.undo = Some((
-    Undo::Snoozed {
-      previous: None,
-      thread: titled(s, "Tidy error types"),
-    },
+    Undo::Snoozed(vec![(titled(s, "Tidy error types"), None)]),
     now,
   ));
 }

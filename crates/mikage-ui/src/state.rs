@@ -17,6 +17,7 @@ pub(crate) struct State {
   pub(crate) automation_draft: AutomationDraft,
   pub(crate) automation_filter: AutomationFilter,
   pub(crate) badge: u32,
+  pub(crate) batch: Batch,
   pub(crate) behind: bool,
   pub(crate) branches: HashMap<ProjectId, Listing<Branches>>,
   pub(crate) builtins: Vec<HarnessInfo>,
@@ -66,6 +67,7 @@ pub(crate) struct State {
   pub(crate) modal: Option<Modal>,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
+  outcome: Option<Outcome>,
   pub(crate) palette: Option<CommandPalette>,
   pub(crate) pasted: Option<(String, i64)>,
   pub(crate) placement: Slot<ProjectId, Placement>,
@@ -269,14 +271,17 @@ impl State {
     self.cursor = waiting.get(next).copied().or(self.cursor);
   }
 
-  fn after(&self, thread: ThreadId) -> Selection {
+  fn after(&self, thread: ThreadId, leaving: &[ThreadId]) -> Selection {
     let threads = self.row_threads();
 
+    let stays = |row: &&ThreadId| !leaving.contains(row);
+
     let next = match threads.iter().position(|row| *row == thread) {
-      Some(index) => threads
-        .get(index + 1)
-        .or_else(|| threads.get(index.checked_sub(1)?)),
-      None => threads.first(),
+      Some(index) => threads[index + 1..]
+        .iter()
+        .find(stays)
+        .or_else(|| threads[..index].iter().rev().find(stays)),
+      None => threads.iter().find(stays),
     };
 
     match (next, self.model.threads().get(&thread)) {
@@ -315,8 +320,8 @@ impl State {
       thread,
     }) && !archived
     {
-      self.undo = Some((Undo::Archived(thread), unix_ms()));
-      self.leave(thread);
+      self.undo = Some((Undo::Archived(vec![thread]), unix_ms()));
+      self.leave(&[thread]);
     }
   }
 
@@ -592,6 +597,38 @@ impl State {
     (tab.clone(), self.catalog(&tab), config)
   }
 
+  pub(crate) fn bulk(
+    &mut self,
+    bulk: Bulk,
+    threads: &[ThreadId],
+    until: Option<Timestamp>,
+  ) {
+    let threads = bulk.targets(self, threads);
+
+    let commands = threads
+      .iter()
+      .map(|thread| bulk.command(*thread, until))
+      .collect::<Vec<Command>>();
+
+    if threads.is_empty()
+      || !commands.iter().all(|command| self.run(command.clone()))
+    {
+      return;
+    }
+
+    if let Some(undo) = bulk.undo(self, &threads) {
+      self.undo = Some((undo, unix_ms()));
+    }
+
+    self.outcome = Some(Outcome::new(bulk, commands));
+
+    self.batch.clear();
+
+    if bulk.leaves() {
+      self.leave(&threads);
+    }
+  }
+
   pub(crate) fn cancel_comment(&mut self, tx: &mut Tx) {
     let Some(thread) = self.thread() else {
       return;
@@ -677,7 +714,7 @@ impl State {
       }
       Entry::CustomSnooze => {
         if let Some(thread) = self.thread() {
-          self.snooze_custom(thread, tx);
+          self.snooze_custom(vec![thread], tx);
         }
       }
       Entry::File(path) => self.open_file(path, None),
@@ -821,7 +858,7 @@ impl State {
 
   pub(crate) fn close(&mut self, thread: ThreadId) {
     if self.run(Command::CloseThread { thread }) {
-      self.leave(thread);
+      self.leave(&[thread]);
     }
   }
 
@@ -1182,8 +1219,11 @@ impl State {
       } => self.send_commit(Some(branch), None, None, publish, thread),
       Confirm::DeleteThread(thread) => {
         if self.run(Command::DeleteThread { thread }) {
-          self.leave(thread);
+          self.leave(&[thread]);
         }
+      }
+      Confirm::DeleteThreads(threads) => {
+        self.bulk(Bulk::Delete, &threads, None);
       }
       Confirm::Provider { action, harness } => {
         self.confirm_provider(action, &harness);
@@ -2206,9 +2246,11 @@ impl State {
     ))
   }
 
-  fn leave(&mut self, thread: ThreadId) {
-    if self.selection == Selection::Thread(thread) {
-      self.select(self.after(thread));
+  fn leave(&mut self, threads: &[ThreadId]) {
+    if let Some(open) = self.thread()
+      && threads.contains(&open)
+    {
+      self.select(self.after(open, threads));
     }
   }
 
@@ -2290,6 +2332,14 @@ impl State {
     listed.sort_by_key(|name| self.unready(name).is_some());
 
     listed
+  }
+
+  pub(crate) fn lit(&self, thread: ThreadId) -> bool {
+    if self.batch.is_empty() {
+      self.selection == Selection::Thread(thread)
+    } else {
+      self.batch.contains(thread)
+    }
   }
 
   fn load_changes(
@@ -2543,6 +2593,7 @@ impl State {
       automation_draft: AutomationDraft::default(),
       automation_filter: AutomationFilter::default(),
       badge: 0,
+      batch: Batch::default(),
       behind: false,
       branches: HashMap::new(),
       builtins: Vec::new(),
@@ -2591,6 +2642,7 @@ impl State {
       history: History::default(),
       hold: Hold::default(),
       model: mikage_protocol::State::default(),
+      outcome: None,
       palette: None,
       pasted: None,
       placement: Slot::default(),
@@ -3073,6 +3125,61 @@ impl State {
     true
   }
 
+  pub(crate) fn pick_beside(
+    &mut self,
+    thread: ThreadId,
+    forward: bool,
+  ) -> ThreadId {
+    let visible = self.visible();
+
+    let beside = visible
+      .iter()
+      .position(|row| *row == thread)
+      .and_then(|index| {
+        if forward {
+          visible.get(index + 1)
+        } else {
+          visible.get(index.checked_sub(1)?)
+        }
+      })
+      .copied()
+      .unwrap_or(thread);
+
+    self.card = Card::Hidden;
+
+    self.batch.extend(beside, &visible, Some(thread));
+
+    beside
+  }
+
+  pub(crate) fn pick_one(&mut self, thread: ThreadId) {
+    let open = self.thread().filter(|open| self.visible().contains(open));
+
+    self.card = Card::Hidden;
+
+    self.batch.toggle(thread, open);
+  }
+
+  pub(crate) fn pick_through(&mut self, thread: ThreadId) {
+    let visible = self.visible();
+
+    self.card = Card::Hidden;
+
+    self.batch.extend(thread, &visible, self.thread());
+  }
+
+  pub(crate) fn picked(&self) -> Vec<ThreadId> {
+    if self.batch.is_empty() {
+      return Vec::new();
+    }
+
+    self
+      .visible()
+      .into_iter()
+      .filter(|thread| self.batch.contains(*thread))
+      .collect()
+  }
+
   pub(crate) fn picker(&self) -> Option<&Picker> {
     match &self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
@@ -3110,7 +3217,7 @@ impl State {
       thread,
     }) && pinned
     {
-      self.undo = Some((Undo::Unpinned(thread), unix_ms()));
+      self.undo = Some((Undo::Unpinned(vec![thread]), unix_ms()));
     }
   }
 
@@ -3243,7 +3350,7 @@ impl State {
       alert.post();
     }
 
-    if let Some((_, at)) = self.undo {
+    if let Some((_, at)) = &self.undo {
       let left = at + Undo::DURATION - now;
 
       if left > 0 {
@@ -3656,6 +3763,12 @@ impl State {
 
         self.settle_dialog();
 
+        if !self.batch.is_empty() {
+          let visible = self.visible();
+
+          self.batch.retain(|thread| visible.contains(&thread));
+        }
+
         if let Event::CloneFinished { project, .. } = record.event
           && self.connection.remote().is_some()
         {
@@ -3848,7 +3961,10 @@ impl State {
       Command::ArchiveThread { thread, .. }
       | Command::PinThread { thread, .. }
       | Command::SnoozeThread { thread, .. } => {
-        self.undo = self.undo.filter(|(undo, _)| undo.thread() != thread);
+        self.undo = self
+          .undo
+          .take()
+          .and_then(|(undo, at)| Some((undo.without(thread)?, at)));
         self.error = Some(error);
       }
       Command::Branches {
@@ -4113,9 +4229,22 @@ impl State {
   }
 
   fn reply(&mut self, command: Command, result: Result<Response, String>) {
+    let report = self.outcome.as_mut().and_then(|outcome| {
+      outcome
+        .settle(&command, result.as_ref().err())
+        .then(|| outcome.report())
+    });
+
+    self.outcome.take_if(|outcome| outcome.finished());
+
     let response = match result {
       Err(error) => {
         self.refused(command, error);
+
+        if let Some(report) = report {
+          self.error = report;
+        }
+
         return;
       }
       Ok(response) => response,
@@ -5011,6 +5140,7 @@ impl State {
       }
     }
 
+    self.batch.clear();
     self.card = Card::Hidden;
     self.placement.clear();
     self.frame = self.frame.put_away();
@@ -5109,15 +5239,15 @@ impl State {
     };
 
     if self.run(Command::SnoozeThread { thread, until }) && until.is_some() {
-      self.undo = Some((Undo::Snoozed { previous, thread }, unix_ms()));
+      self.undo = Some((Undo::Snoozed(vec![(thread, previous)]), unix_ms()));
     }
   }
 
-  pub(crate) fn snooze_custom(&mut self, thread: ThreadId, tx: &mut Tx) {
+  pub(crate) fn snooze_custom(&mut self, threads: Vec<ThreadId>, tx: &mut Tx) {
     let now = unix_ms();
 
     self.dialog = Some(Dialog::Snooze(SnoozeForm::new(
-      thread,
+      threads,
       now,
       LocalTime::at(now).offset,
     )));
@@ -5136,11 +5266,14 @@ impl State {
       return;
     };
 
-    let thread = form.thread;
+    let threads = mem::take(&mut form.threads);
 
     self.dialog = None;
 
-    self.snooze(thread, Some(until));
+    match threads.as_slice() {
+      [thread] => self.snooze(*thread, Some(until)),
+      threads => self.bulk(Bulk::Snooze, threads, Some(until)),
+    }
   }
 
   pub(crate) fn source(&self, thread: ThreadId) -> Source {
@@ -5806,18 +5939,22 @@ impl State {
   }
 
   pub(crate) fn undo(&mut self, now: i64) -> bool {
-    let Some(undo) = self.undoing(now) else {
+    if self.undoing(now).is_none() {
       return false;
-    };
+    }
 
-    self.undo = None;
-
-    self.run(undo.command())
-  }
-
-  pub(crate) fn undoing(&self, now: i64) -> Option<Undo> {
     self
       .undo
+      .take()
+      .into_iter()
+      .flat_map(|(undo, _)| undo.commands())
+      .all(|command| self.run(command))
+  }
+
+  pub(crate) fn undoing(&self, now: i64) -> Option<&Undo> {
+    self
+      .undo
+      .as_ref()
       .filter(|(_, at)| now - at < Undo::DURATION)
       .map(|(undo, _)| undo)
   }
@@ -5939,6 +6076,23 @@ impl State {
   pub(crate) fn viewed(&self) -> Option<&FilePanel> {
     Some(&self.file)
       .filter(|file| file.thread.is_some() && file.thread == self.thread())
+  }
+
+  pub(crate) fn visible(&self) -> Vec<ThreadId> {
+    let shelved = |shown: Visibility, shelf: Shelf| {
+      (shown == Visibility::Shown)
+        .then(|| self.recent(shelf))
+        .into_iter()
+        .flatten()
+        .map(|(thread, _)| thread)
+    };
+
+    self
+      .row_threads()
+      .into_iter()
+      .chain(shelved(self.snoozed, Shelf::Snoozed))
+      .chain(shelved(self.settled, Shelf::Settled))
+      .collect()
   }
 
   pub(crate) fn waiting(&self) -> Vec<ThreadId> {
@@ -7090,7 +7244,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.selection, Selection::Thread(second));
 
-    let (_, at) = state.undo.unwrap();
+    let (_, at) = state.undo.clone().unwrap();
 
     assert!(state.undo(at + Undo::DURATION - 1));
 
@@ -7098,7 +7252,7 @@ pub(crate) mod tests {
 
     state.snooze(first, Some(Timestamp::from(1)));
 
-    let (_, at) = state.undo.unwrap();
+    let (_, at) = state.undo.clone().unwrap();
 
     assert!(!state.undo(at + Undo::DURATION));
 
@@ -7169,6 +7323,122 @@ pub(crate) mod tests {
     state.deliver(Event::ThreadDeleted { id: first });
 
     assert_eq!(state.selection, Selection::Project(project));
+  }
+
+  #[test]
+  fn bulk() {
+    let mut state = State::new();
+
+    let project = ProjectId::generate();
+
+    state
+      .model
+      .apply(&Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      })
+      .unwrap();
+
+    for _ in 0..3 {
+      state
+        .model
+        .apply(&Event::ThreadCreated {
+          id: ThreadId::generate(),
+          parent: None,
+          pending: false,
+          project,
+          title: "bar".into(),
+          worktree: "/foo/bar".into(),
+        })
+        .unwrap();
+    }
+
+    let recording = Recording::new(&mut state);
+
+    let [first, second, third] = state.row_threads()[..] else {
+      panic!("expected three rows");
+    };
+
+    let archive = |thread: ThreadId| Command::ArchiveThread {
+      archived: true,
+      thread,
+    };
+
+    let refuse = |state: &mut State, thread: ThreadId| {
+      state.receive(
+        Message::Reply {
+          command: archive(thread),
+          result: Err("foo".into()),
+        },
+        0,
+      );
+
+      state.error.take()
+    };
+
+    let notice =
+      |state: &State| state.undo.as_ref().map(|(undo, _)| undo.notice());
+
+    state.select(Selection::Thread(third));
+
+    state.pick_one(second);
+
+    assert_eq!(state.picked(), [second, third]);
+
+    state.bulk(Bulk::Archive, &[first, second, third], None);
+
+    assert_eq!(state.selection, Selection::Project(project));
+
+    assert_eq!(state.picked(), []);
+
+    assert_eq!(notice(&state).as_deref(), Some("Archived 3,"));
+
+    assert_eq!(
+      refuse(&mut state, second).as_deref(),
+      Some("Could not archive 1 of 3 threads: foo"),
+    );
+
+    assert_eq!(notice(&state).as_deref(), Some("Archived 2,"));
+
+    state.receive(
+      Message::Reply {
+        command: archive(first),
+        result: Ok(Response::Done),
+      },
+      0,
+    );
+
+    assert_eq!(
+      refuse(&mut state, third).as_deref(),
+      Some("Could not archive 2 of 3 threads: foo"),
+    );
+
+    assert_eq!(refuse(&mut state, third).as_deref(), Some("foo"));
+
+    assert_eq!(notice(&state).as_deref(), Some("Archived,"));
+
+    state.select(Selection::Thread(second));
+
+    state.bulk(Bulk::Settle, &[second, third], None);
+
+    assert_eq!(state.selection, Selection::Thread(first));
+
+    state.pick_through(third);
+
+    assert_eq!(state.picked(), [first, second, third]);
+
+    state.deliver(Event::ThreadDeleted { id: second });
+
+    assert_eq!(state.picked(), [first, third]);
+
+    recording.requests(
+      [first, second, third]
+        .map(archive)
+        .into_iter()
+        .chain([second, third].map(|thread| Command::CloseThread { thread }))
+        .map(Request::Command),
+    );
   }
 
   #[test]

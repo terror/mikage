@@ -4907,7 +4907,8 @@ Behaviour:
   has run in it) and `Status`: the status word, or `Idle`, `Snoozed` or
   `Settled`. It goes when the pointer leaves the row or reaches the row's
   buttons, and on a click, the row's menu, a rename, the palette or a dialog.
-  A narrow window shows none.
+  A narrow window shows none, and none shows while threads are selected
+  (`app.sidebar.select`).
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows
   shown, in the order shown, skipping threads hidden in collapsed groups; the
   rest of the keyboard is `app.keyboard`. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
@@ -4958,7 +4959,8 @@ Behaviour:
   and `Settled` headers, stopping at the ends, without opening anything.
   Enter or Space does what a click does: it opens the thread, or folds the
   header. ⇧F10 opens the focused row's menu (`app.thread-menu`). A click does
-  not move the ring.
+  not move the ring. ⇧Up and ⇧Down select from the ring
+  (`app.sidebar.select`).
 - `Rename thread` (F2) renames the focused row in place, and otherwise the
   open thread in the header (`app.sidebar.rename`).
 - Holding ⌘ alone for 200 ms shows `thread-ID/hint`, a `⌘N` keycap, in place
@@ -5093,7 +5095,9 @@ Behaviour:
   footer, between Settings and the connection dot, for 5 seconds:
   `Snoozed,`, `Archived,` or `Unpinned,` then `undo` (`⌘Z to undo`).
   `undo`, or ⌘Z outside a text field, restores the previous snooze time (or
-  wakes), unarchives or pins again.
+  wakes), unarchives or pins again. After a bulk action
+  (`app.sidebar.select`) the notice counts the threads, `Archived 3,`, and
+  undo restores them all.
 
 Verify: `--scene triage` (snoozed shelf, undo notice), `--scene
 delete-confirm`; UI script: hover `thread-ID`, click `snooze-ID`,
@@ -5110,6 +5114,69 @@ Coverage:
 - `crates/mikage-ui/src/snooze_form.rs::until` (what the fields accept)
 - `crates/mikage-ui/src/view.rs::snooze` (`Custom…`, the error, Enter)
 - `crates/mikage-ui/src/view.rs::thread_menu`
+
+**`app.sidebar.select`** Select several threads and act on them at once.
+
+Behaviour:
+
+- ⌘-clicking a row adds it to the selection or takes it out; the first
+  ⌘-click also selects the open thread when it is listed. ⇧-clicking a row
+  selects every row from the anchor to it, in the order the sidebar shows,
+  shelves that are open included; the anchor is the row last ⌘-clicked, or
+  the open thread when nothing is selected, and a second ⇧-click replaces
+  the range the first one made. With the focus ring on a row
+  (`app.keyboard`), ⇧Up and ⇧Down move the ring one row and select from the
+  row the ring started on, growing or shrinking the range.
+- While anything is selected, the selected rows are the filled ones and the
+  open thread keeps only its bold title; no hover card shows
+  (`app.sidebar`). The selection (`Batch`) is apart from the open thread:
+  selecting opens nothing. Escape, `bulk-clear`, opening a thread or view,
+  and running a bulk action clear it. Only listed rows count: a thread that
+  is deleted, archived, or hidden by a closed shelf, a collapsed project or
+  another scope is not acted on, and leaves the selection with the next
+  event.
+- With two or more selected, `bulk-bar` shows above the sidebar footer:
+  `bulk-clear` (`Clear selection (Esc)`), `bulk-count` (`3 selected`, or
+  `3` in a sidebar under 240 wide), then five icon buttons, each with a
+  tooltip such as `Pin 3 threads`: `bulk-pin`, `bulk-snooze` (opens the
+  snooze menu of `app.sidebar.triage`, `Custom…` included),
+  `bulk-settle`, `bulk-archive` and `bulk-delete`. A slot acts on the
+  selected threads its single-thread action is available for and counts only
+  those; with none, Pin, Snooze and Settle become `bulk-unpin`,
+  `bulk-wake` and `bulk-unsettle` when those apply, and a slot with
+  nothing to do is dimmed.
+- Secondary click, or ⇧F10, on a selected row opens the same actions as a
+  menu: `Pin (N)` or `Unpin (N)`, `Snooze (N)` with the snooze choices or
+  `Wake (N)`, `Settle (N)` or `Un-settle (N)`, then `Archive (N)` and
+  `Delete (N)…` in red, the last two disabled at 0. On a row that is not
+  selected it clears the selection and opens that row's menu
+  (`app.thread-menu`).
+- Each action sends the single-thread command (`pin-thread`,
+  `snooze-thread`, `close-thread`, `reopen-thread`, `archive-thread`,
+  `delete-thread`) once per thread, in the sidebar's order. Delete first
+  opens `delete-dialog` once: `Delete 3 threads?`, `This permanently
+  clears conversation history for these threads.` When the open thread is
+  settled, archived or deleted with the others, the app opens the first row
+  after it that stays, else the nearest before it (`app.sidebar.settle`).
+  Refusals are reported together: `Could not archive 1 of 3 threads:`
+  and the first refusal's reason. Snooze, Archive and Unpin can be undone as
+  one (`app.sidebar.triage`).
+
+Verify: `--scene multi-select`; UI script: `{"hold": "cmd"}`, tap two
+`thread-ID` rows, `{"hold": ""}`, tap `bulk-archive`; `t list` shows
+both `archived`.
+
+Coverage:
+
+- `crates/mikage-ui/src/batch.rs::toggle`
+- `crates/mikage-ui/src/batch.rs::extend` (a range, a second range from the
+  same anchor, a row that is not listed)
+- `crates/mikage-ui/src/batch.rs::retain`
+- `crates/mikage-ui/src/state.rs::bulk` (commands in order, the next thread,
+  the undo count, refusals reported together, a deleted thread leaves the
+  selection)
+- `crates/mikage-ui/src/view.rs::multi_select` (⌘-click, ⇧-click, Escape,
+  ⇧Down and ⇧Up from the ring, the menu, `delete-dialog`)
 
 **`app.sidebar.scope`** Scope the sidebar to a project.
 

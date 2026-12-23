@@ -65,5 +65,8 @@ Threads**.
 <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> settles a thread and puts it away. Send it
 another message whenever you like and it comes right back.
 
+To settle several at once, <kbd>⌘</kbd>-click or <kbd>⇧</kbd>-click them in the
+sidebar and press the check mark in the bar that appears under the list.
+
 Threads you haven't used for 7 days settle by themselves. Change the number of
 days, or turn it off, in **Settings → Threads**.

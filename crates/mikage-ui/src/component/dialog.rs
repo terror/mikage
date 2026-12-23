@@ -84,6 +84,21 @@ fn confirm(
         .to_owned(),
       "Confirm",
     ),
+    Confirm::DeleteThreads(threads) => (
+      "delete",
+      CONFIRM,
+      match threads
+        .iter()
+        .filter(|thread| s.model.threads().contains_key(thread))
+        .count()
+      {
+        1 => "Delete 1 thread?".to_owned(),
+        count => format!("Delete {count} threads?"),
+      },
+      "This permanently clears conversation history for these threads."
+        .to_owned(),
+      "Confirm",
+    ),
     Confirm::Provider { action, harness } => {
       let label = s.label(harness);
 
