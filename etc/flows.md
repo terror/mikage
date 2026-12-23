@@ -5031,8 +5031,9 @@ Behaviour:
 - A refusal from the server shows in the dialog, in red under the fields, and
   the dialog stays open for another try.
 - Each clone has a row under the header (`clone-N`): `Cloning NAME · STAGE ·
-  PERCENT%` with `Cancel`, or `Failed to clone NAME: MESSAGE` with
-  `Dismiss`; both send `cancel-clone`. When a clone finishes its row goes.
+  PERCENT%` with `Cancel`, or `Failed to clone NAME: MESSAGE` (git's
+  message without its `fatal:`) with `Dismiss`; both send `cancel-clone`.
+  When a clone finishes its row goes.
   If the main area shows a new thread page with an empty composer the
   project is selected; otherwise, on another page or with a draft being
   written, a row `cloned-N` reads `Cloned NAME` with `Dismiss` and `Open
@@ -5325,7 +5326,8 @@ Behaviour:
   opens the newest active thread in its project, else the project's hero.
 - Snoozing, archiving and unpinning fade `undo-notice` into the sidebar
   footer, between Settings and the connection dot, for 5 seconds:
-  `Snoozed,`, `Archived,` or `Unpinned,` then `undo` (`⌘Z to undo`).
+  `Snoozed,`, `Archived,` or `Unpinned,` then `undo` (`Undo`, with the
+  tooltip `Undo  ⌘Z`).
   `undo`, or ⌘Z outside a text field, restores the previous snooze time (or
   wakes), unarchives or pins again. After a bulk action
   (`app.sidebar.select`) the notice counts the threads, `Archived 3,`, and
@@ -5369,7 +5371,7 @@ Behaviour:
   another scope is not acted on, and leaves the selection with the next
   event.
 - With two or more selected, `bulk-bar` shows above the sidebar footer:
-  `bulk-clear` (`Clear selection (Esc)`), `bulk-count` (`3 selected`, or
+  `bulk-clear` (`Clear selection  esc`), `bulk-count` (`3 selected`, or
   `3` in a sidebar under 240 wide), then five icon buttons, each with a
   tooltip such as `Pin 3 threads`: `bulk-pin`, `bulk-snooze` (opens the
   snooze menu of `app.sidebar.triage`, `Custom…` included),
@@ -6782,7 +6784,7 @@ Behaviour:
   MCP servers`. The palette's `MCP servers` row opens the pane.
 - The switch sets `mcp.NAME.enabled` to `false`, or clears it to turn the
   server on again.
-- `mcp-add` (`Add server`) opens `mcp-form-dialog`, `Add an MCP server`:
+- `mcp-add` (`Add server`) opens `mcp-form-dialog`, `Add MCP server`:
   `Name` (`mcp-form/name`), `Connect with` (`mcp-form/kind-command` or
   `mcp-form/kind-url`), then for a command `Command` (`mcp-form/command`),
   `Launch arguments` (`mcp-form/arg-N`, `mcp-form/add-argument`) and
@@ -7025,7 +7027,7 @@ comes forward and holds the link until it is connected.
   current project with the prompt in the composer, and `&project=NAME` names
   another project mikage already has. The `linked` notice says `Prompt added
   from a link. Read it before you send.` until `linked-dismiss`. A draft that
-  is already there stays: the notice asks `This thread already has a draft.
+  is already there stays: the notice asks `There is already a draft here.
   Replace it with the linked prompt?` with `linked-dismiss` (`Keep draft`) and
   `linked-replace` (`Replace draft`).
 - A prompt is at most 8,000 characters, percent-encoded UTF-8 with `+` for a
@@ -7323,7 +7325,8 @@ Behaviour:
   hiding the diff panel, or covering it with a side chat, ends a find in the
   diff.
 - With the focus in a terminal, ⌘F opens the same bar at the top right of
-  that terminal instead, as `Find in terminal`, over the `terminal-toolbar`.
+  that terminal instead, as `Find in terminal`, over the `terminal-toolbar`
+  and no wider than the terminal's pane.
   It searches the screen and the scrollback line by line (a match does not
   span a wrapped line), starts at the newest match, nearest the prompt, and
   scrolls a match outside the view to the middle of it. Output that arrives
@@ -7593,8 +7596,8 @@ Coverage:
 **`app.branches`** Switch and create branches from thread details.
 
 Behaviour: `details-branch` (`app.details`) opens `branch-menu` under the row
-with `branch-search` (`Search branches...`) focused, and asks for the thread's
-branches (`worktree.switch`): `Loading branches...` meanwhile, `Branches could
+with `branch-search` (`Search branches…`) focused, and asks for the thread's
+branches (`worktree.switch`): `Loading branches…` meanwhile, `Branches could
 not be listed.` when that fails. Each branch is a row `branch-row-NAME`: the
 current one first (`current`), then the default one (`default`), then the rest,
 newest commit first; one checked out in another worktree is dimmed
@@ -7753,7 +7756,7 @@ threads without one. `Latest turn` shows the newest turn, a `Turn N` whose
 run was rewound falls back to `Latest turn`, and a vanished tool call to
 `Changes`. A tool call's diff is built from its edits in the app, with paths
 relative to the worktree and every file expanded. `inspector-files` lists each file as a `change-PATH` row (chevron,
-`change-PATH/status`, the path `change-PATH/open`, `change-PATH/copy`, `+N -N`), the status a file-plus for an added
+`change-PATH/status`, the path `change-PATH/open` (shortened from the start, so files of one name differ), `change-PATH/copy`, `+N -N`), the status a file-plus for an added
 file (`Added`), a file-minus for a deleted one (`Deleted`) and a file-diff
 otherwise (`Modified`), collapsed by default; pressing it toggles its hunks, and
 a file stays expanded across refreshes of the same thread. Unchanged lines fold

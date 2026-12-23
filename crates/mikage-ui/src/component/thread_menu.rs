@@ -164,6 +164,7 @@ pub(crate) fn title(theme: &Theme, title: &TextEdit, style: TextStyle) -> El {
   let p = theme.palette;
 
   text_input(title, style)
+    .single_line()
     .key("rename")
     .label("Thread title")
     .color(p.ink)

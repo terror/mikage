@@ -112,7 +112,7 @@ pub(crate) fn form(
 
   let (title, action) = match &form.editing {
     Some(server) => (format!("Edit {server}"), "Save"),
-    None => ("Add an MCP server".to_owned(), "Add server"),
+    None => ("Add MCP server".to_owned(), "Add server"),
   };
 
   let save = Button::new("mcp-form-save", action)
@@ -278,7 +278,7 @@ pub(crate) fn mcp_servers(s: &State, theme: &Theme) -> El {
           .color(p.ink),
       )
       .child(
-        text("Add one here.")
+        text("Use Add server to add one.")
           .font(typography::CAPTION)
           .color(p.ink_secondary),
       )

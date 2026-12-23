@@ -534,7 +534,15 @@ fn pane(s: &State, theme: &Theme, terminal: &Terminal) -> El {
     .key(format!("terminal-pane-{id}"))
     .child(screen)
     .children(finder::finder(s, theme, Searched::Terminal(id)).map(|bar| {
-      bar.pin(None, Some(space::SPACE_2), Some(space::SPACE_2), None)
+      row()
+        .pin(
+          Some(space::SPACE_2),
+          Some(space::SPACE_2),
+          Some(space::SPACE_2),
+          None,
+        )
+        .justify_end()
+        .child(bar.max_w_full())
     }))
 }
 

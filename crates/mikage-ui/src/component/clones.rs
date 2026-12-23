@@ -27,7 +27,13 @@ pub(crate) fn clones(s: &State, theme: &Theme) -> Vec<El> {
           format!(
             "Failed to clone {}: {}",
             clone.name(),
-            message.split_whitespace().collect::<Vec<&str>>().join(" "),
+            message
+              .lines()
+              .flat_map(|line| {
+                line.trim().trim_start_matches("fatal: ").split_whitespace()
+              })
+              .collect::<Vec<&str>>()
+              .join(" "),
           ),
           "Dismiss",
         ),

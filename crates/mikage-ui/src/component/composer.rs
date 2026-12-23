@@ -939,14 +939,10 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       );
 
       match s.shift(run, down) {
-        Some(command) => {
-          button
-            .group_opacity(0.0, 1.0)
-            .on_press(move |s: &mut State| {
-              s.run(command.clone());
-            })
-        }
-        None => button.group_opacity(0.0, 0.4).disabled(true),
+        Some(command) => button.on_press(move |s: &mut State| {
+          s.run(command.clone());
+        }),
+        None => button.opacity(0.4).disabled(true),
       }
     })
     .collect::<Vec<El>>();
@@ -974,17 +970,32 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
           .color(p.ink_secondary)
       }))
       .child(
-        text(line::flatten(&message))
-          .font(typography::UI)
-          .color(p.ink)
-          .truncate_fade()
+        row()
+          .h(24.0)
           .grow(1.0)
           .shrink()
           .min_w(0.0)
-          .help(message),
+          .center_y()
+          .child(
+            text(line::flatten(&message))
+              .font(typography::UI)
+              .color(p.ink)
+              .truncate_fade()
+              .grow(1.0)
+              .shrink()
+              .min_w(0.0)
+              .help(message),
+          )
+          .children((!moves.is_empty()).then(|| {
+            row()
+              .pin(None, Some(0.0), Some(0.0), Some(0.0))
+              .pl(space::SPACE_2)
+              .fill(p.bg_page)
+              .group_opacity(0.0, 1.0)
+              .children(moves)
+          })),
       )
       .children(now)
-      .child(row().children(moves))
       .child(
         icon_button::tinted(
           theme,

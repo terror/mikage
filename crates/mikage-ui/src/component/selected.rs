@@ -38,7 +38,7 @@ pub(crate) fn bar(s: &State, theme: &Theme, width: f32) -> Option<El> {
               "bulk-clear",
               &glyph::CROSS,
               24.0,
-              "Clear selection (Esc)",
+              "Clear selection  esc",
             )
             .on_press(|s: &mut State| {
               s.batch.clear();

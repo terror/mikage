@@ -139,7 +139,7 @@ pub(crate) fn menu(
       (&glyph::BRANCH, "New branch name", "New branch name")
     }
     BranchIntent::Switch => {
-      (&glyph::SEARCH, "Search branches", "Search branches...")
+      (&glyph::SEARCH, "Search branches", "Search branches\u{2026}")
     }
   };
 
@@ -176,7 +176,9 @@ pub(crate) fn menu(
     (BranchIntent::Switch, Listing::Failed) => {
       Some("Branches could not be listed.")
     }
-    (BranchIntent::Switch, Listing::Loading) => Some("Loading branches..."),
+    (BranchIntent::Switch, Listing::Loading) => {
+      Some("Loading branches\u{2026}")
+    }
     (BranchIntent::Switch, Listing::Ready(_)) => None,
   };
 
