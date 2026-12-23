@@ -23,6 +23,7 @@ pub(crate) struct State {
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) card: Card,
   pub(crate) checked: Option<i64>,
+  pub(crate) chimes: Vec<Sound>,
   pub(crate) choices: Choices,
   pub(crate) cite: Option<String>,
   pub(crate) cloned: Vec<ProjectId>,
@@ -70,6 +71,7 @@ pub(crate) struct State {
   outcome: Option<Outcome>,
   pub(crate) palette: Option<CommandPalette>,
   pub(crate) pasted: Option<(String, i64)>,
+  pub(crate) permission: Option<rune_notify::Permission>,
   pub(crate) placement: Slot<ProjectId, Placement>,
   pub(crate) popover: Option<Popover>,
   pub(crate) preferences: Preferences,
@@ -91,6 +93,7 @@ pub(crate) struct State {
   pub(crate) skipped: HashSet<RunId>,
   pub(crate) slash: Highlight,
   pub(crate) snoozed: Visibility,
+  pub(crate) sounds: HashMap<Sound, Player>,
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) tails: HashMap<ThreadId, Vec<String>>,
@@ -2600,6 +2603,7 @@ impl State {
       builtins: Vec::new(),
       card: Card::Hidden,
       checked: None,
+      chimes: Vec::new(),
       choices: Choices::default(),
       cite: None,
       cloned: Vec::new(),
@@ -2646,6 +2650,7 @@ impl State {
       outcome: None,
       palette: None,
       pasted: None,
+      permission: None,
       placement: Slot::default(),
       popover: None,
       preferences: Preferences::default(),
@@ -2667,6 +2672,7 @@ impl State {
       skipped: HashSet::new(),
       slash: Highlight::default(),
       snoozed: Visibility::Hidden,
+      sounds: HashMap::new(),
       stopping: HashMap::new(),
       streams: HashMap::new(),
       tails: HashMap::new(),
@@ -2688,6 +2694,21 @@ impl State {
       .map(Reason::text)
       .or(self.error.as_deref())
       .or_else(|| self.pasted.as_ref().map(|(notice, _)| notice.as_str()))
+  }
+
+  pub(crate) fn notify_by(&mut self, mode: NotificationMode) {
+    self.permission = None;
+
+    if !mode.notifies() {
+      self.preferences.notifications = mode;
+      return;
+    }
+
+    let outbox = self.outbox();
+
+    rune_notify::request_permission(move |permission| {
+      outbox.send(Message::Permission { mode, permission });
+    });
   }
 
   pub(crate) fn numbered(&self, index: usize) -> Option<ThreadId> {
@@ -3352,6 +3373,16 @@ impl State {
       alert.post();
     }
 
+    for sound in self.chimes.drain(..) {
+      if cfg!(not(target_arch = "wasm32")) {
+        self
+          .sounds
+          .entry(sound)
+          .or_insert_with(|| sound.player())
+          .play();
+      }
+    }
+
     if let Some((_, at)) = &self.undo {
       let left = at + Undo::DURATION - now;
 
@@ -3835,6 +3866,13 @@ impl State {
           .or_default()
           .push(update.event);
       }
+      Message::Permission { mode, permission } => {
+        if permission.is_allowed() {
+          self.preferences.notifications = mode;
+        } else {
+          self.permission = Some(permission);
+        }
+      }
       Message::Reply { command, result } => self.reply(command, result),
       Message::Select(selection) => self.select(selection),
       Message::Starting => {
@@ -3911,10 +3949,16 @@ impl State {
       self.asked.insert(*id, now);
     }
 
-    if self.window == WindowFocus::Blurred
-      && let Some(alert) = Alert::new(&self.model, event)
-    {
-      self.alerts.push(alert);
+    if let Some(alert) = Alert::new(&self.model, event) {
+      let mode = self.preferences.notifications;
+
+      if mode.sounds() {
+        self.chimes.push(alert.sound);
+      }
+
+      if mode.notifies() && self.window == WindowFocus::Blurred {
+        self.alerts.push(alert);
+      }
     }
   }
 
@@ -6736,6 +6780,108 @@ pub(crate) mod tests {
   }
 
   #[test]
+  fn alerts() {
+    #[track_caller]
+    fn case(mode: NotificationMode, focused: bool, posts: bool, sounds: bool) {
+      let mut state = State::new();
+
+      let (project, thread, run) = (
+        ProjectId::generate(),
+        ThreadId::generate(),
+        RunId::generate(),
+      );
+
+      for event in [
+        Event::ProjectCreated {
+          id: project,
+          name: "foo".into(),
+          root: "/foo".into(),
+        },
+        Event::ThreadCreated {
+          id: thread,
+          parent: None,
+          pending: false,
+          project,
+          title: "bar".into(),
+          worktree: "/foo/bar".into(),
+        },
+        Event::RunQueued {
+          attachments: Vec::new(),
+          fresh: false,
+          id: run,
+          origin: Origin::User,
+          prompt: "foo".into(),
+          steer: false,
+          thread,
+        },
+      ] {
+        state.model.apply(&event).unwrap();
+      }
+
+      state.receive(Message::Connected(Arc::new(Foo)), 0);
+
+      state.preferences.notifications = mode;
+
+      state.focus(focused);
+
+      state.deliver(Event::RunFailed {
+        id: run,
+        message: "baz".into(),
+        transcript: Transcript::default(),
+      });
+
+      let alert = Alert {
+        body: "Failed: baz".into(),
+        sound: Sound::Input,
+        thread,
+        title: "bar".into(),
+      };
+
+      assert_eq!(
+        (state.alerts, state.chimes),
+        (
+          posts.then_some(alert).into_iter().collect(),
+          sounds.then_some(Sound::Input).into_iter().collect(),
+        ),
+      );
+    }
+
+    case(NotificationMode::Off, false, false, false);
+    case(NotificationMode::Notifications, false, true, false);
+    case(NotificationMode::Notifications, true, false, false);
+    case(NotificationMode::Sound, true, false, true);
+    case(NotificationMode::NotificationsAndSound, false, true, true);
+
+    let mut state = State::new();
+
+    let message = |permission| Message::Permission {
+      mode: NotificationMode::Notifications,
+      permission,
+    };
+
+    state.receive(message(rune_notify::Permission::Denied), 0);
+
+    assert_eq!(
+      (state.preferences.notifications, state.permission),
+      (NotificationMode::Off, Some(rune_notify::Permission::Denied),),
+    );
+
+    state.notify_by(NotificationMode::Sound);
+
+    assert_eq!(
+      (state.preferences.notifications, state.permission),
+      (NotificationMode::Sound, None),
+    );
+
+    state.receive(message(rune_notify::Permission::Allowed), 0);
+
+    assert_eq!(
+      (state.preferences.notifications, state.permission),
+      (NotificationMode::Notifications, None),
+    );
+  }
+
+  #[test]
   fn automation() {
     let mut state = State::new();
 
@@ -8253,6 +8399,8 @@ pub(crate) mod tests {
 
     saved.preferences.grouping = Grouping::Flat;
 
+    saved.notify_by(NotificationMode::Sound);
+
     let project = ProjectId::generate();
 
     saved.fold(project);
@@ -8298,6 +8446,7 @@ pub(crate) mod tests {
         inspector: Visibility::Hidden,
         inspector_width: 400.0,
         light_theme: "paper".into(),
+        notifications: NotificationMode::Sound,
         project_scope: None,
         scope: Scope::Latest,
         scopes: [(thread, Scope::Latest)].into(),

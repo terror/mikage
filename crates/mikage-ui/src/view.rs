@@ -2653,6 +2653,8 @@ mod tests {
       .press("settings-close")
       .press("settings")
       .press("editor-1")
+      .press("notifications")
+      .pick("sound")
       .press("grouping-flat")
       .press("settings-appearance")
       .press("appearance-dark")
@@ -2667,6 +2669,7 @@ mod tests {
         app.state().preferences.appearance,
         app.state().preferences.editor.as_deref(),
         app.state().preferences.grouping,
+        app.state().preferences.notifications,
         app.state().theme(Tone::Dark).name.as_str(),
         app.state().theme(Tone::Light).name.as_str(),
       ),
@@ -2674,6 +2677,7 @@ mod tests {
         Appearance::Dark,
         Some("Cursor"),
         Grouping::Flat,
+        NotificationMode::Sound,
         "Dusk",
         "Moss",
       ),
@@ -2784,7 +2788,7 @@ mod tests {
         .event(change.into());
     }
 
-    let mut app = TestApp::scene(|s| {
+    let mut app = TestApp::sized((1100.0, 900.0), |s| {
       scene::picker(s);
       s.popover = None;
       s.modal = Some(Modal::Settings(Pane::Threads));

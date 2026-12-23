@@ -261,6 +261,7 @@ Features:
   done: text and attachments per thread and for the hero, in `drafts.json`
   in the data directory; left: the model, options and base in each draft.
 - [Thread notifications](parity.md#general) and [Thread notification mode](parity.md#notifications-and-badges).
+  Done: the four modes in General, with system sounds.
 
 Flows: add `settings.configure` and `cli.config` (done), `mcp.settings`,
 `mcp.configure`, `approval.configure` and `settings.undo`; change

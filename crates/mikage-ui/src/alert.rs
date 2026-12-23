@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Alert {
   pub(crate) body: String,
+  pub(crate) sound: Sound,
   pub(crate) thread: ThreadId,
   pub(crate) title: String,
 }
@@ -14,10 +15,20 @@ impl Alert {
     model: &mikage_protocol::State,
     event: &Event,
   ) -> Option<Self> {
-    let (thread, body) = match event {
-      Event::ApprovalRequested { session, title, .. } => (
+    let (thread, sound, body) = match event {
+      Event::ApprovalRequested {
+        input,
+        session,
+        title,
+        ..
+      } => (
         model.sessions().get(session)?.thread,
-        format!("Needs approval: {title}"),
+        Sound::Input,
+        if *input {
+          format!("Input needed: {title}")
+        } else {
+          format!("Needs approval: {title}")
+        },
       ),
       Event::RunCompleted {
         id,
@@ -42,14 +53,18 @@ impl Alert {
 
         (
           Self::root(model, *id)?,
+          Sound::Completion,
           answer.chars().take(Self::BODY).collect(),
         )
       }
-      Event::RunFailed { id, message, .. } => {
-        (Self::root(model, *id)?, format!("Failed: {message}"))
-      }
+      Event::RunFailed { id, message, .. } => (
+        Self::root(model, *id)?,
+        Sound::Input,
+        format!("Failed: {message}"),
+      ),
       Event::RunLimited { id, message, .. } => (
         Self::root(model, *id)?,
+        Sound::Input,
         format!("Usage limit reached: {message}"),
       ),
       _ => return None,
@@ -57,6 +72,7 @@ impl Alert {
 
     Some(Self {
       body,
+      sound,
       thread,
       title: model.threads().get(&thread)?.title.clone(),
     })
@@ -94,12 +110,13 @@ mod tests {
     fn case(
       model: &mikage_protocol::State,
       event: &Event,
-      expected: Option<(ThreadId, &str, &str)>,
+      expected: Option<(ThreadId, &str, &str, Sound)>,
     ) {
       assert_eq!(
         Alert::new(model, event),
-        expected.map(|(thread, title, body)| Alert {
+        expected.map(|(thread, title, body, sound)| Alert {
           body: body.into(),
+          sound,
           thread,
           title: title.into(),
         }),
@@ -168,17 +185,25 @@ mod tests {
       model.apply(&event).unwrap();
     }
 
+    let requested = |input| Event::ApprovalRequested {
+      detail: ToolDetail::default(),
+      id: ApprovalId::generate(),
+      input,
+      options: Vec::new(),
+      session: other,
+      title: "qux".into(),
+    };
+
     case(
       &model,
-      &Event::ApprovalRequested {
-        detail: ToolDetail::default(),
-        id: ApprovalId::generate(),
-        input: false,
-        options: Vec::new(),
-        session: other,
-        title: "qux".into(),
-      },
-      Some((child, "baz", "Needs approval: qux")),
+      &requested(false),
+      Some((child, "baz", "Needs approval: qux", Sound::Input)),
+    );
+
+    case(
+      &model,
+      &requested(true),
+      Some((child, "baz", "Input needed: qux", Sound::Input)),
     );
 
     let completed = |id, stop_reason, text: &str| Event::RunCompleted {
@@ -190,7 +215,7 @@ mod tests {
     case(
       &model,
       &completed(run, StopReason::EndTurn, "\nqux\nquux"),
-      Some((parent, "bar", "qux")),
+      Some((parent, "bar", "qux", Sound::Completion)),
     );
 
     case(&model, &completed(run, StopReason::Cancelled, "qux"), None);
@@ -225,7 +250,7 @@ mod tests {
     case(
       &model,
       &completed(asked, StopReason::EndTurn, "qux"),
-      Some((side, "baz", "qux")),
+      Some((side, "baz", "qux", Sound::Completion)),
     );
 
     case(
@@ -235,7 +260,7 @@ mod tests {
         message: "qux".into(),
         transcript: Transcript::default(),
       },
-      Some((parent, "bar", "Failed: qux")),
+      Some((parent, "bar", "Failed: qux", Sound::Input)),
     );
   }
 }
