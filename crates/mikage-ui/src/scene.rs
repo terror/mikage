@@ -211,6 +211,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("receipts", |s| detached(s, receipts)),
   ("remove-confirm", |s| detached(s, remove_confirm)),
   ("reply-image", |s| detached(s, reply_image)),
+  ("retry", |s| detached(s, retry)),
   ("review", |s| detached(s, review)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
@@ -462,6 +463,7 @@ impl<'a> Turn<'a> {
         Item::Compaction { .. }
         | Item::Message { .. }
         | Item::Plan { .. }
+        | Item::Retry(_)
         | Item::Thought { .. } => Vec::new(),
       })
       .collect::<Vec<ToolContent>>();
@@ -1824,6 +1826,85 @@ pub(crate) fn reply_image(s: &mut State) {
       ))],
     )
     .play(s, unix_ms());
+
+  s.select(Selection::Thread(thread));
+}
+
+pub(crate) fn retry(s: &mut State) {
+  fn retry(attempt: u32, limit: u32, reason: &str, state: RetryState) -> Item {
+    Item::Retry(Retry {
+      attempt,
+      limit: Some(limit),
+      reason: reason.into(),
+      state,
+    })
+  }
+
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let now = unix_ms();
+
+  let (thread, session) = thread(
+    s,
+    ThreadId::generate(),
+    project,
+    "Draft the release notes",
+    None,
+  );
+
+  let run = Turn::new(
+    session,
+    "Draft the release notes from the changelog.",
+    12 * MINUTE,
+  )
+  .completed(
+    10 * MINUTE,
+    vec![
+      retry(2, 10, "HTTP 529 (overloaded)", RetryState::Recovered),
+      tool(ToolCallStatus::Completed, "Read CHANGELOG.md"),
+      tool(ToolCallStatus::Completed, "Edit docs/releases/0.5.0.md"),
+      message(
+        "The notes are in docs/releases/0.5.0.md, grouped by what changed \
+         for people using the app.",
+      ),
+    ],
+  )
+  .play(s, now);
+
+  s.expanded.insert(format!("run-{run}/fold"));
+
+  Turn::new(session, "Add the upgrade steps.", 8 * MINUTE)
+    .ended(
+      6 * MINUTE,
+      RunState::Failed {
+        message: "API Error: 529 Overloaded".into(),
+      },
+      vec![
+        tool(ToolCallStatus::Completed, "Read docs/upgrading.md"),
+        tool(ToolCallStatus::Completed, "Read docs/releases/0.5.0.md"),
+        retry(10, 10, "HTTP 529 (overloaded)", RetryState::Failed),
+      ],
+    )
+    .play(s, now);
+
+  let run = Turn::new(session, "Try the upgrade steps again.", 30 * SECOND)
+    .play(s, now);
+
+  s.streams.insert(
+    run,
+    vec![
+      tool(ToolCallStatus::Completed, "Read docs/upgrading.md"),
+      retry(
+        2,
+        10,
+        "HTTP 529 (overloaded)",
+        RetryState::Retrying { wait: Some(8000) },
+      ),
+    ]
+    .into(),
+  );
 
   s.select(Selection::Thread(thread));
 }

@@ -24,8 +24,8 @@ use {
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability, Category,
     CompactionState, ConfigOption, ConfigValue, Cost, ErrorChain, Probe,
-    ProbeStatus, Reduction, RunId, SlashCommand, StopReason, Tokens,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
+    ProbeStatus, Reduction, Retry, RetryState, RunId, SlashCommand, StopReason,
+    Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness,

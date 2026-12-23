@@ -73,6 +73,17 @@ impl Agent {
       }
       Scenario::Echo => self.say(message),
       Scenario::Error => self.end(Message::error()),
+      Scenario::Exhaust => {
+        self.retry(1);
+        self.retry(2);
+        self.end(Message::error());
+
+        self.outbox.push(Record::AutoRetryEnd {
+          attempt: 2,
+          final_error: Some("bar"),
+          success: false,
+        });
+      }
       Scenario::Late => {
         self.late = true;
         self.say("late");
@@ -82,8 +93,11 @@ impl Agent {
       Scenario::Model => self.say(&self.model.clone()),
       Scenario::Reply => self.say("bar"),
       Scenario::Retry => {
-        self.end(Message::error());
-        self.end(Message::new("stop"));
+        self.retry(1);
+        self.say("bar");
+        self.retried();
+        self.retry(1);
+        self.retried();
       }
       Scenario::Tool => self.outbox.extend(Record::read()),
       Scenario::Usage => {
@@ -199,6 +213,27 @@ impl Agent {
 
   pub(crate) fn resume(&mut self, session: Option<String>) {
     self.session = session;
+  }
+
+  fn retried(&mut self) {
+    self.end(Message::new("stop"));
+
+    self.outbox.push(Record::AutoRetryEnd {
+      attempt: 1,
+      final_error: None,
+      success: true,
+    });
+  }
+
+  fn retry(&mut self, attempt: u32) {
+    self.end(Message::error());
+
+    self.outbox.push(Record::AutoRetryStart {
+      attempt,
+      delay_ms: 2000,
+      error_message: "foo",
+      max_attempts: 3,
+    });
   }
 
   fn say(&mut self, text: &str) {

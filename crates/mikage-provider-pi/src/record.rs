@@ -7,6 +7,21 @@ pub(crate) enum Record {
     aborted: bool,
   },
   AgentStart,
+  AutoRetryEnd {
+    attempt: u32,
+    #[serde(rename = "finalError")]
+    error: Option<String>,
+    success: bool,
+  },
+  AutoRetryStart {
+    attempt: u32,
+    #[serde(rename = "delayMs")]
+    delay: u64,
+    #[serde(rename = "errorMessage")]
+    error: String,
+    #[serde(rename = "maxAttempts")]
+    limit: u32,
+  },
   CompactionEnd {
     aborted: bool,
     #[serde(rename = "errorMessage")]

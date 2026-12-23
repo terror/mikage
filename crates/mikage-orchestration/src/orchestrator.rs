@@ -133,6 +133,7 @@ impl Orchestrator {
         Item::Message { text } => Some(text.as_str()),
         Item::Compaction { .. }
         | Item::Plan { .. }
+        | Item::Retry(_)
         | Item::Thought { .. }
         | Item::ToolCall { .. } => None,
       })
@@ -1830,6 +1831,7 @@ impl Orchestrator {
             Item::Message { text } => Some(text.as_str()),
             Item::Compaction { .. }
             | Item::Plan { .. }
+            | Item::Retry(_)
             | Item::Thought { .. }
             | Item::ToolCall { .. } => None,
           })
@@ -4252,9 +4254,9 @@ mod tests {
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       AutomationState, Capabilities, Cleanup, CommitState, CompactionState,
       ConfigOption, ConfigValue, ContextWindow, Cost, Fork, Open, QueueState,
-      Quota, QuotaMeter, QuotaPool, Reduction, Run, Scope, SettingValue,
-      SlashCommand, Support, ThreadState, Tokens, ToolCallStatus, ToolDetail,
-      ToolKind, Usage,
+      Quota, QuotaMeter, QuotaPool, Reduction, Retry, RetryState, Run, Scope,
+      SettingValue, SlashCommand, Support, ThreadState, Tokens, ToolCallStatus,
+      ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
     mikage_provider_acp::{Acp, fake::Fake},
@@ -4328,6 +4330,47 @@ mod tests {
         size: 200_000,
         used: 8_000,
       }),
+    );
+  }
+
+  #[tokio::test]
+  async fn retrying() {
+    let fixture = Fixture::default();
+
+    let thread = fixture.start().await;
+
+    let retry = |state| {
+      Item::Retry(Retry {
+        attempt: 1,
+        limit: Some(3),
+        reason: "HTTP 529 (overloaded)".into(),
+        state,
+      })
+    };
+
+    assert_eq!(
+      thread.send("retry").await.completes().await.transcript,
+      vec![
+        retry(RetryState::Recovered),
+        Item::Message {
+          text: "barbaz".into(),
+        },
+      ]
+      .into(),
+    );
+
+    assert_eq!(
+      thread
+        .send("exhaust")
+        .await
+        .fails("agent returned error for `session/prompt`: foo")
+        .await
+        .transcript,
+      vec![
+        retry(RetryState::Failed),
+        Item::Message { text: "bar".into() },
+      ]
+      .into(),
     );
   }
 

@@ -239,6 +239,7 @@ fn reply<'a>(s: &'a State, id: RunId, run: &'a Run) -> Option<&'a str> {
       Item::Message { text } => text.trim_start().split("\n\n").next(),
       Item::Compaction { .. }
       | Item::Plan { .. }
+      | Item::Retry(_)
       | Item::Thought { .. }
       | Item::ToolCall { .. } => None,
     })

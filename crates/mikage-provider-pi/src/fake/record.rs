@@ -11,6 +11,17 @@ pub(crate) enum Record {
     aborted: bool,
   },
   AgentStart,
+  AutoRetryEnd {
+    attempt: u32,
+    final_error: Option<&'static str>,
+    success: bool,
+  },
+  AutoRetryStart {
+    attempt: u32,
+    delay_ms: u64,
+    error_message: &'static str,
+    max_attempts: u32,
+  },
   CompactionEnd {
     aborted: bool,
     result: Compacted,

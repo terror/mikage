@@ -13,6 +13,10 @@ pub(crate) enum Part<'a> {
     entries: &'a [PlanEntry],
     index: usize,
   },
+  Retry {
+    index: usize,
+    retry: &'a Retry,
+  },
   Steps {
     first: usize,
     steps: Vec<Step<'a>>,
@@ -63,6 +67,7 @@ impl<'a> Part<'a> {
         Item::Compaction { state, .. } => Self::Compaction { index, state },
         Item::Message { text } => Self::Message { index, text },
         Item::Plan { entries } => Self::Plan { entries, index },
+        Item::Retry(retry) => Self::Retry { index, retry },
         Item::Thought { .. } | Item::ToolCall { .. } => {
           let joined = group.first().is_none_or(|&(first, _)| {
             groups
@@ -122,6 +127,7 @@ mod tests {
             Part::Compaction { index, .. } => (*index, "compaction".to_owned()),
             Part::Message { index, .. } => (*index, "message".to_owned()),
             Part::Plan { index, .. } => (*index, "plan".to_owned()),
+            Part::Retry { index, .. } => (*index, "retry".to_owned()),
             Part::Steps { first, steps } => (
               *first,
               Step::flatten(steps.clone())

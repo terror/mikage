@@ -96,6 +96,7 @@ impl ReadThread {
             Item::Message { text } => Some(take(text)),
             Item::Compaction { .. }
             | Item::Plan { .. }
+            | Item::Retry(_)
             | Item::Thought { .. }
             | Item::ToolCall { .. } => None,
           })

@@ -31,20 +31,20 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 33 | 26 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 25 | 33 | 19 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
 | [Git](#git) | 13 | 50 | 136 | 1 | 4 | 204 |
 | [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 131 | 301 | 467 | 26 | 35 | 960 |
+| **Total** | 132 | 301 | 466 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 190 | 117 | 9 | 3 | 390 |
-| common | 46 | 102 | 229 | 9 | 10 | 396 |
+| common | 47 | 102 | 228 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
@@ -382,7 +382,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 ### Errors, retries and stopping
 
 - `done` **Error rows** (core). A failed run ends in `run-ID/failed`: red cross, "Failed after 0:12", the message in a mono well, Retry ⌘R and Copy error (`transcript.rs`, design §9.8; `app.retry`, `--scene failed`). Always shown. A usage limit ends in `run-ID/limited` instead (`app.limit`, `--scene limited`).
-- `missing` **Provider retries** (common). No retry events in `AgentEvent`; the Pi adapter does not map its auto-retry events and ACP has none.
+- `done` **Provider retries** (common). A `retry` item with the attempt, limit, wait and reason the harness reports (`run.retry`): Pi's auto-retry events, Claude Code's raw `api_retry` message and Codex's retried errors. The row reads "Retrying provider (2/10)", then "Provider recovered (2/10 retries)", "Provider error after 10/10 retries" or "Provider retry stopped (2/10)" (`crates/mikage-ui/src/component/work.rs`, `app.transcript`, `--scene retry`). A usage limit ends the run as limited (`app.limit`) instead of wording the row.
 - `n/a` **Thread error banner** (niche). Specific to a hosted ChatGPT workspace plan; mikage has no account or plan limits of its own.
 - `partial` **Interrupted run** (core). Escape, the stop button and its "stopping" state stop the run (`app.stop`, `run.cancel`); the run ends with "Run interrupted · Stopped by user" and Retry, which re-sends the prompt and attachments as a new run (`transcript.rs`, `app.retry`), and after a restart running runs fail with "server restarted" and offer Retry (`server.recover`, invariant 5). Missing: an "interrupted" badge in the meta row, and the "You stopped after" fold, which design §9.6 rules out (stopped runs never fold).
 
@@ -533,7 +533,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Native events to timeline
 
-- `partial` **Timeline item mapping** (core). `Item` has `message`, `thought`, `tool-call` (kind, input, content, diff, locations), `plan` and `compaction` (`crates/mikage-protocol/src/item.rs`, `normalize.rs`); approvals, questions and tasks are separate rows. Missing: assistant phases, user-message intents (steer, queued), checkpoint and interrupt items, system notices, errors, handoff, subagent, dynamic tool, usage.
+- `partial` **Timeline item mapping** (core). `Item` has `message`, `thought`, `tool-call` (kind, input, content, diff, locations), `plan`, `compaction` and `retry` (`crates/mikage-protocol/src/item.rs`, `normalize.rs`); approvals, questions and tasks are separate rows. Missing: assistant phases, user-message intents (steer, queued), checkpoint and interrupt items, system notices, errors, handoff, subagent, dynamic tool, usage.
 - `missing` **MCP startup failures** (common). None; an agent's MCP failures are visible only in its stderr log (`server.logs`).
 
 ### Per-provider quirks

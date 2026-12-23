@@ -421,6 +421,15 @@ fn endings() {
     }
   }
 
+  fn retry(state: RetryState) -> Item {
+    Item::Retry(Retry {
+      attempt: 1,
+      limit: None,
+      reason: "foo".into(),
+      state,
+    })
+  }
+
   let message = [Item::Message { text: "baz".into() }];
 
   case(
@@ -445,12 +454,16 @@ fn endings() {
     |history| {
       history
         .event(updated(0, compaction(CompactionState::Running)))
+        .event(updated(1, retry(RetryState::Retrying { wait: None })))
         .event(ended)
     },
     &RunState::Failed {
       message: "session ended".into(),
     },
-    &[compaction(CompactionState::Stopped)],
+    &[
+      compaction(CompactionState::Stopped),
+      retry(RetryState::Stopped),
+    ],
     "session ended",
   );
 }
@@ -2245,18 +2258,27 @@ fn check() {
 
   let ended = running.completes("foo");
 
-  let mut state = ended.state().clone();
+  for item in [
+    Item::Compaction {
+      id: "foo".into(),
+      state: CompactionState::Running,
+    },
+    Item::Retry(Retry {
+      attempt: 1,
+      limit: None,
+      reason: "foo".into(),
+      state: RetryState::Retrying { wait: None },
+    }),
+  ] {
+    let mut state = ended.state().clone();
 
-  state.runs.get_mut(ended.run).unwrap().transcript = vec![Item::Compaction {
-    id: "foo".into(),
-    state: CompactionState::Running,
-  }]
-  .into();
+    state.runs.get_mut(ended.run).unwrap().transcript = vec![item].into();
 
-  assert_eq!(
-    state.check().unwrap_err().to_string(),
-    format!("run `{}` ended with an unsettled item", ended.run),
-  );
+    assert_eq!(
+      state.check().unwrap_err().to_string(),
+      format!("run `{}` ended with an unsettled item", ended.run),
+    );
+  }
 }
 
 #[test]

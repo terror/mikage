@@ -214,7 +214,7 @@ impl Pump {
     };
   }
 
-  fn message_update(&self, update: Update) {
+  fn message_update(&mut self, update: Update) {
     let event = match update {
       Update::TextDelta { delta } => AgentEvent::MessageChunk { text: delta },
       Update::ThinkingDelta { delta } => {
@@ -222,6 +222,8 @@ impl Pump {
       }
       Update::Unknown => return,
     };
+
+    self.retried(RetryState::Recovered, None, None);
 
     self.item(event);
   }
@@ -253,6 +255,46 @@ impl Pump {
     match record {
       Record::AgentSettled { aborted } => self.settled(aborted).await,
       Record::AgentStart => self.wake(),
+      Record::AutoRetryEnd {
+        attempt,
+        success: true,
+        ..
+      } => self.retried(RetryState::Recovered, Some(attempt), None),
+      Record::AutoRetryEnd {
+        attempt,
+        error,
+        success: false,
+      } => {
+        let stopping = self
+          .current
+          .as_ref()
+          .is_some_and(|current| current.turn.stopping());
+
+        if stopping {
+          self.retried(RetryState::Stopped, Some(attempt), None);
+        } else {
+          self.retried(RetryState::Failed, Some(attempt), error);
+        }
+      }
+      Record::AutoRetryStart {
+        attempt,
+        delay,
+        error,
+        limit,
+      } => {
+        let retry = Retry {
+          attempt,
+          limit: Some(limit),
+          reason: error,
+          state: RetryState::Retrying { wait: Some(delay) },
+        };
+
+        if let Some(current) = &mut self.current {
+          current.turn.item(AgentEvent::Retry(retry.clone()));
+
+          current.retry = Some(retry);
+        }
+      }
       Record::CompactionEnd { aborted: true, .. } => {
         self.compaction(CompactionState::Stopped);
       }
@@ -298,6 +340,28 @@ impl Pump {
       }
       Record::MessageEnd { .. } | Record::Response(_) | Record::Unknown => {}
     }
+  }
+
+  fn retried(
+    &mut self,
+    state: RetryState,
+    attempt: Option<u32>,
+    reason: Option<String>,
+  ) {
+    let Some(current) = &mut self.current else {
+      return;
+    };
+
+    let Some(retry) = current.retry.take() else {
+      return;
+    };
+
+    current.turn.item(AgentEvent::Retry(Retry {
+      attempt: attempt.unwrap_or(retry.attempt),
+      limit: retry.limit,
+      reason: reason.unwrap_or(retry.reason),
+      state,
+    }));
   }
 
   pub(crate) async fn run(mut self) {

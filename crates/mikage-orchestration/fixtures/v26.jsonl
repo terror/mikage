@@ -62,6 +62,11 @@
 {"type":"item-updated","index":0,"item":{"type":"compaction","id":"foo","state":{"type":"failed","message":"foo"}},"run":"00000000-0000-0000-0000-000000000003"}
 {"type":"item-updated","index":0,"item":{"type":"compaction","id":"foo","state":{"type":"running"}},"run":"00000000-0000-0000-0000-000000000003"}
 {"type":"item-updated","index":0,"item":{"type":"compaction","id":"foo","state":{"type":"stopped"}},"run":"00000000-0000-0000-0000-000000000003"}
+{"type":"item-updated","index":0,"item":{"type":"retry","attempt":1,"limit":null,"reason":"foo","state":{"type":"failed"}},"run":"00000000-0000-0000-0000-000000000003"}
+{"type":"item-updated","index":0,"item":{"type":"retry","attempt":1,"limit":2,"reason":"foo","state":{"type":"recovered"}},"run":"00000000-0000-0000-0000-000000000003"}
+{"type":"item-updated","index":0,"item":{"type":"retry","attempt":1,"limit":null,"reason":"foo","state":{"type":"retrying","wait":null}},"run":"00000000-0000-0000-0000-000000000003"}
+{"type":"item-updated","index":0,"item":{"type":"retry","attempt":1,"limit":2,"reason":"foo","state":{"type":"retrying","wait":1}},"run":"00000000-0000-0000-0000-000000000003"}
+{"type":"item-updated","index":0,"item":{"type":"retry","attempt":1,"limit":null,"reason":"foo","state":{"type":"stopped"}},"run":"00000000-0000-0000-0000-000000000003"}
 {"type":"run-failed","id":"00000000-0000-0000-0000-000000000003","message":"foo","transcript":[{"type":"message","text":"foo"},{"type":"plan","entries":[{"content":"foo","status":"completed"},{"content":"foo","status":"in-progress"},{"content":"foo","status":"pending"}]},{"type":"thought","text":"foo"},{"type":"tool-call","detail":{"content":[{"type":"diff","new":"foo","old":"bar","path":"/baz"},{"type":"terminal","id":"foo"},{"type":"text","text":"foo"}],"input":"foo","kind":"edit","locations":["/foo"]},"id":"foo","status":"completed","title":"bar"}]}
 {"type":"prompt-suggested","prompt":"foo","run":"00000000-0000-0000-0000-000000000003"}
 {"type":"steps-summarized","first":2,"run":"00000000-0000-0000-0000-000000000003","summary":"foo"}

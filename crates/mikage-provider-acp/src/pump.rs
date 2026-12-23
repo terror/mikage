@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct Pump {
   pub(crate) acp: v1::SessionId,
   pub(crate) agent: Agent,
+  pub(crate) backoff: Backoff,
   pub(crate) billed: Option<Cost>,
   pub(crate) context: Option<ContextWindow>,
   pub(crate) controls: Controls,
@@ -20,6 +21,12 @@ impl Pump {
   const ROUNDING: f64 = 1e-9;
 
   fn answered(&mut self, result: Result<Answer>) {
+    self.retried(if result.is_ok() {
+      RetryState::Recovered
+    } else {
+      RetryState::Failed
+    });
+
     let Some(turn) = self.work.finish() else {
       return;
     };
@@ -206,6 +213,26 @@ impl Pump {
     Self::decline(refused.into_iter().collect());
   }
 
+  fn retried(&mut self, state: RetryState) {
+    let (Backoff::Replied(retry) | Backoff::Waiting(retry)) =
+      mem::take(&mut self.backoff)
+    else {
+      return;
+    };
+
+    if let Some(turn) = self.work.turn().filter(|turn| !turn.stopping()) {
+      turn.item(AgentEvent::Retry(Retry { state, ..retry }));
+    }
+  }
+
+  fn retrying(&mut self, retry: Retry) {
+    if let Some(turn) = self.work.turn() {
+      turn.item(AgentEvent::Retry(retry.clone()));
+
+      self.backoff = Backoff::Waiting(retry);
+    }
+  }
+
   pub(crate) async fn run(mut self) {
     loop {
       tokio::select! {
@@ -223,6 +250,7 @@ impl Pump {
           Some(Incoming::Quota(notification)) => {
             self.turns.quota(notification.normalize());
           }
+          Some(Incoming::Retrying(retry)) => self.retrying(retry),
           Some(Incoming::Update(notification)) => self.update(notification),
           None => break,
         },
@@ -246,6 +274,8 @@ impl Pump {
     if !matches!(self.work, Work::Woken { .. }) {
       return;
     }
+
+    self.retried(RetryState::Recovered);
 
     let Some(turn) = self.work.finish() else {
       return;
@@ -328,8 +358,31 @@ impl Pump {
           self.settled(model);
         }
       }
+      v1::SessionUpdate::SessionInfoUpdate(update) => {
+        let retry = CodexError::parse(update.meta.as_ref())
+          .and_then(|error| error.retry(self.backoff.retry()));
+
+        if let Some(retry) = retry {
+          self.retrying(retry);
+        }
+      }
       update => {
-        if let Some((event, turn)) = update.normalize().zip(self.work.turn()) {
+        let Some(event) = update.normalize() else {
+          return;
+        };
+
+        match (mem::take(&mut self.backoff), &event) {
+          (Backoff::Waiting(retry), AgentEvent::MessageChunk { .. }) => {
+            self.backoff = Backoff::Replied(retry);
+          }
+          (backoff, _) => {
+            self.backoff = backoff;
+
+            self.retried(RetryState::Recovered);
+          }
+        }
+
+        if let Some(turn) = self.work.turn() {
           turn.item(event);
         }
       }

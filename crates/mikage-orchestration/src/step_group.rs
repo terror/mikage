@@ -92,6 +92,7 @@ impl StepGroup {
           Item::Compaction { .. }
           | Item::Message { .. }
           | Item::Plan { .. }
+          | Item::Retry(_)
           | Item::Thought { .. } => None,
         })
         .collect(),
@@ -102,6 +103,7 @@ impl StepGroup {
           Item::Message { text } => Some(text.trim().into()),
           Item::Compaction { .. }
           | Item::Plan { .. }
+          | Item::Retry(_)
           | Item::Thought { .. }
           | Item::ToolCall { .. } => None,
         }),
