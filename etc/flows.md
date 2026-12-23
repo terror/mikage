@@ -5554,7 +5554,9 @@ Behaviour:
   Markdown; agent-sent runs show `From TITLE`; task runs show the task line
   and the result; runs the agent started (`run.wake`) show `run-ID/woken`,
   a row that names what finished, and are exported without a `## You` section. A prompt of about 16 wrapped lines or more clips with a fade
-  and `run-ID/more` toggles `Show full message` and `Show less`.
+  and `run-ID/more` toggles `Show full message` and `Show less`, at once:
+  opening keeps the top of the message where it was, and closing keeps the
+  button under the pointer where the transcript can scroll that far.
 - `run-ID/new-session` (`New session`), a quiet divider, stands above a run
   that started a fresh session (`run.fresh`), unless it is the first. The runs
   above it stay readable.
@@ -5665,6 +5667,7 @@ Coverage:
 - `crates/mikage-ui/src/component/detail.rs::shown`
 - `crates/mikage-ui/src/state.rs::turn_of`
 - `crates/mikage-ui/src/view.rs::fold`
+- `crates/mikage-ui/src/view.rs::prompt_fold_holds_its_place`
 - `crates/mikage-ui/src/view.rs::open_diff`
 - `crates/mikage-ui/src/view.rs::tool_detail`
 - `crates/mikage-ui/src/view.rs::scroll`
