@@ -168,6 +168,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("delete-confirm", |s| detached(s, delete_confirm)),
   ("demo", |s| detached(s, demo)),
   ("diff-error", |s| detached(s, diff_error)),
+  ("drafts", |s| detached(s, drafts)),
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
   ("find", |s| detached(s, find)),
@@ -872,6 +873,18 @@ pub(crate) fn diff_error(s: &mut State) {
 fn detached(s: &mut State, scene: fn(&mut State)) {
   s.mode = Mode::Scene;
   scene(s);
+}
+
+pub(crate) fn drafts(s: &mut State) {
+  demo(s);
+
+  for key in [
+    DraftKey::Hero,
+    DraftKey::Thread(titled(s, "Tidy error types")),
+  ] {
+    s.drafts.entry(key).or_default().text =
+      TextEdit::new("Keep the old names as aliases.");
+  }
 }
 
 pub(crate) fn empty(_: &mut State) {}

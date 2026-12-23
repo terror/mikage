@@ -1045,6 +1045,11 @@ impl State {
     }
   }
 
+  pub(crate) fn drafted(&self, key: DraftKey) -> bool {
+    key != self.draft_key()
+      && self.drafts.get(&key).is_some_and(Draft::has_message)
+  }
+
   pub(crate) fn drag_terminal(&mut self, id: u32, drag: &Drag, tx: &mut Tx) {
     let Some(drawer) = self.drawer_mut() else {
       return;

@@ -2,6 +2,8 @@ use super::*;
 
 const BADGE: f32 = 14.0;
 
+const DRAFT: &str = "Unsent draft";
+
 const ICON: f32 = 16.0;
 
 const INDENT: f32 = 12.0;
@@ -92,6 +94,13 @@ fn compact_row(
     .h(20.0)
     .gap(space::SPACE_1_5)
     .center_y()
+    .children(s.drafted(DraftKey::Thread(id)).then(|| {
+      icon(&glyph::PENCIL, 12.0)
+        .key(format!("thread-{id}/draft"))
+        .color(p.ink_tertiary)
+        .label(DRAFT)
+        .help(DRAFT)
+    }))
     .children(
       (status != Status::Idle && !snoozed)
         .then(|| status_glyph::status_glyph(theme, status)),
@@ -354,7 +363,13 @@ fn nav(s: &State, theme: &Theme) -> El {
           &Action::NewThread.help("New thread"),
         ),
         matches!(s.selection, Selection::Project(_)),
-        None,
+        s.drafted(DraftKey::Hero).then(|| {
+          text("Draft")
+            .key("new-thread/draft")
+            .font(typography::CAPTION)
+            .color(theme.palette.ink_tertiary)
+            .help(DRAFT)
+        }),
       )
       .on_press(|s: &mut State, tx: &mut Tx| {
         if !Action::NewThread.perform(s.thread(), s, tx) {
@@ -985,6 +1000,7 @@ pub(crate) fn thread_row(
   };
 
   let word = match status {
+    Status::Idle if s.drafted(DraftKey::Thread(id)) => DRAFT,
     Status::Idle if thread.harness.is_none() => "New",
     status => status.word(),
   };
