@@ -215,6 +215,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("settings", |s| detached(s, settings)),
   ("settled", |s| detached(s, settled)),
   ("sheet", |s| detached(s, sheet)),
+  ("shell", |s| detached(s, shell)),
   ("side-chat", |s| detached(s, side_chat)),
   ("side-chat-main", |s| detached(s, side_chat_main)),
   ("sidebar", |s| detached(s, sidebar)),
@@ -2016,6 +2017,29 @@ pub(crate) fn sheet(s: &mut State) {
   s.frame = Frame::Narrow {
     sheet: Visibility::Shown,
   };
+}
+
+pub(crate) fn shell(s: &mut State) {
+  demo(s);
+
+  s.mode = Mode::Scene;
+
+  let project = s.project().unwrap();
+
+  let (thread, session) =
+    thread(s, ThreadId::generate(), project, "Run the checks", None);
+
+  Turn::new(session, "How do I run the checks?", MINUTE)
+    .completed(
+      20 * SECOND,
+      vec![message(
+        "Run everything with:\n\n```sh\njust check\n```\n\nIt takes about \
+         eight seconds.",
+      )],
+    )
+    .play(s, unix_ms());
+
+  s.select(Selection::Thread(thread));
 }
 
 pub(crate) fn sidebar(s: &mut State) {

@@ -34,17 +34,17 @@ Summary
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
-| [Panels](#panels) | 29 | 50 | 116 | 1 | 1 | 197 |
+| [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
 | [Settings](#settings) | 6 | 31 | 75 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 127 | 296 | 476 | 26 | 35 | 960 |
+| **Total** | 128 | 297 | 474 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 186 | 121 | 9 | 3 | 390 |
-| common | 42 | 101 | 234 | 9 | 10 | 396 |
+| core | 71 | 187 | 120 | 9 | 3 | 390 |
+| common | 43 | 101 | 233 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
@@ -315,7 +315,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 
 - `partial` **Assistant message** (core). Full width, no bubble, streamed word by word with `Markdown::streaming` and a word fade (`transcript.rs`, design §9.5). No "(empty response)" placeholder, no screen-reader heading, and no "Response streaming" setting.
 - `partial` **Markdown rendering** (core). GFM through rune-kit's `Markdown` with headings, lists, tables, quotes, inline code and task lists (`transcript.rs`). Task checkboxes are read-only (`on_task` unset); no GitHub alert / Insight callouts, no math (rune's `math_renderer` hooks are not installed), no source/rendered toggle or markdown-fence preview. Measured: 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4.
-- `partial` **Code blocks** (core). Syntax highlighted with the theme's syntax palette in a recessed card; hovering shows the language and `…/code-N/copy` "Copy code", which shows a check and "Copied" for a second (`transcript.rs::code` through `Markdown::code_frame`, `--scene reading`). No wrap toggle and no "Run in terminal".
+- `partial` **Code blocks** (core). Syntax highlighted with the theme's syntax palette in a recessed card; hovering shows the language and `…/code-N/copy` "Copy code", which shows a check and "Copied" for a second (`transcript.rs::code` through `Markdown::code_frame`, `--scene reading`). "Run in terminal" is under Panels. No wrap toggle.
 - `partial` **Tables** (common). Tables render full width with hairline rules and a row hover (`transcript.rs::markdown`, `--scene reading`). No "Copy table" button or menu: rune-kit has no per-table frame hook to attach one to.
 - `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). Right-click opens the file options: "Open in EDITOR", "Reveal in Finder", "Copy relative path" and "Copy full path", plus "Open diff" when one recent turn changed the file (`transcript.rs::options`, `state.rs::relative`, `state.rs::turn_of`). No file-type icon, no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
 - `partial` **External links** (core). Web links open in the system browser, with a globe before them, or the GitHub mark for github.com; right-click offers "Open link" and "Copy link" (`transcript.rs`, `--scene reading`). No fetched favicon (`Markdown::link_favicon` needs a network loader), no PR linking (mikage has no PR integration).
@@ -901,8 +901,8 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Keys passed to the shell** (core). with the drawer focused every key without ⌘ goes to the shell, ⌘C/⌘D/⌘N/⌘W go to the drawer and other ⌘ keys reach the app (view.rs, terminals.rs). ⌘K, ⌘F and ⇧⌘B therefore still act on the app instead of the shell.
 - `partial` **Terminal-local keys** (common). Ctrl chords, Option+←/→ word moves, Option+Backspace, function keys and bracketed paste are encoded (terminal.rs; test `terminal.rs::encode`). ⌘C copies the selection (terminals.rs). Missing: ⌘K clear (Clear is in the context menu), ⌘←/→ line start/end, ⌘Backspace, ⌘A select all, Shift+PageUp/PageDown scrollback.
 - `missing` **Find in terminal** (common). no find bar.
-- `partial` **Terminal context menu** (common). right click opens Copy (disabled without a selection, ⌘C), Paste (⌘V) and Clear, which drops the scrollback and moves the cursor line to the top (terminals.rs, `Terminal::clear`; flow `app.terminal`). Missing: Add to chat, Select all, Jump to latest (the `terminal-jump-N` button does that).
-- `missing` **Add terminal selection to chat** (core). no selection, no composer chips for terminal output.
+- `partial` **Terminal context menu** (common). right click opens Copy (disabled without a selection, ⌘C), Paste (⌘V) and Clear, which drops the scrollback and moves the cursor line to the top (terminals.rs, `Terminal::clear`; flow `app.terminal`). "Add to chat" is there too (Add terminal selection to chat). Missing: Select all, Jump to latest (the `terminal-jump-N` button does that).
+- `partial` **Add terminal selection to chat** (core). "Add to chat" in the terminal's context menu puts the selection above the draft as a fenced code block and focuses the composer (state.rs `excerpt`; flow `app.terminal`; test `view.rs::terminal_chat`). Missing: the chip with the terminal's name and line range, its details popover, the 64,000 character limit and the refusal while a question is being answered.
 - `partial` **Clickable URLs** (core). http(s) URLs and OSC 8 hyperlinks in a row underline in the link colour on hover with a pointer cursor; a click opens the system browser (hyperlink.rs, terminal.rs `link_at`, state.rs `follow_link`; tests `hyperlink.rs::detect`, `terminal.rs::link_at`; `--scene terminal-scrollback`). Missing: URLs soft-wrapped across rows, the 250 ms hover delay, the in-app browser.
 - `partial` **Clickable file paths** (core). `path`, `path:line`, `path:line:col` and `file://` tokens with a slash (or a dot and a position) underline on hover only when they exist, relative to the thread's worktree; a click opens the file in the preferred editor, or reveals it without one, as chat file links do (hyperlink.rs, state.rs `follow_link`). Missing: opening at the line and column (the editor launcher takes no position yet), stack-frame formats (Python, tsc `(12,3)`), `~/` paths, the shell's own cwd (paths resolve against the worktree).
 - `partial` **Copy, paste and selection** (core). dragging selects cells (kept across scrolling and output, in absolute line numbers), double click a word, triple click a line, dragging past the top or bottom scrolls; the selection is highlighted in `selection` and ⌘C or the context menu copies it, joining wrapped rows and trimming trailing blanks; paste (with bracketed paste) goes to the shell (terminal.rs `press`/`extend`/`selected`, state.rs `drag_terminal`; tests `terminal.rs::select`, `terminal.rs::selected`). Missing: mouse reporting to full-screen programs, chunked pastes over 65,536 chars, Linux primary selection.
@@ -914,7 +914,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Focus handling** (core). opening, splitting, creating and closing focus the resulting terminal (`focus_when_shown`, terminals.rs, action.rs). Missing: restoring composer-or-terminal focus on thread entry, F6 focus area.
 - `missing` **Sidebar running-process indicator** (common). sidebar rows show run status only.
 - `missing` **Right-panel terminal surface** (common). terminals live only in the drawer.
-- `missing` **Run in terminal (chat code blocks)** (common). code blocks have no run button.
+- `done` **Run in terminal (chat code blocks)** (common). Hovering a finished `sh`, `bash`, `zsh`, `fish` or `shell` block without control characters shows `…/code-N/run` "Run in terminal", which shows the thread's terminal, opening one when there is none, runs the block there and focuses it (crates/mikage-ui/src/component/transcript.rs `runnable`, state.rs `run_in_terminal`; flow `app.transcript`; test `view.rs::terminal_chat`). No PowerShell, since mikage does not run on Windows.
 - `missing` **Worktree setup "Open terminal"** (niche). setup runs headless on the server (flow `worktree.setup`).
 - `partial` **Working folder and environment** (core). cwd is the thread worktree, `TERM=xterm-256color`, `COLORTERM=truecolor` (pty.rs). Missing: `MIKAGE_ROOT`/`MIKAGE_WORKTREE`/thread id variables (setup has the first two, flow `worktree.setup`), `TERM_PROGRAM`, stripping TMUX/ZELLIJ/STY.
 - `partial` **Shell selection** (core). `CommandBuilder::new_default_prog()` starts the user's login shell (pty.rs). No `MIKAGE_TERMINAL_SHELL` override or zsh `-o nopromptsp`.

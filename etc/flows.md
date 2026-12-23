@@ -5816,7 +5816,11 @@ Behaviour:
   inspector on that `Turn N` with the file expanded. Web links carry a
   globe, or the GitHub mark, open in the browser, and right-click offers
   `Open link` and `Copy link`. Hovering a code block shows its language
-  and `…/code-N/copy` (`Copy code`). Tables span the column.
+  and `…/code-N/copy` (`Copy code`). A finished `sh`, `bash`, `zsh`, `fish` or
+  `shell` block without control characters also shows `…/code-N/run` (`Run in
+  terminal`): it shows the thread's terminal, opening one when there is none,
+  runs the block there and focuses it (`app.terminal`). Tables span the
+  column.
 - A Markdown image that names a local GIF, JPEG, PNG or WebP file (absolute,
   `file://`, or relative to the worktree) draws in the message, at its own
   size up to the column's width, and a click opens it in the viewer. Any other
@@ -5844,7 +5848,7 @@ Behaviour:
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
 `--scene woken` (a run the agent started), `--scene jobs` (work still running),
 `--scene tasks` (a task in every state on claude-code and codex),
-`--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene reading` (a folded prompt, a plan, a table, a code
+`--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene shell` (a shell block to run), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
 pressing Home shows `scroll-end`; script on `--scene reply-image` dragging
 across a line of the reply shows `cite`; UI script against a fake agent that streams a tool call
@@ -5870,6 +5874,8 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::tool_detail`
 - `crates/mikage-ui/src/view.rs::scroll`
 - `crates/mikage-ui/src/view.rs::cite`
+- `crates/mikage-ui/src/view.rs::terminal_chat`
+- `crates/mikage-ui/src/component/transcript.rs::runnable`
 - `crates/mikage-ui/src/view.rs::viewer`
 - `crates/mikage-ui/src/view.rs::queue` (stopping background work)
 - `crates/mikage-ui/src/component/transcript.rs::clip`
@@ -6260,7 +6266,8 @@ view while output arrives; in full-screen programs they send arrow keys. Output
 that arrives while scrolled up shows `terminal-jump-N` (`Jump to bottom`), and
 typing or pasting returns to the bottom. Dragging selects (double click a word,
 triple click a line, past an edge scrolls), ⌘C copies the selection, and a right
-click offers Copy, Paste and Clear. Hovering a URL, an OSC 8 hyperlink, or a
+click offers Add to chat, Copy, Paste and Clear. Add to chat puts the
+selection above the draft as a fenced code block and focuses the composer. Hovering a URL, an OSC 8 hyperlink, or a
 path that exists relative to the worktree (`path`, `path:line`,
 `path:line:col`), underlines it; clicking opens the URL in the browser or the
 file in the preferred editor.
@@ -6287,6 +6294,7 @@ Coverage:
 - `crates/mikage-ui/src/terminal.rs::select`
 - `crates/mikage-ui/src/terminal.rs::selected`
 - `crates/mikage-ui/src/view.rs::terminal`
+- `crates/mikage-ui/src/view.rs::terminal_chat`
 - `crates/mikage-ui/src/view.rs::terminal_close`
 - `tests/ui.rs::terminal`
 

@@ -4214,6 +4214,41 @@ mod tests {
   }
 
   #[test]
+  fn terminal_chat() {
+    let mut app = TestApp::scene(scene::shell);
+
+    let thread = app.state().thread().unwrap();
+
+    let run = app.state().model.runs_of(thread).next().unwrap().0;
+
+    app.press(format!("run-{run}/message-0/code-0/run")).frame();
+
+    assert_eq!(app.state().terminal, Some(1));
+
+    app.update(|s, _| {
+      s.terminal_mut(1).unwrap().selection = Some(Region {
+        anchor: Point { col: 0, line: 0 },
+        head: Point { col: 99, line: 0 },
+      });
+    });
+
+    app
+      .secondary("terminal-1")
+      .menu(&["Add to chat", "Copy", "Paste", "-", "Clear"])
+      .pick("chat");
+
+    assert_eq!(
+      app.state().composed().text.text,
+      indoc! {"
+        ```
+        run-the-checks % just check
+        ```
+
+      "},
+    );
+  }
+
+  #[test]
   fn tool_detail() {
     let mut state = State::new();
 

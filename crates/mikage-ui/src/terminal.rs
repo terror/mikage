@@ -513,6 +513,18 @@ impl Terminal {
     true
   }
 
+  pub(crate) fn run(&mut self, command: &str) {
+    let command = command.trim();
+
+    if self.pty.is_none() {
+      self.feed(&format!("{}\r\n", command.replace('\n', "\r\n")));
+      return;
+    }
+
+    self.paste(command);
+    self.write(b"\r");
+  }
+
   pub(crate) fn scroll(&mut self, dy: f32) {
     let bytes = self.scrolled(dy);
     self.write(&bytes);
