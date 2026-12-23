@@ -57,6 +57,7 @@
 {"type":"item-updated","index":0,"item":{"type":"tool-call","detail":{"content":[{"type":"diff","new":"foo","old":"bar","path":"/baz"},{"type":"terminal","id":"foo"},{"type":"text","text":"foo"}],"input":"foo","kind":"search","locations":["/foo"]},"id":"foo","status":"completed","title":"bar"},"run":"00000000-0000-0000-0000-000000000003"}
 {"type":"item-updated","index":0,"item":{"type":"tool-call","detail":{"content":[{"type":"diff","new":"foo","old":"bar","path":"/baz"},{"type":"terminal","id":"foo"},{"type":"text","text":"foo"}],"input":"foo","kind":"think","locations":["/foo"]},"id":"foo","status":"completed","title":"bar"},"run":"00000000-0000-0000-0000-000000000003"}
 {"type":"run-failed","id":"00000000-0000-0000-0000-000000000003","message":"foo","transcript":[{"type":"message","text":"foo"},{"type":"plan","entries":[{"content":"foo","status":"completed"},{"content":"foo","status":"in-progress"},{"content":"foo","status":"pending"}]},{"type":"thought","text":"foo"},{"type":"tool-call","detail":{"content":[{"type":"diff","new":"foo","old":"bar","path":"/baz"},{"type":"terminal","id":"foo"},{"type":"text","text":"foo"}],"input":"foo","kind":"edit","locations":["/foo"]},"id":"foo","status":"completed","title":"bar"}]}
+{"type":"prompt-suggested","prompt":"foo","run":"00000000-0000-0000-0000-000000000003"}
 {"type":"steps-summarized","first":2,"run":"00000000-0000-0000-0000-000000000003","summary":"foo"}
 {"type":"run-started","id":"00000000-0000-0000-0000-000000000004","prompt":"foo","session":"00000000-0000-0000-0000-000000000001"}
 {"type":"run-completed","id":"00000000-0000-0000-0000-000000000004","stop_reason":"cancelled","transcript":[{"type":"message","text":"foo"},{"type":"plan","entries":[{"content":"foo","status":"completed"},{"content":"foo","status":"in-progress"},{"content":"foo","status":"pending"}]},{"type":"thought","text":"foo"},{"type":"tool-call","detail":{"content":[{"type":"diff","new":"foo","old":"bar","path":"/baz"},{"type":"terminal","id":"foo"},{"type":"text","text":"foo"}],"input":"foo","kind":"edit","locations":["/foo"]},"id":"foo","status":"completed","title":"bar"}]}
@@ -131,6 +132,7 @@
 {"type":"setting-changed","key":"harness.reprobe","scope":"global","value":1}
 {"type":"setting-changed","key":"harness.reprobe","scope":"global"}
 {"type":"setting-changed","key":"agents.keep-awake","scope":"global","value":false}
+{"type":"setting-changed","key":"text.suggestions","scope":"global","value":false}
 {"type":"setting-changed","key":"text.summaries","scope":"global","value":true}
 {"type":"setting-changed","key":"text.harness","scope":"global","value":"foo"}
 {"type":"setting-changed","key":"harness.foo.text-model","scope":"global","value":"bar"}
@@ -162,6 +164,7 @@
 {"type":"remove-worktree","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"rewind","checkpoint":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"start-turn","harness":"foo","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"suggest","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"summarize","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"title","harness":"foo","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"automation-created","automation":"00000000-0000-0000-0000-000000000001"}

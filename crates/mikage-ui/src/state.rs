@@ -74,6 +74,7 @@ pub(crate) struct State {
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
+  pub(crate) skipped: HashSet<RunId>,
   pub(crate) slash: Highlight,
   pub(crate) snoozed: Visibility,
   pub(crate) stopping: HashMap<RunId, i64>,
@@ -105,6 +106,18 @@ impl State {
   const SAMPLE_INTERVAL: i64 = 2_000;
 
   const SHOWN: usize = 4;
+
+  pub(crate) fn accept_suggestion(&mut self) -> bool {
+    let Some((_, prompt)) = self.suggestion() else {
+      return false;
+    };
+
+    let text = TextEdit::new(prompt);
+
+    self.composed_mut().text = text;
+
+    true
+  }
 
   pub(crate) fn action(&self, run: RunId) -> Option<&str> {
     let data = self.model.runs().get(&run)?;
@@ -2073,6 +2086,7 @@ impl State {
       selection: Selection::None,
       sender,
       settings_project: None,
+      skipped: HashSet::new(),
       slash: Highlight::default(),
       snoozed: Visibility::Hidden,
       stopping: HashMap::new(),
@@ -4107,6 +4121,13 @@ impl State {
       return;
     }
 
+    self.skipped.extend(
+      self
+        .thread()
+        .and_then(|thread| self.model.suggestion(thread))
+        .map(|(run, _)| run),
+    );
+
     let draft = self.composed_mut();
 
     let focused = draft.text.focused;
@@ -4137,6 +4158,24 @@ impl State {
     };
 
     self.commit(Some(message.text.clone()), *publish);
+  }
+
+  pub(crate) fn suggestion(&self) -> Option<(RunId, &str)> {
+    let thread = self.thread()?;
+
+    let draft = self.composed();
+
+    let writable = !self.offline()
+      && self.editing().is_none()
+      && self.pending(thread).is_none();
+
+    let empty =
+      !draft.has_message() && draft.text.text.is_empty() && !self.fresh();
+
+    self
+      .model
+      .suggestion(thread)
+      .filter(|(run, _)| writable && empty && !self.skipped.contains(run))
   }
 
   #[cfg(not(target_arch = "wasm32"))]

@@ -178,6 +178,7 @@ impl Settings {
           | SettingKey::Program { .. }
           | SettingKey::Reprobe
           | SettingKey::SettleInactive
+          | SettingKey::Suggestions
           | SettingKey::Summaries
           | SettingKey::TextHarness
           | SettingKey::TextModel { .. }
@@ -281,6 +282,11 @@ impl Settings {
       .resolve(project.into(), &SettingKey::SettleInactive)?
       .value
       .integer()
+  }
+
+  #[must_use]
+  pub fn suggestions(&self, project: Option<ProjectId>) -> bool {
+    self.enabled(project, &SettingKey::Suggestions)
   }
 
   #[must_use]

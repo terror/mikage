@@ -215,6 +215,18 @@ impl SettingKind {
         risk: Risk::Free,
         scopes: &[ScopeKind::Global, ScopeKind::Project],
       },
+      Self::Suggestions => &Definition {
+        default: Some("true"),
+        description: "Show a predicted next message in the empty composer \
+          after a turn. Tab uses it. Each one is an extra request to the \
+          harness that writes titles.",
+        key: "text.suggestions",
+        kind: Kind::Bool,
+        label: "Suggest next prompt",
+        pane: Pane::Threads,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
       Self::Summaries => &Definition {
         default: Some("true"),
         description: "Whether a small model labels each finished group of \
@@ -228,9 +240,10 @@ impl SettingKind {
       },
       Self::TextHarness => &Definition {
         default: None,
-        description: "The harness that writes titles and summaries. Unset, \
-          each thread's own harness does. Another vendor's harness sees the \
-          first prompt and the titles of tool calls.",
+        description: "The harness that writes titles, summaries and \
+          suggested prompts. Unset, each thread's own harness does. Another \
+          vendor's harness sees your prompts, the agent's answers and the \
+          titles of tool calls.",
         key: "text.harness",
         kind: Kind::Harness,
         label: "Text generation harness",
@@ -240,8 +253,9 @@ impl SettingKind {
       },
       Self::TextModel => &Definition {
         default: None,
-        description: "The model the harness writes titles and summaries \
-          with. Unset, the harness's default text model applies.",
+        description: "The model the harness writes titles, summaries and \
+          suggested prompts with. Unset, the harness's default text model \
+          applies.",
         key: "harness.{harness}.text-model",
         kind: Kind::Text,
         label: "Text generation model",

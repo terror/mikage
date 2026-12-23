@@ -134,6 +134,9 @@ impl State {
         },
       )?,
       Event::ProjectRemoved { id } => self.project_removed(*id)?,
+      Event::PromptSuggested { prompt, run } => {
+        self.prompt_suggested(prompt, *run)?;
+      }
       Event::PullRequestOpened {
         pull_request,
         thread,
@@ -1082,6 +1085,32 @@ impl State {
     &self.projects
   }
 
+  fn prompt_suggested(
+    &mut self,
+    prompt: &str,
+    id: RunId,
+  ) -> Result<(), StateError> {
+    self.run(id)?;
+
+    ensure! {
+      self.suggestible(id),
+      state_error::SuggestionRefused { run: id },
+    }
+
+    ensure! {
+      !prompt.trim().is_empty()
+        && prompt.chars().count() <= Run::SUGGESTION_LEN,
+      state_error::SuggestionLength {
+        max: Run::SUGGESTION_LEN,
+        run: id,
+      },
+    }
+
+    self.run_mut(id)?.suggestion = Some(prompt.into());
+
+    Ok(())
+  }
+
   #[must_use]
   pub fn queue(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
     let mut queue = self
@@ -1570,6 +1599,35 @@ impl State {
     run.summaries.insert(first, summary.into());
 
     Ok(())
+  }
+
+  #[must_use]
+  pub fn suggestible(&self, id: RunId) -> bool {
+    let Some(run) = self.runs().get(&id) else {
+      return false;
+    };
+
+    let project = self.threads.get(&run.thread).map(|thread| thread.project);
+
+    let last = self.runs_of(run.thread).next_back().map(|(id, _)| id);
+
+    self.settings.suggestions(project)
+      && last == Some(id)
+      && !run.rewound
+      && run.origin.is_user()
+      && run.state
+        == RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        }
+  }
+
+  #[must_use]
+  pub fn suggestion(&self, thread: ThreadId) -> Option<(RunId, &str)> {
+    let (id, run) = self.runs_of(thread).next_back()?;
+
+    let prompt = run.suggestion.as_deref()?;
+
+    self.suggestible(id).then_some((id, prompt))
   }
 
   pub fn task(&self, id: TaskId) -> Result<&Task, StateError> {

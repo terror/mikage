@@ -223,6 +223,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("slash", |s| detached(s, slash)),
   ("stress", |s| detached(s, stress)),
   ("stress-approval", |s| detached(s, stress_approval)),
+  ("suggestion", |s| detached(s, suggestion)),
   ("summary", |s| detached(s, summary)),
   ("tasks", |s| detached(s, tasks)),
   ("terminal", |s| detached(s, terminal)),
@@ -3763,6 +3764,22 @@ pub(crate) fn usage_limits(s: &mut State) {
   usage(s);
 
   s.modal = Some(Modal::Usage(UsageView::default()));
+}
+
+pub(crate) fn suggestion(s: &mut State) {
+  fresh(s);
+
+  s.composed_mut().fresh = false;
+
+  let (run, _) = s.model.runs_of(s.thread().unwrap()).next_back().unwrap();
+
+  apply(
+    s,
+    &Event::PromptSuggested {
+      prompt: "Now test a log that ends mid-record.".into(),
+      run,
+    },
+  );
 }
 
 pub(crate) fn summary(s: &mut State) {

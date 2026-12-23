@@ -1186,6 +1186,8 @@ impl Stage {
         title,
       } => self.schedule_thread(run, prompt, schedule, title, now),
       Beat::Complete => {
+        let rest = self.scripts.remove(&run).unwrap_or_default();
+
         self.diff(run, now);
 
         self.settle(run, now, |transcript| Event::RunCompleted {
@@ -1194,7 +1196,14 @@ impl Stage {
           transcript,
         });
 
-        return None;
+        if self.model.suggestible(run) {
+          self.scripts.insert(run, rest);
+        }
+      }
+      Beat::Suggest(prompt) => {
+        if self.model.suggestible(run) {
+          self.emit(Event::PromptSuggested { prompt, run }, now);
+        }
       }
       Beat::Summary(summary) => self.summarize(run, summary),
       Beat::Title(title) => {
@@ -1557,6 +1566,11 @@ mod tests {
     assert_eq!(
       stage.model.runs()[&run].summaries,
       [(0, "Added a ⌘B sidebar shortcut".into())].into(),
+    );
+
+    assert_eq!(
+      stage.model.suggestion(thread),
+      Some((run, "Show ⌘B in the sidebar button's tooltip too")),
     );
 
     assert_eq!(

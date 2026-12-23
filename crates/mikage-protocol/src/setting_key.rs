@@ -55,6 +55,7 @@ pub enum SettingKey {
     variable: String,
   },
   SettleInactive,
+  Suggestions,
   Summaries,
   TextHarness,
   TextModel {
@@ -94,6 +95,7 @@ impl SettingKey {
       | Self::KeepAwake
       | Self::Reprobe
       | Self::SettleInactive
+      | Self::Suggestions
       | Self::Summaries
       | Self::TextHarness
       | Self::Titles => None,
@@ -164,6 +166,7 @@ impl SettingKey {
       | SettingKind::TextModel => None,
       SettingKind::Reprobe => Some(Self::Reprobe),
       SettingKind::SettleInactive => Some(Self::SettleInactive),
+      SettingKind::Suggestions => Some(Self::Suggestions),
       SettingKind::Summaries => Some(Self::Summaries),
       SettingKind::TextHarness => Some(Self::TextHarness),
       SettingKind::Titles => Some(Self::Titles),
@@ -258,6 +261,7 @@ mod tests {
       }),
     );
     case("text.harness", Some(SettingKey::TextHarness));
+    case("text.suggestions", Some(SettingKey::Suggestions));
     case("text.summaries", Some(SettingKey::Summaries));
     case("text.titles", Some(SettingKey::Titles));
     case(

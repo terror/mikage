@@ -78,7 +78,7 @@ fn now(s: &State, theme: &Theme, now: i64) -> El {
   )
 }
 
-fn set(
+pub(crate) fn set(
   s: &mut State,
   scope: mikage_protocol::Scope,
   key: SettingKey,

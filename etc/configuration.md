@@ -19,7 +19,7 @@ readable before the log opens stays in a file or a flag.
 | --- | --- | --- | --- |
 | Default harness, per-harness option defaults | log | `thread.harness`, `harness.NAME.option.ID` (global, project) | C1, done |
 | Probe re-check interval | log | `harness.reprobe` (global) | C1, done |
-| Text generation: harness, model, titles, summaries | log | `text.harness`, `harness.NAME.text-model`, `text.titles`, `text.summaries` (global, project) | done |
+| Text generation: harness, model, titles, summaries, suggested prompts | log | `text.harness`, `harness.NAME.text-model`, `text.titles`, `text.summaries`, `text.suggestions` (global, project) | done |
 | Worktree cleanup rules | log | `worktree.delete-merged`, `worktree.delete-inactive`, `worktree.delete-unchanged`, `worktree.keep` (global, project), `worktree.cleanup` (project) | done |
 | Settle inactive threads | log | `thread.settle-inactive` (global, project) | done |
 | Keep awake while agents work | log | `agents.keep-awake` (global) | done |

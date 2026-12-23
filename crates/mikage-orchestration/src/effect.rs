@@ -46,6 +46,10 @@ pub(crate) enum Effect {
     run: RunId,
     thread: ThreadId,
   },
+  Suggest {
+    run: RunId,
+    thread: ThreadId,
+  },
   Summarize {
     run: RunId,
     thread: ThreadId,
@@ -95,6 +99,7 @@ impl Effect {
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
       | Self::Rewind { .. }
+      | Self::Suggest { .. }
       | Self::Summarize { .. }
       | Self::Title { .. } => Vec::new(),
       Self::StartTurn { run, .. } => vec![Event::RunFailed {
@@ -115,7 +120,9 @@ impl Effect {
       | Self::RemoveWorktree { .. }
       | Self::Rewind { .. }
       | Self::StartTurn { .. } => Some(self.thread()),
-      Self::Summarize { .. } | Self::Title { .. } => None,
+      Self::Suggest { .. } | Self::Summarize { .. } | Self::Title { .. } => {
+        None
+      }
     }
   }
 
@@ -129,6 +136,7 @@ impl Effect {
       Self::CloseThread { .. }
       | Self::Commit { .. }
       | Self::StartTurn { .. }
+      | Self::Suggest { .. }
       | Self::Summarize { .. }
       | Self::Title { .. } => false,
     }
@@ -144,6 +152,7 @@ impl Effect {
       | Self::RemoveWorktree { thread }
       | Self::Rewind { thread, .. }
       | Self::StartTurn { thread, .. }
+      | Self::Suggest { thread, .. }
       | Self::Summarize { thread, .. }
       | Self::Title { thread, .. } => *thread,
     }
@@ -173,7 +182,7 @@ mod tests {
   fn lane() {
     assert_eq!(
       matching(|effect| effect.lane().is_none()),
-      ["summarize", "title"].map(str::to_owned).into(),
+      ["suggest", "summarize", "title"].map(str::to_owned).into(),
     );
 
     assert_eq!(

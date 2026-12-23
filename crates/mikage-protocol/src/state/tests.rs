@@ -76,6 +76,13 @@ fn resolved(history: &History) -> Event {
   }
 }
 
+fn suggested(prompt: &str) -> impl Fn(&History) -> Event {
+  move |history| Event::PromptSuggested {
+    prompt: prompt.into(),
+    run: history.run,
+  }
+}
+
 fn summarized(first: usize, summary: &str) -> impl Fn(&History) -> Event {
   move |history| Event::StepsSummarized {
     first,
@@ -233,6 +240,7 @@ fn apply() {
             stop_reason: StopReason::EndTurn,
           },
           steer: false,
+          suggestion: None,
           summaries: BTreeMap::new(),
           thread: history.thread,
           transcript: vec![Item::Message { text: "bar".into() }].into(),
@@ -721,6 +729,7 @@ fn queue() {
         session: started.then_some(history.session),
         state: state.clone(),
         steer: false,
+        suggestion: None,
         summaries: BTreeMap::new(),
         thread: history.thread,
         transcript: Transcript::default(),
@@ -959,6 +968,7 @@ fn rewind() {
         stop_reason: StopReason::EndTurn,
       },
       steer: false,
+      suggestion: None,
       summaries: BTreeMap::new(),
       thread,
       transcript: vec![Item::Message { text: "bar".into() }].into(),
@@ -1361,6 +1371,53 @@ fn steps_summarized() {
   assert_eq!(
     history.state().runs()[&history.run].summaries,
     [(0, "foo".into()), (2, "a".repeat(60))].into(),
+  );
+}
+
+#[test]
+fn suggestion() {
+  #[track_caller]
+  fn case(history: &History, expected: Option<&str>) {
+    assert_eq!(
+      history.state().suggestion(history.thread),
+      expected.map(|prompt| (history.run, prompt)),
+    );
+  }
+
+  let session = History::default().thread("foo").session();
+
+  let done = session.clone().runs("foo").completes("bar");
+
+  case(&done, None);
+
+  let suggested = done.event(suggested("baz"));
+
+  case(&suggested, Some("baz"));
+
+  case(
+    &suggested.clone().event(|history| Event::SettingChanged {
+      key: SettingKey::Suggestions,
+      scope: Scope::Project(history.project),
+      value: Some(SettingValue::Bool(false)),
+    }),
+    None,
+  );
+
+  case(
+    &suggested.clone().event(|history| Event::ThreadRewound {
+      run: history.run,
+      thread: history.thread,
+    }),
+    None,
+  );
+
+  let queued = suggested.queues("foo");
+
+  case(&queued, None);
+
+  case(
+    &queued.event(|history| Event::RunCancelled { id: history.run }),
+    None,
   );
 }
 
@@ -2443,6 +2500,7 @@ fn errors() {
       |_| Event::AutomationDeleted { id: automation },
       &format!("automation `{automation}` not found"),
     )
+    .rejects(suggested("foo"), &format!("run `{run}` not found"))
     .rejects(summarized(0, "foo"), &format!("run `{run}` not found"));
 
   let gone = empty.clone().event(removed);
@@ -2698,6 +2756,10 @@ fn errors() {
     .rejects(edited, &format!("run `{run}` is not queued"))
     .rejects(diffed, &format!("run `{run}` has no checkpoint"))
     .rejects(
+      suggested("foo"),
+      &format!("run `{run}` takes no suggestion"),
+    )
+    .rejects(
       summarized(0, " "),
       &format!("summary of run `{run}` must have 1 to 60 characters"),
     )
@@ -2727,6 +2789,14 @@ fn errors() {
   busy
     .clone()
     .completes("foo")
+    .rejects(
+      suggested(" "),
+      &format!("suggestion after run `{run}` must have 1 to 120 characters"),
+    )
+    .rejects(
+      suggested(&"a".repeat(Run::SUGGESTION_LEN + 1)),
+      &format!("suggestion after run `{run}` must have 1 to 120 characters"),
+    )
     .rejects(started, &format!("run `{run}` already exists"))
     .rejects(failed, &format!("run `{run}` already finished"));
 
@@ -2851,6 +2921,7 @@ fn settings() {
       (&harness, "claude-code", None),
       (&reprobe, "5", None),
       (&SettingKey::SettleInactive, "7", None),
+      (&SettingKey::Suggestions, "true", None),
       (&summaries, "true", None),
       (&titles, "true", None),
       (&merged, "false", None),
@@ -2912,6 +2983,7 @@ fn settings() {
       (&foo_qux, "d", Some(project)),
       (&reprobe, "2", Some(global)),
       (&SettingKey::SettleInactive, "7", None),
+      (&SettingKey::Suggestions, "true", None),
       (&summaries, "true", None),
       (&titles, "true", None),
       (&merged, "false", None),
@@ -2937,6 +3009,7 @@ fn settings() {
       (&foo_qux, "b", Some(global)),
       (&reprobe, "5", None),
       (&SettingKey::SettleInactive, "7", None),
+      (&SettingKey::Suggestions, "true", None),
       (&summaries, "true", None),
       (&titles, "true", None),
       (&merged, "false", None),

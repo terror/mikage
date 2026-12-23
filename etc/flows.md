@@ -546,7 +546,7 @@ Behaviour:
   Effects for one thread run one at a time in the order queued; effects for
   different threads run concurrently. A turn's effect lasts until the run ends,
   so a thread's runs never overlap. Generated text (`thread.title`,
-  `run.summaries`) runs in one lane of its own, shared by every thread, one request at a time, and is
+  `run.summaries`, `run.suggestion`) runs in one lane of its own, shared by every thread, one request at a time, and is
   not retried.
 - Worktree effects are retried up to 5 attempts, waiting 100 ms doubled per
   attempt; each retry runs as soon as its wait ends. A final failure marks the
@@ -2308,6 +2308,47 @@ Coverage:
 - `crates/mikage-ui/src/component/part.rs::split`
 - `crates/mikage-ui/src/demo/stage.rs::script`
 
+**`run.suggestion`** Predict the user's next message after a turn.
+
+Behaviour:
+
+- When a run the user started ends with `end-turn`, is the last run of its
+  thread (nothing queued or running after it) and `text.suggestions` is on for
+  the thread's project, the server queues a `suggest` effect. It runs in the
+  lane shared by all generated text, so it never holds up the thread, is not
+  retried and gives up after 30 seconds.
+- The request holds the run's prompt (cut to 1,000 characters) and its last
+  message (cut to 2,000), head and tail kept, never tool calls or thoughts. It
+  goes to `text.harness`, else the thread's harness, else the first enabled
+  one, with `harness.NAME.text-model` (`harness.text`). A run without a message
+  asks for nothing.
+- A JSON reply with a prompt of 1 to 120 characters is recorded as
+  `prompt-suggested` (`run`, `prompt`). Any other reply records nothing. A
+  generation that fails is logged to `serve.log` and shows nowhere else.
+- A suggestion belongs to its run. It counts only while that run is the last
+  one of its thread and is not rewound (`State::suggestion`), so a queued, sent
+  or rewound message ends it. One that arrives after a newer run was queued, or
+  after the setting was turned off, is dropped, and `State` rejects it with
+  ``run `ID` takes no suggestion``.
+- `text.suggestions` `false` stops the requests and hides what was suggested.
+- The web demo suggests a message a moment after each scripted turn.
+
+Verify: `t send $THREAD foo`, then `t show --json $THREAD` shows `baz` as the
+run's `suggestion`.
+
+Coverage:
+
+- `crates/mikage-protocol/src/state/tests.rs::suggestion` (hidden by the
+  setting, a rewind, a queued run and a cancelled one)
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`takes no
+  suggestion`, `must have 1 to 120 characters`)
+- `crates/mikage-orchestration/src/orchestrator.rs::suggest` (none after a
+  stopped turn or with the setting off)
+- `crates/mikage-orchestration/src/reply.rs::suggestion`
+- `crates/mikage-orchestration/src/suggestion_prompt.rs::render`
+- `crates/mikage-orchestration/src/effect.rs::lane`, `retryable`
+- `crates/mikage-ui/src/demo/stage.rs::script`
+
 **`run.usage`** Record the usage a harness reports for each run.
 
 Behaviour:
@@ -2814,8 +2855,8 @@ Coverage:
 Behaviour:
 
 - A generation sends one prompt to a harness, with a model when one is given,
-  and returns the reply's text, trimmed. Thread titles (`thread.title`) and
-  step summaries (`run.summaries`) call it.
+  and returns the reply's text, trimmed. Thread titles (`thread.title`), step
+  summaries (`run.summaries`) and suggested prompts (`run.suggestion`) call it.
 - It runs in a fresh, empty temporary directory, removed afterwards, so no
   project instructions or files are in reach, and its processes run in a
   process group of their own (`server.recover`).
@@ -2838,7 +2879,8 @@ Behaviour:
 - A generation that outlives its timeout is killed and fails with
   `` `HARNESS` did not generate text within N seconds ``.
 - `text.harness` (unset: the thread's harness), `harness.NAME.text-model`,
-  `text.titles` and `text.summaries` (both `true`) configure the callers.
+  `text.titles`, `text.summaries` and `text.suggestions` (all `true`)
+  configure the callers.
 
 Verify: `printf foo | claude -p --model haiku --tools ""` and
 `codex exec --model gpt-6-luna -` answer from an empty directory.
@@ -2850,8 +2892,8 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::generate`
 - `crates/mikage-provider-acp/src/acp.rs::generate_timeout`
 - `crates/mikage-provider-pi/src/pi.rs::generate`
-- `crates/mikage-orchestration/src/reply.rs::title`, `summaries` (reply
-  cleanup for the callers)
+- `crates/mikage-orchestration/src/reply.rs::title`, `summaries`,
+  `suggestion` (reply cleanup for the callers)
 
 Approvals and questions
 -----------------------
@@ -4711,6 +4753,34 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::recall`
 
+**`app.composer.suggestion`** Send the message mikage expects next.
+
+Behaviour:
+
+- After a turn, the suggested message (`run.suggestion`) takes the place of the
+  composer's placeholder, with `suggestion`, a `⇥ Tab` button, at its right.
+- Tab or Right in the focused composer, or a press on `suggestion`, makes it the
+  composer's text with the caret at the end. It is then a draft like any other;
+  nothing is sent until the user sends it.
+- Escape dismisses it for that run on this device, until the app quits. Escape
+  still closes what is open over the page, ends an edit and drops a fresh start
+  first; with a suggestion showing there is no run to stop.
+- It shows only in a thread whose composer is empty (no text,
+  attachments or comments), with no fresh start armed (`app.composer.fresh`),
+  no approval or question waiting, no queued message being edited and the
+  server connected. Emptying the composer shows it again; sending any message
+  ends it at once.
+- Typing replaces it, and Up and Down recall prompts as before
+  (`app.composer.recall`, `app.composer.type`).
+
+Verify: `--scene suggestion`; or UI script on the demo: tap `composer`, type
+`foo?`, Enter, wait for the turn, press Tab, read `composer` (`What happens when
+the app reconnects?`).
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::suggestion`
+
 **`app.composer.type`** Type or paste from anywhere into the composer.
 
 Behaviour: when a thread or the new-thread hero is showing, no text field has
@@ -5261,6 +5331,8 @@ Behaviour:
   on it starts at 7 days, and `settle-inactive-days` takes another number like
   `delete-inactive-days` (`app.settings.worktrees`,
   `thread.settle-inactive`). `settle-inactive-reset` (`Use All projects`)
+  clears a project's override. `Suggest next prompt`, under Text generation, is
+  the switch `text.suggestions` (`run.suggestion`), and `suggestions-reset`
   clears a project's override.
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores

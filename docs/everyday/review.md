@@ -24,6 +24,12 @@ the branch you're on. If that's your main branch, mikage asks first.
 Pull requests go through GitHub's [`gh`](https://cli.github.com) tool, so
 install it and sign in first.
 
+## Say what's next
+
+When a turn ends, the message box may suggest what to ask next. Press
+<kbd>Tab</kbd> to use it, or type over it. You can turn this off in **Settings →
+Threads**.
+
 ## Change your mind
 
 - **Comment on a line**, in the changes, by pressing its number. Drag to pick

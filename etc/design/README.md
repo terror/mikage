@@ -127,6 +127,7 @@ Copy for common states:
 | Offline | banner | Lost connection to the mikage server. Retrying in 4s. |
 | Composer, new thread | placeholder | Describe a task |
 | Composer, idle thread | placeholder | Reply |
+| Composer, suggested prompt | placeholder | The predicted message, with a `⇥ Tab` keycap |
 | Composer, approval waiting | placeholder | Send feedback to decline this request |
 | Composer, question with options | placeholder | Choose an option above |
 | Composer, text question | placeholder | Type your answer |
@@ -861,6 +862,8 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
 - Footer row: 40 tall, padding 0 8 8 8, 6 gaps. Left: attach. Right: the model chip (harness
   mark, model and effort, "Opus 5.5 High"); in a thread, the context ring and the permission
   chip; then the send button. The placeholder never changes while a run works.
+- Suggested prompt: after a turn it takes the placeholder's place, in the same `ink.tertiary`,
+  with a `⇥ Tab` keycap button at the right of the first line.
 - Height: 82 at one line (14 + 22 + 6 + 40), growing 22 a line to 300, then the editor scrolls.
   Growth on `motion.reflow`.
 - Focus: no ring on the field; the card's ring turns `focus` while the editor has focus.

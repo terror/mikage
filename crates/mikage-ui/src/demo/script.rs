@@ -60,6 +60,8 @@ row()
   .child(sidebar(s, &k).w(WIDTH))
   .child(main)";
 
+const SUGGESTION_DELAY: u64 = 900;
+
 pub(crate) fn approvals() -> Vec<ApprovalOption> {
   vec![
     ApprovalOption {
@@ -339,6 +341,7 @@ fn finish(
       Beat::Ask(_)
       | Beat::Complete
       | Beat::Schedule { .. }
+      | Beat::Suggest(_)
       | Beat::Title(_) => {}
     }
   }
@@ -1095,6 +1098,7 @@ fn replay(stage: &mut Stage, run: RunId, beats: Vec<(u64, Beat)>, at: i64) {
       Beat::Ask(_)
       | Beat::Complete
       | Beat::Schedule { .. }
+      | Beat::Suggest(_)
       | Beat::Summary(_)
       | Beat::Title(_) => {}
     }
@@ -1191,6 +1195,14 @@ fn start(
   );
 
   id
+}
+
+fn suggestion(project: &str, prompt: &str) -> &'static str {
+  match (project, prompt.trim_end().ends_with('?')) {
+    ("mikage", false) => "Show ⌘B in the sidebar button's tooltip too",
+    ("mikage", true) => "What happens when the app reconnects?",
+    _ => "Add a switch to pick light or dark by hand",
+  }
 }
 
 fn summary(text: &str) -> Vec<(u64, Beat)> {
@@ -1403,7 +1415,15 @@ pub(crate) fn turn(project: &str, prompt: &str) -> VecDeque<(u64, Beat)> {
     .concat(),
   };
 
-  beats.into_iter().chain([(300, Beat::Complete)]).collect()
+  let suggestion = suggestion(project, prompt).into();
+
+  beats
+    .into_iter()
+    .chain([
+      (300, Beat::Complete),
+      (SUGGESTION_DELAY, Beat::Suggest(suggestion)),
+    ])
+    .collect()
 }
 
 fn view(stage: &mut Stage, thread: ThreadId, run: RunId, at: i64) {

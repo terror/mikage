@@ -54,6 +54,10 @@ impl Text<'_> {
       return Ok(TextReply::Model { model });
     }
 
+    if prompt.contains("Predict the next message") {
+      return Ok(TextReply::Suggestion { prompt: "baz" });
+    }
+
     let summaries = prompt
       .lines()
       .filter_map(|line| line.strip_prefix("Group "))
