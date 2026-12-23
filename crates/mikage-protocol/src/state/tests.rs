@@ -2396,6 +2396,21 @@ fn worktree() {
       ..setup
     },
   );
+
+  let history = history.event(|history| Event::WorktreeRequested {
+    request: WorktreeRequest {
+      base: Some("qux".into()),
+      ..WorktreeRequest::default()
+    },
+    thread: history.thread,
+  });
+
+  let switched = &history.state().threads()[&thread];
+
+  assert_eq!(
+    (switched.base.as_deref(), switched.request.base.as_deref()),
+    (Some("qux"), Some("qux")),
+  );
 }
 
 #[test]

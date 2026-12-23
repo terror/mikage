@@ -527,7 +527,8 @@ Behaviour:
   `migrations::MIGRATIONS`. An older database is migrated forward on open: each
   migration past its version rewrites stored events or effects as JSON, all in
   the write transaction that reads the version and sets the new one, so a
-  failed migration changes nothing. A newer database fails to open with
+  failed migration changes nothing. A row a migration leaves as it was is not
+  written again. A newer database fails to open with
   ``database `PATH` has schema version `N`, but this mikage reads up to `M`:
   upgrade mikage``, and a file without a version with ``database `PATH` has
   no schema version: remove it to start over``.
@@ -1393,10 +1394,23 @@ Behaviour:
   only https, ssh and git URLs are allowed ``. A URL that is empty, starts
   with `-` or holds whitespace is not a URL at all (`` invalid clone URL
   `URL` ``).
+- A URL may carry no credentials, because `clone-started` stores the URL in
+  the event log and every client reads it. One with a user name or a password
+  before the host (`https://TOKEN@HOST/PATH`,
+  `https://USER:PASSWORD@HOST/PATH`) is refused with `Remove the credentials
+  from the clone URL and use a Git credential helper instead.`, in the app's
+  form too. An `ssh://` or `git://` URL keeps its user name, as ssh needs
+  one (`ssh://git@HOST/PATH`, and `git@HOST:PATH`), and is refused only with
+  a password: `Remove the password from the clone URL and use a Git credential
+  helper instead.`. A log written before this rule loses them from its
+  `clone-started` events when it is opened (`storage.integrity`): the user
+  name and password of an https URL, the password of an ssh one.
 - Git runs as `git clone --progress --no-recurse-submodules -- URL ROOT` with
   `GIT_ALLOW_PROTOCOL=git:https:ssh`, which also binds redirects, and cannot
   prompt: `GIT_TERMINAL_PROMPT=0`, no askpass and no credential helper
-  window. A repository that needs a password it does not have fails.
+  window. A repository that needs a password it does not have fails. It runs
+  with `LC_ALL=C`, as every git command of the server does, so its progress
+  and errors read the same whatever the machine's language.
 - Progress is recorded as `clone-progressed` with a stage (`connecting`,
   `counting`, `receiving`, `resolving`, `checking-out`) and a percentage in
   steps of 5.
@@ -1406,6 +1420,10 @@ Behaviour:
 - `cancel-clone {clone}` records `clone-cancelled`: a running clone's git
   is ended, and git removes what it had downloaded; a failed one is
   dismissed. An unknown id fails with `` clone `ID` not found ``.
+- After a clone that was cancelled or failed, ROOT is removed if that clone
+  made it, also when git was ended before it could tidy up, so the next clone
+  to ROOT is not refused for a folder that is not empty. A folder that was
+  there before the clone is left as git leaves it.
 - A clone that a restart interrupted runs again (invariant 4), and fails if
   the first attempt left files behind.
 - Tools may not send it (`mcp.add_project`), and there is no CLI command.
@@ -1419,9 +1437,12 @@ Coverage:
 - `crates/mikage-orchestration/src/clone_job.rs::command` (the arguments and
   environment)
 - `crates/mikage-orchestration/src/clone_job.rs::progress`
-- `crates/mikage-orchestration/src/clone_job.rs::cancel` (nothing is left
-  behind)
-- `crates/mikage-protocol/src/clone_url.rs::from_str`
+- `crates/mikage-orchestration/src/clone_job.rs::cancel` (a clone that has
+  written files leaves nothing behind)
+- `crates/mikage-protocol/src/clone_url.rs::from_str` (also a user name or
+  a password in an https URL, the user name ssh keeps)
+- `crates/mikage-storage/src/migrations.rs::redact` (stored credentials are
+  removed, also a user name alone)
 - `crates/mikage-protocol/src/clone_url.rs::transport`
 - `crates/mikage-protocol/src/state/tests.rs::clones`
 - `crates/mikage-tools/src/gate.rs::person_only`
@@ -4112,7 +4133,8 @@ Behaviour:
   the same commit with the same files. The fork point's files are written
   only into a checkout made by that attempt, so one that already exists keeps
   what was changed in it. Once the worktree has been added the record is the
-  base alone.
+  base alone, and a branch switch records it again with the new base
+  (`worktree.switch`).
 - Each stage is recorded as it starts: `worktree-progressed {stage}` with
   `fetching` (only when there is a remote branch to fetch,
   `worktree.start-from-remote`) and `checking-out`, then
@@ -4611,11 +4633,13 @@ Behaviour:
   thread's prompts, and answers a JSON `title` and Markdown `body`; `gh pr
   create --title TITLE --body BODY` opens the pull request (phase `opening`),
   or `gh pr create --fill` if generation failed. The pull request is read back
-  with `gh pr view --json
-  isDraft,number,reviewDecision,state,statusCheckRollup,title,url` and recorded
-  as `pull-request-opened {pull_request: {number, status, title, url}}` on the
-  thread, before `worktree-committed`; `status` is the one
-  `worktree.pull-request-status` tracks.
+  with `gh pr view --json number,state,title,url`, then its status as
+  `worktree.pull-request-status` reads it, and recorded as
+  `pull-request-opened {pull_request: {number, status?, title, url}}` on the
+  thread, before `worktree-committed`. The two are asked for apart because a
+  token may read a pull request and not its checks: when `gh` refuses the
+  status or does not answer in time, the pull request is recorded without
+  one.
 - A failed `gh` command fails the commit with ```gh COMMAND` failed:
   STDERR``, and one that takes more than 10 minutes is stopped and fails it
   with `` `gh COMMAND` did not finish within 600s ``. Only `gh pr view`
@@ -4626,7 +4650,8 @@ prints the pull request's URL and the app's details show `#N TITLE`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::pull_request`
+- `crates/mikage-orchestration/src/orchestrator.rs::pull_request` (also a
+  token that cannot read checks)
 - `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`
 - `crates/mikage-orchestration/src/github.rs::host`
 - `crates/mikage-orchestration/src/pull_request_prompt.rs::render`
@@ -4640,7 +4665,7 @@ Behaviour:
 
 - A thread's pull request has a `status {checks: {failing, passing, pending},
   review?, state}`, read with `gh pr view URL --json
-  isDraft,number,reviewDecision,state,statusCheckRollup,title,url` in the
+  isDraft,reviewDecision,state,statusCheckRollup` in the
   thread's worktree and stopped after 15 seconds. `state` is `open`, `draft`
   (open and a draft), `merged` or `closed`. `review` is `approved`,
   `changes-requested` or `required`, and absent when GitHub reports no
@@ -4674,7 +4699,7 @@ Coverage:
   left alone)
 - `crates/mikage-orchestration/src/orchestrator.rs::pull_request` (after a
   push)
-- `crates/mikage-orchestration/src/github/view.rs::status`
+- `crates/mikage-orchestration/src/github/status_view.rs::status`
 - `crates/mikage-protocol/src/checks.rs::rollup`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `crates/mikage-ui/src/view.rs::details`
@@ -4695,6 +4720,17 @@ Behaviour:
   them: the gate refuses both to tools. The answer comes after the worktree
   was read again (`diff.changes`), so every open thread there has the new
   `branch`, changes and upstream.
+- A switch gives every open thread in that worktree a new `base`: the merge
+  base of the branch switched to and the default branch (the remote's default
+  branch when the remote names one, else the local one of `project.branches`),
+  or the branch's own commit when there is no default branch or the two share
+  no history. It is recorded as `worktree-requested {base}` in the commit
+  that records `worktree-branched`, so the changes, the diff, and the commit
+  and pull request prompts start where the new branch left the default one,
+  and a worktree that cleanup removed comes back with that base
+  (`worktree.add`). A branch that was made keeps the base: it starts at the
+  same commit, so what the thread changed is the same. So does a switch made
+  outside mikage, which is only followed.
 - Uncommitted changes come along when the other branch does not touch the same
   files; nothing is stashed. Otherwise the switch is refused, changing nothing,
   with `Your local changes would be overwritten by switching branches. Commit,
@@ -4718,8 +4754,11 @@ Verify: in the app, `app.branches`; then `git -C $DATA/worktrees/$THREAD branch
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::switch_branch` (a new
-  branch, the listing, a change that conflicts and one that comes along, a
-  running run, and cleanup leaving the branch made here)
+  branch, the listing, a change that conflicts and one that comes along, the
+  base after a switch and after making a branch, a running run, and cleanup
+  leaving the branch made here)
+- `crates/mikage-protocol/src/state/tests.rs::worktree` (a new base for a
+  ready worktree)
 - `crates/mikage-protocol/src/state/tests.rs::named` (a branch found on a
   worktree mikage did not name is not taken for mikage's own)
 

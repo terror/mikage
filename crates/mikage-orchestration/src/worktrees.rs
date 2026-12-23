@@ -889,15 +889,28 @@ impl Worktrees {
     Ok(events)
   }
 
-  pub(crate) async fn refresh(
+  async fn read(
     &self,
     thread: ThreadId,
+    switched: bool,
   ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
     let _diffing = self.diffing.lock().await;
 
     let Thread { base, worktree, .. } = self.log.thread(thread)?;
 
-    let base = base.or_else(|| {
+    if !worktree.exists() {
+      return Ok(None);
+    }
+
+    let repository = Repository::open(&worktree).await?;
+
+    let fork = if switched {
+      Some(repository.fork().await?)
+    } else {
+      None
+    };
+
+    let base = fork.clone().or(base).or_else(|| {
       self
         .log
         .read()
@@ -907,17 +920,13 @@ impl Worktrees {
         .find_map(|thread| thread.base.clone())
     });
 
-    if !worktree.exists() {
-      return Ok(None);
-    }
-
     let branch = if base.is_some() {
       Repository::branch(&worktree).await?
     } else {
       None
     };
 
-    let remote = Repository::open(&worktree).await?.remote().await?;
+    let remote = repository.remote().await?;
 
     let base = base.unwrap_or_else(|| "HEAD".into());
 
@@ -931,11 +940,26 @@ impl Worktrees {
         .iter()
         .filter(|(_, thread)| thread.worktree == worktree && thread.is_open())
         .flat_map(|(id, thread)| {
-          let files = if thread.base.as_ref().is_none_or(|own| *own == base) {
+          let moved = fork.as_ref().filter(|fork| {
+            thread.worktree_state == WorktreeState::Ready
+              && thread.base.as_ref() != Some(*fork)
+          });
+
+          let own = moved.or(thread.base.as_ref());
+
+          let files = if own.is_none_or(|own| *own == base) {
             &snapshot.changes
           } else {
             &thread.changes
           };
+
+          let requested = moved.map(|fork| Event::WorktreeRequested {
+            request: WorktreeRequest {
+              base: Some(fork.clone()),
+              ..WorktreeRequest::default()
+            },
+            thread: *id,
+          });
 
           let branched = (thread.branch != branch || thread.remote != remote)
             .then(|| Event::WorktreeBranched {
@@ -958,13 +982,24 @@ impl Worktrees {
               upstream,
             });
 
-          branched.into_iter().chain(tracked).chain(changed)
+          branched
+            .into_iter()
+            .chain(requested)
+            .chain(tracked)
+            .chain(changed)
         });
 
       Ok(Commit::new().events(events))
     })?;
 
     Ok(Some((worktree, base, snapshot)))
+  }
+
+  pub(crate) async fn refresh(
+    &self,
+    thread: ThreadId,
+  ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
+    self.read(thread, false).await
   }
 
   pub(crate) async fn released(&self, worktree: &Utf8Path) {
@@ -1111,6 +1146,12 @@ impl Worktrees {
     state.threads().get(&id).is_some_and(|thread| {
       matches!(thread.worktree_state, WorktreeState::Failed { .. })
     })
+  }
+
+  pub(crate) async fn switched(&self, thread: ThreadId) -> Result {
+    self.read(thread, true).await?;
+
+    Ok(())
   }
 
   fn tail(&self, thread: ThreadId, lines: &[String]) {

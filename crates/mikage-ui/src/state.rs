@@ -5881,7 +5881,7 @@ impl State {
     let command = match form.command() {
       Ok(command) => command,
       Err(error) => {
-        form.phase = FormPhase::Refused(error.into());
+        form.phase = FormPhase::Refused(error);
         return;
       }
     };

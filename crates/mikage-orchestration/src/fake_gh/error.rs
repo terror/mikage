@@ -7,6 +7,10 @@ pub enum Error {
   NoPullRequest,
   #[snafu(display("error connecting to api.github.com"))]
   Offline,
+  #[snafu(display(
+    "GraphQL: Resource not accessible by personal access token"
+  ))]
+  Restricted,
   #[snafu(display("you are not logged in"))]
   Unauthenticated,
   #[snafu(display("unknown command `gh {command}`"))]

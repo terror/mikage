@@ -4352,7 +4352,11 @@ impl Orchestrator {
 
     drop(lease);
 
-    self.0.worktrees.refresh(id).await?;
+    if switched.is_ok() && !create {
+      self.0.worktrees.switched(id).await?;
+    } else {
+      self.0.worktrees.refresh(id).await?;
+    }
 
     switched
   }
@@ -14320,6 +14324,10 @@ mod tests {
 
     let repository = Checkout::new(&fixture.repository);
 
+    repository.git(&["branch", "old"]);
+
+    repository.write("new", "foo\n").commit("new");
+
     let (thread, checkout) = open(&fixture, "foo").await;
 
     let trunk = repository.git(&["branch", "--show-current"]);
@@ -14340,12 +14348,22 @@ mod tests {
       .map(|_| thread.thread().branch)
     };
 
-    execute(Command::CreateBranch {
-      branch: "bar".into(),
-      thread: thread.id,
-    })
-    .await
-    .unwrap();
+    let create = async |branch: &str| {
+      execute(Command::CreateBranch {
+        branch: branch.into(),
+        thread: thread.id,
+      })
+      .await
+      .unwrap();
+    };
+
+    let added = |path: &str| FileChange {
+      additions: 1,
+      deletions: 0,
+      path: path.into(),
+    };
+
+    create("bar").await;
 
     assert_eq!(thread.thread().branch.as_deref(), Some("bar"));
 
@@ -14358,7 +14376,12 @@ mod tests {
       })
       .await,
       Ok(Response::Branches {
-        branches: vec!["bar".into(), trunk.clone(), "mikage/foo".into()],
+        branches: vec![
+          "bar".into(),
+          trunk.clone(),
+          "mikage/foo".into(),
+          "old".into(),
+        ],
         current: Some("bar".into()),
         default: Some(trunk.clone()),
         occupied: vec![trunk.clone()],
@@ -14387,6 +14410,23 @@ mod tests {
     assert_eq!(checkout.git(&["status", "--porcelain"]), "?? qux");
 
     assert_eq!(switch("bar").await, Ok(Some("bar".into())));
+
+    create("baz").await;
+
+    assert_eq!(thread.thread().changes, [added("foo"), added("qux")]);
+
+    assert_eq!(switch("old").await, Ok(Some("old".into())));
+
+    assert_eq!(
+      thread.thread().base,
+      Some(repository.git(&["rev-parse", "old"])),
+    );
+
+    assert_eq!(thread.thread().changes, [added("qux")]);
+
+    assert_eq!(switch("bar").await, Ok(Some("bar".into())));
+
+    assert_eq!(thread.thread().changes, [added("foo"), added("qux")]);
 
     let run = thread.send("wait").await;
 
@@ -14422,7 +14462,7 @@ mod tests {
 
     assert_eq!(
       repository.git(&["branch", "--list", "--format=%(refname:short)"]),
-      format!("bar\n{trunk}\nmikage/foo"),
+      format!("bar\nbaz\n{trunk}\nmikage/foo\nold"),
     );
   }
 
@@ -14523,15 +14563,17 @@ mod tests {
       gh.lock().unwrap().log.join("\n"),
       indoc::indoc! {"
         auth status --hostname github.com
-        pr view --json isDraft,number,reviewDecision,state,statusCheckRollup,title,url
+        pr view --json number,state,title,url
         repo view --json defaultBranchRef --jq .defaultBranchRef.name
         pr create --title Foo bar --body ## Summary
         - USER: baz
         -  1 file changed, 1 insertion(+)
         - +bar
-        pr view --json isDraft,number,reviewDecision,state,statusCheckRollup,title,url
+        pr view --json number,state,title,url
+        pr view https://github.com/foo/bar/pull/1 --json isDraft,reviewDecision,state,statusCheckRollup
         auth status --hostname github.com
-        pr view --json isDraft,number,reviewDecision,state,statusCheckRollup,title,url"},
+        pr view --json number,state,title,url
+        pr view https://github.com/foo/bar/pull/1 --json isDraft,reviewDecision,state,statusCheckRollup"},
     );
 
     assert_eq!(
@@ -14559,6 +14601,16 @@ mod tests {
           review: Some(ReviewDecision::Approved),
           state: PullRequestState::Open,
         }),
+        ..pull_request.clone()
+      }),
+    );
+
+    gh.lock().unwrap().restricted = true;
+
+    assert_eq!(
+      publish().await.pull_request,
+      Some(PullRequest {
+        status: None,
         ..pull_request
       }),
     );
@@ -14568,9 +14620,8 @@ mod tests {
     assert_eq!(
       publish().await.commit,
       Some(CommitState::Failed {
-        message: "`gh pr view --json \
-                  isDraft,number,reviewDecision,state,statusCheckRollup,title,\
-                  url` failed: error connecting to api.github.com"
+        message: "`gh pr view --json number,state,title,url` failed: error \
+                  connecting to api.github.com"
           .into(),
       }),
     );

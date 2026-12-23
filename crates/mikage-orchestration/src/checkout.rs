@@ -54,7 +54,7 @@ impl Checkout {
 
     let checkout = Self::new(path);
 
-    checkout.git(&["init", "--quiet"]);
+    checkout.git(&["init", "--quiet", "--initial-branch=main"]);
 
     checkout
   }

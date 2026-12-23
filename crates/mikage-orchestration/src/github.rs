@@ -1,9 +1,12 @@
 use {
-  self::{check::Check, view::View, view_state::ViewState},
+  self::{
+    check::Check, status_view::StatusView, view::View, view_state::ViewState,
+  },
   super::*,
 };
 
 mod check;
+mod status_view;
 mod view;
 mod view_state;
 
@@ -14,9 +17,6 @@ pub(crate) struct GitHub<'a> {
 }
 
 impl GitHub<'_> {
-  pub(crate) const FIELDS: &str =
-    "isDraft,number,reviewDecision,state,statusCheckRollup,title,url";
-
   pub(crate) async fn check(&self, remote: &str, url: &str) -> Result {
     let host = Self::host(url).context(error::GitHubRemote { remote, url })?;
 
@@ -70,7 +70,7 @@ impl GitHub<'_> {
   }
 
   pub(crate) async fn existing(&self) -> Result<Option<PullRequest>> {
-    let output = match self.run(&["pr", "view", "--json", Self::FIELDS]).await {
+    let output = match self.run(&["pr", "view", "--json", View::FIELDS]).await {
       Ok(output) => output,
       Err(Error::CommandStatus { stderr, .. })
         if stderr.starts_with("no pull requests found") =>
@@ -82,7 +82,17 @@ impl GitHub<'_> {
 
     let view = View::parse(&output)?;
 
-    Ok(view.open().then(|| view.pull_request()))
+    if !view.open() {
+      return Ok(None);
+    }
+
+    let status = match self.status(&view.url).await {
+      Ok(status) => Some(status),
+      Err(Error::CommandStatus { .. } | Error::Timeout { .. }) => None,
+      Err(error) => return Err(error),
+    };
+
+    Ok(Some(view.pull_request(status)))
   }
 
   fn host(url: &str) -> Option<&str> {
@@ -124,10 +134,10 @@ impl GitHub<'_> {
 
   pub(crate) async fn status(&self, url: &str) -> Result<PullRequestStatus> {
     let output = self
-      .run(&["pr", "view", url, "--json", Self::FIELDS])
+      .run(&["pr", "view", url, "--json", StatusView::FIELDS])
       .await?;
 
-    Ok(View::parse(&output)?.status())
+    Ok(StatusView::parse(&output)?.status())
   }
 }
 

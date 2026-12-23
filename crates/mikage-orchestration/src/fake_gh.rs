@@ -12,6 +12,8 @@ pub struct FakeGh {
   pub(crate) log: Vec<String>,
   #[serde(skip)]
   pub(crate) offline: bool,
+  #[serde(skip)]
+  pub(crate) restricted: bool,
   pub(crate) view: Option<View>,
 }
 
@@ -34,6 +36,35 @@ impl FakeGh {
     })
   }
 
+  fn pull_request(
+    &self,
+    url: Option<&str>,
+    fields: &str,
+  ) -> Result<String, Error> {
+    let fields = fields.split(',').collect::<Vec<&str>>();
+
+    ensure!(!self.offline, error::Offline);
+
+    ensure! {
+      !self.restricted || !fields.contains(&"statusCheckRollup"),
+      error::Restricted,
+    }
+
+    let view = self
+      .view
+      .as_ref()
+      .filter(|view| url.is_none_or(|url| view.url == url))
+      .context(error::NoPullRequest)?;
+
+    let Value::Object(mut view) = serde_json::to_value(view).unwrap() else {
+      unreachable!();
+    };
+
+    view.retain(|field, _| fields.contains(&field.as_str()));
+
+    Ok(Value::Object(view).to_string())
+  }
+
   pub fn run(&mut self, args: &[&str]) -> Result<String, Error> {
     self.log.push(args.join(" "));
 
@@ -44,23 +75,9 @@ impl FakeGh {
         let view = self.view.insert(View::new(title));
         Ok(format!("{}\n", view.url))
       }
-      ["pr", "view", "--json", GitHub::FIELDS] => {
-        ensure!(!self.offline, error::Offline);
-
-        let view = self.view.as_ref().context(error::NoPullRequest)?;
-
-        Ok(serde_json::to_string(view).unwrap())
-      }
-      ["pr", "view", url, "--json", GitHub::FIELDS] => {
-        ensure!(!self.offline, error::Offline);
-
-        let view = self
-          .view
-          .as_ref()
-          .filter(|view| view.url == *url)
-          .context(error::NoPullRequest)?;
-
-        Ok(serde_json::to_string(view).unwrap())
+      ["pr", "view", "--json", fields] => self.pull_request(None, fields),
+      ["pr", "view", url, "--json", fields] => {
+        self.pull_request(Some(url), fields)
       }
       [
         "repo",

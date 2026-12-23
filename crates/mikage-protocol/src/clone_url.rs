@@ -18,6 +18,35 @@ impl CloneUrl {
   }
 
   #[must_use]
+  pub fn redacted(url: &str) -> Option<String> {
+    Self::secret(url).map(|(_, url)| url)
+  }
+
+  fn secret(url: &str) -> Option<(CloneUrlError, String)> {
+    let (scheme, rest) = url.split_once("://")?;
+
+    let (authority, path) =
+      rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+
+    let (userinfo, host) = authority.rsplit_once('@')?;
+
+    match scheme {
+      "git" | "ssh" => {
+        let (user, _) = userinfo.split_once(':')?;
+
+        Some((
+          CloneUrlError::Password,
+          format!("{scheme}://{user}@{host}{path}"),
+        ))
+      }
+      _ => Some((
+        CloneUrlError::Credentials,
+        format!("{scheme}://{host}{path}"),
+      )),
+    }
+  }
+
+  #[must_use]
   pub fn transport(&self) -> Option<Transport> {
     if let Some((scheme, _)) = self.0.split_once("://") {
       return match scheme {
@@ -56,6 +85,10 @@ impl FromStr for CloneUrl {
   type Err = CloneUrlError;
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
+    if let Some((error, _)) = Self::secret(s) {
+      return Err(error);
+    }
+
     ensure! {
       !s.is_empty()
         && !s.starts_with('-')
@@ -74,24 +107,47 @@ mod tests {
   #[test]
   fn from_str() {
     #[track_caller]
-    fn case(s: &str, valid: bool) {
+    fn case(s: &str, error: Option<&str>) {
       assert_eq!(
         s.parse::<CloneUrl>().map_err(|error| error.to_string()),
-        if valid {
-          Ok(CloneUrl(s.into()))
-        } else {
-          Err(format!("invalid clone URL `{s}`"))
+        match error {
+          Some(error) => Err(error.into()),
+          None => Ok(CloneUrl(s.into())),
         },
       );
     }
 
-    case("https://foo/bar", true);
-    case("foo@bar:baz", true);
-    case("", false);
-    case("-foo", false);
-    case("--upload-pack=foo", false);
-    case("https://foo/bar baz", false);
-    case("https://foo/bar\n", false);
+    case("https://foo/bar", None);
+    case("foo@bar:baz", None);
+    case("git@foo:bar.git", None);
+    case("ssh://git@foo/bar.git", None);
+    case("https://foo/bar:baz@qux", None);
+    case("", Some("invalid clone URL ``"));
+    case("-foo", Some("invalid clone URL `-foo`"));
+    case(
+      "--upload-pack=foo",
+      Some("invalid clone URL `--upload-pack=foo`"),
+    );
+    case(
+      "https://foo/bar baz",
+      Some("invalid clone URL `https://foo/bar baz`"),
+    );
+    case(
+      "https://foo/bar\n",
+      Some("invalid clone URL `https://foo/bar\n`"),
+    );
+    let credentials = "Remove the credentials from the clone URL and use a \
+                       Git credential helper instead.";
+
+    case("https://foo@bar/baz.git", Some(credentials));
+    case("https://foo:bar@baz/qux.git", Some(credentials));
+    case(
+      "ssh://foo:bar@baz/qux",
+      Some(
+        "Remove the password from the clone URL and use a Git credential \
+         helper instead.",
+      ),
+    );
   }
 
   #[test]

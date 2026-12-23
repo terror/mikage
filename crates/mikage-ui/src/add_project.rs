@@ -11,19 +11,22 @@ pub(crate) struct AddProject {
 }
 
 impl AddProject {
-  pub(crate) fn command(&self) -> Result<Command, &'static str> {
+  pub(crate) fn command(&self) -> Result<Command, String> {
     let location = self.location.text.trim();
 
     let subject = self.subject.text.trim();
 
     match self.kind {
       AddKind::Clone => {
-        let url = subject
-          .parse::<CloneUrl>()
-          .map_err(|_| "Enter a Git clone URL.")?;
+        let url = subject.parse::<CloneUrl>().map_err(|error| match error {
+          CloneUrlError::Invalid { .. } => "Enter a Git clone URL.".into(),
+          CloneUrlError::Credentials | CloneUrlError::Password => {
+            error.to_string()
+          }
+        })?;
 
         if location.is_empty() {
-          return Err("Choose a destination.");
+          return Err("Choose a destination.".into());
         }
 
         Ok(Command::CloneProject {
@@ -36,11 +39,11 @@ impl AddProject {
           || subject.contains('/')
           || matches!(subject, "." | "..")
         {
-          return Err("Enter a project name without slashes.");
+          return Err("Enter a project name without slashes.".into());
         }
 
         if location.is_empty() {
-          return Err("Choose a location.");
+          return Err("Choose a location.".into());
         }
 
         Ok(Command::CreateProject {
@@ -121,7 +124,7 @@ mod tests {
       kind: AddKind,
       subject: &str,
       location: &str,
-    ) -> Result<Command, &'static str> {
+    ) -> Result<Command, String> {
       AddProject {
         location: TextEdit::new(location),
         subject: TextEdit::new(subject),
@@ -139,15 +142,18 @@ mod tests {
 
     assert_eq!(
       command(AddKind::New, "", "/foo"),
-      Err("Enter a project name without slashes."),
+      Err("Enter a project name without slashes.".into()),
     );
 
     assert_eq!(
       command(AddKind::New, "bar/baz", "/foo"),
-      Err("Enter a project name without slashes."),
+      Err("Enter a project name without slashes.".into()),
     );
 
-    assert_eq!(command(AddKind::New, "bar", ""), Err("Choose a location."),);
+    assert_eq!(
+      command(AddKind::New, "bar", ""),
+      Err("Choose a location.".into()),
+    );
 
     assert_eq!(
       command(AddKind::Clone, "https://bar/baz", "/foo/baz"),
@@ -159,12 +165,21 @@ mod tests {
 
     assert_eq!(
       command(AddKind::Clone, "-bar", "/foo"),
-      Err("Enter a Git clone URL."),
+      Err("Enter a Git clone URL.".into()),
+    );
+
+    assert_eq!(
+      command(AddKind::Clone, "https://foo:bar@baz/qux", "/foo"),
+      Err(
+        "Remove the credentials from the clone URL and use a Git credential \
+         helper instead."
+          .into(),
+      ),
     );
 
     assert_eq!(
       command(AddKind::Clone, "https://bar/baz", " "),
-      Err("Choose a destination."),
+      Err("Choose a destination.".into()),
     );
   }
 
