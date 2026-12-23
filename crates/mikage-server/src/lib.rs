@@ -9,7 +9,7 @@ use {
   mikage_protocol::{
     ClientMessage, ErrorChain, Hello, Response, ServerMessage,
   },
-  snafu::{ResultExt, Snafu},
+  snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
     fmt::{self, Display, Formatter},

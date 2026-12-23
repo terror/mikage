@@ -268,6 +268,14 @@ mod tests {
     );
 
     assert_eq!(
+      import("[foo]\nenv = { BAR-BAZ = \"qux\" }\nprogram = \"bar\"\n"),
+      Err(format!(
+        "harness `foo` in `{path}` has an invalid environment variable name \
+         `BAR-BAZ`"
+      )),
+    );
+
+    assert_eq!(
       import("[foo]\ndriver = \"pi\"\n"),
       Err(format!("failed to parse `{path}`")),
     );

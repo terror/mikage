@@ -8,6 +8,8 @@ pub struct Listener {
 impl Listener {
   const ACCEPT_DELAY: Duration = Duration::from_millis(100);
 
+  const HEADER_TIMEOUT: Duration = HEARTBEAT.saturating_mul(2);
+
   pub async fn bind(
     address: SocketAddr,
     credentials: Arc<Credentials>,
@@ -47,6 +49,8 @@ impl Listener {
 
         tokio::spawn(async move {
           hyper::server::conn::http1::Builder::new()
+            .header_read_timeout(Self::HEADER_TIMEOUT)
+            .timer(TokioTimer::new())
             .serve_connection(
               TokioIo::new(stream),
               hyper::service::service_fn(move |request| {
@@ -110,14 +114,21 @@ mod tests {
     tokio::io::{AsyncReadExt, AsyncWriteExt},
   };
 
-  async fn status(url: &str, headers: &str) -> String {
+  async fn connect(url: &str) -> (&str, tokio::net::TcpStream) {
     let address = url
       .strip_prefix("http://")
       .unwrap()
       .strip_suffix("/mcp")
       .unwrap();
 
-    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    (
+      address,
+      tokio::net::TcpStream::connect(address).await.unwrap(),
+    )
+  }
+
+  async fn status(url: &str, headers: &str) -> String {
+    let (address, mut stream) = connect(url).await;
 
     stream
       .write_all(
@@ -134,6 +145,21 @@ mod tests {
     stream.read_to_string(&mut response).await.unwrap();
 
     response.lines().next().unwrap().to_owned()
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn idle() {
+    let listener = Listener::bind(
+      "127.0.0.1:0".parse().unwrap(),
+      Arc::default(),
+      Registry::default(),
+    )
+    .await
+    .unwrap();
+
+    let (_, mut stream) = connect(&listener.url).await;
+
+    assert_eq!(stream.read(&mut [0]).await.unwrap(), 0);
   }
 
   #[tokio::test]

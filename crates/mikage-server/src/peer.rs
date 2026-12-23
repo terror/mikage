@@ -35,7 +35,7 @@ impl Peer {
     }
   }
 
-  fn error(id: u64, error: &mikage_orchestration::Error) -> ServerMessage {
+  fn error(id: u64, error: &dyn std::error::Error) -> ServerMessage {
     ServerMessage::Error {
       id,
       message: ErrorChain(error).to_string(),
@@ -140,9 +140,26 @@ impl Peer {
             _ => continue,
           };
 
-          match serde_json::from_str::<ClientMessage>(&text)
-            .context(error::ClientMessageDeserialize)?
+          let message = match serde_json::from_str::<ClientMessage>(&text)
+            .context(error::ClientMessageDeserialize)
           {
+            Ok(message) => message,
+            Err(error) => {
+              let id = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|message| message.get("id")?.as_u64());
+
+              let Some(id) = id else {
+                return Err(error);
+              };
+
+              sender.try_send(Self::error(id, &error)).ok();
+
+              continue;
+            }
+          };
+
+          match message {
             ClientMessage::Command { command, id } => {
               let orchestrator = self.orchestrator.clone();
 
@@ -205,12 +222,16 @@ impl Peer {
   ) -> Result {
     let bearer = format!("Bearer {}", self.token);
 
-    let websocket =
+    let websocket = tokio::time::timeout(
+      self.heartbeat * 2,
       tokio_tungstenite::accept_hdr_async(stream, |request: &_, response| {
         Self::authorize(&bearer, request, response)
-      })
-      .await
-      .context(error::Handshake)?;
+      }),
+    )
+    .await
+    .ok()
+    .context(error::HandshakeTimeout)?
+    .context(error::Handshake)?;
 
     let (sink, stream) = websocket.split();
 

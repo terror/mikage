@@ -36,6 +36,17 @@ impl HarnessOverride {
       error::ImportProgram { harness, path },
     }
 
+    for variable in env.keys() {
+      ensure! {
+        SettingKey::variable(variable),
+        error::ImportVariable {
+          harness,
+          path,
+          variable,
+        },
+      }
+    }
+
     let change = |key: SettingKey, value: SettingValue| Change {
       key,
       scope: Scope::Global,

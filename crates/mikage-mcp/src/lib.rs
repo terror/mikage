@@ -3,9 +3,10 @@ use {
   http::{Request, Response, StatusCode, header},
   http_body_util::{BodyExt, Full, combinators::BoxBody},
   hyper::body::{Bytes, Incoming},
-  hyper_util::rt::TokioIo,
+  hyper_util::rt::{TokioIo, TokioTimer},
   mikage_protocol::{
-    ErrorChain, Exposure, HarnessName, ProjectId, SessionId, ThreadId,
+    ErrorChain, Exposure, HEARTBEAT, HarnessName, ProjectId, SessionId,
+    ThreadId,
   },
   rmcp::{
     ErrorData, RoleClient, RoleServer, ServerHandler, ServiceExt,

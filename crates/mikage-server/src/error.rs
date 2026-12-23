@@ -24,6 +24,8 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: tungstenite::Error,
   },
+  #[snafu(display("websocket handshake timed out"))]
+  HandshakeTimeout { backtrace: Option<Backtrace> },
   #[snafu(display(
     "a part of the server stopped unexpectedly: start mikage again; its log \
     has the details"

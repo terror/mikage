@@ -74,6 +74,16 @@ pub(crate) enum Error {
     harness: HarnessName,
     path: Utf8PathBuf,
   },
+  #[snafu(display(
+    "harness `{harness}` in `{path}` has an invalid environment variable \
+     name `{variable}`"
+  ))]
+  ImportVariable {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    path: Utf8PathBuf,
+    variable: String,
+  },
   #[snafu(transparent)]
   Mcp {
     backtrace: Option<Backtrace>,
