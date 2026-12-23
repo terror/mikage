@@ -6777,8 +6777,10 @@ Behaviour:
   shows `Stored on the server` and is kept unless a new value is typed) and
   `Text generation model` (`instance-text-model`). Editing shows
   `instance-save` and `instance-discard`; Save sends the changed keys in one
-  `configure-settings` (`settings.configure`), or shows `instance-error`:
-  `Enter the executable to run.`, `` `NAME` is not a variable name: use
+  `configure-settings` (`settings.configure`); when the server refuses them,
+  the card stays as typed, new secrets included, and `instance-error` shows
+  the refusal. Before sending, `instance-error` shows what is wrong with the
+  card: `Enter the executable to run.`, `` `NAME` is not a variable name: use
   letters, digits and _. ``, `` `NAME` is set twice. `` or `` Enter a value
   for `NAME`. ``.
 - `Models` lists the harness's models (`harness.probe`) with their count:
@@ -6800,8 +6802,10 @@ Behaviour:
   with single hyphens between words.`, one in use with `` `NAME` already
   exists. ``, and a local command without a binary with `Enter the
   executable to run.` (`add-provider-error`). Adding sends `base`, the
-  changed fields and, for a base that is turned off, `enabled`, then selects
-  the new harness, which the server probes (`server.harness-config`).
+  changed fields and, for a base that is turned off, `enabled`, and closes
+  when the server accepts them, selecting the new harness, which the server
+  probes (`server.harness-config`); when it refuses, the dialog stays as
+  typed and `add-provider-error` shows the refusal.
 - The header shows `Checking…` while any probe is `checking`, else `Updated
   DURATION ago` (or `Updated just now`) from the latest probe outcome the app
   has seen, and `providers-refresh` sends `probe` for every enabled harness
@@ -6812,16 +6816,17 @@ Behaviour:
 
 Verify: `--scene providers` (every status, a harness turned off),
 `--scene provider-edit` (an edited card with a secret and models),
-`--scene provider-add`; in the app, Refresh turns each card to `Checking
-provider status` and back, and adding a local ACP command running `$AGENT`
-lists it as `Ready`.
+`--scene provider-add`, `--scene provider-add-refused` and
+`--scene provider-edit-refused` (a refusal in each form); in the app,
+Refresh turns each card to `Checking provider status` and back, and adding a
+local ACP command running `$AGENT` lists it as `Ready`.
 
 Coverage:
 
 - `crates/mikage-ui/src/component/providers.rs::status`
 - `crates/mikage-ui/src/instance.rs::changes`
-- `crates/mikage-ui/src/state.rs::providers` (adding, the id check, the
-  switch, reset and remove)
+- `crates/mikage-ui/src/state.rs::providers` (adding, the id check, a
+  refusal of the dialog and of the card, the switch, reset and remove)
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 
 **`app.settings.tools`** Add, edit, turn off and remove the MCP servers every

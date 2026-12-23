@@ -15,9 +15,10 @@ impl Dialog {
   pub(crate) fn phase_mut(&mut self) -> Option<&mut FormPhase> {
     match self {
       Self::AddProject(form) => Some(&mut form.phase),
-      Self::AddProvider(_) | Self::Confirm(_) | Self::Rewind(_) => None,
+      Self::AddProvider(form) => Some(&mut form.instance.phase),
       Self::Commit(dialog) => Some(&mut dialog.phase),
-      Self::McpServer(form) => Some(&mut form.phase),
+      Self::Confirm(_) | Self::Rewind(_) => None,
+      Self::McpServer(form) => Some(&mut form.instance.phase),
       Self::Snooze(form) => Some(&mut form.phase),
     }
   }

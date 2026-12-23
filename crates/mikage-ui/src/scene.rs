@@ -218,7 +218,13 @@ pub(crate) const SCENES: &[Scene] = &[
   ("picker-setup", |s| detached(s, picker_setup)),
   ("placement", |s| detached(s, placement)),
   ("provider-add", |s| detached(s, provider_add)),
+  ("provider-add-refused", |s| {
+    detached(s, provider_add_refused);
+  }),
   ("provider-edit", |s| detached(s, provider_edit)),
+  ("provider-edit-refused", |s| {
+    detached(s, provider_edit_refused);
+  }),
   ("providers", |s| detached(s, providers)),
   ("pull-request", |s| detached(s, pull_request)),
   ("pull-request-draft", |s| detached(s, pull_request_draft)),
@@ -282,6 +288,10 @@ pub(crate) const SCENES: &[Scene] = &[
 ];
 
 const SECOND: i64 = 1000;
+
+const SECRETS_REFUSED: &str = "failed to access secrets at \
+                               `/Users/someone/mikage/secrets.json`: \
+                               Permission denied (os error 13)";
 
 const SIDEBAR_PATCH: &str = "\
 diff --git a/crates/mikage-ui/src/component/sidebar.rs b/crates/mikage-ui/src/component/sidebar.rs
@@ -1513,7 +1523,7 @@ pub(crate) fn mcp_server_edit(s: &mut State) {
 pub(crate) fn mcp_server_refused(s: &mut State) {
   mcp_server_add(s);
 
-  s.mcp_form_mut().phase = FormPhase::Refused(
+  s.mcp_form_mut().instance.phase = FormPhase::Refused(
     "setting `mcp.github.command` cannot be set while `mcp.github.url` is: \
      an MCP server has a command or a URL, not both"
       .into(),
@@ -2641,6 +2651,23 @@ pub(crate) fn provider_add(s: &mut State) {
   s.add_provider();
 }
 
+pub(crate) fn provider_add_refused(s: &mut State) {
+  provider_add(s);
+
+  s.add_next();
+
+  s.add_next();
+
+  let instance = &mut s.adding_mut().instance;
+
+  instance.variables = vec![Variable {
+    hidden: SecretInput::new("foo"),
+    ..Variable::stored("ANTHROPIC_API_KEY")
+  }];
+
+  instance.phase = FormPhase::Refused(SECRETS_REFUSED.into());
+}
+
 pub(crate) fn provider_edit(s: &mut State) {
   providers(s);
 
@@ -2683,6 +2710,13 @@ pub(crate) fn provider_edit(s: &mut State) {
   s.select_provider(harness.clone());
 
   s.edit_instance(&harness).program = TextEdit::new("/opt/claude/bin/claude");
+}
+
+pub(crate) fn provider_edit_refused(s: &mut State) {
+  provider_edit(s);
+
+  s.edit_instance(&"claude-code".parse().unwrap()).phase =
+    FormPhase::Refused(SECRETS_REFUSED.into());
 }
 
 pub(crate) fn providers(s: &mut State) {

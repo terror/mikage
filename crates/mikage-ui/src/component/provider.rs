@@ -269,7 +269,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
   };
 
   let dirty = s.instance.get(&harness).is_some_and(|draft| {
-    draft.error.is_some()
+    draft.phase.refusal().is_some()
       || draft
         .changes(info, text_model.as_deref())
         .is_ok_and(|changes| !changes.is_empty())
@@ -284,14 +284,14 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
       .gap(space::SPACE_2)
       .center_y()
       .child(
-        text(draft.error.clone().unwrap_or_default())
+        text(draft.phase.refusal().unwrap_or_default().to_owned())
           .key("instance-error")
           .font(typography::CAPTION)
           .color(p.danger)
           .grow(1.0)
           .shrink()
           .min_w(0.0)
-          .wrap(),
+          .wrap_anywhere(),
       )
       .child(
         Button::new("instance-discard", "Discard")

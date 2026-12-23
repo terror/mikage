@@ -171,19 +171,15 @@ impl Stage {
     publish: Publish,
     thread: ThreadId,
     now: i64,
-  ) {
-    let committing = self.emit(
+  ) -> Result<(), String> {
+    self.record(
       Event::WorktreeCommitting {
         message: message.filter(|message| !message.trim().is_empty()),
         publish,
         thread,
       },
       now,
-    );
-
-    if !committing {
-      return;
-    }
+    )?;
 
     let files = files.unwrap_or_else(|| {
       self
@@ -230,6 +226,8 @@ impl Stage {
         now,
       );
     }
+
+    Ok(())
   }
 
   fn configure(
@@ -344,24 +342,13 @@ impl Stage {
   }
 
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
-    let at = Some(Timestamp::from(at));
-
-    if let Err(error) = self.model.apply_at(&event, at) {
-      self.outbox.send(Message::Error(error.to_string()));
-      return false;
+    match self.record(event, at) {
+      Ok(()) => true,
+      Err(refusal) => {
+        self.outbox.send(Message::Error(refusal));
+        false
+      }
     }
-
-    self.sequence += 1;
-
-    self
-      .outbox
-      .send(Message::Notification(Notification::Event(Record {
-        at,
-        event,
-        sequence: self.sequence,
-      })));
-
-    true
   }
 
   fn end(&mut self, session: SessionId, now: i64) -> Option<Wake> {
@@ -660,6 +647,27 @@ impl Stage {
     self.next(run)
   }
 
+  fn record(&mut self, event: Event, at: i64) -> Result<(), String> {
+    let at = Some(Timestamp::from(at));
+
+    self
+      .model
+      .apply_at(&event, at)
+      .map_err(|error| error.to_string())?;
+
+    self.sequence += 1;
+
+    self
+      .outbox
+      .send(Message::Notification(Notification::Event(Record {
+        at,
+        event,
+        sequence: self.sequence,
+      })));
+
+    Ok(())
+  }
+
   fn refresh(&mut self, thread: ThreadId, now: i64) {
     let Some(status) = self
       .model
@@ -903,8 +911,11 @@ impl Stage {
         thread,
         ..
       } => {
-        self.commit(files, message, publish, thread, now);
-        self.reply(command, Response::Done);
+        let result = self
+          .commit(files, message, publish, thread, now)
+          .map(|()| Response::Done);
+
+        self.outbox.send(Message::Reply { command, result });
       }
       Command::Configure {
         option,

@@ -6,7 +6,6 @@ pub(crate) struct McpForm {
   pub(crate) instance: Instance,
   pub(crate) kind: McpKind,
   pub(crate) name: TextEdit,
-  pub(crate) phase: FormPhase,
   pub(crate) url: TextEdit,
 }
 
@@ -270,7 +269,6 @@ impl McpForm {
       instance,
       kind,
       name: TextEdit::new(info.name.to_string()),
-      phase: FormPhase::Editing,
       url,
     }
   }

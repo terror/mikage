@@ -3,8 +3,8 @@ use super::*;
 #[derive(Debug, Default)]
 pub(crate) struct Instance {
   pub(crate) args: Vec<TextEdit>,
-  pub(crate) error: Option<String>,
   pub(crate) label: TextEdit,
+  pub(crate) phase: FormPhase,
   pub(crate) program: TextEdit,
   pub(crate) text_model: TextEdit,
   pub(crate) variables: Vec<Variable>,
@@ -167,8 +167,8 @@ impl Instance {
   pub(crate) fn new(info: &HarnessInfo, text_model: Option<&str>) -> Self {
     Self {
       args: info.args.iter().map(TextEdit::new).collect(),
-      error: None,
       label: TextEdit::new(&info.label),
+      phase: FormPhase::Editing,
       program: TextEdit::new(&info.program),
       text_model: TextEdit::new(text_model.unwrap_or_default()),
       variables: info
@@ -178,6 +178,24 @@ impl Instance {
         .chain(info.secrets.iter().map(|name| Variable::stored(name)))
         .collect(),
     }
+  }
+
+  pub(crate) fn settle(
+    &mut self,
+    command: &Command,
+    refusal: Option<&str>,
+  ) -> Settled {
+    let settled = self.phase.settle(command, refusal);
+
+    if settled == Settled::Close {
+      self.phase = FormPhase::Editing;
+
+      for variable in &mut self.variables {
+        variable.hidden = SecretInput::empty();
+      }
+    }
+
+    settled
   }
 
   pub(crate) fn variable(&mut self, index: usize) -> &mut Variable {
