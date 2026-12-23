@@ -39,7 +39,7 @@ keywords = ["agents", "ai", "coding-agents", "control-plane", "worktrees"]
 license = "CC0-1.0"
 repository = "https://github.com/terror/mikage"
 rust-version = "1.98"
-version = "0.3.0"
+version = "0.4.0"
 
 [workspace.dependencies]
 agent-client-protocol-schema = { version = "1.26.0", default-features = false }
@@ -50,18 +50,18 @@ clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 futures-util = "0.3.34"
 indoc = "2.0.9"
-mikage-client = { version = "0.3.0", path = "crates/mikage-client" }
-mikage-mcp = { version = "0.3.0", path = "crates/mikage-mcp" }
-mikage-orchestration = { version = "0.3.0", path = "crates/mikage-orchestration" }
-mikage-prompts = { version = "0.3.0", path = "crates/mikage-prompts" }
-mikage-protocol = { version = "0.3.0", path = "crates/mikage-protocol" }
-mikage-provider = { version = "0.3.0", path = "crates/mikage-provider" }
-mikage-provider-acp = { version = "0.3.0", path = "crates/mikage-provider-acp" }
-mikage-provider-pi = { version = "0.3.0", path = "crates/mikage-provider-pi" }
-mikage-server = { version = "0.3.0", path = "crates/mikage-server" }
-mikage-storage = { version = "0.3.0", path = "crates/mikage-storage" }
-mikage-tools = { version = "0.3.0", path = "crates/mikage-tools" }
-mikage-ui = { version = "0.3.0", path = "crates/mikage-ui" }
+mikage-client = { version = "0.4.0", path = "crates/mikage-client" }
+mikage-mcp = { version = "0.4.0", path = "crates/mikage-mcp" }
+mikage-orchestration = { version = "0.4.0", path = "crates/mikage-orchestration" }
+mikage-prompts = { version = "0.4.0", path = "crates/mikage-prompts" }
+mikage-protocol = { version = "0.4.0", path = "crates/mikage-protocol" }
+mikage-provider = { version = "0.4.0", path = "crates/mikage-provider" }
+mikage-provider-acp = { version = "0.4.0", path = "crates/mikage-provider-acp" }
+mikage-provider-pi = { version = "0.4.0", path = "crates/mikage-provider-pi" }
+mikage-server = { version = "0.4.0", path = "crates/mikage-server" }
+mikage-storage = { version = "0.4.0", path = "crates/mikage-storage" }
+mikage-tools = { version = "0.4.0", path = "crates/mikage-tools" }
+mikage-ui = { version = "0.4.0", path = "crates/mikage-ui" }
 rmcp = { version = "3.16.0", default-features = false, features = ["server", "schemars"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", default-features = false, features = ["markdown", "syntax"] }
