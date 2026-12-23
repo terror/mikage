@@ -5,7 +5,8 @@ use super::*;
 pub struct Answer {
   #[serde(default, rename = "_meta")]
   pub meta: Option<Value>,
-  pub stop_reason: v1::StopReason,
+  #[serde(deserialize_with = "Answer::stop_reason")]
+  pub stop_reason: StopReason,
   #[serde(default)]
   pub usage: Option<Value>,
 }
@@ -26,6 +27,15 @@ impl Answer {
       })
       .max_by_key(|(total, _)| *total)
       .map(|(_, model)| model.into())
+  }
+
+  fn stop_reason<'de, D: Deserializer<'de>>(
+    deserializer: D,
+  ) -> Result<StopReason, D::Error> {
+    Ok(
+      v1::StopReason::deserialize(Value::deserialize(deserializer)?)
+        .map_or(StopReason::Other, Normalize::normalize),
+    )
   }
 
   pub(crate) fn tokens(&self) -> Option<Tokens> {
@@ -55,6 +65,22 @@ impl Answer {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn stop_reason() {
+    #[track_caller]
+    fn case(reason: &str, expected: StopReason) {
+      assert_eq!(
+        serde_json::from_value::<Answer>(json!({"stopReason": reason}))
+          .unwrap()
+          .stop_reason,
+        expected,
+      );
+    }
+
+    case("max_tokens", StopReason::MaxTokens);
+    case("foo", StopReason::Other);
+  }
 
   #[test]
   fn usage() {

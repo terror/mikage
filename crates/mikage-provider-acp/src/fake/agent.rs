@@ -86,6 +86,11 @@ impl Agent {
         self.on_cancel = OnCancel::Finish;
         self.ask().await
       }
+      OnCancel::Fail => {
+        self
+          .reply(Err::<(), _>(v1::Error::new(-32603, "foo")))
+          .await
+      }
       OnCancel::Finish if self.wake == Some(Wake::Hold) => {
         self.settle(say("stopped")).await
       }

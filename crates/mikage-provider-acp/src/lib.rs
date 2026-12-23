@@ -26,7 +26,7 @@ use {
     Turn, TurnInput, TurnOutcome, Turns, Worker, command_line,
   },
   serde::{
-    Deserialize, Serialize,
+    Deserialize, Deserializer, Serialize,
     de::{DeserializeOwned, IgnoredAny},
   },
   serde_json::{Value, json},

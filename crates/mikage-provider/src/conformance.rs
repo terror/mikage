@@ -65,6 +65,7 @@ pub async fn conformance(
   harness: Harness,
   commands: &[&str],
   resumed: &[&str],
+  rejected: &str,
 ) {
   let mut exchange = Exchange::open(driver, harness.clone()).await;
 
@@ -136,7 +137,7 @@ pub async fn conformance(
 
   exchange.commands(commands).await;
 
-  history(&mut exchange).await;
+  history(&mut exchange, rejected).await;
 
   exchange.close([]).await;
 }
@@ -158,7 +159,7 @@ async fn echo(exchange: &mut Exchange, expected: &[&str]) {
     .await;
 }
 
-async fn history(exchange: &mut Exchange) {
+async fn history(exchange: &mut Exchange, rejected: &str) {
   let run = RunId::generate();
 
   exchange
@@ -180,21 +181,34 @@ async fn history(exchange: &mut Exchange) {
     )])
     .await;
 
+  let run = exchange.prompt("qux");
+
+  exchange
+    .expect([Exchange::ended(
+      run,
+      TurnOutcome::Failed {
+        message: rejected.into(),
+      },
+    )])
+    .await;
+
   echo(exchange, &["bar", "echo"]).await;
 
   echo(exchange, &["echo"]).await;
 }
 
 async fn interrupt_and_close(exchange: &mut Exchange) {
-  let run = exchange.prompt("wait");
+  for text in ["wait", "fault"] {
+    let run = exchange.prompt(text);
 
-  exchange.expect([Exchange::says(run, "wait")]).await;
+    exchange.expect([Exchange::says(run, text)]).await;
 
-  exchange.session.interrupt(run).unwrap();
+    exchange.session.interrupt(run).unwrap();
 
-  exchange
-    .expect([Exchange::ended(run, TurnOutcome::cancelled())])
-    .await;
+    exchange
+      .expect([Exchange::ended(run, TurnOutcome::cancelled())])
+      .await;
+  }
 
   let run = exchange.prompt("wait");
 

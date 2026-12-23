@@ -107,6 +107,7 @@ last text of the prompt picks what it does:
 | `link [TEXT]` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
 | `crash` | message `bar`, then exits |
 | `fail` | answers the prompt with the JSON-RPC error `foo` |
+| `fault` | message `fault`, then on `session/cancel` answers the prompt with the JSON-RPC error `foo` |
 | `retry` | the raw `api_retry` message (attempt 1 of 3, HTTP 529 `overloaded`, 2000.5 ms) if the session asked for raw messages, then messages `bar` and `baz`, `end_turn` |
 | `exhaust` | the same `api_retry` message, message `bar`, then answers the prompt with the JSON-RPC error `foo` |
 | `reconnect` | two `session_info_update`s carrying a Codex error that will be retried (`Reconnecting... 2/5` with details `foo`, then `Waiting`), message `bar`, `end_turn` |
@@ -131,18 +132,20 @@ crate's `fake` feature. It speaks RPC mode in memory (`Fake::pi`) for the Pi
 adapter tests and the `Fixture` tests of native steering. `--version` prints
 `1.2.3`. `FAKE_PI_MODEL` is its model, `foo` when unset, none when empty. An
 unknown command, argument or `steer` makes it exit 1. The text of a `prompt`
-picks what it does, and all but `ask`, `late`, `wait` and `write` then settle:
+picks what it does, and all but `ask`, `fault`, `late`, `wait` and `write` then
+settle:
 
 | Prompt | Pi does |
 | --- | --- |
 | `foo`, `bar`, `baz` | streams `bar` |
 | anything else | rejects the prompt with `` unknown scenario `PROMPT` `` |
-| `/foo` | answers `handled` once a `steer` is queued |
+| `/foo` | answers `handled` once a `steer` is queued; rejects the prompt with `foo` if aborted first |
 | `ask` | streams `ask`, opens a `confirm` dialog and settles when it is answered |
 | `compact` | starts a compaction and ends it with 53000 tokens before and an estimated 8000 after, then streams `bar` |
 | `echo` | streams the whole prompt |
 | `error`, `length` | ends the message with that stop reason, `error` with the message `bar` |
 | `exhaust` | ends a message with `error`, starts retry 1 of 3 (2000 ms, `foo`), does both again as retry 2, ends a third message with `error` and ends the retry as failed with `bar` |
+| `fault` | streams `fault` without answering the prompt, and rejects it with `foo` once aborted |
 | `late` | streams `late` and, once aborted, opens a dialog and settles when it is answered |
 | `model` | streams the current model id |
 | `retry` | ends a message with `error`, starts retry 1 of 3 (2000 ms, `foo`), streams `bar`, ends a message with `stop` and ends the retry as successful; then does it all again without streaming |
@@ -2510,7 +2513,8 @@ Coverage:
 
 Behaviour: when the agent finishes a turn the run becomes `completed` with a
 stop reason (`end-turn`, `cancelled`, `max-tokens`, `max-turn-requests`,
-`refusal` or `other`), `failed` with a message or `limited` (`run.limit`). If the session is closed
+`refusal` or `other`, which is also any stop reason mikage does not know),
+`failed` with a message or `limited` (`run.limit`). If the session is closed
 mid-turn the run fails with `session ended`. Pending approvals of the session
 expire (`approval.expire`), a compaction still running (`run.compaction`) and
 a retry still waiting (`run.retry`) are stopped, and the thread's diff is
@@ -2527,6 +2531,8 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::stop_reason` (Pi's `error` and
   `length`)
+- `crates/mikage-provider-acp/src/answer.rs::stop_reason` (an ACP stop reason
+  mikage does not know)
 
 **`run.cancel`** Stop a run.
 
@@ -2539,7 +2545,8 @@ Behaviour:
   instead of waiting behind an agent that never answers.
 - On a running run it declines every pending approval of the session, then
   asks the agent to stop (ACP `session/cancel`, Pi `abort`); the run then completes
-  with stop reason `cancelled` when the agent answers. A cancel that reaches the
+  with stop reason `cancelled` when the agent answers, also when it answers
+  with an error instead. A cancel that reaches the
   agent before the turn starts ends that turn as cancelled without prompting.
 - `stop {run}` is the app's Stop: it cancels a running run the same way, and
   first pauses the thread's queue (`queue-paused`) when runs are queued behind
@@ -2558,8 +2565,9 @@ Coverage:
   never answers `initialize`)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::stop`
-- `crates/mikage-provider-acp/src/acp.rs::conformance`
-- `crates/mikage-provider-pi/src/pi.rs::conformance`
+- `crates/mikage-provider-acp/src/acp.rs::conformance` and
+  `crates/mikage-provider-pi/src/pi.rs::conformance` (an agent that ends the
+  turn as cancelled, and one that answers the prompt with an error)
 
 **`run.resume`** Resume a paused queue.
 
@@ -2661,7 +2669,8 @@ with `This is a side chat about another conversation, which goes on without it
 in this same checkout. That conversation so far:`, also has the parent's turns
 since it was started and the one still running, and ends with `Answer the message
 below. Leave files, git and running processes as they are unless it asks you to
-change them.`
+change them.` A prompt the agent answers with an error (ACP) or rejects (Pi)
+has not reached it: the next prompt carries the prefix again.
 
 Verify: complete a run, restart `serve`, then `t send $THREAD echo`; the
 fake agent lacks `loadSession`, so its answer repeats the prefix it received.
@@ -2678,7 +2687,8 @@ Coverage:
   turn)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` and
   `crates/mikage-provider-pi/src/pi.rs::conformance` (handoff text reaches the
-  agent once, also after a prompt whose attachment is missing)
+  agent once, also after a prompt whose attachment is missing and one the
+  agent rejects)
 
 **`run.checkpoint`** Snapshot the worktree when a run starts and ends.
 
@@ -3226,7 +3236,8 @@ Behaviour:
   agent accepts, and one with a URL as an `http` server with its headers,
   only when the agent advertises HTTP MCP; otherwise it is left out.
 - With `instructions = "prompt"` (the default) the mikage instructions are sent
-  as the first text block of the first turn of a new session; with `"server"`
+  as the first text block of the turns of a new session until the agent answers
+  one without an error; with `"server"`
   (built-in `claude-code`) they are only the MCP server's instructions.
 - Only `session/request_permission` is served among agent-to-client requests;
   any other request gets a method-not-found error.

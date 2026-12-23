@@ -50,6 +50,7 @@ impl FromStr for Scenario {
       ("exhaust", None) => Some(Self::Exhaust),
       ("expire", None) => Some(Self::Expire),
       ("fail", None) => Some(Self::Fail),
+      ("fault", None) => Some(Self::Hold(OnCancel::Fail)),
       ("flood", Some(count)) => count.parse().ok().map(Self::Flood),
       ("hang", Some(path)) => Some(Self::Hang(path.into())),
       ("late", None) => Some(Self::Hold(OnCancel::Ask)),

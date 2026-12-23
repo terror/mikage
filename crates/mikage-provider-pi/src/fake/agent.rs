@@ -15,7 +15,9 @@ pub(crate) struct Agent {
 
 impl Agent {
   fn abort(&mut self) {
-    if self.late {
+    if let Some(id) = self.held.take() {
+      self.outbox.push(Record::rejected(id, &Error::Failed));
+    } else if self.late {
       self.outbox.push(Record::CONFIRM);
     } else {
       self.settle(true);
@@ -139,9 +141,16 @@ impl Agent {
   fn prompt(&mut self, id: String, message: &str) {
     let text = message.rsplit("\n\n").next().unwrap_or_default();
 
-    if text == "/foo" {
-      self.held = Some(id);
-      return;
+    match text {
+      "/foo" => {
+        self.held = Some(id);
+        return;
+      }
+      "fault" => {
+        self.held = Some(id);
+        return self.say(text);
+      }
+      _ => {}
     }
 
     let scenario = match text.parse() {
