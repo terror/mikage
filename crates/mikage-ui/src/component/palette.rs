@@ -43,7 +43,7 @@ fn footer(theme: &Theme, page: Option<Page>) -> El {
     ))
 }
 
-fn group(page: Option<Page>, entry: Entry) -> &'static str {
+fn group(page: Option<Page>, entry: &Entry) -> &'static str {
   if let Some(page) = page {
     return page.name();
   }
@@ -53,16 +53,17 @@ fn group(page: Option<Page>, entry: Entry) -> &'static str {
     | Entry::Appearance(_)
     | Entry::Create
     | Entry::Snooze(_) => "Actions",
+    Entry::Message(_) => "In messages",
     Entry::Project(_) | Entry::Scope(_) | Entry::Scratch => "Projects",
     Entry::Setting(_) => "Settings",
     Entry::Thread(..) => "Threads",
   }
 }
 
-fn row_height(page: Option<Page>, entry: Entry) -> f32 {
+fn row_height(page: Option<Page>, entry: &Entry) -> f32 {
   match entry {
     Entry::Project(_) if page == Some(Page::Projects) => 46.0,
-    Entry::Thread(..) => 46.0,
+    Entry::Message(_) | Entry::Thread(..) => 46.0,
     Entry::Action(_)
     | Entry::Appearance(_)
     | Entry::Create
@@ -78,13 +79,13 @@ fn item(
   s: &State,
   theme: &Theme,
   palette: &CommandPalette,
-  entry: Entry,
+  entry: &Entry,
   index: usize,
   chosen: bool,
 ) -> El {
   let p = theme.palette;
 
-  let (leading, title, inline, detail, trailing, keys) = match entry {
+  let (leading, title, inline, detail, trailing, keys) = match *entry {
     Entry::Action(action) => (
       Some(icon(action.spec().glyph, 16.0).color(p.ink_secondary)),
       action.name(s),
@@ -113,6 +114,44 @@ fn item(
       None,
       vec!["Enter".to_owned()],
     ),
+    Entry::Message(Mention {
+      at,
+      author,
+      ref snippet,
+      thread,
+      ..
+    }) => {
+      let label = format!("{}: ", author.name());
+
+      let spans = snippet
+        .matches
+        .iter()
+        .map(|range| {
+          Span::new(label.len() + range.start, label.len() + range.end)
+            .weight(600.0)
+        })
+        .collect::<Vec<Span>>();
+
+      (
+        None,
+        line::flatten(&s.model.threads()[&thread].title),
+        None,
+        Some(
+          rich(format!("{label}{}", snippet.text), spans)
+            .font(typography::CAPTION)
+            .color(p.ink_secondary)
+            .truncate_fade()
+            .shrink()
+            .min_w(0.0),
+        ),
+        Some(
+          text(Elapsed::between(at, unix_ms()).ago())
+            .font(typography::CAPTION)
+            .color(p.ink_tertiary),
+        ),
+        Vec::new(),
+      )
+    }
     Entry::Project(id) if palette.page == Some(Page::Projects) => {
       let project = &s.model.projects()[&id];
 
@@ -255,13 +294,14 @@ fn item(
 
   let keys = keys.iter().map(String::as_str).collect::<Vec<&str>>();
 
-  let chevron = match entry {
+  let chevron = match *entry {
     Entry::Action(Action::Page(_)) => {
       Some(icon(&glyph::CHEVRON, 14.0).color(p.ink_tertiary))
     }
     Entry::Action(_)
     | Entry::Appearance(_)
     | Entry::Create
+    | Entry::Message(_)
     | Entry::Project(_)
     | Entry::Scope(_)
     | Entry::Scratch
@@ -270,11 +310,13 @@ fn item(
     | Entry::Thread(..) => None,
   };
 
+  let entry = entry.clone();
+
   selectable::selectable(
     row()
       .key(format!("palette-{index}"))
       .w_full()
-      .h(row_height(palette.page, entry))
+      .h(row_height(palette.page, &entry))
       .px(space::SPACE_2)
       .gap(space::SPACE_2_5)
       .center_y()
@@ -319,7 +361,7 @@ fn item(
   .children(trailing)
   .children((!keys.is_empty()).then(|| keycap::keycap(theme, &keys)))
   .children(chevron)
-  .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry, tx))
+  .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry.clone(), tx))
 }
 
 pub(crate) fn palette(
@@ -361,9 +403,9 @@ pub(crate) fn palette(
     let mut count = 0;
 
     for entry in entries.iter().skip(start).take(VISIBLE) {
-      let heading = group(palette.page, *entry);
+      let heading = group(palette.page, entry);
 
-      let need = row_height(palette.page, *entry)
+      let need = row_height(palette.page, entry)
         + if previous == Some(heading) {
           0.0
         } else {
@@ -405,14 +447,17 @@ pub(crate) fn palette(
     .w_full()
     .on_edit_opt(|s: &mut State| {
       s.palette.as_mut().map(|palette| &mut palette.query)
-    });
+    })
+    .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
+      s.search_messages();
+    }));
 
   let mut list = col().w_full().px(space::SPACE_2).pb(space::SPACE_2);
 
   let mut previous = None;
 
   for (index, entry) in entries.iter().enumerate().skip(start).take(count) {
-    let heading = group(palette.page, *entry);
+    let heading = group(palette.page, entry);
 
     if previous != Some(heading) {
       list = list.child(
@@ -427,7 +472,7 @@ pub(crate) fn palette(
       previous = Some(heading);
     }
 
-    list = list.child(item(s, theme, palette, *entry, index, index == choice));
+    list = list.child(item(s, theme, palette, entry, index, index == choice));
   }
 
   let empty = missing.then(|| {

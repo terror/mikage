@@ -4719,15 +4719,15 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::question`
 - `crates/mikage-orchestration/src/orchestrator.rs::send_declines_approvals`
 
-**`app.palette`** Search commands, projects and threads.
+**`app.palette`** Search commands, projects, threads and messages.
 
 Behaviour:
 
 - ⌘K (or `search` in the sidebar title bar) opens `palette` with `palette-input` (`Search commands,
   projects, and threads...`), grouped under `palette-group-Actions`,
-  `palette-group-Settings` (only while searching), `palette-group-Projects` and
-  `palette-group-Threads`; rows are `palette-N` and `palette-footer` shows key
-  hints. Threads that need you sort first.
+  `palette-group-Settings` (only while searching), `palette-group-Projects`,
+  `palette-group-Threads` and `palette-group-In messages`; rows are `palette-N`
+  and `palette-footer` shows key hints. Threads that need you sort first.
 - `palette` sits 576 wide with its top at 25% of the window (no lower than 90%
   of the window less 420, no higher than 10%) and is at most 420 tall; rows
   that do not fit scroll with the choice.
@@ -4754,20 +4754,39 @@ Behaviour:
   `palette-back` return to the actions; ⌥⇧⌘A opens the appearance page directly.
 - Settings rows (`Editor` in General, `Color scheme` in Appearance), found by
   their name, their pane or `Settings`, open the settings dialog at that pane.
-- A query that matches nothing reads `Nothing called "QUERY".`; when a project
-  is selected it also offers `New thread "QUERY"`, which opens the project's
-  hero with QUERY in the composer, above any draft already there.
+- From 3 characters, `In messages` lists threads whose prompts or answers
+  contain the query, matched as one phrase the way `app.find` matches. Settled
+  threads are included; archived threads, thoughts and tool output are not. A
+  thread already listed by its title or project is skipped, and a fork lists
+  only its own messages. There is one row per thread and at most 10, with your
+  messages before agents' and then the newest first. A row shows the thread's
+  title, `You:` or `Agent:` with the text around the first match, every match
+  in semibold, and the message's age. A scheduled task's prompt counts as
+  yours, a prompt from another thread as an agent's. Messages that arrive after
+  the first search are found once the palette is reopened.
+- Choosing a message selects its thread and opens `find` with the query, at the
+  first match in that message (`app.find`).
+- When no command, setting, project or thread matches and a project is
+  selected, the palette offers `New thread "QUERY"`, above any messages. It
+  opens the project's hero with QUERY in the composer, above any draft already
+  there. When no message matches either, it reads `Nothing called "QUERY".`
 - Up, Down and Enter choose; Escape, ⌘K or `palette-scrim` close it.
 
-Verify: `--scene palette`, `--scene palette-projects`; UI script: ⌘K, type,
-Enter; ⌘K, type `copy other`, Enter.
+Verify: `--scene palette`, `--scene palette-messages`, `--scene
+palette-projects`; UI script: ⌘K, type, Enter; ⌘K, type `copy other`, Enter;
+⌘K, type a word from an answer, Down to its row, Enter.
 
 Coverage:
 
 - `tests/ui.rs::palette`
 - `crates/mikage-ui/src/view.rs::palette` (`New thread "QUERY"` keeps the
   draft)
+- `crates/mikage-ui/src/view.rs::palette_messages`
 - `crates/mikage-ui/src/view.rs::palette_pages`
+- `crates/mikage-ui/src/passage.rs::plain` (the quick check never hides a
+  match)
+- `crates/mikage-ui/src/passages.rs::search` (order, one row per thread)
+- `crates/mikage-ui/src/snippet.rs::new`
 - `crates/mikage-ui/src/action.rs::available`
 - `crates/mikage-ui/src/action.rs::clip`
 - `crates/mikage-ui/src/action.rs::name`

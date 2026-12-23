@@ -19,6 +19,13 @@ pub(crate) fn answer(
     .w_full()
 }
 
+fn answered_at(s: &State, run: RunId) -> Option<i64> {
+  s.timings
+    .get(&run)
+    .and_then(|timing| timing.ended)
+    .or_else(|| run.unix_ms())
+}
+
 fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   let p = theme.palette;
 
@@ -33,10 +40,9 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
     .on_press(move |s: &mut State| s.edit(run))
   });
 
-  let body =
-    markdown(s, theme, format!("run-{run}/prompt"), prompt, p.ink, now)
-      .build(theme.kit)
-      .w_full();
+  let body = markdown(s, theme, prompt_key(run), prompt, p.ink, now)
+    .build(theme.kit)
+    .w_full();
 
   let more = format!("run-{run}/more");
 
@@ -340,7 +346,7 @@ fn flow(
       let answer = answer(
         s,
         theme,
-        format!("run-{id}/message-{index}"),
+        message_key(id, index),
         text,
         streaming == Some(index),
         now,
@@ -689,14 +695,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
           s,
           theme,
           id,
-          answer(
-            s,
-            theme,
-            format!("run-{id}/message-{index}"),
-            text,
-            false,
-            now,
-          ),
+          answer(s, theme, message_key(id, *index), text, false, now),
           text,
           now,
         ),
@@ -854,6 +853,20 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .child(body)
 }
 
+fn prompter(s: &State, run: &Run) -> Option<Author> {
+  match run.origin {
+    Origin::Agent { .. } => Some(Author::Agent),
+    Origin::Automation { .. } | Origin::User => Some(Author::You),
+    Origin::Harness => None,
+    Origin::Task { task } => s
+      .model
+      .tasks()
+      .get(&task)
+      .is_none_or(|task| task.parent != run.thread)
+      .then_some(Author::Agent),
+  }
+}
+
 fn runs(s: &State, thread: ThreadId) -> Vec<(RunId, &Run)> {
   s.model
     .conversation(thread)
@@ -956,11 +969,7 @@ fn meta(
   text: Option<&str>,
   now: i64,
 ) -> El {
-  let at = s
-    .timings
-    .get(&id)
-    .and_then(|timing| timing.ended)
-    .or_else(|| id.unix_ms());
+  let at = answered_at(s, id);
 
   let forkable = s
     .model
@@ -1018,6 +1027,14 @@ fn meta(
     .children(at.map(|at| stamp(theme, at, now)))
 }
 
+fn message_key(run: RunId, index: usize) -> String {
+  format!("run-{run}/message-{index}")
+}
+
+fn prompt_key(run: RunId) -> String {
+  format!("run-{run}/prompt")
+}
+
 fn reply(
   s: &State,
   theme: &Theme,
@@ -1032,6 +1049,46 @@ fn reply(
     .hover_group()
     .child(answer)
     .child(meta(s, theme, id, Some(text), now))
+}
+
+pub(crate) fn said(s: &State) -> Vec<Said<'_>> {
+  let mut said = Vec::new();
+
+  for (thread, _) in s.model.threads().iter().filter(|(_, t)| !t.archived) {
+    let thread = *thread;
+
+    for (id, run) in runs(s, thread) {
+      if run.thread != thread {
+        continue;
+      }
+
+      if let Some(author) = prompter(s, run) {
+        said.push(Said {
+          at: id.unix_ms().unwrap_or_default(),
+          author,
+          site: prompt_key(id),
+          text: &run.prompt,
+          thread,
+        });
+      }
+
+      let at = answered_at(s, id).unwrap_or_default();
+
+      for (index, item) in Layout::new(s, id, run).items.iter().enumerate() {
+        if let Item::Message { text } = item {
+          said.push(Said {
+            at,
+            author: Author::Agent,
+            site: message_key(id, index),
+            text,
+            thread,
+          });
+        }
+      }
+    }
+  }
+
+  said
 }
 
 fn stamp(theme: &Theme, at: i64, now: i64) -> El {
@@ -1065,7 +1122,7 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
     } else if run.origin != Origin::Harness {
       sites.push(Site {
         window: clip(&run.prompt).map(|end| (0..end, format!("run-{id}/more"))),
-        ..Site::markdown(format!("run-{id}/prompt"), &run.prompt, Vec::new())
+        ..Site::markdown(prompt_key(id), &run.prompt, Vec::new())
       });
     }
 
@@ -1085,7 +1142,7 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
     ) {
       match part {
         Part::Message { index, text } => sites.push(Site::markdown(
-          format!("run-{id}/message-{index}"),
+          message_key(id, index),
           text,
           opens.clone(),
         )),
@@ -1111,11 +1168,7 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
       && let Some(index) = layout.last
       && let Some(Item::Message { text }) = layout.items.get(index)
     {
-      sites.push(Site::markdown(
-        format!("run-{id}/message-{index}"),
-        text,
-        Vec::new(),
-      ));
+      sites.push(Site::markdown(message_key(id, index), text, Vec::new()));
     }
   }
 

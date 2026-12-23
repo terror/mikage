@@ -181,6 +181,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("multiline", |s| detached(s, multiline)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
+  ("palette-messages", |s| detached(s, palette_messages)),
   ("palette-projects", |s| detached(s, palette_projects)),
   ("paused", |s| detached(s, paused)),
   ("permissions", |s| detached(s, permissions)),
@@ -995,6 +996,17 @@ pub(crate) fn inbox(s: &mut State) {
 pub(crate) fn palette(s: &mut State) {
   demo(s);
   s.palette = Some(CommandPalette::default());
+}
+
+pub(crate) fn palette_messages(s: &mut State) {
+  demo(s);
+
+  s.palette = Some(CommandPalette {
+    query: TextEdit::new("the"),
+    ..CommandPalette::default()
+  });
+
+  s.search_messages();
 }
 
 pub(crate) fn palette_projects(s: &mut State) {
@@ -3210,7 +3222,7 @@ fn thread_on(
   (thread, session)
 }
 
-fn titled(s: &State, title: &str) -> ThreadId {
+pub(crate) fn titled(s: &State, title: &str) -> ThreadId {
   s.model
     .threads()
     .iter()

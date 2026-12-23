@@ -7,7 +7,7 @@ else.
 
 | Do this | Press |
 | --- | --- |
-| Search commands, projects and threads | <kbd>⌘</kbd> <kbd>K</kbd> |
+| Search commands, projects, threads and messages | <kbd>⌘</kbd> <kbd>K</kbd> |
 | Go to what needs you | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> |
 | Open the inbox | <kbd>⌘</kbd> <kbd>0</kbd> |
 | Open one of the first nine threads | <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
