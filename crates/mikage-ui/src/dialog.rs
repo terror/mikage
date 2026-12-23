@@ -60,9 +60,6 @@ impl Dialog {
             .get(thread)
             .is_some_and(|thread| thread.branch.as_ref() == Some(branch))
       }
-      Self::Confirm(Confirm::DeleteThread(thread)) => {
-        s.model.threads().contains_key(thread)
-      }
       Self::Confirm(Confirm::DeleteThreads(threads)) => threads
         .iter()
         .any(|thread| s.model.threads().contains_key(thread)),

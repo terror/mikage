@@ -120,7 +120,7 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
         28.0,
         "Unarchive",
       )
-      .on_press(move |s: &mut State| s.archive(id)),
+      .on_press(move |s: &mut State| s.triage(Bulk::Unarchive, &[id])),
     )
     .child(
       icon_button::icon_button(
@@ -130,9 +130,7 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
         28.0,
         "Delete",
       )
-      .on_press(move |s: &mut State| {
-        s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(id)));
-      }),
+      .on_press(move |s: &mut State| s.triage(Bulk::Delete, &[id])),
     )
 }
 
@@ -236,11 +234,58 @@ fn entry(
     .min_w(0.0)
 }
 
-pub(crate) fn pick(s: &mut State, id: ThreadId, picked: &str, tx: &mut Tx) {
-  if picked == CUSTOM {
-    s.snooze_custom(vec![id], tx);
-  } else if let Some(until) = snooze(picked) {
-    s.snooze(id, Some(until));
+pub(crate) fn offer(
+  menu: PopupMenu,
+  keymap: Option<&Keymap>,
+  (bulk, targets): &(Bulk, Vec<ThreadId>),
+  title: &str,
+) -> PopupMenu {
+  let item = match keymap {
+    Some(keymap) => keymap.item(bulk.action(), bulk.id(), title),
+    None => PopupItem::new(bulk.id(), title),
+  };
+
+  if bulk.disposal() {
+    menu.item(
+      item
+        .destructive(*bulk == Bulk::Delete)
+        .enabled(!targets.is_empty()),
+    )
+  } else if targets.is_empty() {
+    menu
+  } else if *bulk == Bulk::Snooze {
+    menu.submenu(title, snooze_menu(unix_ms()))
+  } else {
+    menu.item(item)
+  }
+}
+
+pub(crate) fn pick(
+  s: &mut State,
+  threads: &[ThreadId],
+  picked: &str,
+  tx: &mut Tx,
+) {
+  match Bulk::named(picked) {
+    Some(
+      bulk @ (Bulk::Archive
+      | Bulk::Delete
+      | Bulk::Pin
+      | Bulk::Settle
+      | Bulk::Unarchive
+      | Bulk::Unpin
+      | Bulk::Unsettle
+      | Bulk::Wake),
+    ) => s.triage(bulk, threads),
+    Some(Bulk::Snooze) | None => {
+      let threads = Bulk::Snooze.targets(s, threads, None);
+
+      if picked == CUSTOM {
+        s.snooze_custom(threads, tx);
+      } else if let Some(until) = snooze(picked) {
+        s.bulk(Bulk::Snooze, &threads, Some(until));
+      }
+    }
   }
 }
 

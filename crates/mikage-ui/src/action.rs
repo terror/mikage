@@ -116,7 +116,15 @@ impl Action {
   ) -> Option<()> {
     match self {
       Self::ActualSize => s.preferences.text_size = TextSize::default(),
-      Self::ArchiveThread => s.archive(thread?),
+      Self::ArchiveThread
+      | Self::DeleteThread
+      | Self::PinThread
+      | Self::SettleThread
+      | Self::WakeThread => {
+        let thread = thread?;
+
+        s.triage(Bulk::of(self, s, thread)?, &[thread]);
+      }
       Self::CancelSetup => {
         s.run(Command::CancelWorktree { thread: thread? });
       }
@@ -129,9 +137,6 @@ impl Action {
       | Self::CopyPath
       | Self::CopyThread
       | Self::CopyThreadId => tx.copy(self.clip(thread, s)?),
-      Self::DeleteThread => {
-        s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(thread?)));
-      }
       Self::FindInThread => {
         let searched = if let Some(drawer) = s.drawer()
           && tx.focus_within(terminals::KEY)
@@ -176,7 +181,6 @@ impl Action {
       }
       Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
       Self::Page(page) => s.open_palette(Some(page), tx),
-      Self::PinThread => s.pin(thread?),
       Self::PreviousThread => {
         s.select(Selection::Thread(s.adjacent(false)?));
       }
@@ -198,15 +202,6 @@ impl Action {
       }
       Self::Retry => s.retry(s.failed()?),
       Self::Review => return s.attend().then_some(()),
-      Self::SettleThread => {
-        let thread = thread?;
-
-        if s.model.threads().get(&thread)?.is_open() {
-          s.close(thread);
-        } else {
-          s.reopen(thread);
-        }
-      }
       Self::ToggleDetails => s.toggle_details(),
       Self::ToggleGrouping => {
         s.preferences.grouping = s.preferences.grouping.toggle();
@@ -218,7 +213,6 @@ impl Action {
           tx.focus_when_shown(format!("terminal-{id}"), false);
         }
       }
-      Self::WakeThread => s.snooze(thread?, None),
       Self::ZoomIn => {
         s.preferences.text_size = s.preferences.text_size.step(true)?;
       }
@@ -426,12 +420,11 @@ impl Action {
   }
 
   pub(crate) fn name(self, s: &State) -> String {
-    let thread = s.thread().and_then(|thread| s.model.threads().get(&thread));
-
     let name = match self {
-      Self::ArchiveThread if thread.is_some_and(|thread| thread.archived) => {
-        Some("Unarchive thread".into())
-      }
+      Self::ArchiveThread | Self::PinThread | Self::SettleThread => s
+        .thread()
+        .and_then(|thread| Bulk::of(self, s, thread))
+        .map(|bulk| bulk.title(Place::Header)),
       Self::NewThread => s
         .project()
         .and_then(|project| s.model.projects().get(&project))
@@ -439,15 +432,9 @@ impl Action {
       Self::OpenEditor => s
         .editor()
         .map(|editor| format!("Open in {}", editor.name())),
-      Self::PinThread if thread.is_some_and(Thread::pinned) => {
-        Some("Unpin thread".into())
-      }
       Self::RemoveProject => Self::removal(s)
         .and_then(|project| s.model.projects().get(&project))
         .map(|project| format!("Remove project {}", project.name)),
-      Self::SettleThread if thread.is_some_and(|thread| !thread.is_open()) => {
-        Some("Un-settle thread".into())
-      }
       Self::ToggleGrouping => Some(match s.preferences.grouping {
         Grouping::Flat => "Group sidebar threads by project".into(),
         Grouping::Project => "Ungroup sidebar threads".into(),

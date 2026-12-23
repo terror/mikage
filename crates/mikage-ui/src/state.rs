@@ -333,26 +333,6 @@ impl State {
       .map(|(id, _)| id)
   }
 
-  pub(crate) fn archive(&mut self, thread: ThreadId) {
-    let Some(archived) = self
-      .model
-      .threads()
-      .get(&thread)
-      .map(|thread| thread.archived)
-    else {
-      return;
-    };
-
-    if self.run(Command::ArchiveThread {
-      archived: !archived,
-      thread,
-    }) && !archived
-    {
-      self.undo = Some((Undo::Archived(vec![thread]), unix_ms()));
-      self.leave(&[thread]);
-    }
-  }
-
   fn asker(&self, approval: ApprovalId) -> DraftKey {
     self
       .model
@@ -625,29 +605,31 @@ impl State {
     threads: &[ThreadId],
     until: Option<Timestamp>,
   ) {
-    let threads = bulk.targets(self, threads);
+    let targets = bulk.targets(self, threads, until);
 
-    let commands = threads
+    let commands = targets
       .iter()
       .map(|thread| bulk.command(*thread, until))
       .collect::<Vec<Command>>();
 
-    if threads.is_empty()
+    if targets.is_empty()
       || !commands.iter().all(|command| self.run(command.clone()))
     {
       return;
     }
 
-    if let Some(undo) = bulk.undo(self, &threads) {
+    if let Some(undo) = bulk.undo(self, &targets) {
       self.undo = Some((undo, unix_ms()));
     }
 
     self.outcome = Some(Outcome::new(bulk, commands));
 
-    self.batch.clear();
+    if threads.iter().any(|thread| self.batch.contains(*thread)) {
+      self.batch.clear();
+    }
 
     if bulk.leaves() {
-      self.leave(&threads);
+      self.leave(&targets);
     }
   }
 
@@ -782,7 +764,7 @@ impl State {
       Entry::Setting(pane) => self.modal = Some(Modal::Settings(pane)),
       Entry::Snooze(until) => {
         if let Some(thread) = self.thread() {
-          self.snooze(thread, Some(until));
+          self.bulk(Bulk::Snooze, &[thread], Some(until));
         }
       }
       Entry::Source(source) => source.open(self, tx),
@@ -885,12 +867,6 @@ impl State {
       .is_some_and(|thread| !self.model.conversation(thread).is_empty());
 
     started && self.answering().is_none() && self.editing().is_none()
-  }
-
-  pub(crate) fn close(&mut self, thread: ThreadId) {
-    if self.run(Command::CloseThread { thread }) {
-      self.leave(&[thread]);
-    }
   }
 
   pub(crate) fn close_find(&mut self, tx: &mut Tx) {
@@ -1255,9 +1231,6 @@ impl State {
         publish,
         thread,
       } => self.send_commit(Some(branch), None, None, publish, thread),
-      Confirm::DeleteThread(thread) => {
-        self.bulk(Bulk::Delete, &[thread], None);
-      }
       Confirm::DeleteThreads(threads) => {
         self.bulk(Bulk::Delete, &threads, None);
       }
@@ -3454,21 +3427,6 @@ impl State {
     }
   }
 
-  pub(crate) fn pin(&mut self, thread: ThreadId) {
-    let Some(pinned) = self.model.threads().get(&thread).map(Thread::pinned)
-    else {
-      return;
-    };
-
-    if self.run(Command::PinThread {
-      pinned: !pinned,
-      thread,
-    }) && pinned
-    {
-      self.undo = Some((Undo::Unpinned(vec![thread]), unix_ms()));
-    }
-  }
-
   fn place_prompt(&mut self, prompt: LinkedPrompt) {
     let draft = self.composed_mut();
 
@@ -4532,10 +4490,6 @@ impl State {
       .as_ref()
       .filter(|rename| rename.thread == thread && rename.place == place)
       .map(|rename| &rename.title)
-  }
-
-  pub(crate) fn reopen(&mut self, thread: ThreadId) {
-    self.run(Command::ReopenThread { thread });
   }
 
   pub(crate) fn replace_draft(&mut self) {
@@ -5694,17 +5648,6 @@ impl State {
     self.run(Command::SignIn { harness, method });
   }
 
-  pub(crate) fn snooze(&mut self, thread: ThreadId, until: Option<Timestamp>) {
-    let Some(previous) = self.model.threads().get(&thread).map(Thread::snoozed)
-    else {
-      return;
-    };
-
-    if self.run(Command::SnoozeThread { thread, until }) && until.is_some() {
-      self.undo = Some((Undo::Snoozed(vec![(thread, previous)]), unix_ms()));
-    }
-  }
-
   pub(crate) fn snooze_custom(&mut self, threads: Vec<ThreadId>, tx: &mut Tx) {
     self.dialog = Some(Dialog::Snooze(SnoozeForm::new(
       threads,
@@ -5729,10 +5672,7 @@ impl State {
 
     self.dialog = None;
 
-    match threads.as_slice() {
-      [thread] => self.snooze(*thread, Some(until)),
-      threads => self.bulk(Bulk::Snooze, threads, Some(until)),
-    }
+    self.bulk(Bulk::Snooze, &threads, Some(until));
   }
 
   pub(crate) fn source(&self, thread: ThreadId) -> Source {
@@ -6418,6 +6358,19 @@ impl State {
     self.show(selection);
 
     true
+  }
+
+  pub(crate) fn triage(&mut self, bulk: Bulk, threads: &[ThreadId]) {
+    if bulk != Bulk::Delete {
+      self.bulk(bulk, threads, None);
+      return;
+    }
+
+    let targets = bulk.targets(self, threads, None);
+
+    if !targets.is_empty() {
+      self.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(targets)));
+    }
   }
 
   pub(crate) fn turn_of(&self, url: &str) -> Option<(RunId, String)> {
@@ -7964,7 +7917,7 @@ pub(crate) mod tests {
 
     state.select(Selection::Thread(first));
 
-    state.archive(first);
+    state.triage(Bulk::Archive, &[first]);
 
     assert_eq!(state.selection, Selection::Thread(second));
 
@@ -7974,7 +7927,7 @@ pub(crate) mod tests {
 
     assert!(!state.undo(at));
 
-    state.snooze(first, Some(Timestamp::from(1)));
+    state.bulk(Bulk::Snooze, &[first], Some(Timestamp::from(1)));
 
     let (_, at) = state.undo.clone().unwrap();
 
@@ -8030,7 +7983,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("foo");
 
-    state.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(second)));
+    state.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(vec![second])));
 
     state.drawers.insert(second, Drawer::default());
 
@@ -8110,6 +8063,10 @@ pub(crate) mod tests {
 
     assert_eq!(state.picked(), [second, third]);
 
+    state.triage(Bulk::Pin, &[first]);
+
+    assert_eq!(state.picked(), [second, third]);
+
     state.bulk(Bulk::Archive, &[first, second, third], None);
 
     assert_eq!(state.selection, Selection::Project(project));
@@ -8157,11 +8114,14 @@ pub(crate) mod tests {
     assert_eq!(state.picked(), [first, third]);
 
     recording.requests(
-      [first, second, third]
-        .map(archive)
-        .into_iter()
-        .chain([second, third].map(|thread| Command::CloseThread { thread }))
-        .map(Request::Command),
+      [Command::PinThread {
+        pinned: true,
+        thread: first,
+      }]
+      .into_iter()
+      .chain([first, second, third].map(archive))
+      .chain([second, third].map(|thread| Command::CloseThread { thread }))
+      .map(Request::Command),
     );
   }
 
@@ -9361,7 +9321,7 @@ pub(crate) mod tests {
 
     let (thread, _) = *state.recent(Shelf::Active).last().unwrap();
 
-    state.pin(thread);
+    state.triage(Bulk::Pin, &[thread]);
 
     state
       .model
@@ -9370,7 +9330,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.recent(Shelf::Active)[0].0, thread);
 
-    state.pin(thread);
+    state.triage(Bulk::Unpin, &[thread]);
 
     recording.requests([
       Request::Command(Command::PinThread {

@@ -5,22 +5,9 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     return PopupMenu::new();
   };
 
-  let (pin, rename) = match (place, thread.pinned()) {
-    (Place::Header, false) => ("Pin thread", "Rename thread"),
-    (Place::Header, true) => ("Unpin thread", "Rename thread"),
-    (Place::Sidebar, false) => ("Pin", "Rename…"),
-    (Place::Sidebar, true) => ("Unpin", "Rename…"),
-  };
-
-  let (snooze, wake, archive, delete) = match (place, thread.archived) {
-    (Place::Header, false) => {
-      ("Snooze thread", "Wake thread", "Archive thread", "Delete")
-    }
-    (Place::Header, true) => {
-      ("Snooze thread", "Wake thread", "Unarchive thread", "Delete")
-    }
-    (Place::Sidebar, false) => ("Snooze", "Wake", "Archive", "Delete…"),
-    (Place::Sidebar, true) => ("Snooze", "Wake", "Unarchive", "Delete…"),
+  let rename = match place {
+    Place::Header => "Rename thread",
+    Place::Sidebar => "Rename…",
   };
 
   let available = |action: Action| action.available(Some(id), s);
@@ -43,28 +30,17 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     );
   }
 
-  let settle = match (place, thread.is_open()) {
-    (Place::Header, false) => ("unsettle", "Un-settle thread"),
-    (Place::Header, true) => ("settle", "Settle thread"),
-    (Place::Sidebar, false) => ("unsettle", "Un-settle"),
-    (Place::Sidebar, true) => ("settle", "Settle"),
+  let offer = |menu: PopupMenu, offer: &(Bulk, Vec<ThreadId>)| {
+    triage::offer(menu, Some(&s.keymap), offer, &offer.0.title(place))
   };
 
-  if available(Action::PinThread) {
-    first.push(s.keymap.item(Action::PinThread, "pin", pin));
-  }
+  let (disposal, triage) = Bulk::offers(s, &[id])
+    .into_iter()
+    .partition::<Vec<_>, _>(|(bulk, _)| bulk.disposal());
 
   let menu = first.into_iter().fold(PopupMenu::new(), PopupMenu::item);
 
-  let menu = if available(Action::Page(Page::Snooze)) {
-    menu.submenu(snooze, triage::snooze_menu(unix_ms()))
-  } else if available(Action::WakeThread) {
-    menu.item(PopupItem::new("wake", wake))
-  } else {
-    menu
-  };
-
-  let menu = menu.item(s.keymap.item(Action::SettleThread, settle.0, settle.1));
+  let menu = triage.iter().fold(menu, offer);
 
   let unread = |menu: PopupMenu, at: Place| {
     if place == at && available(Action::MarkUnread) {
@@ -84,20 +60,13 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     copy
   };
 
-  unread(menu.item(PopupItem::new("rename", rename)), Place::Header)
+  let menu = unread(menu.item(PopupItem::new("rename", rename)), Place::Header)
     .separator()
     .item(PopupItem::new("link", "Copy link"))
     .submenu("Copy other", copy.item(PopupItem::new("path", "Path")))
-    .separator()
-    .item(
-      PopupItem::new("archive", archive)
-        .enabled(available(Action::ArchiveThread)),
-    )
-    .item(
-      PopupItem::new("delete", delete)
-        .destructive(true)
-        .enabled(available(Action::DeleteThread)),
-    )
+    .separator();
+
+  disposal.iter().fold(menu, offer)
 }
 
 pub(crate) fn open(
@@ -143,20 +112,12 @@ pub(crate) fn pick(
     "path" => {
       Action::CopyPath.perform(Some(id), s, tx);
     }
-    "archive" => s.archive(id),
-    "delete" => {
-      s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(id)));
-    }
-    "pin" => s.pin(id),
     "rename" => s.rename(id, place, tx),
-    "settle" => s.close(id),
     "thread-id" => {
       Action::CopyThreadId.perform(Some(id), s, tx);
     }
     "unread" => s.mark_unread(id),
-    "unsettle" => s.reopen(id),
-    "wake" => s.snooze(id, None),
-    picked => triage::pick(s, id, picked, tx),
+    picked => triage::pick(s, &[id], picked, tx),
   }
 }
 

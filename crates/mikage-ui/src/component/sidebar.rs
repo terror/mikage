@@ -227,7 +227,7 @@ fn compact_row(
             .group_opacity(0.0, 1.0)
             .pin(Some(2.0), Some(2.0), None, None),
         )
-        .on_press(move |s: &mut State| s.pin(id))
+        .on_press(move |s: &mut State| s.triage(Bulk::Unpin, &[id]))
     } else {
       slot.child(badge)
     }
@@ -729,7 +729,7 @@ fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
       (&glyph::SUN, 12.0),
       "Wake thread now",
     )
-    .on_press(move |s: &mut State| s.snooze(id, None))
+    .on_press(move |s: &mut State| s.triage(Bulk::Wake, &[id]))
   } else {
     action(
       theme,
@@ -743,7 +743,7 @@ fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
         &anchor,
         move |s: &mut State, picked, tx| {
           if let Some(picked) = picked {
-            triage::pick(s, id, picked, tx);
+            triage::pick(s, &[id], picked, tx);
           }
         },
       );
@@ -763,7 +763,7 @@ fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
     .child(snooze)
     .child(
       action(theme, format!("settle-{id}"), (&glyph::CHECK, 14.0), settle)
-        .on_press(move |s: &mut State| s.close(id)),
+        .on_press(move |s: &mut State| s.triage(Bulk::Settle, &[id])),
     )
 }
 
@@ -1170,7 +1170,7 @@ pub(crate) fn thread_row(
           .group_opacity(0.0, 1.0)
           .pin(Some(0.0), Some(0.0), None, None),
       )
-      .on_press(move |s: &mut State| s.pin(id))
+      .on_press(move |s: &mut State| s.triage(Bulk::Unpin, &[id]))
   });
 
   let title = if let Some(title) = s.renaming(id, Place::Sidebar) {
@@ -1271,7 +1271,7 @@ fn unsettle(theme: &Theme, id: ThreadId) -> El {
     "Un-settle thread",
   )
   .group_opacity(0.0, 1.0)
-  .on_press(move |s: &mut State| s.reopen(id))
+  .on_press(move |s: &mut State| s.triage(Bulk::Unsettle, &[id]))
 }
 
 fn update(s: &State, theme: &Theme) -> Option<El> {

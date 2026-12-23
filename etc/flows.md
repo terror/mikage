@@ -5371,7 +5371,8 @@ Behaviour:
   open thread keeps only its bold title; no hover card shows
   (`app.sidebar`). The selection (`Batch`) is apart from the open thread:
   selecting opens nothing. Escape, `bulk-clear`, opening a thread or view,
-  and running a bulk action clear it. Only listed rows count: a thread that
+  and an action on a selected thread, in bulk or alone, clear it; an action
+  on a thread outside it does not. Only listed rows count: a thread that
   is deleted, archived, or hidden by a closed shelf, a collapsed project or
   another scope is not acted on, and leaves the selection with the next
   event.
@@ -5395,7 +5396,8 @@ Behaviour:
   `snooze-thread`, `close-thread`, `reopen-thread`, `archive-thread`,
   `delete-thread`) once per thread, in the sidebar's order. Delete first
   opens `delete-dialog` once: `Delete 3 threads?`, `This permanently
-  clears conversation history for these threads.` When the open thread is
+  clears conversation history for these threads.`, or the dialog of
+  `app.sidebar.triage` when only one can be deleted. When the open thread is
   settled, archived or deleted with the others, the app opens the first row
   after it that stays, else the nearest before it (`app.sidebar.settle`).
   Refusals are reported together: `Could not archive 1 of 3 threads:`
@@ -5413,7 +5415,7 @@ Coverage:
   same anchor, a row that is not listed, a range after its last row has gone)
 - `crates/mikage-ui/src/state.rs::bulk` (commands in order, the next thread,
   the undo count, refusals reported together, a deleted thread leaves the
-  selection)
+  selection, an action on a thread outside the selection keeps it)
 - `crates/mikage-ui/src/view.rs::multi_select` (⌘-click, ⇧-click, Escape,
   ⇧Down and ⇧Up from the ring, the menu, `delete-dialog`)
 
@@ -7103,7 +7105,8 @@ click `run-ID/resume-at-reset`, then `run-ID/cancel-resume`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::limit` (each button; no reset time)
+- `crates/mikage-ui/src/view.rs::limit` (each button; snoozing again from
+  another time; no reset time)
 - `crates/mikage-ui/src/component/status.rs::of_thread`
 - `crates/mikage-ui/src/component/stamp.rs::display`
 

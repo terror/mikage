@@ -267,8 +267,9 @@ mod tests {
     }
 
     TestApp::scene(scene::demo).update(|s, tx| {
-      s.dialog =
-        Some(Dialog::Confirm(Confirm::DeleteThread(s.thread().unwrap())));
+      s.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(vec![
+        s.thread().unwrap(),
+      ])));
 
       assert!(!Action::ToggleSidebar.pick(s, tx));
 

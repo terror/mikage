@@ -43,9 +43,11 @@ fn choices(
           .variant(ButtonVariant::Outline)
           .size(ButtonSize::Sm)
           .build(theme)
-          .on_press(move |s: &mut State| s.snooze(thread, Some(at)));
+          .on_press(move |s: &mut State| {
+            s.bulk(Bulk::Snooze, &[thread], Some(at));
+          });
 
-      let snoozed = s.model.threads()[&thread].snoozed() == Some(at);
+      let snoozed = Bulk::Snooze.targets(s, &[thread], Some(at)).is_empty();
 
       [choice(
         theme,

@@ -11,7 +11,6 @@ pub(crate) enum Confirm {
     publish: Publish,
     thread: ThreadId,
   },
-  DeleteThread(ThreadId),
   DeleteThreads(Vec<ThreadId>),
   McpServer(McpName),
   Provider {
