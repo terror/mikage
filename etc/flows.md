@@ -226,7 +226,7 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `linked-draft`, `linked-prompt`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
-`about`, `mcp-server-add`, `mcp-server-edit`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
+`about`, `about-command`, `mcp-server-add`, `mcp-server-edit`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `setup`, `setup-failed`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
@@ -6651,6 +6651,17 @@ Behaviour:
   It also shows `update` (`Update`) in the sidebar footer, left of the
   connection dot, which opens Settings at About; the pill gives way to
   `undo-notice` (`app.sidebar.triage`) while that shows.
+- A copy that a package manager installed is updated by it, so About shows
+  the command in place of `Download`: the row reads `Update VERSION
+  available. Run this to install it:` with the command on the next line, and
+  `about-update` is `Copy command`, which copies it and reads `Copied` for a
+  second. The app decides from where its own executable is, with links
+  resolved: under a `Cellar` directory it is Homebrew's (`brew upgrade
+  terror/tap/mikage`); in `.cargo/bin` it is Cargo's (`cargo install --locked
+  --git https://github.com/terror/mikage --tag VERSION mikage
+  mikage-desktop`); anywhere else, the app bundle included, it was downloaded.
+  The app never downloads or replaces itself: a release is signed ad hoc, so
+  nothing could tell a genuine download from another.
 - `update-check` (`Check for updates automatically`), on by default, turns
   the daily request off; `Check for updates` still asks.
 - `settings.json` keeps `update-check` (`daily` or `manual`),
@@ -6663,9 +6674,9 @@ Behaviour:
   `Check for updates` is unavailable. `--scene about` answers the check from
   memory with the next minor version.
 
-Verify: `--scene about`; UI script: tap `about-update`; the row reads `Update
-VERSION available.`; tap `settings-close`, tap `update`; Settings opens at
-About.
+Verify: `--scene about`, `--scene about-command` (a Homebrew copy with an
+update); UI script: tap `about-update`; the row reads `Update VERSION
+available.`; tap `settings-close`, tap `update`; Settings opens at About.
 
 Coverage:
 
@@ -6675,6 +6686,8 @@ Coverage:
 - `crates/mikage-ui/src/github.rs::get` (the request and its answers, against
   a local listener)
 - `crates/mikage-ui/src/version.rs::parse`
+- `crates/mikage-ui/src/install.rs::of` (which copies a package manager owns)
+- `crates/mikage-ui/src/install.rs::command`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/menu_bar.rs::model` (the menu item, disabled without
   a release feed)

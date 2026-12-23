@@ -77,6 +77,7 @@ use {
     hold::Hold,
     hyperlink::Hyperlink,
     ink::Ink,
+    install::Install,
     instance::Instance,
     jump::Jump,
     keymap::Keymap,
@@ -253,7 +254,7 @@ use {
     mem,
     num::{NonZero, NonZeroU32},
     ops::Range,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, LazyLock, Mutex, OnceLock, mpsc},
     thread::{self, ScopedJoinHandle},
@@ -387,6 +388,7 @@ mod hit;
 mod hold;
 mod hyperlink;
 mod ink;
+mod install;
 mod instance;
 mod jump;
 mod keymap;

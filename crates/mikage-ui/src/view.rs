@@ -2734,6 +2734,32 @@ mod tests {
       (&Some(Modal::Settings(Pane::About)), UpdateCheck::Manual),
     );
 
+    let mut app = TestApp::scene(|s| {
+      scene::about_command(s);
+
+      s.preferences.latest_release = Some("1.3.0".parse().unwrap());
+
+      s.version = "1.2.3".parse().unwrap();
+    });
+
+    let clipboard = rune::clipboard::memory();
+
+    app.runtime.use_clipboard(&clipboard);
+
+    app
+      .says(
+        "Update 1.3.0 available. Run this to install it:\nbrew upgrade \
+         terror/tap/mikage",
+      )
+      .says("Copy command")
+      .press("about-update")
+      .says("Copied");
+
+    assert_eq!(
+      clipboard.text().as_deref().map(String::as_str),
+      Some("brew upgrade terror/tap/mikage"),
+    );
+
     TestApp::scene(|s| {
       scene::demo(s);
 

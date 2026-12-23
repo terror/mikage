@@ -41,6 +41,14 @@ Once a day the app asks GitHub whether a newer release exists, and shows
 about you or your work. **Settings → About** has the version you are running,
 a **Check for updates** button, and a switch to turn the daily check off.
 
+**Download** there opens the new release, which you install the same way as the
+first one. If Homebrew installed your copy, About shows the command to run
+instead:
+
+```sh
+brew upgrade terror/tap/mikage
+```
+
 ## Just the command line
 
 ```sh
