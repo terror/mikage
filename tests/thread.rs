@@ -156,6 +156,59 @@ fn concurrent() {
 }
 
 #[test]
+fn limit() {
+  let mut server = Server::new();
+
+  let thread = server.open("foo");
+
+  let reset = "2100-01-01T00:00:00Z";
+
+  let limited = server.send(thread, &format!("limit {reset}"));
+
+  server.wait(limited, &Turn::limited("foo", reset));
+
+  server.lists(&format!("{thread}  limited  foo\n"));
+
+  let resume = |server: &Server, arguments: &[&str]| {
+    server
+      .cli("thread")
+      .arg("resume")
+      .args(arguments)
+      .arg(&thread)
+      .success();
+  };
+
+  resume(&server, &["--at-reset"]);
+
+  server.restart();
+
+  server.shows(
+    thread,
+    "foo",
+    &format!("> limit {reset}\n[limited: foo, resumes {reset}]\n"),
+  );
+
+  resume(&server, &["--cancel"]);
+
+  server.shows(
+    thread,
+    "foo",
+    &format!("> limit {reset}\n[limited: foo, resets {reset}]\n"),
+  );
+
+  resume(&server, &[]);
+
+  let resumed = server.until(|state| {
+    state
+      .last_run(thread)
+      .map(|(run, _)| run)
+      .filter(|run| *run != limited)
+  });
+
+  server.wait(resumed, &Turn::completed("bar"));
+}
+
+#[test]
 fn triage() {
   let server = Server::new();
 

@@ -40,12 +40,25 @@ impl Thread {
 
   #[must_use]
   pub fn paused(&self) -> bool {
-    self.open().is_some_and(|open| open.paused)
+    self.queue() != QueueState::Flowing
   }
 
   #[must_use]
   pub fn pinned(&self) -> bool {
     self.open().is_some_and(|open| open.pinned)
+  }
+
+  #[must_use]
+  pub fn queue(&self) -> QueueState {
+    self.open().map_or_default(|open| open.queue)
+  }
+
+  #[must_use]
+  pub fn resuming(&self) -> Option<Timestamp> {
+    match self.queue() {
+      QueueState::Flowing | QueueState::Paused => None,
+      QueueState::Resuming { at } => Some(at),
+    }
   }
 
   #[must_use]

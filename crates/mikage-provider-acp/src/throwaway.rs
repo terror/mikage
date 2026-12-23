@@ -43,7 +43,8 @@ impl Throwaway<'_> {
           ..
         } => return Ok(reply.trim().into()),
         ProviderEvent::TurnEnded {
-          outcome: TurnOutcome::Failed { message },
+          outcome:
+            TurnOutcome::Failed { message } | TurnOutcome::Limited { message, .. },
           ..
         } => return error::TurnFailed { message }.fail(),
         _ => {}

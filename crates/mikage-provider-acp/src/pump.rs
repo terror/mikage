@@ -35,7 +35,9 @@ impl Pump {
       Ok(answer) => TurnOutcome::Completed {
         stop_reason: answer.stop_reason.normalize(),
       },
-      Err(error) => TurnOutcome::failed(&error),
+      Err(error) => error
+        .limited()
+        .unwrap_or_else(|| TurnOutcome::failed(&error)),
     };
 
     Self::decline(turn.end(outcome));

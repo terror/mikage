@@ -29,23 +29,23 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
-| [Composer](#composer) | 14 | 30 | 34 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 24 | 30 | 23 | 0 | 5 | 82 |
-| [Providers](#providers) | 9 | 44 | 29 | 4 | 1 | 87 |
-| [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
-| [Panels](#panels) | 29 | 46 | 120 | 1 | 1 | 197 |
-| [Settings](#settings) | 3 | 27 | 82 | 8 | 0 | 120 |
+| [Navigation](#navigation) | 16 | 30 | 29 | 1 | 6 | 82 |
+| [Composer](#composer) | 15 | 29 | 34 | 1 | 3 | 82 |
+| [Transcript](#transcript) | 24 | 31 | 22 | 0 | 5 | 82 |
+| [Providers](#providers) | 11 | 49 | 22 | 4 | 1 | 87 |
+| [Git](#git) | 12 | 43 | 144 | 1 | 4 | 204 |
+| [Panels](#panels) | 29 | 47 | 119 | 1 | 1 | 197 |
+| [Settings](#settings) | 4 | 29 | 79 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 115 | 266 | 518 | 26 | 35 | 960 |
+| **Total** | 121 | 279 | 499 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 35 | 85 | 258 | 8 | 10 | 396 |
-| niche | 11 | 8 | 125 | 8 | 22 | 174 |
+| core | 71 | 178 | 129 | 9 | 3 | 390 |
+| common | 38 | 93 | 246 | 9 | 10 | 396 |
+| niche | 12 | 8 | 124 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -74,7 +74,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `done` **Thread row layout** (core). Three lines in the flat list (sidebar.rs): project badge, pin, project name and the relative time or live clock; the title with an ellipsis; then the status glyph, word and harness mark. Grouped lists use one-line rows (see **Boring sidebar**). Hovering swaps the time for the snooze clock (`snooze-ID`, or `wake-ID` on a snoozed row) and `Settle` (`settle-ID`, sidebar.rs), and the selected row is filled; a snoozed row, one line on its shelf, shows a clock and the time left. Not present: terminal count, PR and issue badges, subagent count. Environment does not apply. Measured: 239×78 cards, radius 6, selected fill 11% white; project chip and time at 12px gray, title at 14/500. mikage matches.
 - `missing` **Row hover card** (common). Rows have no hover card or tooltip with title, project, branch and model.
 - `missing` **Customizable row layout** (niche). The row layout is fixed.
-- `partial` **Row status labels** (core). The third line shows `Waiting for you`, `Working` (with a live clock in the time slot), `Failed`, `New answer`, `Stopped`, `Offline`, or `New` before the first session (component/status.rs, sidebar.rs; flows `app.sidebar`). Missing: `Setting up` (the worktree state exists, `WorktreeSetup`), a separate `Input` for questions versus approvals, `Unsent draft` (drafts exist, flows `app.composer.draft`, but the row does not show them), `Woke` and `Done`. Usage-limit and hand-off labels do not apply yet.
+- `partial` **Row status labels** (core). The third line shows `Waiting for you`, `Working` (with a live clock in the time slot), `Failed`, `Limited`, `New answer`, `Stopped`, `Offline`, or `New` before the first session (component/status.rs, sidebar.rs; flows `app.sidebar`). Missing: `Setting up` (the worktree state exists, `WorktreeSetup`), a separate `Input` for questions versus approvals, `Unsent draft` (drafts exist, flows `app.composer.draft`, but the row does not show them), `Woke` and `Done`. Hand-off labels do not apply yet.
 - `missing` **Status pill (header and title)** (common). The thread header shows no status (component/header.rs). Design §9.3 specifies a session chip that is not built.
 - `partial` **Unread state** (common). Unread is tracked: `view-thread` is sent on select (flows `thread.view`, `app.unread`), and the row shows `New answer` with a dot. Missing: the title is not bold when unread (sidebar.rs always uses weight 500, although design §9.2 says `ui-strong` when unread), and there is no "Mark unread" command. `ThreadViewed` only moves forward (flows `thread.view`).
 - `partial` **Row keyboard and mouse** (core). Click selects, double-click renames inline with the empty-title error (flows `app.sidebar.rename`), and secondary click opens the row menu (sidebar.rs). Missing: F2 rename, Enter/Space on a focused row, Up/Down between rows, Left/Right on shelves, Shift+F10 or the ContextMenu key. Design §12 also lists ⌥↑/⌥↓ for previous/next thread, which is not bound. Measured: the rename field has radius 4, 4 padding and a 1px ring, with the text selected; an empty title warns `Thread title cannot be empty`. mikage matches except F2.
@@ -242,7 +242,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `partial` **Speed (fast mode)** (common). An ACP `speed` config option is normalized (crates/mikage-provider-acp/src/normalize.rs) and shows as the picker footer's segmented control (`speed-VALUE`, crates/mikage-ui/src/component/picker.rs). Missing: the "Fast mode on" tooltip on the button.
 - `done` **Provider sub-options** (niche). Every config option outside model, thought_level and mode shows as a `setting-ID` submenu (crates/mikage-ui/src/component/picker.rs, crates/mikage-ui/src/component/picker.rs; flow `app.picker`).
 - `partial` **Remembered defaults** (common). Settings → Threads and the picker's `Set as default` save a default harness and per-harness option defaults in the event log, for all projects or one (`settings.configure`, `app.picker`); hero choices stay for every thread the hero starts while the app runs. Missing: remembering the last choice without an explicit save.
-- `missing` **Usage-limit switch** (niche). Limits are recorded (`run.quota`), but nothing switches to a fallback model or resumes at reset.
+- `missing` **Usage-limit switch** (niche). Limits are recorded (`run.quota`), and a thread can resume at reset (`app.limit`), but nothing switches to a fallback model.
 
 ### Permissions, workspace and host
 
@@ -381,7 +381,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 
 ### Errors, retries and stopping
 
-- `done` **Error rows** (core). A failed run ends in `run-ID/failed`: red cross, "Failed after 0:12", the message in a mono well, Retry ⌘R and Copy error (`transcript.rs`, design §9.8; `app.retry`, `--scene failed`). Always shown. No usage-limit variant (harnesses report it only as message text).
+- `done` **Error rows** (core). A failed run ends in `run-ID/failed`: red cross, "Failed after 0:12", the message in a mono well, Retry ⌘R and Copy error (`transcript.rs`, design §9.8; `app.retry`, `--scene failed`). Always shown. A usage limit ends in `run-ID/limited` instead (`app.limit`, `--scene limited`).
 - `missing` **Provider retries** (common). No retry events in `AgentEvent`; the Pi adapter does not map its auto-retry events and ACP has none.
 - `n/a` **Thread error banner** (niche). Specific to a hosted ChatGPT workspace plan; mikage has no account or plan limits of its own.
 - `partial` **Interrupted run** (core). Escape, the stop button and its "stopping" state stop the run (`app.stop`, `run.cancel`); the run ends with "Run interrupted · Stopped by user" and Retry, which re-sends the prompt and attachments as a new run (`transcript.rs`, `app.retry`), and after a restart running runs fail with "server restarted" and offer Retry (`server.recover`, invariant 5). Missing: an "interrupted" badge in the meta row, and the "You stopped after" fold, which design §9.6 rules out (stopped runs never fold).
@@ -527,8 +527,8 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 - `missing` **Usage access consent** (core). No usage feature.
 - `missing` **Limits view** (core). None.
-- `missing` **Usage-limit recovery** (core). A limit surfaces only as `RunFailed` message text (`run_state.rs`).
-- `missing` **Auto-resume and snooze settings** (common). Snooze presets are fixed (`thread.snooze`); no auto-resume.
+- `partial` **Usage-limit recovery** (core). A Claude Code or Codex run that is refused at a limit ends as `limited` with its reset time, holds the queue and offers `Resume at reset`, `Snooze until reset` and `Try now`, in the app and the CLI (flows `run.limit`, `run.limit-resume`, `app.limit`). Missing: reset credits, and holding a turn that hits the limit midway instead of ending it.
+- `missing` **Auto-resume and snooze settings** (common). Snooze presets are fixed (`thread.snooze`); resuming or snoozing at a reset is asked for per thread (`app.limit`), never automatic.
 - `missing` **Usage providers (hubs and HTTP sources)** (niche). None.
 
 ### Native events to timeline
@@ -539,7 +539,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 ### Per-provider quirks
 
 - `partial` **Codex** (core). Runs as `npx -y @agentclientprotocol/codex-acp` (`harnesses.toml`); its model, reasoning, fast-mode and mode options reach the picker. No plan labels, several provider threads per session, app access approvals, image generation flag, `/feedback` or persistent reasoning.
-- `partial` **Claude** (core). Runs as `claude-agent-acp` with mikage's instructions over the MCP server (`harnesses.toml`, `harness.acp`); effort, fast and ultracode options pass through. No account label, no usage-limit hold, `--chrome` cannot reach `claude`; the environment variable that turns on Claude Code's to-do tools can be set as a variable on the instance card.
+- `partial` **Claude** (core). Runs as `claude-agent-acp` with mikage's instructions over the MCP server (`harnesses.toml`, `harness.acp`); effort, fast and ultracode options pass through. No account label, a usage limit ends the turn instead of holding it (`run.limit`), `--chrome` cannot reach `claude`; the environment variable that turns on Claude Code's to-do tools can be set as a variable on the instance card.
 - `partial` **Antigravity** (common). `agy acp` built in; no managed runtime, usage or audio attachments (audio goes as `resource_link`, `harness.acp`).
 - `partial` **Grok Build** (common). Built in as `cursor` (`cursor-agent acp`); sign-in happens outside the app; no API-key account row, no Full-access sandbox mapping.
 - `partial` **OpenCode** (common). `opencode acp` instead of the HTTP server; build/plan through its mode option. No `.env` read rule or 1.x "Limited support".
@@ -1098,7 +1098,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `partial` **Default permissions** (core). The agent's `mode` option takes a saved default like any other option, per project too (Settings → Threads, `settings.configure`), within the mode ceiling for delegated tasks (`task.delegate`); each thread can switch it (`picker-mode`, `harness.config`) and approvals are answered per request (`approval.request`). The composer's permission chip shows Supervised / Auto-accept edits / Auto / Full access (`app.composer.permissions`). Missing: Settings → Threads still lists the agent's own mode names.
 - `partial` **Default workspace** (core). Every user thread gets its own worktree (`thread.create`); only delegated tasks can share a checkout (`Workspace::Shared`, `crates/mikage-protocol/src/workspace.rs`). Missing: "Current checkout" for user threads and the setting.
 - `missing` **Snooze options** (common). The snooze presets are fixed (snooze_choice.rs); no settings for them.
-- `missing` **Usage limits** (common). Reported limits are recorded and shown (`run.quota`), but there are no settings for them and a run that hits one just fails.
+- `missing` **Usage limits** (common). Reported limits are recorded and shown (`run.quota`), and a thread can resume or sleep until the reset (`app.limit`), but there are no settings for them.
 - `missing` **Auto-settle** (core). Threads settle only by hand (`app.sidebar.settle`, `thread.close`).
 - `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); no generated text.
 - `missing` **Suggest next prompt** (niche). No prompt suggestions.
@@ -1308,7 +1308,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `missing` **Update track (Stable/Nightly)** (common). None.
 - `n/a` **Custom frontend** (niche). The frontend is a native Rune binary, not web code a dev server could replace.
 - `partial` **Startup recovery window** (common). When the spawned server exits the banner shows `mikage server stopped: ` and the last `error:` from `DATA/serve.log`, including the schema-version refusal; other failures name `serve.log` (`app.connect`, backend.rs). Missing: the full server output, Copy details, a releases link and an update check.
-- `partial` **System notifications** (core). While unfocused, approvals post "Needs approval: TITLE", root runs post the answer's first line or "Failed: MESSAGE", clicks select the thread (crates/mikage-ui/src/alert.rs; state.rs; `app.notify`). Missing: a Settings toggle (and per-kind choice), a distinct "Input needed" for questions (they post "Needs approval"), usage-limit alerts, and copy for denied notification permission.
+- `partial` **System notifications** (core). While unfocused, approvals post "Needs approval: TITLE", root runs post the answer's first line or "Failed: MESSAGE" or "Usage limit reached: MESSAGE", clicks select the thread (crates/mikage-ui/src/alert.rs; state.rs; `app.notify`). Missing: a Settings toggle (and per-kind choice), a distinct "Input needed" for questions (they post "Needs approval"), and copy for denied notification permission.
 - `different` **Desktop UI languages** (niche). Out of scope: the copy is one voice in English (etc/design/README.md §3, [roadmap](roadmap.md#out-of-scope)).
 - `n/a` **macOS permissions helper** (niche). Serves screen recording and accessibility for browser and device automation, both deferred or out of scope ([roadmap](roadmap.md#out-of-scope)).
 

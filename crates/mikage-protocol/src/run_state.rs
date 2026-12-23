@@ -4,8 +4,16 @@ use super::*;
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum RunState {
   Cancelled,
-  Completed { stop_reason: StopReason },
-  Failed { message: String },
+  Completed {
+    stop_reason: StopReason,
+  },
+  Failed {
+    message: String,
+  },
+  Limited {
+    message: String,
+    resets: Option<Timestamp>,
+  },
   Queued,
   Running,
 }

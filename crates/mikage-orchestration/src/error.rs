@@ -151,6 +151,16 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` is not at a usage limit"))]
+  NotLimited {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` is not set to resume at a reset"))]
+  NotResuming {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("no changes to commit in `{path}`"))]
   NothingToCommit {
     backtrace: Option<Backtrace>,
@@ -256,6 +266,11 @@ pub enum Error {
   RepositoryTask {
     backtrace: Option<Backtrace>,
     source: tokio::task::JoinError,
+  },
+  #[snafu(display("usage limit of thread `{id}` has no reset time"))]
+  ResetUnknown {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
   },
   #[snafu(display("failed to rewind the files: {message}"))]
   Rewind {

@@ -194,6 +194,7 @@ impl Gate {
       | Command::ReopenThread { .. }
       | Command::Resolve { .. }
       | Command::Resume { .. }
+      | Command::ResumeLimited { .. }
       | Command::Rewind { .. }
       | Command::RunAutomation { .. }
       | Command::Send { .. }

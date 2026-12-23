@@ -28,6 +28,12 @@ fn glyph(theme: &Theme, status: Status, spin: bool) -> El {
       p.danger,
     )),
     Status::Idle => None,
+    Status::Limited => Some(Shape::new().view_box(SLOT, SLOT).stroke_svg(
+      &format!("{}M7 4.25V7L8.75 8.25", circle(7.0, 7.0, 5.0)),
+      1.5,
+      LineCap::Round,
+      p.signal_connecting,
+    )),
     Status::NeedsYou => Some(
       Shape::new()
         .view_box(SLOT, SLOT)

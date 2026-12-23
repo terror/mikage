@@ -29,7 +29,7 @@ static ENVIRONMENT: LazyLock<Environment> = LazyLock::new(|| {
   environment
 });
 
-const TEMPLATES: [(&str, &str); 8] = [
+const TEMPLATES: [(&str, &str); 9] = [
   (
     "automation-instructions.txt",
     include_str!("../templates/automation-instructions.txt"),
@@ -42,6 +42,7 @@ const TEMPLATES: [(&str, &str); 8] = [
     "commit-prompt.txt",
     include_str!("../templates/commit-prompt.txt"),
   ),
+  ("continue.txt", include_str!("../templates/continue.txt")),
   ("handoff.txt", include_str!("../templates/handoff.txt")),
   (
     "instructions.txt",

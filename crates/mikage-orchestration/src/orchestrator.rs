@@ -144,7 +144,8 @@ impl Orchestrator {
       let commit = match run.state {
         RunState::Cancelled
         | RunState::Completed { .. }
-        | RunState::Failed { .. } => {
+        | RunState::Failed { .. }
+        | RunState::Limited { .. } => {
           return error::RunNotRunning { id }.fail();
         }
         RunState::Queued => Commit::new().event(Event::RunCancelled { id }),
@@ -529,6 +530,41 @@ impl Orchestrator {
       .configure(id)
       .await
       .context(error::SessionNotLive { id })
+  }
+
+  fn continued(
+    state: &State,
+    command: CommandId,
+    thread: ThreadId,
+  ) -> Result<Commit> {
+    let current = state.thread(thread)?;
+
+    let harness = current
+      .harness
+      .clone()
+      .context(error::NotLimited { id: thread })?;
+
+    let reopened = Self::reopened(state, command, thread)?;
+
+    let resumed = if current.paused() {
+      Self::resumed(state, command, thread)?
+    } else {
+      Commit::new()
+    };
+
+    let (_, queued) = Self::queued(
+      command,
+      thread,
+      harness,
+      Prompt {
+        attachments: Vec::new(),
+        origin: Origin::User,
+        steer: true,
+        text: Continuation.render(),
+      },
+    );
+
+    Ok(reopened.and(resumed).and(queued))
   }
 
   fn create_automation(
@@ -959,6 +995,10 @@ impl Orchestrator {
         self.resume(command, thread)?;
         Ok(Response::Done)
       }
+      Command::ResumeLimited { thread, when } => {
+        self.resume_limited(command, thread, when)?;
+        Ok(Response::Done)
+      }
       Command::Rewind { files, run } => {
         self.rewind(command, run, files).await?;
         Ok(Response::Done)
@@ -1300,6 +1340,29 @@ impl Orchestrator {
     }
   }
 
+  fn finish(&self, run: RunId, outcome: TurnOutcome) {
+    let limited = matches!(outcome, TurnOutcome::Limited { .. });
+
+    let finished = Self::finished(run, outcome);
+
+    let result = self.log().commit(|state| {
+      let held = if limited {
+        Self::held(state, state.run(run)?.thread)
+      } else {
+        None
+      };
+
+      Ok(Commit::new().event(finished.clone()).events(held))
+    });
+
+    if let Err(error) = result {
+      eprintln!(
+        "error: failed to record {finished:?}: {}",
+        ErrorChain(&error)
+      );
+    }
+  }
+
   fn finish_task(
     state: &State,
     id: TaskId,
@@ -1320,9 +1383,11 @@ impl Orchestrator {
       RunState::Completed { .. } => TaskOutcome::Completed {
         result: Self::answer(run),
       },
-      RunState::Failed { message } => TaskOutcome::Failed {
-        message: message.clone(),
-      },
+      RunState::Failed { message } | RunState::Limited { message, .. } => {
+        TaskOutcome::Failed {
+          message: message.clone(),
+        }
+      }
       RunState::Queued | RunState::Running => return None,
     };
 
@@ -1397,6 +1462,12 @@ impl Orchestrator {
       TurnOutcome::Failed { message } => Event::RunFailed {
         id: run,
         message,
+        transcript: Transcript::default(),
+      },
+      TurnOutcome::Limited { message, resets } => Event::RunLimited {
+        id: run,
+        message,
+        resets,
         transcript: Transcript::default(),
       },
     }
@@ -1560,6 +1631,14 @@ impl Orchestrator {
     )
   }
 
+  fn held(state: &State, thread: ThreadId) -> Option<Event> {
+    if state.queue(thread).is_empty() || state.threads()[&thread].paused() {
+      return None;
+    }
+
+    Some(Event::QueuePaused { thread })
+  }
+
   fn history(state: &State, thread: ThreadId) -> Option<String> {
     let turns = state
       .conversation(thread)
@@ -1568,7 +1647,9 @@ impl Orchestrator {
       .filter(|run| {
         matches!(
           run.state,
-          RunState::Completed { .. } | RunState::Failed { .. }
+          RunState::Completed { .. }
+            | RunState::Failed { .. }
+            | RunState::Limited { .. }
         )
       })
       .map(|run| HandoffTurn {
@@ -1711,6 +1792,7 @@ impl Orchestrator {
       .automations()
       .values()
       .filter_map(Automation::next)
+      .chain(state.threads().values().filter_map(Thread::resuming))
       .chain(state.threads().values().filter_map(Thread::snoozed))
       .min()
   }
@@ -2359,6 +2441,43 @@ impl Orchestrator {
       .commit(|state| Self::resumed(state, command, thread))
   }
 
+  pub(crate) fn resume_limited(
+    &self,
+    command: CommandId,
+    thread: ThreadId,
+    when: ResumeWhen,
+  ) -> Result {
+    self.log().commit(|state| {
+      state.thread(thread)?;
+
+      let (_, limit) = state
+        .limit(thread)
+        .context(error::NotLimited { id: thread })?;
+
+      match (when, limit) {
+        (ResumeWhen::AtReset, UsageLimit::Resets { at }) => {
+          Ok(Commit::new().event(Event::QueueResuming { at, thread }))
+        }
+        (ResumeWhen::AtReset, UsageLimit::Resuming { .. }) => Ok(Commit::new()),
+        (ResumeWhen::AtReset, UsageLimit::Unknown) => {
+          error::ResetUnknown { id: thread }.fail()
+        }
+        (ResumeWhen::Never, UsageLimit::Resuming { .. }) => {
+          Ok(Commit::new().event(if state.queue(thread).is_empty() {
+            Event::QueueResumed { thread }
+          } else {
+            Event::QueuePaused { thread }
+          }))
+        }
+        (
+          ResumeWhen::Never,
+          UsageLimit::Resets { .. } | UsageLimit::Unknown,
+        ) => error::NotResuming { id: thread }.fail(),
+        (ResumeWhen::Now, _) => Self::continued(state, command, thread),
+      }
+    })
+  }
+
   fn resumed(
     state: &State,
     command: CommandId,
@@ -2963,10 +3082,7 @@ impl Orchestrator {
 
       let thread = run.thread;
 
-      let pause =
-        !state.queue(thread).is_empty() && !state.threads()[&thread].paused();
-
-      Ok(Commit::new().events(pause.then_some(Event::QueuePaused { thread })))
+      Ok(Commit::new().events(Self::held(state, thread)))
     })?;
 
     self.cancel(id).await
@@ -3186,7 +3302,7 @@ impl Orchestrator {
         ProviderEvent::TurnEnded { outcome, run } => {
           self.end_turn(run).await;
 
-          self.log().record(&Self::finished(run, outcome));
+          self.finish(run, outcome);
         }
         ProviderEvent::TurnStarted { notice, run } => {
           let notice =
@@ -3314,6 +3430,32 @@ impl Orchestrator {
       if let Err(error) = self.log().append(Event::ThreadWoke { id }) {
         eprintln!(
           "error: failed to wake thread `{id}`: {}",
+          ErrorChain(&error)
+        );
+      }
+    }
+
+    let resuming = self
+      .log()
+      .read()
+      .threads()
+      .iter()
+      .filter(|(_, thread)| thread.resuming().is_some_and(|at| at <= now))
+      .map(|(id, _)| *id)
+      .collect::<Vec<ThreadId>>();
+
+    for id in resuming {
+      let result = self.log().commit(|state| {
+        if state.thread(id)?.resuming().is_none_or(|at| at > now) {
+          return Ok(Commit::new());
+        }
+
+        Self::continued(state, CommandId::generate(), id)
+      });
+
+      if let Err(error) = result {
+        eprintln!(
+          "error: failed to resume thread `{id}`: {}",
           ErrorChain(&error)
         );
       }
@@ -3609,9 +3751,9 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       AutomationState, Capabilities, Cleanup, CommitState, ConfigOption,
-      ConfigValue, ContextWindow, Cost, Fork, Open, Quota, QuotaMeter,
-      QuotaPool, Run, Scope, SettingValue, SlashCommand, Support, ThreadState,
-      Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
+      ConfigValue, ContextWindow, Cost, Fork, Open, QueueState, Quota,
+      QuotaMeter, QuotaPool, Run, Scope, SettingValue, SlashCommand, Support,
+      ThreadState, Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
     mikage_provider_acp::{Acp, fake::Fake},
@@ -7994,6 +8136,183 @@ mod tests {
       .unwrap();
 
     second.completes().await;
+  }
+
+  #[tokio::test]
+  async fn limit() {
+    let mut fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let resume = |when| {
+      orchestrator
+        .resume_limited(CommandId::generate(), thread.id, when)
+        .map_err(|error| error.to_string())
+    };
+
+    let unlimited = || {
+      Err::<(), String>(format!(
+        "thread `{}` is not at a usage limit",
+        thread.id,
+      ))
+    };
+
+    let limits = async |prompt: &str, resets| {
+      let wait = thread.send("wait").await;
+
+      let limited = thread.send(prompt).await;
+
+      let held = thread.send("bar").await;
+
+      wait.starts().await;
+
+      wait.cancel().await;
+
+      limited.limits("foo", resets).await;
+
+      held.is(&RunState::Queued);
+
+      assert_eq!(thread.thread().queue(), QueueState::Paused);
+
+      held
+    };
+
+    assert_eq!(resume(ResumeWhen::Now), unlimited());
+
+    let held = limits("limit", None).await;
+
+    assert_eq!(
+      resume(ResumeWhen::AtReset),
+      Err(format!(
+        "usage limit of thread `{}` has no reset time",
+        thread.id,
+      )),
+    );
+
+    resume(ResumeWhen::Now).unwrap();
+
+    held.completes().await;
+
+    let at = "2100-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
+
+    let held = limits("limit 2100-01-01T00:00:00Z", Some(at)).await;
+
+    assert_eq!(
+      resume(ResumeWhen::Never),
+      Err(format!(
+        "thread `{}` is not set to resume at a reset",
+        thread.id,
+      )),
+    );
+
+    resume(ResumeWhen::AtReset).unwrap();
+
+    resume(ResumeWhen::Never).unwrap();
+
+    assert_eq!(thread.thread().queue(), QueueState::Paused);
+
+    resume(ResumeWhen::AtReset).unwrap();
+
+    orchestrator.tick(at - Duration::from_millis(1));
+
+    assert_eq!(thread.thread().queue(), QueueState::Resuming { at });
+
+    orchestrator.tick(at);
+
+    held.completes().await;
+
+    assert_eq!(thread.thread().queue(), QueueState::Flowing);
+
+    assert_eq!(
+      fixture
+        .state()
+        .runs_of(thread.id)
+        .map(|(_, run)| run.prompt.clone())
+        .collect::<Vec<String>>(),
+      [
+        "wait",
+        "limit",
+        "Continue where you left off.",
+        "bar",
+        "wait",
+        "limit 2100-01-01T00:00:00Z",
+        "Continue where you left off.",
+        "bar",
+      ],
+    );
+
+    assert_eq!(resume(ResumeWhen::Now), unlimited());
+
+    thread
+      .send("limit 2100-01-01T00:00:00Z")
+      .await
+      .limits("foo", Some(at))
+      .await;
+
+    assert_eq!(thread.thread().queue(), QueueState::Flowing);
+
+    resume(ResumeWhen::AtReset).unwrap();
+
+    resume(ResumeWhen::Never).unwrap();
+
+    assert_eq!(thread.thread().queue(), QueueState::Flowing);
+
+    let held = limits("limit 2100-01-01T00:00:00Z", Some(at)).await;
+
+    resume(ResumeWhen::AtReset).unwrap();
+
+    let sent = thread.send("baz").await;
+
+    held.completes().await;
+
+    sent.completes().await;
+
+    orchestrator.tick(at);
+
+    assert_eq!(fixture.state().last_run(thread.id).unwrap().0, sent.id);
+
+    let at = "1970-01-01T00:00:01Z".parse::<Timestamp>().unwrap();
+
+    let limited = thread.send("limit 1970-01-01T00:00:01Z").await;
+
+    limited.limits("foo", Some(at)).await;
+
+    let (thread, limited) = (thread.id, limited.id);
+
+    let database = fixture.data.join("mikage.redb");
+
+    let stopped = fixture.data.join("stopped.redb");
+
+    std::fs::copy(&database, &stopped).unwrap();
+
+    Store::open(&stopped)
+      .unwrap()
+      .commit(
+        at,
+        Commit::new().event(Event::QueueResuming { at, thread }),
+        &fixture.state(),
+      )
+      .unwrap();
+
+    std::fs::rename(stopped, database).unwrap();
+
+    fixture.restart(
+      Fake::acp(),
+      vec![Fixture::harness("foo", &[])],
+      Timing::default(),
+    );
+
+    let state = fixture
+      .wait(|state| state.last_run(thread).unwrap().0 != limited)
+      .await;
+
+    let (resumed, run) = state.last_run(thread).unwrap();
+
+    assert_eq!(run.prompt, "Continue where you left off.");
+
+    fixture.run(resumed).completes().await;
   }
 
   #[tokio::test]

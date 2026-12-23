@@ -54,11 +54,12 @@ pub use self::{
   probe_status::ProbeStatus, progress::Progress, project::Project,
   project_id::ProjectId, prompt_text::PromptText,
   prompt_text_error::PromptTextError, publish::Publish,
-  pull_request::PullRequest, quota::Quota, quota_entry::QuotaEntry,
-  quota_meter::QuotaMeter, quota_pool::QuotaPool, quota_state::QuotaState,
-  record::Record, resolved::Resolved, response::Response, risk::Risk,
-  rules::Rules, run::Run, run_id::RunId, run_state::RunState,
-  schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
+  pull_request::PullRequest, queue_state::QueueState, quota::Quota,
+  quota_entry::QuotaEntry, quota_meter::QuotaMeter, quota_pool::QuotaPool,
+  quota_state::QuotaState, record::Record, resolved::Resolved,
+  response::Response, resume_when::ResumeWhen, risk::Risk, rules::Rules,
+  run::Run, run_id::RunId, run_state::RunState, schedule::Schedule,
+  scope::Scope, scope::ScopeKind, scope_error::ScopeError,
   server_message::ServerMessage, session::Session, session_id::SessionId,
   session_state::SessionState, setting_key::SettingKey,
   setting_key::SettingKind, setting_key_error::SettingKeyError,
@@ -71,7 +72,8 @@ pub use self::{
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
   update::Update, usage::Usage, usage_entry::UsageEntry,
-  usage_total::UsageTotal, workspace::Workspace, worktree_state::WorktreeState,
+  usage_limit::UsageLimit, usage_total::UsageTotal, workspace::Workspace,
+  worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -153,6 +155,7 @@ mod prompt_text;
 mod prompt_text_error;
 mod publish;
 mod pull_request;
+mod queue_state;
 mod quota;
 mod quota_entry;
 mod quota_meter;
@@ -161,6 +164,7 @@ mod quota_state;
 mod record;
 mod resolved;
 mod response;
+mod resume_when;
 mod risk;
 mod rules;
 mod run;
@@ -204,6 +208,7 @@ mod transcript;
 mod update;
 mod usage;
 mod usage_entry;
+mod usage_limit;
 mod usage_total;
 mod workspace;
 mod worktree_state;

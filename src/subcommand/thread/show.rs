@@ -54,7 +54,7 @@ impl Show {
       println!("[worktree failed: {message}]");
     }
 
-    for (_, run) in remote.state.conversation(self.thread) {
+    for (id, run) in remote.state.conversation(self.thread) {
       if run.origin == Origin::Harness {
         println!("\n* {}", run.prompt);
       } else {
@@ -74,6 +74,19 @@ impl Show {
       match &run.state {
         RunState::Completed { stop_reason } => println!("[{stop_reason:?}]"),
         RunState::Failed { message } => println!("[failed: {message}]"),
+        RunState::Limited { message, resets } => {
+          let limit = remote.state.limit(self.thread);
+
+          match (limit, resets) {
+            (Some((limited, UsageLimit::Resuming { at })), _)
+              if limited == id =>
+            {
+              println!("[limited: {message}, resumes {at}]");
+            }
+            (_, Some(at)) => println!("[limited: {message}, resets {at}]"),
+            (_, None) => println!("[limited: {message}]"),
+          }
+        }
         RunState::Cancelled => println!("[cancelled]"),
         RunState::Queued => println!("[queued]"),
         RunState::Running => println!("[running]"),

@@ -164,13 +164,16 @@ fn ring(theme: &Theme, status: Status) -> El {
       LineCap::Round,
       p.ink,
     ),
-    Status::Idle | Status::Stopped | Status::Unknown | Status::Unread => shape
-      .stroke_svg(
-        &status_glyph::circle(middle, middle, middle - 0.5),
-        1.0,
-        LineCap::Round,
-        p.line_strong,
-      ),
+    Status::Idle
+    | Status::Limited
+    | Status::Stopped
+    | Status::Unknown
+    | Status::Unread => shape.stroke_svg(
+      &status_glyph::circle(middle, middle, middle - 0.5),
+      1.0,
+      LineCap::Round,
+      p.line_strong,
+    ),
   };
 
   let ring = canvas(shape).size(MARK, MARK);

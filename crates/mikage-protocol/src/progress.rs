@@ -3,6 +3,7 @@ pub enum Progress {
   Done,
   Failed,
   Idle,
+  Limited,
   Paused,
   Stopped,
   Waiting,

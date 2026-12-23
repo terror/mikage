@@ -49,6 +49,7 @@ impl List {
         (_, Some(aside)) => aside,
         (Progress::Done | Progress::Idle, None) => "idle",
         (Progress::Failed, None) => "failed",
+        (Progress::Limited, None) => "limited",
         (Progress::Paused, None) => "paused",
         (Progress::Stopped, None) => "stopped",
       };

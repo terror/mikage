@@ -30,6 +30,16 @@ impl Turn {
     !self.state.is_active()
   }
 
+  pub(crate) fn limited(message: &str, resets: &str) -> Self {
+    Self::new(
+      "",
+      RunState::Limited {
+        message: message.into(),
+        resets: Some(resets.parse().unwrap()),
+      },
+    )
+  }
+
   fn new(said: &str, state: RunState) -> Self {
     Self {
       asks: Vec::new(),

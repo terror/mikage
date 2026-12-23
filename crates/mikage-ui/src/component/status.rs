@@ -4,6 +4,7 @@ use super::*;
 pub(crate) enum Status {
   Failed,
   Idle,
+  Limited,
   NeedsYou,
   Stopped,
   Unknown,
@@ -21,6 +22,7 @@ impl Status {
       Progress::Done => Self::Unread,
       Progress::Failed => Self::Failed,
       Progress::Idle => Self::Idle,
+      Progress::Limited => Self::Limited,
       Progress::Paused | Progress::Stopped => Self::Stopped,
       Progress::Waiting => Self::NeedsYou,
       Progress::Working => Self::Working,
@@ -36,10 +38,11 @@ impl Status {
       Self::NeedsYou => 0,
       Self::Working => 1,
       Self::Failed => 2,
-      Self::Unread => 3,
-      Self::Stopped => 4,
-      Self::Unknown => 5,
-      Self::Idle => 6,
+      Self::Limited => 3,
+      Self::Unread => 4,
+      Self::Stopped => 5,
+      Self::Unknown => 6,
+      Self::Idle => 7,
     }
   }
 
@@ -47,6 +50,7 @@ impl Status {
     match self {
       Self::Failed => "Failed",
       Self::Idle => "",
+      Self::Limited => "Limited",
       Self::NeedsYou => "Waiting for you",
       Self::Stopped => "Stopped",
       Self::Unknown => "Offline",
@@ -197,6 +201,32 @@ mod tests {
       apply(&mut state, Event::QueuePaused { thread }),
       Status::Stopped,
     );
+
+    let run = RunId::generate();
+
+    apply(
+      &mut state,
+      Event::RunStarted {
+        id: run,
+        prompt: "foo".into(),
+        session,
+      },
+    );
+
+    apply(
+      &mut state,
+      Event::RunLimited {
+        id: run,
+        message: "foo".into(),
+        resets: None,
+        transcript: Transcript::default(),
+      },
+    );
+
+    assert_eq!(
+      apply(&mut state, Event::ThreadViewed { run, thread }),
+      Status::Limited,
+    );
   }
 
   #[test]
@@ -205,6 +235,7 @@ mod tests {
       Status::Idle,
       Status::Stopped,
       Status::Unread,
+      Status::Limited,
       Status::Failed,
       Status::Working,
       Status::NeedsYou,
@@ -218,6 +249,7 @@ mod tests {
         Status::NeedsYou,
         Status::Working,
         Status::Failed,
+        Status::Limited,
         Status::Unread,
         Status::Stopped,
         Status::Idle,

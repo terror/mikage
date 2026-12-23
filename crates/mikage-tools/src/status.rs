@@ -6,6 +6,7 @@ pub(crate) enum Status {
   Closed,
   Failed,
   Idle,
+  Limited,
   Paused,
   Stopped,
   Waiting,
@@ -25,6 +26,7 @@ impl Status {
     match state.progress(thread) {
       Progress::Done | Progress::Idle => Self::Idle,
       Progress::Failed => Self::Failed,
+      Progress::Limited => Self::Limited,
       Progress::Paused => Self::Paused,
       Progress::Stopped => Self::Stopped,
       Progress::Waiting => Self::Waiting,

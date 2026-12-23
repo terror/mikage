@@ -13,7 +13,9 @@ impl Lane {
 
   pub(crate) fn of(status: Status) -> Option<Self> {
     match status {
-      Status::Failed | Status::Stopped | Status::Unread => Some(Self::Recent),
+      Status::Failed | Status::Limited | Status::Stopped | Status::Unread => {
+        Some(Self::Recent)
+      }
       Status::Idle => None,
       Status::NeedsYou => Some(Self::NeedsYou),
       Status::Unknown | Status::Working => Some(Self::Working),

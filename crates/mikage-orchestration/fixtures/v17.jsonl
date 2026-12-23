@@ -100,6 +100,10 @@
 {"type":"task-acknowledged","id":"00000000-0000-0000-0000-000000000001"}
 {"type":"queue-paused","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"queue-resumed","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"run-queued","id":"00000000-0000-0000-0000-000000000013","prompt":"foo","steer":false,"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"run-limited","id":"00000000-0000-0000-0000-000000000013","message":"foo","resets":1,"transcript":[{"type":"message","text":"foo"},{"type":"plan","entries":[{"content":"foo","status":"completed"},{"content":"foo","status":"in-progress"},{"content":"foo","status":"pending"}]},{"type":"thought","text":"foo"},{"type":"tool-call","detail":{"content":[{"type":"diff","new":"foo","old":"bar","path":"/baz"},{"type":"terminal","id":"foo"},{"type":"text","text":"foo"}],"input":"foo","kind":"edit","locations":["/foo"]},"id":"foo","status":"completed","title":"bar"}]}
+{"type":"queue-resuming","at":1,"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"queue-resumed","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-configured","id":"00000000-0000-0000-0000-000000000001","option":"foo","value":"bar"}
 {"type":"thread-pinned","id":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-titled","id":"00000000-0000-0000-0000-000000000001","title":"foo"}

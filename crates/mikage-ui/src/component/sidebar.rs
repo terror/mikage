@@ -69,7 +69,8 @@ fn compact_row(
   } else if matches!(
     status,
     Status::Failed | Status::NeedsYou | Status::Stopped | Status::Unread
-  ) {
+  ) || (status == Status::Limited && s.model.unread(id).is_some())
+  {
     (typography::ROW_STRONG, p.ink)
   } else {
     (typography::ROW, p.ink_secondary)
@@ -315,6 +316,13 @@ fn meta(
         || (String::new(), p.ink_secondary),
         |timing| (timing.elapsed(now).clock(), p.ink_secondary),
       ),
+    Status::Limited => (
+      s.resets(id).filter(|at| *at > now).map_or_else(
+        || Elapsed::between(s.active_at(id), now).ago(),
+        |at| Stamp::new(at, now).to_string(),
+      ),
+      p.ink_secondary,
+    ),
     _ => (
       Elapsed::between(s.active_at(id), now).ago(),
       p.ink_secondary,

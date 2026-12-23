@@ -93,6 +93,10 @@ pub enum Event {
   QueueResumed {
     thread: ThreadId,
   },
+  QueueResuming {
+    at: Timestamp,
+    thread: ThreadId,
+  },
   QuotaUpdated {
     at: Timestamp,
     quota: Quota,
@@ -125,6 +129,13 @@ pub enum Event {
   RunFailed {
     id: RunId,
     message: String,
+    #[serde(default, skip_serializing_if = "Transcript::is_empty")]
+    transcript: Transcript,
+  },
+  RunLimited {
+    id: RunId,
+    message: String,
+    resets: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Transcript::is_empty")]
     transcript: Transcript,
   },

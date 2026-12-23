@@ -132,7 +132,12 @@ impl State {
         self.thread_mut(*thread)?.pull_request = Some(pull_request.clone());
       }
       Event::QueuePaused { thread } => self.queue_paused(*thread)?,
-      Event::QueueResumed { thread } => self.open(*thread)?.paused = false,
+      Event::QueueResumed { thread } => {
+        self.open(*thread)?.queue = QueueState::Flowing;
+      }
+      Event::QueueResuming { at, thread } => {
+        self.queue_resuming(*at, *thread)?;
+      }
       Event::RunCancelled { id } => {
         self.queued_run(*id)?.state = RunState::Cancelled;
       }
@@ -162,7 +167,28 @@ impl State {
         id,
         message,
         transcript,
-      } => self.run_failed(*id, message, transcript)?,
+      } => self.run_failed(
+        *id,
+        RunState::Failed {
+          message: message.clone(),
+        },
+        message,
+        transcript,
+      )?,
+      Event::RunLimited {
+        id,
+        message,
+        resets,
+        transcript,
+      } => self.run_failed(
+        *id,
+        RunState::Limited {
+          message: message.clone(),
+          resets: *resets,
+        },
+        message,
+        transcript,
+      )?,
       Event::RunQueued {
         attachments,
         id,
@@ -609,6 +635,13 @@ impl State {
       }
     }
 
+    for (id, thread) in &self.threads {
+      ensure! {
+        thread.resuming().is_none() || self.limit(*id).is_some(),
+        state_error::ThreadNotLimited { id: *id },
+      }
+    }
+
     let mut threads = BTreeSet::new();
 
     for session in self.sessions.values() {
@@ -828,6 +861,34 @@ impl State {
     self.runs_of(thread).rfind(|(_, run)| !run.rewound)
   }
 
+  #[must_use]
+  pub fn limit(&self, thread: ThreadId) -> Option<(RunId, UsageLimit)> {
+    let queue = self.threads.get(&thread)?.queue();
+
+    if queue == QueueState::Flowing && !self.queue(thread).is_empty() {
+      return None;
+    }
+
+    let (id, run) = self.runs_of(thread).rfind(|(_, run)| {
+      !run.rewound
+        && !matches!(run.state, RunState::Cancelled | RunState::Queued)
+    })?;
+
+    let RunState::Limited { resets, .. } = run.state else {
+      return None;
+    };
+
+    let limit = match (queue, resets) {
+      (QueueState::Resuming { at }, _) => UsageLimit::Resuming { at },
+      (QueueState::Flowing | QueueState::Paused, Some(at)) => {
+        UsageLimit::Resets { at }
+      }
+      (QueueState::Flowing | QueueState::Paused, None) => UsageLimit::Unknown,
+    };
+
+    Some((id, limit))
+  }
+
   pub fn live_sessions(
     &self,
     thread: ThreadId,
@@ -906,6 +967,10 @@ impl State {
       return Progress::Failed;
     }
 
+    if self.limit(thread).is_some() {
+      return Progress::Limited;
+    }
+
     let Some((_, last)) = self.last_run(thread) else {
       return Progress::Idle;
     };
@@ -917,6 +982,7 @@ impl State {
       } => Progress::Stopped,
       RunState::Completed { .. } => Progress::Done,
       RunState::Failed { .. } => Progress::Failed,
+      RunState::Limited { .. } => Progress::Limited,
       RunState::Queued
         if self.threads.get(&thread).is_some_and(Thread::paused) =>
       {
@@ -969,11 +1035,31 @@ impl State {
     let open = self.open(id)?;
 
     ensure! {
-      !open.paused,
+      open.queue != QueueState::Paused,
       state_error::QueuePaused { id },
     }
 
-    open.paused = true;
+    open.queue = QueueState::Paused;
+
+    Ok(())
+  }
+
+  fn queue_resuming(
+    &mut self,
+    at: Timestamp,
+    id: ThreadId,
+  ) -> Result<(), StateError> {
+    self.open_thread(id)?;
+
+    ensure! {
+      matches!(
+        self.limit(id),
+        Some((_, UsageLimit::Resets { .. } | UsageLimit::Resuming { .. })),
+      ),
+      state_error::ThreadNotLimited { id },
+    }
+
+    self.open(id)?.queue = QueueState::Resuming { at };
 
     Ok(())
   }
@@ -1069,7 +1155,8 @@ impl State {
   fn run_failed(
     &mut self,
     id: RunId,
-    message: &str,
+    state: RunState,
+    reason: &str,
     transcript: &Transcript,
   ) -> Result<(), StateError> {
     let run = self.run_mut(id)?;
@@ -1083,13 +1170,7 @@ impl State {
       run.transcript.clone_from(transcript);
     }
 
-    self.end_run(
-      id,
-      RunState::Failed {
-        message: message.into(),
-      },
-      message,
-    );
+    self.end_run(id, state, reason);
 
     Ok(())
   }
@@ -1486,6 +1567,10 @@ impl State {
 
     thread.archived = true;
 
+    if let ThreadState::Open(open) = &mut thread.state {
+      open.queue = QueueState::Flowing;
+    }
+
     Ok(())
   }
 
@@ -1729,6 +1814,8 @@ impl State {
       !self.active(thread),
       state_error::ThreadRunning { id: thread },
     }
+
+    self.open(thread)?.queue = QueueState::Flowing;
 
     self.contexts.remove(&thread);
 

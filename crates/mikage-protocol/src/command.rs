@@ -120,6 +120,10 @@ pub enum Command {
   Resume {
     thread: ThreadId,
   },
+  ResumeLimited {
+    thread: ThreadId,
+    when: ResumeWhen,
+  },
   Rewind {
     files: bool,
     run: RunId,

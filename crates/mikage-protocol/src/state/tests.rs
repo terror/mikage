@@ -738,6 +738,111 @@ fn queue() {
 }
 
 #[test]
+fn limit() {
+  #[track_caller]
+  fn case(history: &History, expected: Option<UsageLimit>, progress: Progress) {
+    let state = history.state();
+
+    assert_eq!(
+      (
+        state.limit(history.thread).map(|(_, limit)| limit),
+        state.progress(history.thread),
+      ),
+      (expected, progress),
+    );
+  }
+
+  let at = Timestamp::from(1);
+
+  let resets = Some(UsageLimit::Resets { at });
+
+  let resuming = Some(UsageLimit::Resuming { at });
+
+  let paused = |history: &History| Event::QueuePaused {
+    thread: history.thread,
+  };
+
+  let resumed = |history: &History| Event::QueueResumed {
+    thread: history.thread,
+  };
+
+  let schedule = |history: &History| Event::QueueResuming {
+    at,
+    thread: history.thread,
+  };
+
+  let running = History::default().thread("foo").session().runs("foo");
+
+  case(&running, None, Progress::Working);
+
+  case(
+    &running.clone().limits(None),
+    Some(UsageLimit::Unknown),
+    Progress::Limited,
+  );
+
+  let not_limited = format!(
+    "thread `{}` is not at a usage limit that resets",
+    running.thread,
+  );
+
+  running.rejects(schedule, &not_limited);
+
+  running.clone().limits(None).rejects(schedule, &not_limited);
+
+  let limited = running.clone().limits(Some(at));
+
+  case(&limited, resets, Progress::Limited);
+
+  case(&limited.clone().queues("bar"), None, Progress::Working);
+
+  case(
+    &limited.clone().queues("bar").event(cancelled),
+    resets,
+    Progress::Limited,
+  );
+
+  let held = limited.clone().event(paused).queues("bar");
+
+  case(&held, resets, Progress::Limited);
+
+  let scheduled = held.event(schedule);
+
+  case(&scheduled, resuming, Progress::Limited);
+
+  case(&scheduled.clone().event(paused), resets, Progress::Limited);
+
+  case(&scheduled.event(resumed), None, Progress::Working);
+
+  let scheduled = limited.event(schedule);
+
+  case(&scheduled, resuming, Progress::Limited);
+
+  case(
+    &scheduled
+      .clone()
+      .event(|history| Event::ThreadArchived { id: history.thread }),
+    resets,
+    Progress::Limited,
+  );
+
+  case(
+    &scheduled.clone().event(|history| Event::ThreadRewound {
+      run: history.run,
+      thread: history.thread,
+    }),
+    None,
+    Progress::Idle,
+  );
+
+  case(
+    &scheduled.event(ended).event(closed),
+    resets,
+    Progress::Limited,
+  );
+}
+
+#[test]
 fn remove_project() {
   let configured = |history: &History| Event::SettingChanged {
     key: SettingKey::Harness,

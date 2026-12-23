@@ -271,6 +271,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` is not at a usage limit that resets"))]
+  ThreadNotLimited {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` is not pinned"))]
   ThreadNotPinned {
     backtrace: Option<Backtrace>,

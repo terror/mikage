@@ -113,6 +113,7 @@ impl ReadThread {
             RunState::Cancelled => "cancelled",
             RunState::Completed { .. } => "completed",
             RunState::Failed { .. } => "failed",
+            RunState::Limited { .. } => "limited",
             RunState::Queued => "queued",
             RunState::Running => "running",
           }

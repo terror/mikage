@@ -2,8 +2,16 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TurnOutcome {
-  Completed { stop_reason: StopReason },
-  Failed { message: String },
+  Completed {
+    stop_reason: StopReason,
+  },
+  Failed {
+    message: String,
+  },
+  Limited {
+    message: String,
+    resets: Option<Timestamp>,
+  },
 }
 
 impl TurnOutcome {

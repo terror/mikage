@@ -793,6 +793,14 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         failed(theme, id, message, elapsed, run.origin != Origin::Harness),
       ));
     }
+    RunState::Limited { message, resets } => {
+      blocks.push((
+        Block::Card,
+        usage_limit::usage_limit(
+          s, theme, id, run.thread, message, *resets, now,
+        ),
+      ));
+    }
     RunState::Cancelled => {
       blocks.push((
         Block::Row,
