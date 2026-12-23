@@ -39,7 +39,7 @@ pub(crate) static BRANCH: Icon = Icon {
 pub(crate) static CHART: Icon = Icon {
   name: "mikage-chart",
   view: 24.0,
-  body: r#"<path d="M3 3V19C3 20.1 3.9 21 5 21H21M18 17V9M13 17V5M8 17V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+  body: r#"<path d="M18 20V10M12 20V4M6 20V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
 pub(crate) static CHECK: Icon = Icon {
