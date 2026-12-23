@@ -90,7 +90,7 @@ mod tests {
     mikage_orchestration::Fixture,
     mikage_protocol::{
       Command, Event, HEARTBEAT, Hello, Placement, Record, ThreadState,
-      WorktreeStage, WorktreeState,
+      WorktreeRequest, WorktreeStage, WorktreeState,
     },
     std::assert_matches,
     tokio::{net::TcpStream, runtime::Runtime},
@@ -475,12 +475,27 @@ mod tests {
       client.recv().await,
       ServerMessage::Event(Record {
         at: None,
+        event: Event::WorktreeRequested {
+          request: WorktreeRequest {
+            fetch: Some("HEAD".into()),
+            ..WorktreeRequest::default()
+          },
+          thread,
+        },
+        sequence: 3,
+      }),
+    );
+
+    assert_eq!(
+      client.recv().await,
+      ServerMessage::Event(Record {
+        at: None,
         event: Event::WorktreeBranched {
           branch: Some("mikage/foo".into()),
           remote: None,
           thread,
         },
-        sequence: 3,
+        sequence: 4,
       }),
     );
 
@@ -492,7 +507,7 @@ mod tests {
           stage: WorktreeStage::CheckingOut,
           thread,
         },
-        sequence: 4,
+        sequence: 5,
       }),
     );
 
@@ -506,7 +521,7 @@ mod tests {
           remote: None,
           thread,
         },
-        sequence: 5,
+        sequence: 6,
       }),
     );
 
@@ -535,7 +550,7 @@ mod tests {
         ServerMessage::Event(Record {
           at: None,
           event: Event::ThreadClosed { id: thread },
-          sequence: 6,
+          sequence: 7,
         }),
         ServerMessage::Response {
           id: 3,

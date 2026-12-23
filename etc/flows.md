@@ -1636,6 +1636,9 @@ Behaviour:
   shared a worktree the branch of the thread it shared with, or else the
   branch mikage made for it (`worktree.branch-name`). It keeps its base, so the diff still shows the thread's
   committed work.
+- A thread whose worktree was never added, because the attempt failed or was
+  cancelled, is added as it was first asked for (`worktree.add`): from the
+  chosen base, after the fetch, with the files of the fork point.
 - Reopening an open thread fails with ``thread `ID` is open`` and commits
   nothing; an unknown thread fails with ``thread `ID` not found``.
 
@@ -1648,6 +1651,9 @@ Coverage:
   restored on the branch the agent switched to, with a committed file and the
   same base, `is open`)
 - `crates/mikage-orchestration/src/orchestrator.rs::reopen_shared`
+- `crates/mikage-orchestration/src/orchestrator.rs::reopen_unadded` (a chosen
+  base and a fork whose first attempt was cancelled; a checkout that exists
+  keeps its files)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is open`)
 
 **`thread.settle-inactive`** Settle threads nobody has used for a while.
@@ -4093,6 +4099,15 @@ Behaviour:
 - See `thread.create` for the path, branch and base. The `worktree_state` moves
   from `adding` to `setup` (per command) to `ready`, or to `failed` with a
   message.
+- What the worktree was asked to be is recorded once, with the thread, as
+  `worktree-requested {base?, checkpoint?, fetch?}`: the base it starts from,
+  the fork point whose files it gets (`thread.fork`) and the branch to fetch
+  first (`worktree.start-from-remote`). Every attempt to add it is made from
+  that record, so one that follows a failed or cancelled attempt starts from
+  the same commit with the same files. The fork point's files are written
+  only into a checkout made by that attempt, so one that already exists keeps
+  what was changed in it. Once the worktree has been added the record is the
+  base alone.
 - Each stage is recorded as it starts: `worktree-progressed {stage}` with
   `fetching` (only when there is a remote branch to fetch,
   `worktree.start-from-remote`) and `checking-out`, then
@@ -4158,7 +4173,8 @@ Coverage:
   alone)
 - `crates/mikage-orchestration/src/repository.rs::worktree` (a deleted
   directory; a locked worktree is left alone)
-- `crates/mikage-protocol/src/state/tests.rs::worktree`
+- `crates/mikage-protocol/src/state/tests.rs::worktree` (the request, and the
+  base alone once added)
 - `crates/mikage-protocol/src/state/tests.rs::setup` (stages and their
   times; failing, cancelling and adding again)
 - `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (a running

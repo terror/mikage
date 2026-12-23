@@ -193,6 +193,7 @@
 {"type":"clone-started","id":"00000000-0000-0000-0000-000000000002","root":"/foo","url":"https://bar/baz"}
 {"type":"clone-finished","id":"00000000-0000-0000-0000-000000000002","project":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-created","id":"00000000-0000-0000-0000-000000000020","pending":true,"project":"00000000-0000-0000-0000-000000000001","title":"foo","worktree":"/qux"}
+{"type":"worktree-requested","base":"foo","checkpoint":"bar","fetch":"baz","thread":"00000000-0000-0000-0000-000000000020"}
 {"type":"worktree-progressed","stage":"fetching","thread":"00000000-0000-0000-0000-000000000020"}
 {"type":"worktree-progressed","stage":"checking-out","thread":"00000000-0000-0000-0000-000000000020"}
 {"type":"worktree-planned","commands":["foo"],"thread":"00000000-0000-0000-0000-000000000020"}

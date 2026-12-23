@@ -82,6 +82,19 @@ impl Orchestrator {
     self.log().read().running(thread).map(|(id, _)| id)
   }
 
+  fn adding(
+    state: &State,
+    command: CommandId,
+    thread: ThreadId,
+  ) -> Result<Enqueue> {
+    let add = Effect::AddWorktree {
+      request: state.thread(thread)?.request.clone(),
+      thread,
+    };
+
+    Ok(add.enqueue(command))
+  }
+
   fn admit(
     &self,
     state: &State,
@@ -875,15 +888,8 @@ impl Orchestrator {
         current.worktree.clone()
       };
 
-      let add = isolated.then(|| {
-        Effect::AddWorktree {
-          base: None,
-          checkpoint: None,
-          fetch: None,
-          thread,
-        }
-        .enqueue(command)
-      });
+      let add = isolated
+        .then(|| Self::requested(command, thread, WorktreeRequest::default()));
 
       let (run, queued) = Self::queued(
         command,
@@ -900,7 +906,6 @@ impl Orchestrator {
       let response = Response::Delegated { run, task, thread };
 
       let commit = Commit::new()
-        .effects(add)
         .event(Event::ThreadCreated {
           id: thread,
           parent: Some(parent),
@@ -909,6 +914,7 @@ impl Orchestrator {
           title: title.clone(),
           worktree,
         })
+        .and(add.unwrap_or_default())
         .events(mode.map(|option| Event::ThreadConfigured {
           id: thread,
           option: option.id.clone(),
@@ -1388,23 +1394,8 @@ impl Orchestrator {
     };
 
     match effect {
-      Effect::AddWorktree {
-        base,
-        checkpoint,
-        fetch,
-        ..
-      } => {
-        self
-          .0
-          .worktrees
-          .prepare(
-            id,
-            &thread,
-            base.as_deref(),
-            checkpoint.as_deref(),
-            fetch.as_deref(),
-          )
-          .await
+      Effect::AddWorktree { request, .. } => {
+        self.0.worktrees.prepare(id, &thread, request).await
       }
       Effect::CleanWorktree { .. }
       | Effect::Clone { .. }
@@ -1942,17 +1933,15 @@ impl Orchestrator {
     self.log().decide(|state| {
       Self::forking(state, thread, Some(run))?;
 
-      let effect = Effect::AddWorktree {
+      let request = WorktreeRequest {
         base: Some(base),
         checkpoint,
         fetch: None,
-        thread: id,
       };
 
       Ok((
         id,
         Commit::new()
-          .effect(effect.enqueue(command))
           .event(Event::ThreadCreated {
             id,
             parent: None,
@@ -1961,6 +1950,7 @@ impl Orchestrator {
             title: format!("{} fork", source.title),
             worktree: self.0.worktrees.path(id),
           })
+          .and(Self::requested(command, id, request))
           .event(Event::ThreadForked { id, run })
           .receipt(command, &Response::ThreadCreated { thread: id }),
       ))
@@ -2940,16 +2930,9 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
   ) -> Result<Commit> {
-    let add = Effect::AddWorktree {
-      base: state.thread(thread)?.base.clone(),
-      checkpoint: None,
-      fetch: None,
-      thread,
-    };
-
     Ok(
       Commit::new()
-        .effect(add.enqueue(command))
+        .effect(Self::adding(state, command, thread)?)
         .event(Event::ThreadReopened { id: thread }),
     )
   }
@@ -2962,6 +2945,21 @@ impl Orchestrator {
       outcome.name(),
       outcome.text().unwrap_or_default(),
     )
+  }
+
+  fn requested(
+    command: CommandId,
+    thread: ThreadId,
+    request: WorktreeRequest,
+  ) -> Commit {
+    let add = Effect::AddWorktree {
+      request: request.clone(),
+      thread,
+    };
+
+    Commit::new()
+      .effect(add.enqueue(command))
+      .event(Event::WorktreeRequested { request, thread })
   }
 
   async fn resolve(
@@ -3719,15 +3717,8 @@ impl Orchestrator {
       let removed =
         current.is_open() && current.worktree_state == WorktreeState::Removed;
 
-      let add = removed.then(|| {
-        Effect::AddWorktree {
-          base: current.base.clone(),
-          checkpoint: None,
-          fetch: None,
-          thread,
-        }
-        .enqueue(command)
-      });
+      let add = removed
+        .then(|| Self::requested(command, thread, current.request.clone()));
 
       let title = if asked {
         PromptText::title(&text, &attachments)
@@ -3736,7 +3727,6 @@ impl Orchestrator {
       };
 
       let created = Self::reopened(state, command, source)?
-        .effects(add)
         .event(Event::ThreadCreated {
           id: thread,
           parent: Some(source),
@@ -3745,6 +3735,7 @@ impl Orchestrator {
           title,
           worktree: current.worktree.clone(),
         })
+        .and(add.unwrap_or_default())
         .event(Event::SideChatStarted { id: thread });
 
       let asked = asked.then(|| {
@@ -4480,18 +4471,15 @@ impl Orchestrator {
       && state.settings().start_from_remote(Some(project)))
     .then(|| name.unwrap_or_else(|| Self::HEAD.into()));
 
+    let request = WorktreeRequest {
+      base,
+      checkpoint: None,
+      fetch,
+    };
+
     (
       id,
       Commit::new()
-        .effect(
-          Effect::AddWorktree {
-            base,
-            checkpoint: None,
-            fetch,
-            thread: id,
-          }
-          .enqueue(command),
-        )
         .event(Event::ThreadCreated {
           id,
           parent: None,
@@ -4499,7 +4487,8 @@ impl Orchestrator {
           project,
           title: title.into(),
           worktree: checkout.unwrap_or_else(|| self.0.worktrees.path(id)),
-        }),
+        })
+        .and(Self::requested(command, id, request)),
     )
   }
 
@@ -5580,10 +5569,10 @@ mod tests {
         .iter()
         .map(|record| record.sequence)
         .collect::<Vec<u64>>(),
-      [1, 2],
+      [1, 2, 3],
     );
 
-    assert_eq!(orchestrator.subscribe(2).unwrap().records, []);
+    assert_eq!(orchestrator.subscribe(3).unwrap().records, []);
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
@@ -5601,7 +5590,7 @@ mod tests {
       Record {
         at: None,
         event: Event::ThreadClosed { id: thread },
-        sequence: 3,
+        sequence: 4,
       },
     );
   }
@@ -5851,9 +5840,7 @@ mod tests {
               thread,
             },
             Effect::AddWorktree {
-              base: None,
-              checkpoint: None,
-              fetch: None,
+              request: WorktreeRequest::default(),
               thread,
             },
             Effect::StartTurn {
@@ -7075,6 +7062,98 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn reopen_unadded() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let thread = fixture.start().await;
+
+    let run = thread.send("tool").await.completes().await;
+
+    repository.git(&["checkout", "-q", "-b", "baz"]);
+
+    repository.commit("baz");
+
+    repository.git(&["checkout", "-q", "-"]);
+
+    let project = thread.thread().project;
+
+    let reopened = async |forked: bool| {
+      let paused = orchestrator
+        .0
+        .worktrees
+        .pause_changes(&thread.thread().worktree)
+        .await;
+
+      let command = CommandId::generate();
+
+      let id = if forked {
+        orchestrator.fork_thread(command, thread.id, None).await
+      } else {
+        let base = Some("baz".into());
+
+        orchestrator
+          .create_thread(command, project, "qux", Placement::Worktree { base })
+          .await
+      }
+      .unwrap();
+
+      orchestrator
+        .execute(None, Command::CancelWorktree { thread: id })
+        .await
+        .unwrap();
+
+      drop(paused);
+
+      drained(&fixture).await;
+
+      let unadded = fixture.handle(id);
+
+      unadded.close().await;
+
+      orchestrator
+        .reopen_thread(CommandId::generate(), id)
+        .unwrap();
+
+      unadded
+    };
+
+    assert_eq!(
+      reopened(false)
+        .await
+        .checkout()
+        .await
+        .git(&["rev-parse", "HEAD"]),
+      repository.git(&["rev-parse", "baz"]),
+    );
+
+    let fork = reopened(true).await;
+
+    let checkout = fork.checkout().await;
+
+    assert_eq!(checkout.read("foo"), "bar\n");
+
+    checkout.write("foo", "qux");
+
+    let request = WorktreeRequest {
+      checkpoint: run.end,
+      ..WorktreeRequest::default()
+    };
+
+    orchestrator
+      .0
+      .worktrees
+      .prepare(fork.id, &fork.thread(), &request)
+      .await
+      .unwrap();
+
+    assert_eq!(checkout.read("foo"), "qux");
+  }
+
+  #[tokio::test]
   async fn reopen_shared() {
     let fixture = Fixture::default();
 
@@ -7885,9 +7964,7 @@ mod tests {
 
     let [thread, recent] = [ThreadId::generate_at(0), recent].map(|thread| {
       let effect = Effect::AddWorktree {
-        base: None,
-        checkpoint: None,
-        fetch: None,
+        request: WorktreeRequest::default(),
         thread,
       };
 
@@ -8660,9 +8737,7 @@ mod tests {
     let thread = ThreadId::generate();
 
     let add = Effect::AddWorktree {
-      base: None,
-      checkpoint: None,
-      fetch: None,
+      request: WorktreeRequest::default(),
       thread,
     };
 
@@ -12201,9 +12276,7 @@ mod tests {
           Commit::new()
             .effect(
               Effect::AddWorktree {
-                base: None,
-                checkpoint: None,
-                fetch: None,
+                request: WorktreeRequest::default(),
                 thread: late,
               }
               .enqueue(CommandId::generate()),
@@ -12462,9 +12535,7 @@ mod tests {
 
     let add = async |command: Option<&str>| {
       let add = Effect::AddWorktree {
-        base: None,
-        checkpoint: None,
-        fetch: None,
+        request: WorktreeRequest::default(),
         thread: thread.id,
       };
 

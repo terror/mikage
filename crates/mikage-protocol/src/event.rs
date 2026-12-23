@@ -379,6 +379,11 @@ pub enum Event {
     stage: WorktreeStage,
     thread: ThreadId,
   },
+  WorktreeRequested {
+    #[serde(flatten)]
+    request: WorktreeRequest,
+    thread: ThreadId,
+  },
   WorktreeSetup {
     command: String,
     thread: ThreadId,
