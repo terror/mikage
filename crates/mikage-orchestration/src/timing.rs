@@ -4,6 +4,7 @@ use super::*;
 pub struct Timing {
   pub backoff: Duration,
   pub cleanup: Duration,
+  pub fetch: Duration,
   pub flush: Duration,
   pub network: Duration,
   pub poll: Duration,
@@ -23,6 +24,7 @@ impl Default for Timing {
     Self {
       backoff: Duration::from_millis(100),
       cleanup: Duration::from_hours(1),
+      fetch: Duration::from_secs(15),
       flush: Duration::from_secs(2),
       network: Duration::from_mins(10),
       poll: Duration::from_secs(1),

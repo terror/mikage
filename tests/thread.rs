@@ -129,6 +129,7 @@ fn commit() {
     &["config", "commit.gpgsign", "false"],
     &["remote", "add", "origin", "https://github.com/foo/bar.git"],
     &["config", "remote.origin.pushurl", remote.to_str().unwrap()],
+    &["config", "protocol.https.allow", "never"],
   ] {
     Server::git(repository, args);
   }

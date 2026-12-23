@@ -9,6 +9,8 @@ pub(crate) enum Effect {
     base: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     checkpoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fetch: Option<String>,
     thread: ThreadId,
   },
   CleanWorktree {

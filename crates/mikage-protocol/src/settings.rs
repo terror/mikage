@@ -178,6 +178,7 @@ impl Settings {
           | SettingKey::Program { .. }
           | SettingKey::Reprobe
           | SettingKey::SettleInactive
+          | SettingKey::StartFromRemote
           | SettingKey::Suggestions
           | SettingKey::Summaries
           | SettingKey::TextHarness
@@ -282,6 +283,11 @@ impl Settings {
       .resolve(project.into(), &SettingKey::SettleInactive)?
       .value
       .integer()
+  }
+
+  #[must_use]
+  pub fn start_from_remote(&self, project: Option<ProjectId>) -> bool {
+    self.enabled(project, &SettingKey::StartFromRemote)
   }
 
   #[must_use]

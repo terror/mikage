@@ -2,6 +2,71 @@ use super::*;
 
 pub(crate) const RESET: &str = "reset";
 
+pub(crate) fn flag(
+  s: &State,
+  theme: &Theme,
+  project: Option<ProjectId>,
+  key: SettingKey,
+  on: bool,
+) -> El {
+  let layer = mikage_protocol::Scope::from(project);
+
+  let overridden = s.model.settings().get(layer, &key).is_some();
+
+  let definition = key.definition();
+
+  let inherit = inherit(theme, project, key.clone(), overridden);
+
+  settings::setting(
+    theme,
+    definition.label,
+    &origin(project, overridden, definition.description),
+    row()
+      .gap(space::SPACE_3)
+      .center_y()
+      .children(inherit)
+      .child(
+        switch::switch(theme, definition.key.into(), on, definition.label)
+          .on_press(move |s: &mut State| {
+            worktrees::set(
+              s,
+              layer,
+              key.clone(),
+              Some(SettingValue::Bool(!on)),
+            );
+          }),
+      ),
+  )
+}
+
+pub(crate) fn inherit(
+  theme: &Theme,
+  project: Option<ProjectId>,
+  key: SettingKey,
+  overridden: bool,
+) -> Option<El> {
+  let label = reset(project, overridden && project.is_some())?;
+
+  let layer = mikage_protocol::Scope::from(project);
+
+  let (_, id) = key.definition().key.split_once('.')?;
+
+  Some(
+    Button::new(format!("{id}-reset"), label)
+      .size(ButtonSize::Sm)
+      .variant(ButtonVariant::Quiet)
+      .build(theme)
+      .on_press(move |s: &mut State| {
+        s.days.clear();
+        s.configure_settings(vec![mikage_protocol::Change {
+          key: key.clone(),
+          scope: layer,
+          value: None,
+        }]);
+      }),
+  )
+}
+
 fn origin(
   project: Option<ProjectId>,
   overridden: bool,
@@ -96,20 +161,7 @@ fn settling(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
 
   let overridden = settings.get(layer, &SettingKey::SettleInactive).is_some();
 
-  let inherit = reset(project, overridden && project.is_some()).map(|label| {
-    Button::new("settle-inactive-reset", label)
-      .size(ButtonSize::Sm)
-      .variant(ButtonVariant::Quiet)
-      .build(theme)
-      .on_press(move |s: &mut State| {
-        s.days.clear();
-        s.configure_settings(vec![mikage_protocol::Change {
-          key: SettingKey::SettleInactive,
-          scope: layer,
-          value: None,
-        }]);
-      })
-  });
+  let inherit = inherit(theme, project, SettingKey::SettleInactive, overridden);
 
   settings::setting(
     theme,
@@ -126,51 +178,6 @@ fn settling(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
         SettingKey::SettleInactive,
         settings.settle_inactive(project),
       )),
-  )
-}
-
-fn suggestions(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
-  let key = SettingKey::Suggestions;
-
-  let layer = mikage_protocol::Scope::from(project);
-
-  let settings = s.model.settings();
-
-  let overridden = settings.get(layer, &key).is_some();
-
-  let on = settings.suggestions(project);
-
-  let definition = key.definition();
-
-  let inherit = reset(project, overridden && project.is_some()).map(|label| {
-    Button::new("suggestions-reset", label)
-      .size(ButtonSize::Sm)
-      .variant(ButtonVariant::Quiet)
-      .build(theme)
-      .on_press(move |s: &mut State| {
-        worktrees::set(s, layer, SettingKey::Suggestions, None);
-      })
-  });
-
-  settings::setting(
-    theme,
-    definition.label,
-    &origin(project, overridden, definition.description),
-    row()
-      .gap(space::SPACE_3)
-      .center_y()
-      .children(inherit)
-      .child(
-        switch::switch(theme, definition.key.into(), on, definition.label)
-          .on_press(move |s: &mut State| {
-            worktrees::set(
-              s,
-              layer,
-              SettingKey::Suggestions,
-              Some(SettingValue::Bool(!on)),
-            );
-          }),
-      ),
   )
 }
 
@@ -300,5 +307,14 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
     .child(settings::heading(theme, "Settling").pt(space::SPACE_4))
     .child(settings::group(theme, [settling(s, theme, project)]))
     .child(settings::heading(theme, "Text generation").pt(space::SPACE_4))
-    .child(settings::group(theme, [suggestions(s, theme, project)]))
+    .child(settings::group(
+      theme,
+      [flag(
+        s,
+        theme,
+        project,
+        SettingKey::Suggestions,
+        settings.suggestions(project),
+      )],
+    ))
 }

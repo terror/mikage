@@ -55,6 +55,7 @@ pub enum SettingKey {
     variable: String,
   },
   SettleInactive,
+  StartFromRemote,
   Suggestions,
   Summaries,
   TextHarness,
@@ -95,6 +96,7 @@ impl SettingKey {
       | Self::KeepAwake
       | Self::Reprobe
       | Self::SettleInactive
+      | Self::StartFromRemote
       | Self::Suggestions
       | Self::Summaries
       | Self::TextHarness
@@ -166,6 +168,7 @@ impl SettingKey {
       | SettingKind::TextModel => None,
       SettingKind::Reprobe => Some(Self::Reprobe),
       SettingKind::SettleInactive => Some(Self::SettleInactive),
+      SettingKind::StartFromRemote => Some(Self::StartFromRemote),
       SettingKind::Suggestions => Some(Self::Suggestions),
       SettingKind::Summaries => Some(Self::Summaries),
       SettingKind::TextHarness => Some(Self::TextHarness),
@@ -253,6 +256,10 @@ mod tests {
     case("agents.keep-awake", Some(SettingKey::KeepAwake));
     case("harness.reprobe", Some(SettingKey::Reprobe));
     case("thread.settle-inactive", Some(SettingKey::SettleInactive));
+    case(
+      "worktree.start-from-remote",
+      Some(SettingKey::StartFromRemote),
+    );
     case(
       "harness.foo.option.bar.baz",
       Some(SettingKey::Option {

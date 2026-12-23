@@ -215,6 +215,19 @@ impl SettingKind {
         risk: Risk::Free,
         scopes: &[ScopeKind::Global, ScopeKind::Project],
       },
+      Self::StartFromRemote => &Definition {
+        default: Some("true"),
+        description: "Uses the latest commit of the base branch's tracked \
+          remote branch, even if its name differs. Otherwise uses the \
+          same-named branch on origin. Uses your local branch if that remote \
+          branch is missing or cannot be fetched.",
+        key: "worktree.start-from-remote",
+        kind: Kind::Bool,
+        label: "Start from remote",
+        pane: Pane::Worktrees,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
       Self::Suggestions => &Definition {
         default: Some("true"),
         description: "Show a predicted next message in the empty composer \
