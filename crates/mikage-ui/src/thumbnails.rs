@@ -119,7 +119,7 @@ impl Thumbnails {
     root: Option<&Utf8Path>,
     source: &str,
   ) -> Option<Attachment> {
-    let path = Utf8Path::new(transcript::local(source)?);
+    let path = Utf8Path::new(Location::parse(source)?.path);
 
     let path = if path.is_absolute() {
       path.to_owned()

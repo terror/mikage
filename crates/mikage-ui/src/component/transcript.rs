@@ -448,15 +448,10 @@ fn flow(
 }
 
 fn follow(s: &mut State, url: &str, tx: &mut Tx) {
-  let Some(path) = s.locate(url) else {
-    tx.open_url(url).ok();
-    return;
-  };
-
-  match s.editor() {
-    Some(editor) => editor.open(&path),
+  match s.locate(url) {
+    Some(target) => s.open(&target, tx),
     None => {
-      tx.reveal_path(&path).ok();
+      tx.open_url(url).ok();
     }
   }
 }
@@ -582,26 +577,6 @@ pub(crate) fn jump(theme: &Theme) -> El {
     )
 }
 
-pub(crate) fn local(url: &str) -> Option<&str> {
-  let path = url.strip_prefix("file://").unwrap_or(url);
-
-  let path = path.split('#').next().unwrap_or_default();
-
-  let path = match path.split_once(':') {
-    Some((path, line))
-      if line.split(':').all(|part| {
-        !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
-      }) =>
-    {
-      path
-    }
-    Some(_) => return None,
-    None => path,
-  };
-
-  (!path.is_empty()).then_some(path)
-}
-
 fn markdown(
   s: &State,
   theme: &Theme,
@@ -695,7 +670,7 @@ fn markdown(
     })
     .missing_image(MissingImage::AltText)
     .link_style(move |url| {
-      local(url).map(|_| {
+      Location::parse(url).map(|_| {
         (
           Span::new(0, 0).color(teal).weight(500.0),
           LinkPaint::new().underline(teal.alpha(0.4)),
@@ -1130,7 +1105,7 @@ fn sent(
 fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
   let url = url.to_owned();
 
-  let Some(path) = s.locate(&url) else {
+  let Some(target) = s.locate(&url) else {
     let menu = PopupMenu::new()
       .item(PopupItem::new("open", "Open link"))
       .item(PopupItem::new("copy", "Copy link"));
@@ -1148,14 +1123,14 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
 
   let editor = s.editor();
 
-  let relative = s.relative(s.thread(), &path);
+  let relative = s.relative(s.thread(), &target.path);
 
   let turn = s.turn_of(&url);
 
   let menu = editor
     .map_or_else(PopupMenu::new, |editor| {
       PopupMenu::new()
-        .item(PopupItem::new("open", format!("Open in {}", editor.name)))
+        .item(PopupItem::new("open", format!("Open in {}", editor.name())))
     })
     .items(
       turn
@@ -1168,10 +1143,10 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
     .item(PopupItem::new("full", "Copy full path"));
 
   tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
-    Some("full") => tx.copy(path.to_string()),
+    Some("full") => tx.copy(target.path.to_string()),
     Some("open") => {
       if let Some(editor) = editor {
-        editor.open(&path);
+        editor.open(&target);
       }
     }
     Some("open-diff") => {
@@ -1181,7 +1156,7 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
     }
     Some("relative") => tx.copy(relative.to_string()),
     Some("reveal") => {
-      tx.reveal_path(&path).ok();
+      tx.reveal_path(&target.path).ok();
     }
     _ => {}
   });

@@ -113,7 +113,9 @@ impl Action {
       Self::OpenAutomations => s.select(Selection::Automations),
       Self::OpenDocumentation => tx.open_url(DOCUMENTATION).ok()?,
       Self::OpenEditor => {
-        s.editor()?.open(&s.model.threads().get(&thread?)?.worktree);
+        s.editor()?.open(&Target::new(
+          s.model.threads().get(&thread?)?.worktree.clone(),
+        ));
       }
       Self::OpenFolder => State::browse(tx),
       Self::OpenInbox => s.select(Selection::Inbox),
@@ -325,9 +327,9 @@ impl Action {
         .project()
         .and_then(|project| s.model.projects().get(&project))
         .map(|project| format!("New thread in {}", project.name)),
-      Self::OpenEditor => {
-        s.editor().map(|editor| format!("Open in {}", editor.name))
-      }
+      Self::OpenEditor => s
+        .editor()
+        .map(|editor| format!("Open in {}", editor.name())),
       Self::PinThread if thread.is_some_and(Thread::pinned) => {
         Some("Unpin thread".into())
       }
@@ -586,14 +588,11 @@ mod tests {
 
     scene::demo(&mut state);
 
-    state.editors = vec![Editor {
-      app: "Foo",
-      name: "Bar",
-    }];
+    state.editors = vec![Editor::Zed];
 
     assert_eq!(Action::NewThread.name(&state), "New thread in mikage");
 
-    assert_eq!(Action::OpenEditor.name(&state), "Open in Bar");
+    assert_eq!(Action::OpenEditor.name(&state), "Open in Zed");
 
     assert_eq!(Action::PinThread.name(&state), "Pin thread");
 
