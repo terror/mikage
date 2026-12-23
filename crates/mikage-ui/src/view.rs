@@ -358,7 +358,10 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
       })
       .and_then(|key| key.to_digit(10))
       .and_then(|digit| usize::try_from(digit).ok()?.checked_sub(1))
-    && s.pick(index)
+    && match s.side_chat().filter(|_| tx.focus_within(side_chat::KEY)) {
+      Some(side) => s.within(side, |s| s.pick(index)),
+      None => s.pick(index),
+    }
   {
     return true;
   }

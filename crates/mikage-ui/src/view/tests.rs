@@ -2733,6 +2733,103 @@ fn side_chat_escape() {
 }
 
 #[test]
+fn side_chat_targets() {
+  let mut app = TestApp::scene(scene::side_chat);
+
+  let source = app.state().thread().unwrap();
+
+  let side = app.state().side_chat().unwrap();
+
+  let session = |app: &TestApp, thread: ThreadId| {
+    app.state().model.live_sessions(thread).next().unwrap().0
+  };
+
+  let (main, aside) = (session(&app, source), session(&app, side));
+
+  let (answered, _) = app.state().model.last_run(side).unwrap();
+
+  let ask = |id: ApprovalId, session: SessionId| Event::ApprovalRequested {
+    detail: ToolDetail::default(),
+    id,
+    input: false,
+    options: ["foo", "bar"]
+      .into_iter()
+      .map(|option| ApprovalOption {
+        id: option.into(),
+        kind: ApprovalOptionKind::Other,
+        name: option.into(),
+      })
+      .collect(),
+    session,
+    title: "foo".into(),
+  };
+
+  let (asked, run) = (ApprovalId::generate(), RunId::generate());
+
+  let resolve = |option: &str| {
+    Request::Command(Command::Resolve {
+      approval: asked,
+      response: ApprovalResponse::Selected {
+        option: option.into(),
+      },
+    })
+  };
+
+  app
+    .event(ask(ApprovalId::generate(), main))
+    .event(Event::RunQueued {
+      attachments: Vec::new(),
+      fresh: false,
+      id: run,
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: false,
+      thread: side,
+    })
+    .event(Event::RunStarted {
+      id: run,
+      prompt: "foo".into(),
+      session: aside,
+    })
+    .event(ask(asked, aside))
+    .press(format!("question-{asked}/option-1"))
+    .requests([
+      Request::Command(Command::ViewThread {
+        run: answered,
+        thread: side,
+      }),
+      resolve("bar"),
+    ])
+    .press("side-composer")
+    .takes(
+      Key::Text("1".into()),
+      Mods {
+        alt: true,
+        ..Mods::default()
+      },
+    )
+    .requests([resolve("foo")])
+    .event(Event::RunFailed {
+      id: run,
+      message: "bar".into(),
+      transcript: Transcript::default(),
+    })
+    .press(format!("run-{run}/retry"))
+    .requests([
+      Request::Command(Command::ViewThread { run, thread: side }),
+      Request::Command(Command::Send {
+        attachments: Vec::new(),
+        harness: Some(HarnessName::default_harness()),
+        mode: SendMode::Queue,
+        text: "foo".parse().unwrap(),
+        thread: side,
+      }),
+    ]);
+
+  assert_eq!(app.state().selection, Selection::Thread(source));
+}
+
+#[test]
 fn slash() {
   #[track_caller]
   fn case(completion: Key) {
