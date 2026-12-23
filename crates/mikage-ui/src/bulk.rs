@@ -7,18 +7,20 @@ pub(crate) enum Bulk {
   Pin,
   Settle,
   Snooze,
+  Unarchive,
   Unpin,
   Unsettle,
   Wake,
 }
 
 impl Bulk {
-  const ALL: [Self; 8] = [
+  const ALL: [Self; 9] = [
     Self::Archive,
     Self::Delete,
     Self::Pin,
     Self::Settle,
     Self::Snooze,
+    Self::Unarchive,
     Self::Unpin,
     Self::Unsettle,
     Self::Wake,
@@ -28,26 +30,42 @@ impl Bulk {
     (Self::Pin, Some(Self::Unpin)),
     (Self::Snooze, Some(Self::Wake)),
     (Self::Settle, Some(Self::Unsettle)),
-    (Self::Archive, None),
+    (Self::Archive, Some(Self::Unarchive)),
     (Self::Delete, None),
   ];
 
-  fn applies(self, s: &State, thread: ThreadId) -> bool {
+  pub(crate) fn action(self) -> Action {
+    match self {
+      Self::Archive | Self::Unarchive => Action::ArchiveThread,
+      Self::Delete => Action::DeleteThread,
+      Self::Pin | Self::Unpin => Action::PinThread,
+      Self::Settle | Self::Unsettle => Action::SettleThread,
+      Self::Snooze => Action::Page(Page::Snooze),
+      Self::Wake => Action::WakeThread,
+    }
+  }
+
+  fn applies(
+    self,
+    s: &State,
+    thread: ThreadId,
+    until: Option<Timestamp>,
+  ) -> bool {
     let Some(data) = s.model.threads().get(&thread) else {
       return false;
     };
 
-    let available = |action: Action| action.available(Some(thread), s);
+    let available = self.action().available(Some(thread), s);
 
-    match self {
-      Self::Archive => available(Action::ArchiveThread) && !data.archived,
-      Self::Delete => available(Action::DeleteThread),
-      Self::Pin => available(Action::PinThread) && !data.pinned(),
-      Self::Settle => data.is_open(),
-      Self::Snooze => available(Action::Page(Page::Snooze)),
-      Self::Unpin => available(Action::PinThread) && data.pinned(),
-      Self::Unsettle => !data.is_open(),
-      Self::Wake => available(Action::WakeThread),
+    match (self, until) {
+      (Self::Archive, _) => available && !data.archived,
+      (Self::Delete | Self::Wake, _) | (Self::Snooze, None) => available,
+      (Self::Pin, _) => available && !data.pinned(),
+      (Self::Settle, _) => available && data.is_open(),
+      (Self::Snooze, Some(until)) => data.snoozed() != Some(until),
+      (Self::Unarchive, _) => available && data.archived,
+      (Self::Unpin, _) => available && data.pinned(),
+      (Self::Unsettle, _) => available && !data.is_open(),
     }
   }
 
@@ -68,6 +86,10 @@ impl Bulk {
       },
       Self::Settle => Command::CloseThread { thread },
       Self::Snooze => Command::SnoozeThread { thread, until },
+      Self::Unarchive => Command::ArchiveThread {
+        archived: false,
+        thread,
+      },
       Self::Unpin => Command::PinThread {
         pinned: false,
         thread,
@@ -80,6 +102,18 @@ impl Bulk {
     }
   }
 
+  pub(crate) fn disposal(self) -> bool {
+    match self {
+      Self::Archive | Self::Delete | Self::Unarchive => true,
+      Self::Pin
+      | Self::Settle
+      | Self::Snooze
+      | Self::Unpin
+      | Self::Unsettle
+      | Self::Wake => false,
+    }
+  }
+
   pub(crate) fn glyph(self) -> &'static Icon {
     match self {
       Self::Archive => &glyph::ARCHIVE,
@@ -87,6 +121,7 @@ impl Bulk {
       Self::Pin => &glyph::PIN,
       Self::Settle => &glyph::CHECK,
       Self::Snooze => &glyph::CLOCK,
+      Self::Unarchive => &glyph::ARCHIVE_RESTORE,
       Self::Unpin => &glyph::PIN_OFF,
       Self::Unsettle => &glyph::UNDO,
       Self::Wake => &glyph::SUN,
@@ -100,6 +135,7 @@ impl Bulk {
       Self::Pin => "pin",
       Self::Settle => "settle",
       Self::Snooze => "snooze",
+      Self::Unarchive => "unarchive",
       Self::Unpin => "unpin",
       Self::Unsettle => "unsettle",
       Self::Wake => "wake",
@@ -113,6 +149,7 @@ impl Bulk {
       Self::Pin => "Pin",
       Self::Settle => "Settle",
       Self::Snooze => "Snooze",
+      Self::Unarchive => "Unarchive",
       Self::Unpin => "Unpin",
       Self::Unsettle => "Un-settle",
       Self::Wake => "Wake",
@@ -122,14 +159,27 @@ impl Bulk {
   pub(crate) fn leaves(self) -> bool {
     match self {
       Self::Archive | Self::Delete | Self::Settle => true,
-      Self::Pin | Self::Snooze | Self::Unpin | Self::Unsettle | Self::Wake => {
-        false
-      }
+      Self::Pin
+      | Self::Snooze
+      | Self::Unarchive
+      | Self::Unpin
+      | Self::Unsettle
+      | Self::Wake => false,
     }
   }
 
   pub(crate) fn named(id: &str) -> Option<Self> {
     Self::ALL.into_iter().find(|bulk| bulk.id() == id)
+  }
+
+  pub(crate) fn of(
+    action: Action,
+    s: &State,
+    thread: ThreadId,
+  ) -> Option<Self> {
+    Self::ALL
+      .into_iter()
+      .find(|bulk| bulk.action() == action && bulk.applies(s, thread, None))
   }
 
   pub(crate) fn offers(
@@ -139,9 +189,9 @@ impl Bulk {
     Self::SLOTS
       .into_iter()
       .map(|(first, second)| {
-        let targets = first.targets(s, threads);
+        let targets = first.targets(s, threads, None);
 
-        match second.map(|second| (second, second.targets(s, threads))) {
+        match second.map(|second| (second, second.targets(s, threads, None))) {
           Some((second, others))
             if targets.is_empty() && !others.is_empty() =>
           {
@@ -157,12 +207,22 @@ impl Bulk {
     self,
     s: &State,
     threads: &[ThreadId],
+    until: Option<Timestamp>,
   ) -> Vec<ThreadId> {
     threads
       .iter()
       .copied()
-      .filter(|thread| self.applies(s, *thread))
+      .filter(|thread| self.applies(s, *thread, until))
       .collect()
+  }
+
+  pub(crate) fn title(self, place: Place) -> String {
+    match (place, self) {
+      (Place::Header, Self::Delete) => self.label().into(),
+      (Place::Header, _) => format!("{} thread", self.label()),
+      (Place::Sidebar, Self::Delete) => format!("{}\u{2026}", self.label()),
+      (Place::Sidebar, _) => self.label().into(),
+    }
   }
 
   pub(crate) fn undo(self, s: &State, threads: &[ThreadId]) -> Option<Undo> {
@@ -180,9 +240,12 @@ impl Bulk {
           .collect(),
       )),
       Self::Unpin => Some(Undo::Unpinned(threads.to_vec())),
-      Self::Delete | Self::Pin | Self::Settle | Self::Unsettle | Self::Wake => {
-        None
-      }
+      Self::Delete
+      | Self::Pin
+      | Self::Settle
+      | Self::Unarchive
+      | Self::Unsettle
+      | Self::Wake => None,
     }
   }
 }

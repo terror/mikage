@@ -1047,7 +1047,7 @@ pub(crate) fn delete_confirm(s: &mut State) {
   demo(s);
   s.dialog = s
     .thread()
-    .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
+    .map(|thread| Dialog::Confirm(Confirm::DeleteThreads(vec![thread])));
 }
 
 pub(crate) fn demo(s: &mut State) {

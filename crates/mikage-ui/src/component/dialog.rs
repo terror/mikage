@@ -65,32 +65,30 @@ fn confirm(
       format!("This pushes your commits straight to {branch}."),
       "Push",
     ),
-    Confirm::DeleteThread(id) => (
-      "delete",
-      CONFIRM,
-      format!(
-        "Delete thread \u{201c}{}\u{201d}?",
-        line::flatten(&s.model.threads().get(id)?.title)
-      ),
-      "This permanently clears conversation history for this thread."
-        .to_owned(),
-      "Confirm",
-    ),
-    Confirm::DeleteThreads(threads) => (
-      "delete",
-      CONFIRM,
-      match threads
-        .iter()
-        .filter(|thread| s.model.threads().contains_key(thread))
-        .count()
-      {
-        1 => "Delete 1 thread?".to_owned(),
-        count => format!("Delete {count} threads?"),
-      },
-      "This permanently clears conversation history for these threads."
-        .to_owned(),
-      "Confirm",
-    ),
+    Confirm::DeleteThreads(threads) => {
+      let (title, body) = match threads.as_slice() {
+        [id] => (
+          format!(
+            "Delete thread \u{201c}{}\u{201d}?",
+            line::flatten(&s.model.threads().get(id)?.title)
+          ),
+          "This permanently clears conversation history for this thread.",
+        ),
+        threads => (
+          match threads
+            .iter()
+            .filter(|thread| s.model.threads().contains_key(thread))
+            .count()
+          {
+            1 => "Delete 1 thread?".to_owned(),
+            count => format!("Delete {count} threads?"),
+          },
+          "This permanently clears conversation history for these threads.",
+        ),
+      };
+
+      ("delete", CONFIRM, title, body.to_owned(), "Confirm")
+    }
     Confirm::McpServer(server) => (
       "mcp-remove",
       CONFIRM,

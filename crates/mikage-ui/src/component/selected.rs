@@ -88,7 +88,7 @@ fn button(theme: &Theme, bulk: Bulk, threads: Vec<ThreadId>) -> El {
 
   button.on_press(move |s: &mut State, tx: &mut Tx| {
     if bulk != Bulk::Snooze {
-      pick(s, &threads, bulk.id(), tx);
+      triage::pick(s, &threads, bulk.id(), tx);
       return;
     }
 
@@ -99,7 +99,7 @@ fn button(theme: &Theme, bulk: Bulk, threads: Vec<ThreadId>) -> El {
       &key,
       move |s: &mut State, picked, tx| {
         if let Some(picked) = picked {
-          pick(s, &threads, picked, tx);
+          triage::pick(s, &threads, picked, tx);
         }
       },
     );
@@ -107,39 +107,28 @@ fn button(theme: &Theme, bulk: Bulk, threads: Vec<ThreadId>) -> El {
 }
 
 pub(crate) fn menu(s: &State, threads: &[ThreadId]) -> PopupMenu {
-  Bulk::offers(s, threads).into_iter().fold(
-    PopupMenu::new(),
-    |menu, (bulk, targets)| {
+  Bulk::offers(s, threads)
+    .iter()
+    .fold(PopupMenu::new(), |menu, offer| {
+      let (bulk, targets) = offer;
+
       let title = format!("{} ({})", bulk.label(), targets.len());
 
       match bulk {
-        Bulk::Archive => menu
-          .separator()
-          .item(PopupItem::new(bulk.id(), title).enabled(!targets.is_empty())),
-        Bulk::Delete => menu.item(
-          PopupItem::new(bulk.id(), format!("{title}\u{2026}"))
-            .destructive(true)
-            .enabled(!targets.is_empty()),
-        ),
+        Bulk::Archive | Bulk::Unarchive => {
+          triage::offer(menu.separator(), None, offer, &title)
+        }
+        Bulk::Delete => {
+          triage::offer(menu, None, offer, &format!("{title}\u{2026}"))
+        }
         Bulk::Pin
         | Bulk::Settle
         | Bulk::Snooze
         | Bulk::Unpin
         | Bulk::Unsettle
-        | Bulk::Wake
-          if targets.is_empty() =>
-        {
-          menu
-        }
-        Bulk::Snooze => menu.submenu(title, triage::snooze_menu(unix_ms())),
-        Bulk::Pin
-        | Bulk::Settle
-        | Bulk::Unpin
-        | Bulk::Unsettle
-        | Bulk::Wake => menu.item(PopupItem::new(bulk.id(), title)),
+        | Bulk::Wake => triage::offer(menu, None, offer, &title),
       }
-    },
-  )
+    })
 }
 
 pub(crate) fn open(
@@ -153,33 +142,8 @@ pub(crate) fn open(
     anchor,
     move |s: &mut State, picked, tx| {
       if let Some(picked) = picked {
-        pick(s, &threads, picked, tx);
+        triage::pick(s, &threads, picked, tx);
       }
     },
   );
-}
-
-fn pick(s: &mut State, threads: &[ThreadId], picked: &str, tx: &mut Tx) {
-  match Bulk::named(picked) {
-    Some(Bulk::Delete) => {
-      s.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(
-        Bulk::Delete.targets(s, threads),
-      )));
-    }
-    Some(
-      bulk @ (Bulk::Archive
-      | Bulk::Pin
-      | Bulk::Settle
-      | Bulk::Unpin
-      | Bulk::Unsettle
-      | Bulk::Wake),
-    ) => s.bulk(bulk, threads, None),
-    Some(Bulk::Snooze) | None => {
-      if picked == triage::CUSTOM {
-        s.snooze_custom(Bulk::Snooze.targets(s, threads), tx);
-      } else if let Some(until) = triage::snooze(picked) {
-        s.bulk(Bulk::Snooze, threads, Some(until));
-      }
-    }
-  }
 }

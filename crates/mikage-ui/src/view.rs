@@ -1291,7 +1291,7 @@ mod tests {
     case(|s| {
       s.dialog = s
         .thread()
-        .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
+        .map(|thread| Dialog::Confirm(Confirm::DeleteThreads(vec![thread])));
     });
   }
 
@@ -1327,7 +1327,7 @@ mod tests {
       |s, _| {
         s.dialog = s
           .thread()
-          .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
+          .map(|thread| Dialog::Confirm(Confirm::DeleteThreads(vec![thread])));
       },
       |s| s.dialog.is_some(),
     );
@@ -3886,16 +3886,31 @@ mod tests {
     let resume =
       |when| [Request::Command(Command::ResumeLimited { thread, when })];
 
+    let snooze = || {
+      [Request::Command(Command::SnoozeThread {
+        thread,
+        until: Some(at),
+      })]
+    };
+
     app
       .event(Event::ThreadViewed { run, thread })
       .says("Queued messages are paused.")
       .press(format!("run-{run}/resume-at-reset"))
       .requests(resume(ResumeWhen::AtReset))
       .press(format!("run-{run}/snooze"))
-      .requests([Request::Command(Command::SnoozeThread {
-        thread,
-        until: Some(at),
-      })])
+      .requests(snooze())
+      .event(Event::ThreadSnoozed {
+        id: thread,
+        until: Timestamp::from(i64::from(at) + 1),
+      })
+      .press(format!("run-{run}/snooze"))
+      .requests(snooze())
+      .event(Event::ThreadSnoozed {
+        id: thread,
+        until: at,
+      })
+      .absent(&format!("run-{run}/snooze"))
       .press(format!("run-{run}/try-now"))
       .requests(resume(ResumeWhen::Now))
       .event(Event::QueueResuming { at, thread })
