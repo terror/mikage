@@ -415,6 +415,14 @@ pub enum Error {
     source: io::Error,
   },
   #[snafu(display(
+    "`{path}` is a project's folder or not a worktree mikage made, so its \
+     files cannot be rewound"
+  ))]
+  WorktreeNotOwned {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display(
     "thread `{id}` shares its worktree with a queued or running run"
   ))]
   WorktreeShared {

@@ -24,15 +24,21 @@ impl Worktrees {
     worktree: &Utf8Path,
     base: Option<&str>,
     parent: Option<&Utf8Path>,
-  ) -> Result<bool> {
+  ) -> Result<Option<(Owned, bool)>> {
     let _changing = self.changing.lock().await;
 
-    Self::vacate(worktree)?;
+    let Some(owned) =
+      self.own(&self.log.read(), Some(repository.root()), worktree)
+    else {
+      return Ok(None);
+    };
 
-    repository.clear_worktree(worktree).await?;
+    Self::vacate(&owned)?;
+
+    repository.clear_worktree(&owned).await?;
 
     if worktree.exists() {
-      return Ok(false);
+      return Ok(Some((owned, false)));
     }
 
     let base = match (base, parent) {
@@ -42,10 +48,10 @@ impl Worktrees {
     };
 
     repository
-      .add_worktree(worktree, branch, base.as_deref())
+      .add_worktree(&owned, branch, base.as_deref())
       .await?;
 
-    Ok(true)
+    Ok(Some((owned, true)))
   }
 
   pub(crate) fn branch(thread: ThreadId) -> String {
@@ -267,10 +273,16 @@ impl Worktrees {
 
     let worktree = lease.path();
 
-    Self::vacate(worktree)?;
+    let Some(owned) =
+      self.own(&self.log.read(), Some(repository.root()), worktree)
+    else {
+      return Ok(Some("files mikage does not own"));
+    };
+
+    Self::vacate(&owned)?;
 
     if !worktree.exists() {
-      repository.clear_worktree(worktree).await?;
+      repository.clear_worktree(&owned).await?;
 
       return Ok(None);
     }
@@ -278,9 +290,9 @@ impl Worktrees {
     let unsaved = Self::unsaved(worktree, keep).await?;
 
     if unsaved.is_none() {
-      let removed = repository.remove_worktree(lease).await;
+      let removed = repository.remove_worktree(&owned).await;
 
-      Self::vacate(worktree)?;
+      Self::vacate(&owned)?;
 
       if worktree.exists() {
         removed?;
@@ -390,7 +402,7 @@ impl Worktrees {
   }
 
   async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
-    let (rules, thread, busy, shared, activity) = {
+    let (rules, thread, busy, shared, owned, activity) = {
       let state = self.log.read();
 
       let thread = state.threads().get(&id).cloned();
@@ -405,6 +417,7 @@ impl Worktrees {
           .threads()
           .iter()
           .any(|(other, found)| *other != id && found.worktree == path),
+        self.own(&state, None, path).is_some(),
         state.active_at(id).map(Timestamp::from),
       )
     };
@@ -412,6 +425,10 @@ impl Worktrees {
     let Some(rules) = rules else {
       return Ok(Verdict::Skip);
     };
+
+    if !owned {
+      return Ok(Verdict::Skip);
+    }
 
     let Some(thread) = thread else {
       if !path.join(".git").is_file() {
@@ -573,12 +590,41 @@ impl Worktrees {
       .collect()
   }
 
+  pub(crate) fn own(
+    &self,
+    state: &State,
+    repository: Option<&Utf8Path>,
+    path: &Utf8Path,
+  ) -> Option<Owned> {
+    let roots = state
+      .projects()
+      .values()
+      .map(|project| project.root.as_path())
+      .chain(repository);
+
+    Owned::new(&self.root, path, roots)
+  }
+
   fn owns(branch: &str) -> bool {
     branch.starts_with(Self::BRANCHES)
   }
 
   pub(crate) fn path(&self, thread: ThreadId) -> Utf8PathBuf {
     self.root.join(thread.to_string())
+  }
+
+  pub(crate) async fn pause_changes(
+    &self,
+    root: &Utf8Path,
+  ) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+    let inside = Owned::resolve(self.root.as_std_path())
+      .is_ok_and(|worktrees| root.as_std_path().starts_with(worktrees));
+
+    if inside {
+      Some(self.changing.lock().await)
+    } else {
+      None
+    }
   }
 
   pub(crate) async fn prepare(
@@ -614,7 +660,7 @@ impl Worktrees {
       })
       .unwrap_or_else(|| Self::branch(id));
 
-    let fresh = self
+    let added = self
       .add(
         &repository,
         &branch,
@@ -625,24 +671,26 @@ impl Worktrees {
       .await?;
 
     if let Some(checkpoint) = checkpoint {
-      Repository::restore(&self.lease(id).await?, checkpoint).await?;
+      self.restore(id, checkpoint).await?;
     }
 
-    let unprepared =
-      fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. });
+    if let Some((owned, fresh)) = added {
+      let unprepared =
+        fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. });
 
-    let prepared = if unprepared {
-      self.setup(id, &thread.worktree, &root).await
-    } else {
-      Ok(())
-    };
+      let prepared = if unprepared {
+        self.setup(id, &owned, &root).await
+      } else {
+        Ok(())
+      };
 
-    if fresh {
-      repository.unlock_worktree(&thread.worktree).await?;
-    }
+      if fresh {
+        repository.unlock_worktree(&owned).await?;
+      }
 
-    if let Err(error) = prepared {
-      return Ok(vec![Self::failed(id, &error)]);
+      if let Err(error) = prepared {
+        return Ok(vec![Self::failed(id, &error)]);
+      }
     }
 
     let head = Repository::head(&thread.worktree).await?;
@@ -771,6 +819,20 @@ impl Worktrees {
     }
   }
 
+  pub(crate) async fn restore(&self, id: ThreadId, checkpoint: &str) -> Result {
+    let lease = self.lease(id).await?;
+
+    let _changing = self.changing.lock().await;
+
+    let path = lease.path();
+
+    let owned = self
+      .own(&self.log.read(), None, path)
+      .context(error::WorktreeNotOwned { path })?;
+
+    Repository::restore(&owned, checkpoint).await
+  }
+
   async fn save(
     worktree: &Utf8Path,
     thread: ThreadId,
@@ -786,9 +848,11 @@ impl Worktrees {
   async fn setup(
     &self,
     thread: ThreadId,
-    worktree: &Utf8Path,
+    owned: &Owned,
     root: &Utf8Path,
   ) -> Result {
+    let worktree = owned.path();
+
     let file = ProjectFile::load(worktree).await?;
 
     for path in file.clone {
@@ -872,7 +936,9 @@ impl Worktrees {
     Repository::stranded(worktree).await
   }
 
-  fn vacate(worktree: &Utf8Path) -> Result {
+  fn vacate(owned: &Owned) -> Result {
+    let worktree = owned.path();
+
     if !worktree.exists() || worktree.join(".git").exists() {
       return Ok(());
     }

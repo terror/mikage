@@ -4,7 +4,7 @@ use {
     commit_prompt::CommitPrompt, effect::Effect, gh::Gh, git_error::GitError,
     github::GitHub, grant::Grant, handoff::Handoff, handoff_turn::HandoffTurn,
     harnesses::Harnesses, lease::Lease, live::Live, log::Log, monitor::Monitor,
-    owed::Owed, project_file::ProjectFile, prompt::Prompt,
+    owed::Owed, owned::Owned, project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
     secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
     snapshot::Snapshot, start::Start, step_group::StepGroup, stream::Stream,
@@ -109,6 +109,7 @@ mod monitor;
 mod notice;
 mod orchestrator;
 mod owed;
+mod owned;
 mod project_file;
 mod prompt;
 #[cfg(any(test, feature = "fixture"))]
