@@ -32,14 +32,14 @@ pub use self::{
   approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   attachment::Attachment, attachment_error::AttachmentError,
-  attachment_id::AttachmentId, auth_kind::AuthKind, auth_method::AuthMethod,
-  automation::Automation, automation_id::AutomationId,
-  automation_spec::AutomationSpec, automation_state::AutomationState,
-  branch_prefix::BranchPrefix, branch_prefix_error::BranchPrefixError,
-  bytes::Bytes, capabilities::Capabilities, capability::Capability,
-  capacity::Capacity, category::Category, change::Change,
-  check_state::CheckState, checks::Checks, cleanup::Cleanup,
-  cleanup_entry::CleanupEntry, cleanup_id::CleanupId,
+  attachment_id::AttachmentId, attachment_refusal::AttachmentRefusal,
+  auth_kind::AuthKind, auth_method::AuthMethod, automation::Automation,
+  automation_id::AutomationId, automation_spec::AutomationSpec,
+  automation_state::AutomationState, branch_prefix::BranchPrefix,
+  branch_prefix_error::BranchPrefixError, bytes::Bytes,
+  capabilities::Capabilities, capability::Capability, capacity::Capacity,
+  category::Category, change::Change, check_state::CheckState, checks::Checks,
+  cleanup::Cleanup, cleanup_entry::CleanupEntry, cleanup_id::CleanupId,
   cleanup_outcome::CleanupOutcome, client_message::ClientMessage,
   clone_id::CloneId, clone_stage::CloneStage, clone_state::CloneState,
   clone_url::CloneUrl, clone_url_error::CloneUrlError, command::Command,
@@ -105,6 +105,7 @@ mod approvals;
 mod attachment;
 mod attachment_error;
 mod attachment_id;
+mod attachment_refusal;
 mod auth_kind;
 mod auth_method;
 mod automation;

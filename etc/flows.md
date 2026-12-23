@@ -976,7 +976,8 @@ Behaviour:
   harness, else the default harness, `settings.configure`; `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
   at once; use `cli.thread-watch` to follow the run.
 - Each `--attach PATH` (a relative one from the current directory) attaches
-  that file to the run (`run.send`).
+  that file to the run (`run.send`). The server applies the attachment limits
+  to the files as they are; nothing is scaled.
 - `--fresh` starts a new session for PROMPT, without the earlier messages
   (`run.fresh`). A PROMPT of `/clear` is sent as text.
 - `--steer` steers the thread's running run with PROMPT, which runs next
@@ -984,14 +985,16 @@ Behaviour:
 - Errors: ``error: thread `ID` not found`` and ``error: prompt is N
   characters; the limit is 120000`` (local), ``error: server error:
   harness `NAME` not found``, `` error: server error: thread `ID` uses harness
-  `OTHER` ``, ``error: server error: thread `ID` is closed``.
+  `OTHER` ``, ``error: server error: thread `ID` is closed``, and a refused
+  attachment, as in `error: server error: 'NAME' is empty or could not be
+  read.`
 
 Verify: `RUN=$(t send $THREAD foo)`.
 
 Coverage:
 
 - `tests/thread.rs::lifecycle` (default harness; errors have none)
-- `tests/thread.rs::attach` (a relative path)
+- `tests/thread.rs::attach` (a relative path, and an empty file refused)
 - `tests/restart.rs::restart` (`--fresh`)
 
 **`cli.thread-watch`** `mikage thread watch [--json] THREAD`
@@ -2018,7 +2021,8 @@ Behaviour:
   (`run.steer`), or `fresh`, which runs it in a new session (`run.fresh`). In
   every mode the thread's pending approvals are declined. `attachments` (optional) are absolute
   paths on the server's machine, each checked to be a file (``attachment `PATH`
-  is not a file``) and kept on the run; the harness reads them when the turn
+  is not a file``), then against the attachment limits below, and kept on the
+  run; the harness reads them when the turn
   starts (`harness.acp`, `harness.pi`), and a file it cannot read then fails
   the run with ``failed to read attachment `PATH`: REASON``. Its turn starts when the thread's earlier effects
   finish: the thread's live session is reused, or a new one is started with
@@ -2027,6 +2031,18 @@ Behaviour:
   `` (`harness.lock`), ``thread `ID` not found`` or, when TEXT is blank and
   there are no attachments, `prompt is empty`. On a closed thread it reopens
   the thread first (`thread.close`).
+- The attachment limits are `Attachment::admit`'s, for the server and for the
+  composer (`app.composer.attach`), and the first one a message breaks is the
+  error, naming the file by its NAME:
+
+  | Limit | Refusal |
+  | --- | --- |
+  | 100 files | `You can attach up to 100 files per message.` |
+  | An image type that cannot be sent: `.arw`, `.cr2`, `.cr3`, `.icns`, `.jp2`, `.jxl`, `.nef`, `.orf`, `.psd`, `.raf`, `.rw2`, `.tga`, `.xbm` | `'NAME' is not a supported image type. Attach GIF, JPEG, PNG, or WebP images.` |
+  | An empty file | `'NAME' is empty or could not be read.` |
+  | 10 MiB for an image (`.gif`, `.jpeg`, `.jpg`, `.png`, `.webp`) | `'NAME' exceeds the 10 MB attachment limit.` |
+  | 2 GiB for any other file | `'NAME' exceeds the 2 GB attachment limit.` |
+  | 80 MiB of images | `Images can total up to 80 MiB per message. Use smaller images or send fewer at once.` |
 - TEXT is at most 120,000 characters (`PromptText`). `mikage-client` refuses a
   longer one with `prompt is N characters; the limit is 120000` before sending;
   the server cannot read such a `send` and closes the connection.
@@ -2040,7 +2056,10 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator.rs::send_declines_approvals`
-- `crates/mikage-orchestration/src/orchestrator.rs::attachments`
+- `crates/mikage-orchestration/src/orchestrator.rs::attachments` (a missing
+  file and an empty one)
+- `crates/mikage-protocol/src/attachment.rs::admit` (every limit and its
+  message)
 - `crates/mikage-provider/src/content.rs::read`
 - `tests/thread.rs::attach`
 - `crates/mikage-orchestration/src/orchestrator.rs::diff` (sends to a thread
@@ -5779,6 +5798,21 @@ read by the server when the turn starts. A picker that cannot open shows its
 error in the banner. The browser demo has no file picker, so it shows no
 `attach` button and takes no drops.
 
+Each file is checked against the attachment limits (`run.send`) as it is
+attached, counting what the draft already holds. One that is refused is left
+out and the banner says why, as in `'NAME' exceeds the 10 MB attachment
+limit.`; a file that cannot be read counts as empty.
+
+A large image is attached as a smaller copy, `attachments/ID/NAME` in the data
+directory. A PNG or JPEG whose longest edge is over 2000 px is scaled to
+2000 px and encoded as it was, a JPEG at quality 92. An image that is then
+still over 10 MiB, of any type, becomes a JPEG on white (`NAME` ending in
+`.jpg`), at quality 92, 85, 78 and 68, then at 75% and at 55% of that size,
+until it fits; one that never fits is attached as it is, and refused. An image
+over 50 MiB, or one that cannot be decoded, is not scaled, and an image whose
+copy the draft already holds is not added twice. Only the app scales
+images: the server and the CLI apply the limits to the files they are given.
+
 Pasting into the composer, focused or not (`app.composer.type`), attaches:
 
 - Copied files, like dropped ones, unless the clipboard also holds text other
@@ -5786,7 +5820,8 @@ Pasting into the composer, focused or not (`app.composer.type`), attaches:
 - An image, as `attachments/ID/pasted-image.png` in the data directory, with a
   new `ID` for each paste, unless the clipboard also holds text. Text that
   comes with HTML holding only an image, as when an image is copied in a
-  browser, does not count.
+  browser, does not count. A large one is scaled down first, like a chosen
+  file.
 - 32 KiB or more of text, as `attachments/ID/pasted-text.txt`. For 8 s, or
   until dismissed, the banner reads `Large paste attached as pasted-text.txt ·
   SIZE · Use ⌘⇧V to keep a large paste inline.`
@@ -5812,10 +5847,13 @@ Coverage:
 
 - `tests/ui.rs::attach` (a picked and a dropped file, and Shift+Enter for a
   newline)
-- `crates/mikage-ui/src/state.rs::attach` (picker errors)
+- `crates/mikage-ui/src/state.rs::attach` (picker errors, a refused file, and
+  a wide image attached as a smaller copy)
+- `crates/mikage-ui/src/shrunk.rs::new` (which images are scaled, to what, and
+  the steps down to a limit)
 - `crates/mikage-ui/src/state.rs::paste` (a paste at and just under 32 KiB, a
-  second one, ⌘⇧V, and an image, in a draft and in an answer, with the
-  composer focused and not)
+  second one, ⌘⇧V, and an image, small and wide, in a draft and in an answer,
+  with the composer focused and not)
 - `crates/mikage-ui/src/state.rs::paste_editing` (an image pasted into a queued
   message being edited, saved without text)
 - `crates/mikage-ui/src/state.rs::paste_unwritable`

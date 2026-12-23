@@ -8,6 +8,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(transparent)]
+  Attachment {
+    backtrace: Option<Backtrace>,
+    source: AttachmentRefusal,
+  },
   #[snafu(display("attachment `{attachment}` is not a file"))]
   AttachmentNotFound {
     attachment: Attachment,

@@ -12,6 +12,16 @@ fn attach() {
 
   let attachment = attachment.to_str().unwrap();
 
+  fs::write(server.repository.join("baz"), "").unwrap();
+
+  server
+    .cli("thread")
+    .arg("send")
+    .arg(&thread)
+    .args(["link", "--attach", "baz"])
+    .stderr("error: server error: 'baz' is empty or could not be read.\n")
+    .failure();
+
   let run = server
     .cli("thread")
     .arg("send")

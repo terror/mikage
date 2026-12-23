@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 20 | 36 | 19 | 1 | 6 | 82 |
-| [Composer](#composer) | 20 | 31 | 27 | 1 | 3 | 82 |
+| [Composer](#composer) | 21 | 32 | 25 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 13 | 51 | 18 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
 | [Settings](#settings) | 9 | 32 | 71 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 26 | 45 | 10 | 15 | 106 |
-| **Total** | 152 | 324 | 423 | 26 | 35 | 960 |
+| **Total** | 153 | 325 | 421 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 79 | 195 | 104 | 9 | 3 | 390 |
-| common | 57 | 119 | 201 | 9 | 10 | 396 |
+| core | 79 | 196 | 103 | 9 | 3 | 390 |
+| common | 58 | 119 | 200 | 9 | 10 | 396 |
 | niche | 16 | 10 | 118 | 8 | 22 | 174 |
 
 Navigation
@@ -223,11 +223,11 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 ### Attachments and context
 
 - `partial` **Attach button** (core). Paperclip `attach` "Attach files" opens the native multi-file picker; duplicates skipped; hidden in the web demo (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/state.rs, crates/mikage-ui/src/state.rs; flow `app.composer.attach`). Missing: Files…/Folder… menu (folder as a mention), drop anywhere on the thread.
-- `missing` **Attachment limits** (core). Attachments are only checked to be absolute paths (crates/mikage-protocol/src/attachment.rs) and existing files at `send` (flow `run.send`); no count, size or type limits, empty files accepted.
-- `missing` **Image resize and compression** (common). Images are base64-encoded as they are (crates/mikage-provider/src/content.rs).
+- `partial` **Attachment limits** (core). One check, `Attachment::admit`, serves the composer as files are attached and the server at `send`, so the CLI and the agents' tools get it too: 100 files, images 10 MiB each and 80 MiB together, other files 2 GiB (the reference's limit to a local server; attachments are paths, never uploads), no empty files, and no image types that cannot be sent; a refusal names the file and the limit in the reference's words (crates/mikage-protocol/src/attachment.rs, crates/mikage-protocol/src/attachment_refusal.rs, crates/mikage-orchestration/src/orchestrator.rs, crates/mikage-ui/src/state.rs; tests crates/mikage-protocol/src/attachment.rs `admit`, crates/mikage-orchestration/src/orchestrator.rs `attachments`, crates/mikage-ui/src/state.rs `attach`; flows `run.send`, `app.composer.attach`). Missing: HEIC and HEIF conversion to JPEG (they go as files, as before).
+- `done` **Image resize and compression** (common). The composer attaches a smaller copy of a large image, kept in `attachments/ID/` in the data directory: a PNG or JPEG over 2000 px on its longest edge is scaled to 2000 px, and an image still over 10 MiB becomes a JPEG at quality 92, 85, 78 and 68, then at 75% and 55% of the size, until it fits; sources over 50 MiB are not scaled (crates/mikage-ui/src/shrunk.rs, crates/mikage-ui/src/state.rs; tests crates/mikage-ui/src/shrunk.rs `new`, crates/mikage-ui/src/state.rs `attach`, `paste`; flow `app.composer.attach`). The fallback is always JPEG, never WebP, and files sent from the CLI are not scaled.
 - `partial` **Image shelf** (core). Picked, dropped and pasted images show as 64 px thumbnails above the text, each with a remove button, and so do MOV, MP4 and M4V videos, as their first frame under a play mark with their length; a click opens the viewer (`app.transcript`); a pasted image is written to `attachments/ID/pasted-image.png` in the data directory (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/pasted.rs; flow `app.composer.attach`); images are sent as ACP `image` blocks or Pi `images` when supported, videos as paths. Missing: "Remove {name}" confirmation when referenced; no upload progress (no upload step).
 - `partial` **File chips** (common). Non-image files show as rows with a file icon, name and directory, and the sent message shows them as chips (`run-ID/attachments`) (crates/mikage-ui/src/component/composer.rs; flow `app.composer.attach`). Missing: size in the chip and the "File attachment, NAME, SIZE" label.
-- `done` **Large paste to file** (common). A paste of 32 KiB or more is written to `attachments/ID/pasted-text.txt` in the data directory and attached, with a notice in the banner; ⌘⇧V pastes inline (crates/mikage-ui/src/pasted_text.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `paste`; flow `app.composer.attach`). Attachments are paths with no size limit, so no paste is too large to attach.
+- `done` **Large paste to file** (common). A paste of 32 KiB or more is written to `attachments/ID/pasted-text.txt` in the data directory and attached, with a notice in the banner; ⌘⇧V pastes inline (crates/mikage-ui/src/pasted_text.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `paste`; flow `app.composer.attach`). A pasted file is held to the attachment limits (`run.send`), which no paste of text reaches.
 - `n/a` **Send waits for uploads** (core). mikage has no upload step: attachments are paths on the server's machine, read when the turn starts (flow `app.composer.attach`, `run.send`). Revisit if remote clients ever attach files.
 - `missing` **Drop overlay** (common). No file drop handling in the app.
 - `missing` **Other context chips** (niche). No terminal-selection or preview-annotation chips; review comments are rows above the text (`app.review-comment`).
@@ -1068,7 +1068,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 - `missing` **Rich text composer** (common). The composer is plain text.
 - `partial` **Send shortcut** (core). "Send shortcut" in General → Composer picks Enter (Shift+Enter or Option+Enter inserts a newline) or ⌘Enter (Enter inserts a newline), saved in `settings.json` (`app.settings`, `app.composer.submit`). Missing: "Mod + Enter for multiline prompts", and a Chat pane to hold it.
-- `missing` **Resize image attachments** (niche). Attachments are server paths read by the harness as-is (`run.send`); no image scaling.
+- `missing` **Resize image attachments** (niche). The composer always scales large images (`app.composer.attach`); there is no switch that keeps their dimensions.
 - `missing` **Show skills in slash menu** (niche). The `/` menu lists the agent's published commands (`harness.commands`); skills are not listed separately.
 - `done` **Follow-up behavior** (core). General → Composer has a Steer / Queue setting, Steer by default; while a run is running the send key does what it says and ⌘Enter, or ⇧⌘Enter when ⌘Enter sends, does the opposite (`app.composer.queue`, `app.settings`, `run.queue`, `run.steer`).
 - `missing` **Open subagents and side chats in** (common). Task rows open the child thread in the main view only (`app.transcript`); there is no side panel for threads.
