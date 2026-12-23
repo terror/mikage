@@ -5039,10 +5039,10 @@ Coverage:
 Behaviour:
 
 - After a turn, the suggested message (`run.suggestion`) takes the place of the
-  composer's placeholder, with `suggestion`, a `⇥ Tab` button, at its right.
-- Tab or Right in the focused composer, or a press on `suggestion`, makes it the
-  composer's text with the caret at the end. It is then a draft like any other;
-  nothing is sent until the user sends it.
+  composer's placeholder.
+- Tab or Right in the focused composer makes it the composer's text with the
+  caret at the end. It is then a draft like any other; nothing is sent until the
+  user sends it.
 - Escape dismisses it for that run on this device, until the app quits. Escape
   still closes what is open over the page, ends an edit and drops a fresh start
   first; with a suggestion showing there is no run to stop.
