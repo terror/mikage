@@ -10,6 +10,7 @@ pub enum Command {
   },
   Branches {
     project: ProjectId,
+    thread: Option<ThreadId>,
   },
   Cancel {
     run: RunId,
@@ -43,6 +44,10 @@ pub enum Command {
   CreateAutomation {
     spec: AutomationSpec,
     thread: Option<ThreadId>,
+  },
+  CreateBranch {
+    branch: String,
+    thread: ThreadId,
   },
   CreateProject {
     root: Utf8PathBuf,
@@ -183,6 +188,10 @@ pub enum Command {
   },
   Stop {
     run: RunId,
+  },
+  SwitchBranch {
+    branch: String,
+    thread: ThreadId,
   },
   UpdateAutomation {
     automation: AutomationId,

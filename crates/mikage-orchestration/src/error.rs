@@ -466,6 +466,27 @@ pub enum Error {
     harness: HarnessName,
     run: RunId,
   },
+  #[snafu(display(
+    "A git action is in progress in this worktree. Switch branches when it \
+     finishes."
+  ))]
+  SwitchCommitting {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display(
+    "A run is queued or running in this worktree. Switch branches when it \
+     finishes."
+  ))]
+  SwitchRunning {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display(
+    "Your local changes would be overwritten by switching branches. Commit, \
+     stash, or discard them, then switch again."
+  ))]
+  SwitchUncommitted { backtrace: Option<Backtrace> },
   #[snafu(display("thread `{id}` has not started a session yet"))]
   ThreadNoHarness {
     backtrace: Option<Backtrace>,
@@ -523,6 +544,11 @@ pub enum Error {
   WorktreeNotOwned {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
+  },
+  #[snafu(display("thread `{id}` has no ready worktree"))]
+  WorktreeNotReady {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
   },
   #[snafu(display("`{path}` is outside the worktree"))]
   WorktreePathOutside {

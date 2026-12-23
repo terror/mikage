@@ -16,6 +16,9 @@ use {
     automation_setup::AutomationSetup,
     binding::Binding,
     boot::Boot,
+    branch_choice::BranchChoice,
+    branch_intent::BranchIntent,
+    branch_picker::BranchPicker,
     branches::Branches,
     breakdown::Breakdown,
     bucket::Bucket,
@@ -298,6 +301,9 @@ mod automation_setup;
 mod backend;
 mod binding;
 mod boot;
+mod branch_choice;
+mod branch_intent;
+mod branch_picker;
 mod branches;
 mod breakdown;
 mod bucket;

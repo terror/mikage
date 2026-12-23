@@ -41,6 +41,9 @@ impl Repository {
 
   const INITIALIZING: &str = "initializing";
 
+  const OVERWRITTEN: &str = "error: Your local changes to the following files \
+                             would be overwritten by checkout:";
+
   const PATCH_BYTES: usize = 64 * 1024;
 
   pub(crate) const UNATTENDED: [(&str, &str); 4] = [
@@ -654,6 +657,43 @@ impl Repository {
       .await
   }
 
+  pub(crate) async fn heads(
+    path: &Utf8Path,
+  ) -> Result<(Vec<String>, Vec<String>)> {
+    let refs = Self::git(
+      path,
+      &[
+        "for-each-ref",
+        "--sort=-committerdate",
+        "--format=%(refname:lstrip=2)%09%(worktreepath)",
+        "refs/heads",
+      ],
+    )
+    .await?;
+
+    let here = Owned::resolve(path.as_std_path()).ok();
+
+    let heads = refs
+      .lines()
+      .filter_map(|line| line.split_once('\t'))
+      .collect::<Vec<(&str, &str)>>();
+
+    let occupied = heads
+      .iter()
+      .filter(|(_, worktree)| {
+        !worktree.is_empty() && Owned::resolve(Path::new(worktree)).ok() != here
+      })
+      .map(|(branch, _)| (*branch).to_owned())
+      .collect();
+
+    let branches = heads
+      .into_iter()
+      .map(|(branch, _)| branch.to_owned())
+      .collect();
+
+    Ok((branches, occupied))
+  }
+
   async fn index(path: &Utf8Path) -> Result<PathBuf> {
     Self::blocking(path, |repository| Ok(repository.index_path())).await
   }
@@ -1217,6 +1257,35 @@ impl Repository {
       Self::git(path, &["diff", "--stat", base, "HEAD"]).await?,
       Self::patch(path, &[base, "HEAD"], None).await?,
     ))
+  }
+
+  pub(crate) async fn switch(
+    lease: &Lease,
+    branch: &str,
+    create: bool,
+  ) -> Result {
+    let created = format!("--create={branch}");
+
+    let args = if create {
+      vec!["switch", "--quiet", &created]
+    } else {
+      vec![
+        "switch",
+        "--quiet",
+        "--no-guess",
+        "--end-of-options",
+        branch,
+      ]
+    };
+
+    match Self::git(lease.path(), &args).await {
+      Err(Error::CommandStatus { stderr, .. })
+        if stderr.starts_with(Self::OVERWRITTEN) =>
+      {
+        error::SwitchUncommitted.fail()
+      }
+      switched => switched.map(|_| ()),
+    }
   }
 
   pub(crate) async fn taken(&self) -> Result<Vec<String>> {

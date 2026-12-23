@@ -6,6 +6,7 @@ pub(crate) mod approval;
 pub(crate) mod automations;
 pub(crate) mod banner;
 pub(crate) mod block;
+pub(crate) mod branches;
 pub(crate) mod brand;
 pub(crate) mod button;
 pub(crate) mod button_size;

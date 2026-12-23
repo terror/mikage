@@ -193,6 +193,7 @@ impl Gate {
       | Command::Cleanup
       | Command::CloneProject { .. }
       | Command::Configure { .. }
+      | Command::CreateBranch { .. }
       | Command::CreateProject { .. }
       | Command::CreateThread { .. }
       | Command::DeleteAutomation { .. }
@@ -222,6 +223,7 @@ impl Gate {
       | Command::SignIn { .. }
       | Command::StartSideChat { .. }
       | Command::Stop { .. }
+      | Command::SwitchBranch { .. }
       | Command::ViewThread { .. } => return tool_error::PersonOnly.fail(),
     }
 

@@ -33,18 +33,18 @@ Summary
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 51 | 19 | 4 | 1 | 87 |
-| [Git](#git) | 15 | 53 | 131 | 1 | 4 | 204 |
+| [Git](#git) | 17 | 55 | 127 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 143 | 317 | 439 | 26 | 35 | 960 |
+| **Total** | 145 | 319 | 435 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 74 | 198 | 106 | 9 | 3 | 390 |
-| common | 54 | 110 | 213 | 9 | 10 | 396 |
+| core | 75 | 199 | 104 | 9 | 3 | 390 |
+| common | 55 | 111 | 211 | 9 | 10 | 396 |
 | niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
 Navigation
@@ -248,7 +248,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 
 - `partial` **Permissions (runtime mode)** (core). The permission chip (composer footer in a thread, the row under the card on the hero) shows the harness's `mode` option as Supervised, Auto-accept edits, Auto or Full access by rank, and opens a "Permissions" popover with the four icon segments and the chosen mode's description; a segment sets the harness's mode of that rank with `configure`, and one the harness lacks is dimmed (crates/mikage-ui/src/component/permissions.rs, crates/mikage-ui/src/component/permission.rs; flows `app.composer.permissions`, `harness.config`). The picker footer still shows the harness's own mode names (`picker-mode`). Missing: default Full access for new threads, the shortcut (⇧⌘A is already Go to what needs you, crates/mikage-ui/src/view.rs), managed caps.
 - `partial` **Workspace mode** (core). The hero's `placement` chip offers "New worktree" (the default) and "Current checkout", the project's own folder (crates/mikage-ui/src/component/placement.rs; flows `app.composer.placement`, `thread.checkout`). Missing: the setting for a default and the ⇧⌘X/⇧⌘L shortcuts.
-- `partial` **Branch / base ref** (core). On the hero, `branch` shows the current branch and opens a menu of up to 40 branches; the choice becomes `base` of `create-thread` (crates/mikage-ui/src/component/composer.rs; flows `app.composer.branch`, `project.branches`). Missing: searchable list ("Search refs...", "current" marker), remote refs ("From X (remote)"), ⇧⌘G, switching the branch in current-checkout mode (the thread follows a switch made outside), and "Preparing worktree" as a send state (the strip shows "Creating worktree", crates/mikage-ui/src/component/composer.rs).
+- `partial` **Branch / base ref** (core). On the hero, `branch` shows the current branch and opens a menu of up to 40 branches; the choice becomes `base` of `create-thread` (crates/mikage-ui/src/component/composer.rs; flows `app.composer.branch`, `project.branches`). Missing: searchable list ("Search refs...", "current" marker), remote refs ("From X (remote)"), ⇧⌘G, and "Preparing worktree" as a send state (the strip shows "Creating worktree", crates/mikage-ui/src/component/composer.rs).
 - `n/a` **Host (run on)** (niche). No multi-machine environments; one server per app connection (AGENTS.md, first paragraph).
 
 ### Send, stop, steer and queue
@@ -594,14 +594,14 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 
 ### Branches and checkout
 
-- `partial` **Branch selector in the composer toolbar** (core). Hero-only `branch` chip (composer.rs): shows the current branch or chosen base, menu of 40 refs; hidden once a thread exists and for scratch. Missing: selector on started threads, "Select ref"/"From X" labels, PR/issue badges, right-click copy, ⇧⌘G.
-- `partial` **BranchPicker search, list and pagination** (core). `project.branches` lists local + remote refs by committer date, hiding the branches mikage made for threads and `*/HEAD` (orchestrator.rs, repository.rs); the UI shows the first 40 as a plain popup (composer.rs, inspector.rs). Missing: search field, paging past 40, current/default ordering, badges, "No refs found."
-- `missing` **Create branch from picker** (core). No create-ref command.
-- `missing` **Checkout (local, remote, other worktree)** (core). No checkout command; threads stay on their worktree branch.
-- `missing` **Dirty-tree checkout handling** (common). No checkout.
-- `partial` **Shared-checkout busy guard** (common). Threads in one checkout run at the same time, as in the reference, and the composer names the other one (`neighbor`, flow `app.composer.strip`); commits are refused while it runs (flow `worktree.commit`). Nothing switches branches yet.
+- `partial` **Branch selector in the composer toolbar** (core). Hero-only `branch` chip (composer.rs): shows the current branch or chosen base, menu of 40 refs; hidden once a thread exists and for scratch. A started thread switches branches from the `details-branch` row of thread details instead (flow `app.branches`). Missing: the selector in the composer of a started thread, "Select ref"/"From X" labels, PR/issue badges, right-click copy, ⇧⌘G.
+- `partial` **BranchPicker search, list and pagination** (core). `project.branches` lists local + remote refs by committer date, hiding the branches mikage made for threads and `*/HEAD` (orchestrator.rs, repository.rs); the hero and the diff panel show the first 40 as a plain popup (composer.rs, inspector.rs). The picker in thread details lists a thread's local branches with a search field, the current and default ones first and "current", "worktree" and "default" badges (component/branches.rs, branch_picker.rs; flows `app.branches`, `worktree.switch`). Missing: remote refs and the "remote" badge there, search on the hero, paging, "No refs found."
+- `done` **Create branch from picker** (core). Typing a name no branch has offers `Create branch “NAME”`, spaces becoming `-`, and `create-branch` makes it at the current commit and switches to it (branch_picker.rs, orchestrator.rs; flows `app.branches`, `worktree.switch`). Difference: a `Create branch…` row asks for the name when nothing is typed.
+- `partial` **Checkout (local, remote, other worktree)** (core). `switch-branch` switches a thread's worktree to a local branch with `git switch`, refused while a run or a git action is in progress there (orchestrator.rs, repository.rs; flow `worktree.switch`). A branch checked out in another worktree is listed dimmed. Missing: remote refs (a local tracking branch), moving the thread to the worktree that has the branch.
+- `done` **Dirty-tree checkout handling** (common). A plain switch carries uncommitted changes along and stashes nothing; one that would overwrite them is refused with the reference's "Your local changes would be overwritten by switching branches. Commit, stash, or discard them, then switch again." (repository.rs; flow `worktree.switch`).
+- `partial` **Shared-checkout busy guard** (common). Threads in one checkout run at the same time, as in the reference, and the composer names the other one (`neighbor`, flow `app.composer.strip`); commits are refused while it runs (flow `worktree.commit`), and so is switching branches while any thread in the worktree has a queued or running run (flow `worktree.switch`). Missing: the refusal does not name the other thread.
 - `missing` **Checkout pull request from picker** (common). No PR support.
-- `partial` **Branch-in-panel mode** (common). Thread details `details-branch` row shows the branch and copies it on click (details.rs, `app.details`). Missing: picker in the row, PR and issue rows under it.
+- `partial` **Branch-in-panel mode** (common). Thread details `details-branch` row shows the branch and opens the branch picker under it, as wide as the row (details.rs, component/branches.rs; flows `app.details`, `app.branches`). Missing: PR and issue rows under it.
 - `missing` **Live branch following** (niche). Branch recorded once at worktree creation.
 - `missing` **Branch mismatch banner and restore** (common). A thread in the project's checkout shows the branch it is on now (flow `thread.checkout`) and no banner says it changed since the last message.
 - `partial` **New thread on branch** (common). The header thread menu's `New thread on BRANCH` opens the project's hero with the thread's branch as the base (`State::branch_off`; flows `app.thread-menu`). Difference: the new thread gets its own worktree branched from that branch, since mikage threads never share a worktree. Not in the row menu, as in the reference.
@@ -613,7 +613,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **Git action options menu** (core). `git-menu` offers `Commit…`, and with a remote `Commit & push…`, `Push` and `Pull`, and, without a PR, `Create PR`; an item that cannot run is dimmed with its reason under its name, in the reference's words where it has them (details.rs; flows `app.details`, `worktree.sync`). Differences: the reasons are always shown instead of in a hover popover, and Pull is in the menu. Missing: "Publish repository...", the detached and behind warning rows.
 - `partial` **Commit dialog** (core). An inline field `commit-message` ("Leave empty to auto-generate") commits on Enter (details.rs). Missing: "Commit changes" dialog with Folder/Branch summary, file list with +N/-N, Edit/include checkboxes (partial commit), "Commit on new branch", inline retry.
 - `done` **AI-generated commit message** (core). A blank message is generated from the branch, staged stat and a capped staged patch by the text harness, as a JSON subject and body; a failed generation falls back to the thread title (commit_prompt.rs, orchestrator.rs; `worktree.commit`). Differences: smaller caps; no repository convention sampling.
-- `missing` **Commit on new branch / feature branch** (common). No branch creation.
+- `partial` **Commit on new branch / feature branch** (common). `Commit on new branch…` in the Git options menu asks for a name, makes the branch at the current commit and commits there with a generated message (details.rs, state.rs; flows `app.branches`, `worktree.commit`). Missing: a generated branch name, the same choice in the commit dialog and the default-branch question.
 - `partial` **Default-branch confirmation dialog** (core). Committing or pushing on the default branch asks `Commit to BRANCH?` first, also for a plain commit, and the server refuses it unless the branch is named (component/dialog.rs; flows `app.details`, `worktree.commit`). No pull request is offered there. Missing: moving the changes to a new branch from the dialog.
 - `missing` **Expected-branch guard** (common). Commit sends no expected branch.
 - `partial` **Push** (core). `push {thread}` pushes the branch without committing, and `commit {push: true}` commits first; both run `git push --quiet --set-upstream REMOTE HEAD` with prompts disabled, recording `worktree-commit-failed` on error (repository.rs, orchestrator.rs; flow `worktree.sync`). `Push` is dimmed with "No local commits to push." when the branch is not ahead. Missing: mapped error messages (raw stderr is shown), recorded merge base.
@@ -829,10 +829,10 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Checkout / worktree row** (core). `details-worktree` shows the worktree folder name and reveals it in Finder (crates/mikage-ui/src/component/details.rs). A thread in the project's checkout reads "Current checkout" beside it (flow `thread.checkout`); the choice is made on the hero and fixed after. Missing: a label for a worktree, "Previous worktree", full-path tooltip, ⇧⌘X.
 - `partial` **Open in editor row** (core). split row `details-editor` "Open in NAME" plus `details-editors` chooser that only sets the preference (details.rs; flow `app.details`). Missing: editor icons, ⌘O hint, "No installed editors found" (the row disappears instead), "Opened in NAME" announcement.
 - `missing` **Project scripts row** (core). no project scripts (only `mikage.toml` setup commands, flow `worktree.setup`).
-- `partial` **Branch row** (core). `details-branch` shows the branch the thread is on with its commits ahead of and behind its upstream (`↑2 ↓1`), or `Detached HEAD` in the project's checkout, and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
+- `partial` **Branch row** (core). `details-branch` shows the branch the thread is on with its commits ahead of and behind its upstream (`↑2 ↓1`), or `Detached HEAD`, and opens a picker that switches to a local branch or creates one (details.rs, component/branches.rs; flows `app.branches`, `worktree.switch`). Missing: remote refs, PR checkout, copying the name from the row (the thread menu's `Copy other` has it).
 - `missing` **Linked pull request rows** (core). no git-host integration.
 - `missing` **Linked issue rows** (common). no issue trackers (issue trackers come after GitHub, see the [roadmap](roadmap.md#deliberately-last)).
-- `partial` **Git actions row** (common). `details-commit` split control: "Commit, push & PR" / "Commit & push" / "Commit" / "Create PR" / the phase, chevron "Commit…", "Commit & push…", "Push", "Pull" and "Create PR", failure line (details.rs; flows `worktree.commit`, `worktree.sync`, `worktree.pull-request`). Missing: Cancel, "Initialize Git", off-by-default visibility.
+- `partial` **Git actions row** (common). `details-commit` split control: "Commit, push & PR" / "Commit & push" / "Commit" / "Create PR" / the phase, chevron "Commit…", "Commit & push…", "Commit on new branch…", "Push", "Pull" and "Create PR", failure line (details.rs; flows `worktree.commit`, `worktree.sync`, `worktree.pull-request`). Missing: Cancel, "Initialize Git", off-by-default visibility.
 - `done` **Changes row** (core). `details-changes`: file icon, "Changes", "Uncommitted"/"Committed", +N in `diff.add` and −N, toggles the diff panel (details.rs; flows `app.details`, `diff.changes`). Differences: shows "Committed" instead of "vs BASE", no breakdown tooltip.
 - `missing` **Repositories section** (common). threads are single-repository.
 - `missing` **Servers section** (common). no port discovery.
