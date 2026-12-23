@@ -171,6 +171,17 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("run `{id}` starts a new session"))]
+  RunFresh {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("run `{id}` cannot move before run `{before}`"))]
+  RunMove {
+    backtrace: Option<Backtrace>,
+    before: RunId,
+    id: RunId,
+  },
   #[snafu(display("run `{id}` has no checkpoint"))]
   RunNoCheckpoint {
     backtrace: Option<Backtrace>,
@@ -183,6 +194,11 @@ pub enum StateError {
   },
   #[snafu(display("run `{id}` is not queued"))]
   RunNotQueued {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("run `{id}` is already a steer"))]
+  RunSteers {
     backtrace: Option<Backtrace>,
     id: RunId,
   },

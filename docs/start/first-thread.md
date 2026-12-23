@@ -35,5 +35,8 @@ You don't have to wait your turn. Type a message and press <kbd>↩</kbd> to
 steer the agent right away, or <kbd>⌘</kbd> <kbd>↩</kbd> to line it up for
 later. <kbd>Esc</kbd> stops it.
 
+Messages you lined up wait above the message box. Point at one to move it up or
+down, or press **Send now** to stop waiting and steer the agent with it.
+
 > [!TIP]
 > Type `@` to point at a file and `/` to see what your agent can do.

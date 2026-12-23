@@ -233,6 +233,7 @@ impl State {
         message,
         transcript,
       )?,
+      Event::RunMoved { before, id } => self.run_moved(*before, *id)?,
       Event::RunQueued {
         attachments,
         fresh,
@@ -256,6 +257,7 @@ impl State {
         prompt,
         session,
       } => self.run_started(*id, prompt, *session)?,
+      Event::RunSteered { id } => self.run_steered(*id)?,
       Event::ScratchCreated { id, root } => self.scratch_created(*id, root)?,
       Event::SessionCommands { commands, id } => {
         self.running_session(*id)?.commands.clone_from(commands);
@@ -1448,6 +1450,29 @@ impl State {
     Ok(())
   }
 
+  fn run_moved(
+    &mut self,
+    before: Option<RunId>,
+    id: RunId,
+  ) -> Result<(), StateError> {
+    let run = self.queued_run(id)?;
+
+    let (steer, thread) = (run.steer, run.thread);
+
+    if let Some(before) = before {
+      let other = self.queued_run(before)?;
+
+      ensure! {
+        before != id && other.steer == steer && other.thread == thread,
+        state_error::RunMove { before, id },
+      }
+    }
+
+    self.runs.place(thread, id, before);
+
+    Ok(())
+  }
+
   fn run_mut(&mut self, id: RunId) -> Result<&mut Run, StateError> {
     self
       .runs
@@ -1505,6 +1530,22 @@ impl State {
     run.session = Some(session);
 
     run.state = RunState::Running;
+
+    Ok(())
+  }
+
+  fn run_steered(&mut self, id: RunId) -> Result<(), StateError> {
+    let run = self.queued_run(id)?;
+
+    ensure!(!run.fresh, state_error::RunFresh { id });
+
+    ensure!(!run.steer, state_error::RunSteers { id });
+
+    run.steer = true;
+
+    let thread = run.thread;
+
+    self.runs.place(thread, id, None);
 
     Ok(())
   }

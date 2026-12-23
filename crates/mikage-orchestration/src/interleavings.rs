@@ -12,6 +12,8 @@ enum Step {
   Commit,
   End,
   Finish,
+  Move,
+  Promote,
   Reopen,
   Rewind,
   Send,
@@ -21,12 +23,14 @@ enum Step {
 }
 
 impl Step {
-  const ALL: [Self; 11] = [
+  const ALL: [Self; 13] = [
     Self::Ask,
     Self::Close,
     Self::Commit,
     Self::End,
     Self::Finish,
+    Self::Move,
+    Self::Promote,
     Self::Reopen,
     Self::Rewind,
     Self::Send,
@@ -41,6 +45,7 @@ impl Step {
       | Error::RunRewound { .. }
       | Error::WorktreeShared { .. } => return matches!(self, Self::Rewind),
       Error::RunNotRunning { .. } => return matches!(self, Self::Stop),
+      Error::RunSteering { .. } => return matches!(self, Self::Move),
       Error::SessionNotLive { .. } => {
         return matches!(self, Self::End | Self::Stop);
       }
@@ -55,6 +60,11 @@ impl Step {
     match error {
       StateError::CommitPending { .. }
       | StateError::WorktreeNotReady { .. } => matches!(self, Self::Commit),
+      StateError::RunMove { .. } => matches!(self, Self::Move),
+      StateError::RunNotQueued { .. } => {
+        matches!(self, Self::Move | Self::Promote)
+      }
+      StateError::RunSteers { .. } => matches!(self, Self::Promote),
       StateError::ThreadClosed { .. } => {
         matches!(self, Self::Close | Self::Commit | Self::Rewind)
       }
@@ -379,6 +389,12 @@ impl Round {
 
     let run = state.last_run(thread).map(|(id, _)| id);
 
+    let queued = state
+      .queue(thread)
+      .into_iter()
+      .map(|(id, _)| id)
+      .collect::<Vec<RunId>>();
+
     let command = CommandId::generate();
 
     let result = match (step, session, run) {
@@ -408,6 +424,14 @@ impl Round {
         agents.finish(session);
         Ok(())
       }
+      (Step::Move, _, _) => match queued[..] {
+        [first, .., last] => orchestrator.move_run(last, Some(first)),
+        _ => Ok(()),
+      },
+      (Step::Promote, _, _) => match queued.last() {
+        Some(last) => orchestrator.steer_run(command, *last).await,
+        None => Ok(()),
+      },
       (Step::Reopen, _, _) => orchestrator.reopen_thread(command, thread),
       (Step::Rewind, _, Some(run)) => {
         orchestrator.rewind(command, run, files).await

@@ -1181,6 +1181,10 @@ impl Orchestrator {
       } => Ok(Response::RunQueued {
         run: self.message(command, from, thread, text, interrupt).await?,
       }),
+      Command::MoveRun { before, run } => {
+        self.move_run(run, before)?;
+        Ok(Response::Done)
+      }
       Command::OpenAutomation { automation } => {
         Ok(Response::AutomationOpened {
           thread: self.open_automation(command, automation)?,
@@ -1299,6 +1303,10 @@ impl Orchestrator {
           attachments,
         )?,
       }),
+      Command::SteerRun { run } => {
+        self.steer_run(command, run).await?;
+        Ok(Response::Done)
+      }
       Command::Stop { run } => {
         self.stop(run).await?;
         Ok(Response::Done)
@@ -1334,14 +1342,7 @@ impl Orchestrator {
     Self::sendable(&text, &attachments)?;
 
     self.log().commit(|state| {
-      let run = state.run(id)?;
-
-      ensure! {
-        run.state != RunState::Queued
-          || !run.steer
-          || state.running(run.thread).is_none(),
-        error::RunSteering { id },
-      }
+      Self::unsteered(state, id)?;
 
       Ok(Commit::new().event(Event::RunEdited {
         attachments,
@@ -2253,6 +2254,14 @@ impl Orchestrator {
         },
       )
       .await
+  }
+
+  pub(crate) fn move_run(&self, id: RunId, before: Option<RunId>) -> Result {
+    self.log().commit(|state| {
+      Self::unsteered(state, id)?;
+
+      Ok(Commit::new().event(Event::RunMoved { before, id }))
+    })
   }
 
   fn next(state: &State) -> Option<Timestamp> {
@@ -3852,6 +3861,33 @@ impl Orchestrator {
     live.steer(active, turn).ok();
   }
 
+  pub(crate) async fn steer_run(
+    &self,
+    command: CommandId,
+    id: RunId,
+  ) -> Result {
+    let active = self.log().decide(|state| {
+      let thread = state.run(id)?.thread;
+
+      let resumed = if state.thread(thread)?.paused() {
+        Self::resumed(state, command, thread)?
+      } else {
+        Commit::new()
+      };
+
+      Ok((
+        state.running(thread).map(|(active, _)| active),
+        resumed.event(Event::RunSteered { id }),
+      ))
+    })?;
+
+    if let Some(active) = active {
+      self.steer(active, id).await;
+    }
+
+    Ok(())
+  }
+
   async fn stop(&self, id: RunId) -> Result {
     self.log().commit(|state| {
       let run = state.run(id)?;
@@ -4588,6 +4624,19 @@ impl Orchestrator {
       .get()
       .copied()
       .unwrap_or(Transport::REMOTE)
+  }
+
+  fn unsteered(state: &State, id: RunId) -> Result {
+    let run = state.run(id)?;
+
+    ensure! {
+      run.state != RunState::Queued
+        || !run.steer
+        || state.running(run.thread).is_none(),
+      error::RunSteering { id },
+    }
+
+    Ok(())
   }
 
   fn untitled(state: &State, id: ThreadId, prompt: &Prompt) -> bool {
@@ -10283,6 +10332,88 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn reorder() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let execute = async |command: Command| {
+      orchestrator
+        .execute(None, command)
+        .await
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+    };
+
+    let order = || {
+      fixture
+        .state()
+        .conversation(thread.id)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect::<Vec<RunId>>()
+    };
+
+    let first = thread.send("wait").await;
+
+    let second = thread.send("foo").await;
+
+    let third = thread.send("bar").await;
+
+    let fourth = thread.send("baz").await;
+
+    first.starts().await;
+
+    execute(Command::MoveRun {
+      before: Some(second.id),
+      run: fourth.id,
+    })
+    .await
+    .unwrap();
+
+    execute(Command::SteerRun { run: third.id }).await.unwrap();
+
+    second.completes().await;
+
+    first.is(&CANCELLED);
+
+    assert_eq!(order(), [first.id, third.id, fourth.id, second.id]);
+
+    let fifth = thread.send("wait").await;
+
+    let sixth = thread.send("foo").await;
+
+    let seventh = thread.send("bar").await;
+
+    fifth.starts().await;
+
+    orchestrator.stop(fifth.id).await.unwrap();
+
+    fifth.cancelled().await;
+
+    assert!(thread.thread().paused());
+
+    execute(Command::SteerRun { run: seventh.id })
+      .await
+      .unwrap();
+
+    sixth.completes().await;
+
+    assert_eq!(order()[4..], [fifth.id, seventh.id, sixth.id]);
+
+    assert_eq!(
+      execute(Command::MoveRun {
+        before: None,
+        run: first.id,
+      })
+      .await,
+      Err(format!("run `{}` is not queued", first.id)),
+    );
+  }
+
+  #[tokio::test]
   async fn edit() {
     let fixture = Fixture::default();
 
@@ -10676,6 +10807,22 @@ mod tests {
     second.completes().await;
 
     third.is(&CANCELLED);
+
+    let fifth = thread.send("wait").await;
+
+    let sixth = thread.send("bar").await;
+
+    fifth.starts().await;
+
+    fixture
+      .orchestrator
+      .execute(None, Command::SteerRun { run: sixth.id })
+      .await
+      .unwrap();
+
+    sixth.completes().await;
+
+    fifth.is(&COMPLETED);
   }
 
   #[test]

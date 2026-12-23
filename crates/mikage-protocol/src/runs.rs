@@ -32,6 +32,25 @@ impl Runs {
       .map(|id| (*id, &self.runs[id]))
   }
 
+  pub(crate) fn place(
+    &mut self,
+    thread: ThreadId,
+    id: RunId,
+    before: Option<RunId>,
+  ) {
+    let Some(ids) = self.threads.get_mut(&thread) else {
+      return;
+    };
+
+    ids.retain(|run| *run != id);
+
+    let index = before
+      .and_then(|before| ids.iter().position(|run| *run == before))
+      .unwrap_or(ids.len());
+
+    ids.insert(index, id);
+  }
+
   pub(crate) fn position(&self, thread: ThreadId, id: RunId) -> Option<usize> {
     self.threads.get(&thread)?.iter().position(|run| *run == id)
   }

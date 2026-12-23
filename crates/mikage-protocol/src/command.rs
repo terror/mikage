@@ -103,6 +103,10 @@ pub enum Command {
     text: String,
     thread: ThreadId,
   },
+  MoveRun {
+    before: Option<RunId>,
+    run: RunId,
+  },
   OpenAutomation {
     automation: AutomationId,
   },
@@ -186,6 +190,9 @@ pub enum Command {
     attachments: Vec<Attachment>,
     text: PromptText,
     thread: ThreadId,
+  },
+  SteerRun {
+    run: RunId,
   },
   Stop {
     run: RunId,

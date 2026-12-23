@@ -426,6 +426,11 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       id: id(1),
       prompt: "foo".into(),
     },
+    Event::RunMoved {
+      before: Some(id(2)),
+      id: id(1),
+    },
+    Event::RunSteered { id: id(1) },
     Event::RunCheckpointed {
       checkpoint: "foo".into(),
       id: id(1),

@@ -964,6 +964,9 @@ impl Stage {
       Command::MarkUnread { thread } => {
         self.emit(Event::ThreadUnread { id: thread }, now);
       }
+      Command::MoveRun { before, run } => {
+        self.emit(Event::RunMoved { before, id: run }, now);
+      }
       Command::ReadFile { ref path, .. } => {
         let text = script::file(path);
 
@@ -1062,6 +1065,7 @@ impl Stage {
           return self.send(harness, false, prompt, side, now);
         }
       }
+      Command::SteerRun { run } => return self.steer(run, now),
       Command::Stop { run } => return self.stop(run, now),
       Command::ViewThread { run, thread } => self.view(run, thread, now),
     }
@@ -1453,6 +1457,20 @@ impl Stage {
       .into_iter()
       .all(|event| self.emit(event, now))
       .then_some((id, harness))
+  }
+
+  fn steer(&mut self, run: RunId, now: i64) -> Option<Wake> {
+    let thread = self.model.runs().get(&run)?.thread;
+
+    if !self.emit(Event::RunSteered { id: run }, now) {
+      return None;
+    }
+
+    match self.active(thread) {
+      Some(active) => self.cancel(active, now),
+      None if self.paused(thread) => self.resume(thread, now),
+      None => self.promote(thread, now),
+    }
   }
 
   pub(crate) fn step(&mut self, run: RunId) -> Option<Wake> {
@@ -2021,6 +2039,13 @@ mod tests {
 
     assert_eq!(stage.model.runs()[&queued[1]].prompt, "bar");
 
+    stage.handle(Request::Command(Command::MoveRun {
+      before: Some(queued[0]),
+      run: queued[1],
+    }));
+
+    assert_eq!(waiting(&stage), [queued[1], queued[0]]);
+
     assert_eq!(
       stage.handle(Request::Command(Command::Cancel { run: queued[0] })),
       None
@@ -2109,6 +2134,14 @@ mod tests {
     assert_eq!(old, (None, SessionState::Ended));
 
     assert_eq!(new, (Some(fresh), SessionState::Running));
+
+    send(&mut stage, SendMode::Queue);
+
+    let promoted = waiting(&stage)[0];
+
+    stage.handle(Request::Command(Command::SteerRun { run: promoted }));
+
+    assert_eq!(stage.model.runs()[&promoted].state, RunState::Running);
 
     let mut mirror = State::new();
 

@@ -3781,6 +3781,39 @@ mod tests {
     );
 
     case(
+      scene::queued,
+      |s| format!("queued-{}/now", first(s)),
+      false,
+      |s| vec![Request::Command(Command::SteerRun { run: first(s) })],
+    );
+
+    case(
+      scene::queued,
+      |s| format!("queued-{}/down", first(s)),
+      false,
+      |s| {
+        vec![Request::Command(Command::MoveRun {
+          before: None,
+          run: first(s),
+        })]
+      },
+    );
+
+    case(
+      scene::queued_many,
+      |s| format!("queued-{}/up", s.queued(s.thread().unwrap())[2].0),
+      false,
+      |s| {
+        let queued = s.queued(s.thread().unwrap());
+
+        vec![Request::Command(Command::MoveRun {
+          before: Some(queued[1].0),
+          run: queued[2].0,
+        })]
+      },
+    );
+
+    case(
       scene::paused,
       |_| "resume".into(),
       false,
@@ -3828,6 +3861,22 @@ mod tests {
         })]
       },
     );
+  }
+
+  #[test]
+  fn queue_folds() {
+    let mut app = TestApp::scene(scene::queued_many);
+
+    let last = app.state().queued(app.state().thread().unwrap())[3].0;
+
+    let last = format!("queued-{last}");
+
+    app
+      .says("4 queued")
+      .absent(&last)
+      .press("queued-more")
+      .shown(&last)
+      .says("Show fewer");
   }
 
   #[test]
