@@ -941,6 +941,9 @@ impl Stage {
       Command::CancelClone { clone } => {
         self.emit(Event::CloneCancelled { id: clone }, now);
       }
+      Command::CancelWorktree { thread } => {
+        self.emit(Event::WorktreeCancelled { thread }, now);
+      }
       Command::CloneProject { root, url } => {
         self.start_clone(command, root, url, now);
       }

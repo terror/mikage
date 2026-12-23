@@ -1009,6 +1009,10 @@ impl Orchestrator {
         self.cancel_clone(clone)?;
         Ok(Response::Done)
       }
+      Command::CancelWorktree { thread } => {
+        self.log().append(Event::WorktreeCancelled { thread })?;
+        Ok(Response::Done)
+      }
       Command::Cleanup => Ok(Response::CleanupStarted {
         cleanup: self.0.worktrees.clean(command).await?,
       }),
@@ -3914,7 +3918,10 @@ impl Orchestrator {
   }
 
   pub fn subscribe(&self, after: u64) -> Result<Subscription> {
-    self.0.streams.subscribe(after)
+    Ok(Subscription {
+      setups: self.0.worktrees.tails(),
+      ..self.0.streams.subscribe(after)?
+    })
   }
 
   async fn suggest(&self, id: RunId) -> Result<Vec<Event>> {
@@ -4836,8 +4843,9 @@ mod tests {
       AutomationState, Capabilities, Cleanup, CloneState, CommitState,
       CompactionState, ConfigOption, ConfigValue, ContextWindow, Cost, Fork,
       Open, QueueState, Quota, QuotaMeter, QuotaPool, Reduction, Retry,
-      RetryState, Run, Scope, SettingValue, SlashCommand, Support, ThreadState,
-      Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
+      RetryState, Run, Scope, SettingValue, SlashCommand, StageKind,
+      StageStatus, Support, ThreadState, Tokens, ToolCallStatus, ToolDetail,
+      ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
     mikage_provider_acp::{Acp, fake::Fake},
@@ -6123,7 +6131,7 @@ mod tests {
 
     let project = fixture.project().await;
 
-    let case = async |base: Option<&str>, expected: &str| {
+    let case = async |base: Option<&str>, expected: &str, fetched: bool| {
       let thread = fixture
         .create_in(
           project,
@@ -6136,28 +6144,34 @@ mod tests {
 
       let checkout = thread.checkout().await;
 
+      let thread = thread.thread();
+
       assert_eq!(
-        (checkout.git(&["rev-parse", "HEAD"]), thread.thread().base),
-        (expected.to_owned(), Some(expected.to_owned())),
+        (
+          checkout.git(&["rev-parse", "HEAD"]),
+          thread.base,
+          thread.setup.stages[0].kind == StageKind::Fetch,
+        ),
+        (expected.to_owned(), Some(expected.to_owned()), fetched),
         "{base:?}",
       );
     };
 
-    case(None, &ahead).await;
+    case(None, &ahead, true).await;
 
-    case(Some("foo"), &renamed).await;
+    case(Some("foo"), &renamed, true).await;
 
-    case(Some("baz"), &diverged).await;
+    case(Some("baz"), &diverged, true).await;
 
     assert_eq!(head("baz"), local);
 
-    case(Some("qux"), &head("qux")).await;
+    case(Some("qux"), &head("qux"), true).await;
 
-    case(Some("origin/bar"), &renamed).await;
+    case(Some("origin/bar"), &renamed, true).await;
 
     repository.git(&["remote", "set-url", "origin", "/foo"]);
 
-    case(Some("foo"), &head("foo")).await;
+    case(Some("foo"), &head("foo"), true).await;
 
     repository.git(&["remote", "set-url", "origin", remote.as_str()]);
 
@@ -6176,7 +6190,7 @@ mod tests {
       .await
       .unwrap();
 
-    case(Some("foo"), &head("foo")).await;
+    case(Some("foo"), &head("foo"), false).await;
   }
 
   #[tokio::test]
@@ -11908,6 +11922,154 @@ mod tests {
       .await;
 
     thread.becomes(WorktreeState::Failed { message }).await;
+  }
+
+  #[tokio::test]
+  async fn setup_cancel() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let blocked = "echo bar; test -e $MIKAGE_ROOT/baz || sleep 60";
+
+    repository
+      .write(
+        "mikage.toml",
+        &format!(r#"setup = ["echo foo", "{blocked}"]"#),
+      )
+      .commit("foo");
+
+    let project = fixture.project().await;
+
+    let mut notices = orchestrator.subscribe(0).unwrap().notices;
+
+    let thread = fixture.create(project, "foo").await;
+
+    let stages = || {
+      thread
+        .thread()
+        .setup
+        .stages
+        .into_iter()
+        .map(|stage| (stage.kind, stage.status))
+        .collect::<Vec<(StageKind, StageStatus)>>()
+    };
+
+    let expected = |status: StageStatus| {
+      vec![
+        (StageKind::Checkout, StageStatus::Done),
+        (
+          StageKind::Command {
+            command: "echo foo".into(),
+          },
+          StageStatus::Done,
+        ),
+        (
+          StageKind::Command {
+            command: blocked.into(),
+          },
+          status,
+        ),
+      ]
+    };
+
+    let cancel = || {
+      orchestrator.execute(None, Command::CancelWorktree { thread: thread.id })
+    };
+
+    let mut tails = Vec::new();
+
+    while tails.len() < 2 {
+      let notice = tokio::time::timeout(Fixture::DEADLINE, notices.recv())
+        .await
+        .unwrap()
+        .unwrap();
+
+      if let Notice::SetupTail(tail) = notice {
+        tails.push(tail);
+      }
+    }
+
+    let tail = |line: &str| SetupTail {
+      lines: vec![line.into()],
+      thread: thread.id,
+    };
+
+    assert_eq!(tails, [tail("foo"), tail("bar")]);
+
+    assert_eq!(orchestrator.subscribe(0).unwrap().setups, [tail("bar")]);
+
+    assert_eq!(stages(), expected(StageStatus::Running));
+
+    assert_eq!(cancel().await.unwrap(), Response::Done);
+
+    thread
+      .becomes(WorktreeState::Failed {
+        message: "setup was cancelled".into(),
+      })
+      .await;
+
+    drained(&fixture).await;
+
+    assert_eq!(orchestrator.subscribe(0).unwrap().setups, []);
+
+    assert_eq!(stages(), expected(StageStatus::Cancelled));
+
+    assert_eq!(
+      cancel().await.unwrap_err().to_string(),
+      format!("thread `{}` has no worktree being added", thread.id),
+    );
+
+    let late = ThreadId::generate();
+
+    let worktree = orchestrator.0.worktrees.path(late);
+
+    orchestrator
+      .log()
+      .commit(|_| {
+        Ok(
+          Commit::new()
+            .effect(
+              Effect::AddWorktree {
+                base: None,
+                checkpoint: None,
+                fetch: None,
+                thread: late,
+              }
+              .enqueue(CommandId::generate()),
+            )
+            .events([
+              Event::ThreadCreated {
+                id: late,
+                parent: None,
+                pending: true,
+                project,
+                title: "bar".into(),
+                worktree: worktree.clone(),
+              },
+              Event::WorktreeCancelled { thread: late },
+            ]),
+        )
+      })
+      .unwrap();
+
+    drained(&fixture).await;
+
+    assert!(!worktree.exists());
+
+    repository.write("baz", "");
+
+    thread.close().await;
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), thread.id)
+      .unwrap();
+
+    thread.becomes(WorktreeState::Ready).await;
+
+    assert_eq!(stages(), expected(StageStatus::Done));
   }
 
   #[tokio::test]

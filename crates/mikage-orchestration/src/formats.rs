@@ -1069,6 +1069,30 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::CloneFinished { id: id(2), project },
   ]);
 
+  events.extend([
+    Event::ThreadCreated {
+      id: id(20),
+      parent: None,
+      pending: true,
+      project,
+      title: "foo".into(),
+      worktree: "/qux".into(),
+    },
+    Event::WorktreeProgressed {
+      stage: WorktreeStage::Fetching,
+      thread: id(20),
+    },
+    Event::WorktreeProgressed {
+      stage: WorktreeStage::CheckingOut,
+      thread: id(20),
+    },
+    Event::WorktreePlanned {
+      commands: vec!["foo".into()],
+      thread: id(20),
+    },
+    Event::WorktreeCancelled { thread: id(20) },
+  ]);
+
   let effects = vec![
     Effect::AddWorktree {
       base: Some("foo".into()),

@@ -1629,7 +1629,10 @@ impl Repository {
     Ok(())
   }
 
-  async fn upstream(&self, name: &str) -> Result<Option<(String, String)>> {
+  pub(crate) async fn upstream(
+    &self,
+    name: &str,
+  ) -> Result<Option<(String, String)>> {
     let name = name.to_owned();
 
     Self::blocking(&self.root, move |repository| {

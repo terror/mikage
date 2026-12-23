@@ -70,8 +70,10 @@ pub use self::{
   send_mode::SendMode, server_message::ServerMessage, session::Session,
   session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
   setting_key::SettingKind, setting_key_error::SettingKeyError,
-  setting_value::SettingValue, settings::Settings, skew::Skew,
-  slash_command::SlashCommand, state::State, state_error::StateError,
+  setting_value::SettingValue, settings::Settings, setup::Setup,
+  setup_stage::SetupStage, setup_tail::SetupTail, skew::Skew,
+  slash_command::SlashCommand, stage_kind::StageKind,
+  stage_status::StageStatus, state::State, state_error::StateError,
   stop_reason::StopReason, support::Support, sync_kind::SyncKind, tail::Tail,
   task::Task, task_id::TaskId, task_outcome::TaskOutcome,
   task_state::TaskState, thread::Thread, thread_id::ThreadId,
@@ -81,7 +83,8 @@ pub use self::{
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
   transport::Transport, update::Update, upstream::Upstream, usage::Usage,
   usage_entry::UsageEntry, usage_limit::UsageLimit, usage_total::UsageTotal,
-  workspace::Workspace, worktree_state::WorktreeState,
+  workspace::Workspace, worktree_stage::WorktreeStage,
+  worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -212,8 +215,13 @@ mod setting_key_error;
 mod setting_kind;
 mod setting_value;
 mod settings;
+mod setup;
+mod setup_stage;
+mod setup_tail;
 mod skew;
 mod slash_command;
+mod stage_kind;
+mod stage_status;
 mod state;
 mod state_error;
 mod stop_reason;
@@ -243,6 +251,7 @@ mod usage_entry;
 mod usage_limit;
 mod usage_total;
 mod workspace;
+mod worktree_stage;
 mod worktree_state;
 
 pub const HEARTBEAT: Duration = Duration::from_secs(15);

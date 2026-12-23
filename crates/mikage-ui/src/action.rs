@@ -8,6 +8,7 @@ const DOCUMENTATION: &str = "https://terror.github.io/mikage/docs/";
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
   ArchiveThread,
+  CancelSetup,
   CopyBranch,
   CopyPath,
   CopyThread,
@@ -48,12 +49,13 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 42] = [
+  pub(crate) const ALL: [Self; 43] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
     Self::Review,
     Self::Retry,
+    Self::CancelSetup,
     Self::FindInThread,
     Self::Page(Page::Files),
     Self::PreviousTurn,
@@ -104,6 +106,9 @@ impl Action {
   ) -> Option<()> {
     match self {
       Self::ArchiveThread => s.archive(thread?),
+      Self::CancelSetup => {
+        s.run(Command::CancelWorktree { thread: thread? });
+      }
       Self::CopyBranch
       | Self::CopyPath
       | Self::CopyThread
@@ -222,6 +227,9 @@ impl Action {
       )
       | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
+      Self::CancelSetup => {
+        data.is_some_and(|thread| thread.worktree_state.pending())
+      }
       Self::CopyBranch => data.is_some_and(|thread| thread.branch.is_some()),
       Self::CopyPath
       | Self::CopyThread
@@ -285,6 +293,7 @@ impl Action {
   pub(crate) fn id(self) -> &'static str {
     match self {
       Self::ArchiveThread => "archive-thread",
+      Self::CancelSetup => "cancel-worktree-setup",
       Self::CopyBranch => "copy-branch",
       Self::CopyPath => "copy-path",
       Self::CopyThread => "copy-thread",
@@ -336,7 +345,10 @@ impl Action {
   pub(crate) fn menu(self) -> Option<(Menu, u8)> {
     match self {
       Self::ArchiveThread | Self::DeleteThread => Some((Menu::Thread, 4)),
-      Self::CopyBranch | Self::CopyPath | Self::CopyThreadId => None,
+      Self::CancelSetup
+      | Self::CopyBranch
+      | Self::CopyPath
+      | Self::CopyThreadId => None,
       Self::CopyThread | Self::OpenEditor | Self::Page(Page::CopyOther) => {
         Some((Menu::Thread, 3))
       }
@@ -437,6 +449,9 @@ impl Action {
     match self {
       Self::ArchiveThread => {
         ActionSpec::new(Area::Threads, &glyph::ARCHIVE, "Archive thread")
+      }
+      Self::CancelSetup => {
+        ActionSpec::new(Area::Threads, &glyph::CROSS, "Cancel worktree setup")
       }
       Self::CopyBranch => {
         ActionSpec::new(Area::Threads, &glyph::BRANCH, "Branch")

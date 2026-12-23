@@ -7,6 +7,7 @@ pub enum ServerMessage {
   Event(Record),
   Hello(Hello),
   Response { id: u64, response: Response },
+  SetupTail { tail: SetupTail },
   Tail { tail: Tail },
   Update { update: Update },
 }

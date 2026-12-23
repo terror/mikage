@@ -207,6 +207,7 @@ mod tests {
         "new-thread-without-project",
         "go-to-what-needs-you",
         "retry-failed-run",
+        "cancel-worktree-setup",
         "find-in-thread",
         "go-to-file",
         "previous-turn",

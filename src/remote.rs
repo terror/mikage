@@ -43,7 +43,9 @@ impl Remote {
           }
         }
         Feed::Notification(Notification::Tail(tail)) => tails.push(tail),
-        Feed::Notification(Notification::Update(_)) => {}
+        Feed::Notification(
+          Notification::SetupTail(_) | Notification::Update(_),
+        ) => {}
       }
     };
 
@@ -63,8 +65,11 @@ impl Remote {
           return error::ConnectionClosed.fail();
         }
         Feed::Connected(_)
-        | Feed::Notification(Notification::Tail(_) | Notification::Update(_)) =>
-          {}
+        | Feed::Notification(
+          Notification::SetupTail(_)
+          | Notification::Tail(_)
+          | Notification::Update(_),
+        ) => {}
         Feed::Notification(Notification::Event(record)) => {
           self.state.apply_at(&record.event, record.at)?;
 

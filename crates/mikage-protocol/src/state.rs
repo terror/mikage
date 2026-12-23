@@ -370,7 +370,11 @@ impl State {
         thread.branch.clone_from(branch);
         thread.named = named;
         thread.remote.clone_from(remote);
+        thread.setup.finish(StageStatus::Done);
         thread.worktree_state = WorktreeState::Ready;
+      }
+      Event::WorktreeCancelled { thread } => {
+        self.worktree_cancelled(*thread)?;
       }
       Event::WorktreeCleaned { cleanup, entry } => {
         self.worktree_cleaned(*cleanup, entry)?;
@@ -413,12 +417,26 @@ impl State {
         self.worktree_committing(*thread)?;
       }
       Event::WorktreeFailed { message, thread } => {
-        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Failed {
+        let thread = self.adding_worktree(*thread)?;
+        thread.setup.finish(StageStatus::Failed);
+        thread.worktree_state = WorktreeState::Failed {
           message: message.clone(),
         };
       }
+      Event::WorktreePlanned { commands, thread } => {
+        self.adding_worktree(*thread)?.setup.plan(commands);
+      }
+      Event::WorktreeProgressed { stage, thread } => {
+        let thread = self.adding_worktree(*thread)?;
+        thread.setup.begin((*stage).into());
+        thread.worktree_state = WorktreeState::Adding;
+      }
       Event::WorktreeSetup { command, thread } => {
-        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Setup {
+        let thread = self.adding_worktree(*thread)?;
+        thread.setup.begin(StageKind::Command {
+          command: command.clone(),
+        });
+        thread.worktree_state = WorktreeState::Setup {
           command: Some(command.clone()),
         };
       }
@@ -455,6 +473,17 @@ impl State {
 
     if let Some(run) = ended.and_then(|id| self.runs.get_mut(id)) {
       run.ended = at;
+    }
+
+    if let Event::WorktreeAdded { thread, .. }
+    | Event::WorktreeCancelled { thread }
+    | Event::WorktreeFailed { thread, .. }
+    | Event::WorktreePlanned { thread, .. }
+    | Event::WorktreeProgressed { thread, .. }
+    | Event::WorktreeSetup { thread, .. } = event
+      && let Some(thread) = self.threads.get_mut(thread)
+    {
+      thread.setup.stamp(at);
     }
 
     Ok(())
@@ -2049,6 +2078,7 @@ impl State {
         pull_request: None,
         remote: None,
         renamed: false,
+        setup: Setup::default(),
         state: ThreadState::Open(Open::default()),
         title: title.into(),
         uncommitted: false,
@@ -2210,6 +2240,8 @@ impl State {
       returned: true,
       ..Open::default()
     });
+
+    thread.setup = Setup::default();
 
     thread.worktree_state = match thread.worktree_state {
       WorktreeState::Adding | WorktreeState::Ready | WorktreeState::Removed => {
@@ -2473,6 +2505,23 @@ impl State {
     self.threads.iter().any(|(id, other)| {
       *id != thread && other.worktree == *worktree && self.active(*id)
     })
+  }
+
+  fn worktree_cancelled(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread_mut(id)?;
+
+    ensure! {
+      thread.worktree_state.pending(),
+      state_error::WorktreeNotAdding { id },
+    }
+
+    thread.setup.cancel();
+
+    thread.worktree_state = WorktreeState::Failed {
+      message: Setup::CANCELLED.into(),
+    };
+
+    Ok(())
   }
 
   fn worktree_cleaned(

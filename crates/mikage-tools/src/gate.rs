@@ -190,6 +190,7 @@ impl Gate {
       Command::Branches { .. }
       | Command::Cancel { .. }
       | Command::CancelClone { .. }
+      | Command::CancelWorktree { .. }
       | Command::Cleanup
       | Command::CloneProject { .. }
       | Command::Configure { .. }
@@ -302,6 +303,9 @@ mod tests {
     for command in [
       Command::CancelClone {
         clone: CloneId::generate(),
+      },
+      Command::CancelWorktree {
+        thread: caller.thread,
       },
       Command::CloneProject {
         root: "/foo".into(),

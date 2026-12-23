@@ -156,8 +156,11 @@ mod tests {
         Feed::Notification(Notification::Event(record)) => {
           feeds.push(Some(record.sequence));
         }
-        Feed::Notification(Notification::Tail(_) | Notification::Update(_)) => {
-        }
+        Feed::Notification(
+          Notification::SetupTail(_)
+          | Notification::Tail(_)
+          | Notification::Update(_),
+        ) => {}
       }
     }
   }

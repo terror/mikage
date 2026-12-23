@@ -177,6 +177,10 @@ impl Client {
             }
             ServerMessage::Hello(_) => continue,
             ServerMessage::Response { id, response } => (id, Ok(response)),
+            ServerMessage::SetupTail { tail } => {
+              notify.send(Notification::SetupTail(tail)).ok();
+              continue;
+            }
             ServerMessage::Tail { tail } => {
               notify.send(Notification::Tail(tail)).ok();
               continue;

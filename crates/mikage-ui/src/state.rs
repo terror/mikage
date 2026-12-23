@@ -93,6 +93,7 @@ pub(crate) struct State {
   pub(crate) snoozed: Visibility,
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
+  pub(crate) tails: HashMap<ThreadId, Vec<String>>,
   pub(crate) terminal: Option<u32>,
   pub(crate) thumbnails: Thumbnails,
   pub(crate) timings: HashMap<RunId, Timing>,
@@ -2668,6 +2669,7 @@ impl State {
       snoozed: Visibility::Hidden,
       stopping: HashMap::new(),
       streams: HashMap::new(),
+      tails: HashMap::new(),
       terminal: None,
       thumbnails: Thumbnails::default(),
       timings: HashMap::new(),
@@ -3736,6 +3738,14 @@ impl State {
           self.error = Some(error.to_string());
         }
 
+        if let Event::WorktreeAdded { thread, .. }
+        | Event::WorktreeCancelled { thread }
+        | Event::WorktreeFailed { thread, .. }
+        | Event::WorktreeSetup { thread, .. } = record.event
+        {
+          self.tails.remove(&thread);
+        }
+
         if matches!(record.event, Event::SettingChanged { .. }) {
           self.list_harnesses();
         }
@@ -3811,6 +3821,9 @@ impl State {
         {
           self.refresh();
         }
+      }
+      Message::Notification(Notification::SetupTail(tail)) => {
+        self.tails.insert(tail.thread, tail.lines);
       }
       Message::Notification(Notification::Tail(tail)) => {
         self.streams.insert(tail.run, tail.transcript);
@@ -4095,6 +4108,7 @@ impl State {
         }
       }
       Command::CancelClone { .. }
+      | Command::CancelWorktree { .. }
       | Command::Cleanup
       | Command::CloseThread { .. }
       | Command::Configure { .. }
@@ -5742,6 +5756,14 @@ impl State {
           .into_iter()
           .flat_map(|(_, jobs)| jobs)
           .filter_map(|job| job.started.map(i64::from)),
+      )
+      .chain(
+        self
+          .thread()
+          .and_then(|thread| self.model.threads().get(&thread))
+          .filter(|thread| thread.worktree_state.pending())
+          .and_then(|thread| thread.setup.started())
+          .map(i64::from),
       )
       .map(|start| now + 1000 - (now - start).rem_euclid(1000))
       .chain(

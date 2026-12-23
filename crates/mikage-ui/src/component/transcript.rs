@@ -1508,6 +1508,8 @@ fn turns(
       .map(|(session, jobs)| Jobs::new(jobs).view(s, theme, session, now)),
   );
 
+  turns.extend(setup::setup(s, theme, thread, now));
+
   turns
 }
 

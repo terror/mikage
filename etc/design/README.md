@@ -836,8 +836,6 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
 
 - Harness notice: status glyph · title in `ui` · detail in `caption` `ink.tertiary` · Sign in,
   Refresh, Open provider setup.
-- Worktree: arc glyph · "Creating worktree" or "Setting up" (command in `mono-sm`), or
-  "Worktree setup failed".
 - Fresh session: eraser glyph · "Your next message starts a fresh session" over "The agent won't
   see earlier messages in this thread." · Keep the current session. Two lines, so it grows past
   32, and it stacks under either of the others.
@@ -1215,6 +1213,26 @@ the name.
 - ⌘F with the focus in the diff panel docks the same bar above the patches instead (inline:
   the patches' full width over a `line` hairline, no shadow), with the placeholder "Find in
   diff".
+
+### 9.25 Worktree setup card
+
+The last block of the transcript while a thread's worktree is fetched, checked out and set
+up, and after that failed or was cancelled. No surface: it reads as a work group (9.6).
+
+- Header, 24 tall: "Setting up worktree…" in `body`, shimmering; "Worktree setup failed" in
+  `danger`; "Worktree setup cancelled" in `ink.secondary`. The time so far, or the time it
+  took, sits at the right in `mono-sm` `ink.tertiary`. A `line` hairline follows.
+- One 24-tall row per stage: a 16 glyph (check `ink.tertiary` when done, the working arc when
+  running, cross `danger` when failed, the stopped bar when cancelled, dashed circle
+  `ink.disabled` when it has not run), 6, then "Fetch base branch" or "Check out files" in
+  `body`, or the setup command in `mono`; `ink.secondary` when it has run, `ink.tertiary`
+  when it has not, shimmering while it runs. Its time is at the right like the header's, in
+  tenths under ten seconds.
+- Output, under the running command and indented to its text: a well (`surface.recessed`,
+  `radius-md`, padding 8×10) of exactly four `mono-sm` lines, `ink.secondary`, each on one
+  line and faded at the edge, so the card does not jump as lines arrive.
+- A failure's message is a well of its own under the stages.
+- "Cancel", outline sm, while it runs.
 
 ## 10. Screens
 

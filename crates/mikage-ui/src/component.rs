@@ -61,6 +61,7 @@ pub(crate) mod selectable;
 pub(crate) mod selected;
 pub(crate) mod send_state;
 pub(crate) mod settings;
+pub(crate) mod setup;
 pub(crate) mod shimmer;
 pub(crate) mod side_chat;
 pub(crate) mod sidebar;

@@ -27,7 +27,6 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 
   let strips = [
     editing(s, theme)
-      .or_else(|| worktree(s, theme))
       .or_else(|| notice(s, theme))
       .or_else(|| neighbor(s, theme)),
     fresh(s, theme, thread.filter(|_| s.fresh())),
@@ -1237,60 +1236,6 @@ pub(crate) fn unavailable(
       }),
     )),
   }
-}
-
-fn worktree(s: &State, theme: &Theme) -> Option<El> {
-  let p = theme.palette;
-
-  let id = s.thread()?;
-
-  let thread = s.model.threads().get(&id)?;
-
-  let (adding, failed) = if s.model.in_checkout(id) {
-    ("Opening checkout", "Checkout could not be opened")
-  } else {
-    ("Creating worktree", "Worktree setup failed")
-  };
-
-  let (status, title, detail) = match &thread.worktree_state {
-    WorktreeState::Adding | WorktreeState::Setup { command: None } => {
-      (Status::Working, adding.to_owned(), None)
-    }
-    WorktreeState::Failed { message } => {
-      (Status::Failed, failed.to_owned(), Some(message.clone()))
-    }
-    WorktreeState::Ready | WorktreeState::Removed => return None,
-    WorktreeState::Setup {
-      command: Some(command),
-    } => (
-      Status::Working,
-      "Setting up".to_owned(),
-      Some(command.clone()),
-    ),
-  };
-
-  Some(
-    row()
-      .key("worktree-notice")
-      .w_full()
-      .h(32.0)
-      .pl(14.0)
-      .pr(space::SPACE_3)
-      .gap(space::SPACE_2)
-      .center_y()
-      .child(status_glyph::status_glyph(theme, status))
-      .child(text(title).font(typography::UI).color(p.ink))
-      .children(detail.map(|detail| {
-        text(detail.lines().next().unwrap_or_default().to_owned())
-          .font(typography::MONO_SM)
-          .color(p.ink_tertiary)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
-          .truncate_fade()
-          .help(detail)
-      })),
-  )
 }
 
 #[cfg(test)]

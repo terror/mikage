@@ -92,7 +92,7 @@ impl Run {
                 Self::prompt(&state.approvals()[id]);
               }
             }
-            Notification::Tail(_) => {}
+            Notification::SetupTail(_) | Notification::Tail(_) => {}
             Notification::Update(update) => {
               if update.run == run {
                 Self::print(update);

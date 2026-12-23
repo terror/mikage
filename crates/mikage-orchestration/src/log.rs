@@ -272,6 +272,10 @@ impl Log {
     Ok((self.notices.subscribe(), store.records(after)?))
   }
 
+  pub(crate) fn tail(&self, tail: SetupTail) {
+    self.notices.send(Notice::SetupTail(tail)).ok();
+  }
+
   pub(crate) fn thread(&self, id: ThreadId) -> Result<Thread> {
     Ok(self.read().thread(id)?.clone())
   }
