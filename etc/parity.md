@@ -29,7 +29,7 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 16 | 31 | 28 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 16 | 32 | 27 | 1 | 6 | 82 |
 | [Composer](#composer) | 16 | 30 | 32 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
@@ -37,14 +37,14 @@ Summary
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
 | [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 292 | 485 | 26 | 35 | 960 |
+| **Total** | 122 | 293 | 484 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 184 | 123 | 9 | 3 | 390 |
-| common | 39 | 99 | 239 | 9 | 10 | 396 |
+| common | 39 | 100 | 238 | 9 | 10 | 396 |
 | niche | 12 | 9 | 123 | 8 | 22 | 174 |
 
 Navigation
@@ -58,7 +58,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `partial` **Sidebar header** (core). Sidebar toggle `hide-sidebar` and the logo with "mikage" (component/sidebar.rs), a `search` magnifier button beside the toggle (opens the palette), then the nav rows `new-thread`, `inbox` and `automations` (flows `app.sidebar`). By design (etc/design/README.md §9.2) the reference app's `Search` row, filter and new-thread icons give way to the magnifier and the `New thread` / `Inbox` / `Automations` rows, and there is no add-project button (⌘O, the palette and the hero's project menu add projects). `project-scope` beside the magnifier scopes the list to a project (flows `app.sidebar.scope`). Missing: the brand is not a link home, and there are no back and forward buttons. A dev-build environment pill does not apply. Measured: 28px title-bar buttons and 32-tall nav rows (16 icon, 13px).
 - `partial` **Sidebar footer** (core). The footer has the `Settings  ⌘,` and `Usage  ⌘U` buttons, a connection indicator (Connected, Connecting…, Offline, Not connected), and, between them, the triage undo notice (`Snoozed,`/`Archived,`/`Unpinned,` then an undo arrow and `⌘Z to undo`) for 5 seconds (sidebar.rs, component/triage.rs; flows `app.connect`, `app.offline`, `app.sidebar.triage`). Missing: an update pill and an MCP-failure warning dot on Settings. Pull requests and Issues have no mikage feature behind them. Host pressure does not apply to a local server. Measured: a 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart. mikage matches the settings button and puts a connection dot at the right.
 - `done` **Collapse and resize the sidebar** (core). ⌘B, `hide-sidebar` and `show-sidebar` toggle it (view.rs, header.rs). Dragging `sidebar-resize` resizes from 208 to the window less 640, double-click resets, and a drag below 52 hides it (view.rs, state.rs). Visibility and width persist in `settings.json` (flows `app.sidebar`, `app.settings`). Measured: 256 wide, dragged from 208 to the window less 640 on a 16-wide rail with a 2px line on hover; double-click resets. mikage matches with a 9-wide handle.
-- `missing` **Window title** (common). The title is always "mikage" (lib.rs, `AppSpec::new("mikage", ..)`). There is no `Project / Thread`, no "No project" and no screen-reader status prefix.
+- `partial` **Window title** (common). `Project / Thread` for an open thread, `No project / Thread` outside a project, and the page's name elsewhere (`State::title`; flows `app.title`). Missing: the screen-reader status prefix and its setting.
 - `partial` **Desktop application menu** (common). Only Rune's default macOS app menu exists: About, Services, Hide, Hide Others, Show All, Quit (rune/tests/macos_harness/default_menu_macos.rs). mikage adds nothing (lib.rs). There is no `Settings…` item (⌘, is handled only in view.rs), no File/Edit/View/Window/Help menus, no Close Window, Zoom or Full Screen. Reload, Developer Tools and Custom Frontend are Electron-only.
 - `missing` **Quit confirmation** (niche). Cmd+Q quits at once through the default menu.
 - `missing` **History navigation** (common). Selection is a single `Selection` value (state.rs). There is no history stack, no ⌘[ or ⌘], and no buttons.

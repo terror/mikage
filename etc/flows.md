@@ -4151,6 +4151,20 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::receive`
 
+**`app.title`** Name the window after what it shows.
+
+Behaviour: the window's title is `PROJECT / THREAD` for an open thread (`No
+project / THREAD` outside a project), the project's name on its new thread
+page, `Inbox`, `Scheduled`, and otherwise `mikage`. The app draws its own
+title bar, so the title shows where the system lists windows: the window
+switcher, the Window menu and the Dock.
+
+Verify: unit.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::window_title`
+
 **`app.project.open`** Add a project.
 
 Behaviour:

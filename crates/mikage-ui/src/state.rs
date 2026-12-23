@@ -80,6 +80,7 @@ pub(crate) struct State {
   pub(crate) terminal: Option<u32>,
   pub(crate) thumbnails: Thumbnails,
   pub(crate) timings: HashMap<RunId, Timing>,
+  pub(crate) title: String,
   pub(crate) undo: Option<(Undo, i64)>,
   pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
@@ -93,6 +94,8 @@ impl State {
   const DEBOUNCE: i64 = 300;
 
   const HINT: WakeKey = WakeKey::new(2);
+
+  pub(crate) const NAME: &str = "mikage";
 
   const PASTED: i64 = 8_000;
 
@@ -2001,6 +2004,7 @@ impl State {
       terminal: None,
       thumbnails: Thumbnails::default(),
       timings: HashMap::new(),
+      title: Self::NAME.into(),
       undo: None,
       viewing: None,
       waker: None,
@@ -2475,6 +2479,13 @@ impl State {
       self.badge = badge;
       rune::taskbar::set_badge((badge > 0).then_some(AppBadge::Count(badge)))
         .ok();
+    }
+
+    let title = self.title();
+
+    if title != self.title {
+      tx.set_title(title.clone());
+      self.title = title;
     }
 
     changed
@@ -4150,6 +4161,27 @@ impl State {
           .map(|at| at - (at - now).div_euclid(60_000) * 60_000 + 1),
       )
       .min()
+  }
+
+  pub(crate) fn title(&self) -> String {
+    let thread = self
+      .thread()
+      .and_then(|thread| self.model.threads().get(&thread));
+
+    let project = thread
+      .map(|thread| thread.project)
+      .or_else(|| self.hero())
+      .and_then(|project| self.model.projects().get(&project));
+
+    match (self.selection, project, thread) {
+      (Selection::Automations, ..) => "Scheduled".into(),
+      (Selection::Inbox, ..) => "Inbox".into(),
+      (_, Some(project), Some(thread)) => {
+        format!("{} / {}", project.name, thread.title)
+      }
+      (_, Some(project), None) => project.name.clone(),
+      _ => Self::NAME.into(),
+    }
   }
 
   fn titled(&self, palette: &CommandPalette, thread: &Thread) -> bool {
