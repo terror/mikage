@@ -41,6 +41,8 @@ impl Repository {
 
   const INITIALIZING: &str = "initializing";
 
+  pub(crate) const LOCALE: (&str, &str) = ("LC_ALL", "C");
+
   const OVERWRITTEN: &str = "error: Your local changes to the following files \
                              would be overwritten by checkout:";
 
@@ -361,7 +363,8 @@ impl Repository {
       .arg(dir)
       .args(args)
       .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap_or(dir))
-      .env("GIT_TERMINAL_PROMPT", "0");
+      .env("GIT_TERMINAL_PROMPT", "0")
+      .envs([Self::LOCALE]);
 
     command
   }
@@ -674,6 +677,24 @@ impl Repository {
     files.dedup();
 
     Ok(files)
+  }
+
+  pub(crate) async fn fork(&self) -> Result<String> {
+    let trunk = match self.remote_head().await? {
+      Some(head) => Some(head),
+      None => self
+        .trunk()
+        .await?
+        .map(|branch| format!("refs/heads/{branch}")),
+    };
+
+    if let Some(trunk) = trunk
+      && let Ok(base) = Self::merge_base(&self.root, &trunk).await
+    {
+      return Ok(base);
+    }
+
+    Self::head(&self.root).await
   }
 
   async fn git(dir: &Utf8Path, args: &[&str]) -> Result<String> {

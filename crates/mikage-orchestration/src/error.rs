@@ -62,6 +62,12 @@ pub enum Error {
     "no worktree cleanup rule is on: turn one on in Settings → Worktrees"
   ))]
   CleanupOff { backtrace: Option<Backtrace> },
+  #[snafu(display("failed to remove the unfinished clone at `{path}`"))]
+  CloneClear {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to clone `{from}` to `{to}`"))]
   ClonePathFailed {
     backtrace: Option<Backtrace>,

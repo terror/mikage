@@ -26,6 +26,7 @@ impl CloneJob<'_> {
           .join(":"),
       )
       .env("GIT_TERMINAL_PROMPT", "0")
+      .envs([Repository::LOCALE])
       .envs(Repository::UNATTENDED);
 
     command
@@ -60,11 +61,22 @@ impl CloneJob<'_> {
   pub(crate) async fn run(
     &self,
     cancelled: impl Future<Output = ()>,
+    report: impl FnMut(CloneStage, Option<u8>) + Send,
+  ) -> Result<CloneOutcome> {
+    self.watch(self.command(), cancelled, report).await
+  }
+
+  async fn watch(
+    &self,
+    mut command: Command,
+    cancelled: impl Future<Output = ()>,
     mut report: impl FnMut(CloneStage, Option<u8>) + Send,
   ) -> Result<CloneOutcome> {
     const COMMAND: &str = "git clone";
 
-    let process = Process::spawn(&mut self.command(), Stdio::piped())
+    let created = !self.root.exists();
+
+    let process = Process::spawn(&mut command, Stdio::piped())
       .context(error::CommandInvoke { command: COMMAND })?;
 
     let mut messages = Vec::new();
@@ -90,21 +102,26 @@ impl CloneJob<'_> {
       .await
       .context(error::CommandInvoke { command: COMMAND })?;
 
-    let Some(status) = status else {
-      return Ok(CloneOutcome::Cancelled);
+    let outcome = match status {
+      None => CloneOutcome::Cancelled,
+      Some(status) if status.success() => return Ok(CloneOutcome::Cloned),
+      Some(status) => CloneOutcome::Failed {
+        message: if messages.is_empty() {
+          format!("`{COMMAND}` failed: {status}")
+        } else {
+          messages.join("\n")
+        },
+      },
     };
 
-    if status.success() {
-      return Ok(CloneOutcome::Cloned);
+    if created {
+      match tokio::fs::remove_dir_all(self.root).await {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        removed => removed.context(error::CloneClear { path: self.root })?,
+      }
     }
 
-    Ok(CloneOutcome::Failed {
-      message: if messages.is_empty() {
-        format!("`{COMMAND}` failed: {status}")
-      } else {
-        messages.join("\n")
-      },
-    })
+    Ok(outcome)
   }
 }
 
@@ -118,12 +135,23 @@ mod tests {
 
     let root = Utf8Path::from_path(dir.path()).unwrap().join("foo");
 
+    let mut command = Command::new("sh");
+
+    command.args([
+      "-c",
+      "mkdir $0 && touch $0/bar && echo 'Receiving objects: 1%' >&2 && exec \
+       sleep 60",
+      root.as_str(),
+    ]);
+
+    let written = tokio::sync::Notify::new();
+
     let outcome = CloneJob {
       root: &root,
-      transports: &[Transport::File],
-      url: &"file:///bar".parse().unwrap(),
+      transports: &[],
+      url: &"foo".parse().unwrap(),
     }
-    .run(async {}, |_, _| {})
+    .watch(command, written.notified(), |_, _| written.notify_one())
     .await
     .unwrap();
 
@@ -168,6 +196,7 @@ mod tests {
         ("GIT_ALLOW_PROTOCOL", "git:https:ssh"),
         ("GIT_ASKPASS", ""),
         ("GIT_TERMINAL_PROMPT", "0"),
+        ("LC_ALL", "C"),
         ("SSH_ASKPASS", "false"),
         ("SSH_ASKPASS_REQUIRE", "force"),
       ],

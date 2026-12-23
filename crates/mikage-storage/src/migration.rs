@@ -16,13 +16,15 @@ impl Migration {
     key: u64,
     table: &str,
     rewrite: fn(&mut Value),
-  ) -> Result<String> {
-    let mut value = serde_json::from_str::<Value>(json)
+  ) -> Result<Option<String>> {
+    let stored = serde_json::from_str::<Value>(json)
       .context(error::MigrateDeserialize { key, table })?;
+
+    let mut value = stored.clone();
 
     rewrite(&mut value);
 
-    Ok(value.to_string())
+    Ok((value != stored).then(|| value.to_string()))
   }
 
   pub(crate) fn run(&self, transaction: &WriteTransaction) -> Result {
@@ -40,10 +42,13 @@ impl Migration {
             .collect::<Result<Vec<(u64, OutboxEntry)>, StorageError>>()?;
 
           for (id, mut entry) in entries {
-            entry.effect =
-              Self::rewrite(&entry.effect, id, definition.name(), *rewrite)?;
+            if let Some(effect) =
+              Self::rewrite(&entry.effect, id, definition.name(), *rewrite)?
+            {
+              entry.effect = effect;
 
-            table.insert(id, entry)?;
+              table.insert(id, entry)?;
+            }
           }
         }
       }
@@ -61,14 +66,14 @@ impl Migration {
           .collect::<Result<Vec<(u64, i64, String)>, StorageError>>()?;
 
         for (sequence, at, json) in rows {
-          let json = Self::rewrite(
+          if let Some(json) = Self::rewrite(
             &json,
             sequence,
             SEQUENCE_NUMBER_TO_EVENT.name(),
             *rewrite,
-          )?;
-
-          events.insert(sequence, (at, json.as_str()))?;
+          )? {
+            events.insert(sequence, (at, json.as_str()))?;
+          }
         }
       }
     }
