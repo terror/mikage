@@ -107,6 +107,7 @@ impl<'a> RunHandle<'a> {
         Item::Message { text } => Some(text.as_str()),
         Item::Compaction { .. }
         | Item::Plan { .. }
+        | Item::Retry(_)
         | Item::Thought { .. }
         | Item::ToolCall { .. } => None,
       })

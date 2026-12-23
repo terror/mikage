@@ -141,6 +141,7 @@ impl State {
         Item::Compaction { .. }
         | Item::Message { .. }
         | Item::Plan { .. }
+        | Item::Retry(_)
         | Item::Thought { .. } => None,
       })
   }
@@ -4809,6 +4810,7 @@ impl State {
       Item::Compaction { .. }
       | Item::Message { .. }
       | Item::Plan { .. }
+      | Item::Retry(_)
       | Item::Thought { .. } => None,
     }
   }

@@ -1,6 +1,6 @@
 use {
   super::*,
-  update::{commands, compaction, done, edit, read, say, used},
+  update::{commands, compaction, done, edit, read, reconnecting, say, used},
 };
 
 pub(crate) struct Agent {
@@ -319,6 +319,14 @@ impl Agent {
       Scenario::Echo => {
         vec![say(Self::texts(prompt).collect::<Vec<&str>>().join(" "))]
       }
+      Scenario::Exhaust => {
+        self.notice(RawNotice::RETRY).await?;
+        self.send([say("bar")]).await?;
+
+        return self
+          .reply(Err::<(), _>(v1::Error::new(-32603, "foo")))
+          .await;
+      }
       Scenario::Expire => {
         self.ask().await?;
         Vec::new()
@@ -378,7 +386,17 @@ impl Agent {
 
         vec![say("bar")]
       }
+      Scenario::Reconnect => vec![
+        reconnecting("Reconnecting... 2/5", Some("foo")),
+        reconnecting("Waiting", None),
+        say("bar"),
+      ],
       Scenario::Reply => vec![say("bar")],
+      Scenario::Retry => {
+        self.notice(RawNotice::RETRY).await?;
+
+        vec![say("bar"), say("baz")]
+      }
       Scenario::Steps => vec![
         read("foo", None),
         read("bar", None),

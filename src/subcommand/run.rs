@@ -112,6 +112,7 @@ impl Run {
       }
       AgentEvent::Compaction { .. }
       | AgentEvent::Plan { .. }
+      | AgentEvent::Retry(_)
       | AgentEvent::ThoughtChunk { .. }
       | AgentEvent::ToolCallUpdate { .. } => {}
       AgentEvent::ToolCall { title, .. } => println!("\n→ {title}"),

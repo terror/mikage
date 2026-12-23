@@ -427,6 +427,10 @@ fn flow(
       Block::Row,
       plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
     ),
+    Part::Retry { index, retry } => (
+      Block::Row,
+      work::retry(theme, format!("run-{id}/retrying-{index}"), retry),
+    ),
     Part::Steps { first, steps } => (
       Block::Row,
       if folds {
@@ -854,6 +858,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         )),
         Item::Message { .. }
         | Item::Plan { .. }
+        | Item::Retry(_)
         | Item::Thought { .. }
         | Item::ToolCall { .. } => None,
       }));
@@ -888,6 +893,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       )),
       Item::Compaction { .. }
       | Item::Message { .. }
+      | Item::Retry(_)
       | Item::Thought { .. }
       | Item::ToolCall { .. } => None,
     }));
@@ -1359,7 +1365,7 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
           text,
           opens.clone(),
         )),
-        Part::Compaction { .. } | Part::Plan { .. } => {}
+        Part::Compaction { .. } | Part::Plan { .. } | Part::Retry { .. } => {}
         Part::Steps { first, steps } => {
           let (steps, opens) = if layout.folds && Step::works(&steps) {
             (

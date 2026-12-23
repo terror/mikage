@@ -13,6 +13,7 @@ pub enum AgentEvent {
   Plan {
     entries: Vec<PlanEntry>,
   },
+  Retry(Retry),
   ThoughtChunk {
     text: String,
   },

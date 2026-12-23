@@ -107,6 +107,9 @@ last text of the prompt picks what it does:
 | `link [TEXT]` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
 | `crash` | message `bar`, then exits |
 | `fail` | answers the prompt with the JSON-RPC error `foo` |
+| `retry` | the raw `api_retry` message (attempt 1 of 3, HTTP 529 `overloaded`, 2000.5 ms) if the session asked for raw messages, then messages `bar` and `baz`, `end_turn` |
+| `exhaust` | the same `api_retry` message, message `bar`, then answers the prompt with the JSON-RPC error `foo` |
+| `reconnect` | two `session_info_update`s carrying a Codex error that will be retried (`Reconnecting... 2/5` with details `foo`, then `Waiting`), message `bar`, `end_turn` |
 | `limit [TIME]` | answers the prompt with the JSON-RPC error `-32003` (quota exceeded) and message `foo`, resetting at TIME |
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
@@ -138,9 +141,10 @@ picks what it does, and all but `ask`, `late` and `wait` then settle:
 | `compact` | starts a compaction and ends it with 53000 tokens before and an estimated 8000 after, then streams `bar` |
 | `echo` | streams the whole prompt |
 | `error`, `length` | ends the message with that stop reason, `error` with the message `bar` |
+| `exhaust` | ends a message with `error`, starts retry 1 of 3 (2000 ms, `foo`), does both again as retry 2, ends a third message with `error` and ends the retry as failed with `bar` |
 | `late` | streams `late` and, once aborted, opens a dialog and settles when it is answered |
 | `model` | streams the current model id |
-| `retry` | ends a message with `error`, then one with `stop` |
+| `retry` | ends a message with `error`, starts retry 1 of 3 (2000 ms, `foo`), streams `bar`, ends a message with `stop` and ends the retry as successful; then does it all again without streaming |
 | `tool` | runs `read` on `foo`, with result `bar` |
 | `usage` | streams `bar`, ends the message with the current model and usage of 2 input, 4 output, 8 cache read, 16 cache write and 1 reasoning tokens costing 0.5 |
 | `wait` | streams `wait` and holds until `abort` |
@@ -222,7 +226,7 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 server: `approval`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
-`question-input`, `readme`, `receipts`, `review`, `settings`, `side-chat`,
+`question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
 still takes its mode from `--theme dark` or `--theme light`.
@@ -2083,12 +2087,14 @@ Coverage:
 Behaviour:
 
 - Agent output arrives as message chunks, thought chunks, tool calls, tool call
-  updates, plans and compactions (`run.compaction`). Each is broadcast at once
+  updates, plans, compactions (`run.compaction`) and retries (`run.retry`).
+  Each is broadcast at once
   as an `update` `{event, run, session}` and merged into the run's transcript:
   consecutive chunks of one kind join into one `message` or `thought` item, a
   tool call update merges into the newest call with the same id (an update for
-  an unknown id is dropped), a plan replaces the previous plan, and a
-  compaction replaces the one with the same id.
+  an unknown id is dropped), a plan replaces the previous plan, a
+  compaction replaces the one with the same id, and a retry replaces the one
+  still retrying, if there is one.
 - Adapters map each tool call to a kind (read, edit, delete, move, search,
   execute, think, fetch or other). A call the agent leaves as other, or a Pi
   tool other than `bash`, is `execute` when its input has a string
@@ -2157,14 +2163,65 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::compaction`
 - `crates/mikage-orchestration/src/orchestrator.rs::compaction`
 
+**`run.retry`** Record when a harness retries a failed model request.
+
+Behaviour:
+
+- While a harness waits to send a failed model request again, the run's
+  transcript has a `retry` item: the attempt, the limit and the wait in
+  milliseconds, where the harness reports them, its reason, and a state:
+  `retrying`, `recovered`, `failed` or `stopped`. Each further attempt replaces
+  the item that is still retrying; a retry after a settled one is a new item.
+- Pi: `auto_retry_start` is retrying, with its `attempt`, `maxAttempts`,
+  `delayMs` and `errorMessage`. The next text or thinking Pi streams, or
+  `auto_retry_end` with `success`, is recovered. `auto_retry_end` without
+  `success` is failed with its `finalError`, or stopped when the run is being
+  stopped; the run then fails with the error of Pi's last message
+  (`harness.pi`).
+- Claude Code: the raw `api_retry` message, which mikage asks for with the
+  session, is retrying, with its `attempt`, `max_retries` and
+  `retry_delay_ms`. The reason is `HTTP STATUS (KIND)`, or `No HTTP status
+  (KIND)` or `No HTTP response` when the request got no status.
+- Codex: a `session_info_update` whose `_meta.codex.error` has `willRetry`
+  is retrying. The attempt and the limit are the `N/M` in its message
+  (`Reconnecting... 2/5`), else one more than the last attempt and no limit.
+  It reports no wait. The reason is its `additionalDetails`, else the message.
+- ACP agents do not say when a retry worked, so the agent's next output is the
+  recovery: at once for a thought, a tool call or a plan, and for a message
+  once anything follows it or the turn ends. An agent that gives up writes
+  its error as one message and fails the prompt, which is failed; the run's
+  failure is the agent's error.
+- A retry still retrying when its run ends, however it ends (a cancel, the
+  session ending, a restart), becomes `stopped` (`State::end_run`);
+  `State::check` rejects an ended run that has one.
+- The app shows it as a row among the run's steps (`app.transcript`).
+
+Verify: `--scene retry`; `t send $THREAD retry`, then `t show --json
+$THREAD` has a `retry` item `recovered` with attempt 1, limit 3 and reason
+`HTTP 529 (overloaded)`; `t send $THREAD exhaust` leaves one `failed` in a
+failed run.
+
+Coverage:
+
+- `crates/mikage-protocol/src/transcript.rs::push`
+- `crates/mikage-protocol/src/state/tests.rs::endings` (a retry still
+  retrying is stopped)
+- `crates/mikage-protocol/src/state/tests.rs::check`
+- `crates/mikage-provider-acp/src/acp.rs::retry` (Claude Code's and Codex's
+  reports, a recovery and giving up)
+- `crates/mikage-provider-pi/src/pi.rs::retry` (a recovery by output and by
+  `auto_retry_end`, and giving up)
+- `crates/mikage-orchestration/src/orchestrator.rs::retrying`
+
 **`run.complete`** End a run.
 
 Behaviour: when the agent finishes a turn the run becomes `completed` with a
 stop reason (`end-turn`, `cancelled`, `max-tokens`, `max-turn-requests`,
 `refusal` or `other`), `failed` with a message or `limited` (`run.limit`). If the session is closed
 mid-turn the run fails with `session ended`. Pending approvals of the session
-expire (`approval.expire`), a compaction still running is stopped
-(`run.compaction`), and the thread's diff is refreshed (`diff.changes`).
+expire (`approval.expire`), a compaction still running (`run.compaction`) and
+a retry still waiting (`run.retry`) are stopped, and the thread's diff is
+refreshed (`diff.changes`).
 
 Verify: a fake agent returning each ACP stop reason; `t show` prints the
 matching `[...]` tag.
@@ -2885,6 +2942,8 @@ Behaviour:
 - An agent that answers a prompt and exits at once still completes the turn.
 - mikage advertises the `session.compaction` client capability, so agents
   report a compaction as such instead of as a tool call (`run.compaction`).
+- A model request the agent is retrying is recorded from Claude Code's raw
+  `api_retry` message and Codex's `session_info_update` (`run.retry`).
 - Loading a session skips the history the agent replays but keeps the slash
   commands it reports. A session that cannot be loaded is logged, and a new one
   starts in its place.
@@ -2936,7 +2995,7 @@ Behaviour:
   and goes as the next prompt. While Pi decides, for example because an
   extension asks something first, its dialogs and Stop still work.
 - An error Pi recovers from by retrying does not fail the run: the last message
-  of the turn decides how it ends.
+  of the turn decides how it ends. The transcript shows the retry (`run.retry`).
 - A line that does not parse is skipped. If it answers a request, that request
   fails with ``failed to deserialize `COMMAND` response``.
 
@@ -2953,7 +3012,7 @@ Coverage:
   command ends while a steer waits)
 - `crates/mikage-provider-pi/src/pi.rs::steer_asks` (a dialog, and a stop,
   before Pi accepts a steer)
-- `crates/mikage-provider-pi/src/pi.rs::stop_reason` (a retry that succeeds)
+- `crates/mikage-provider-pi/src/pi.rs::retry` (a retry that succeeds)
 - `crates/mikage-provider-pi/src/pi.rs::tool` (a tool call and its result)
 - `crates/mikage-provider-pi/src/pi.rs::damaged_response`
 - `crates/mikage-provider-pi/src/prompt.rs::new`
@@ -6059,6 +6118,13 @@ Behaviour:
   (nothing after it when the harness gave no sizes), `Context compaction
   failed` with a red cross and the harness's message, or `Context compaction
   stopped`.
+- `run-ID/retrying-N` is a row among a run's steps, where the harness retried
+  a failed model request (`run.retry`): `Retrying provider (2/10)` shimmering
+  while it waits, then `Provider recovered (2/10 retries)`, `Provider error
+  after 10/10 retries` behind a red cross, or `Provider retry stopped (2/10)`.
+  The harness's reason follows in a quieter colour, with `Retrying in 8s.`
+  while it waits (`500ms` under a second), and the limit is left out when the
+  harness gave none.
 - Clicking an image above the bubble (`run-ID/attachment-N`) opens it in a
   viewer (`viewer-dialog`) under its name, at its own size or as large as the
   window allows. When the message has several, the name is followed by
@@ -6070,9 +6136,9 @@ Behaviour:
   each second, over a rule (`app.stop` words it while stopping); then
   `run-ID/thinking` (`Thinking`) until the agent's first output, and its live
   steps and text. When it completes, the header gives way to `run-ID/fold`.
-- A finished run folds its steps, and the text the agent wrote between them,
-  under `run-ID/fold` (`Worked for DURATION`); plans and the last
-  reply stay below the rule, with no steps. A closed fold keeps the run's
+- A finished run folds its steps and retries, and the text the agent wrote
+  between them, under `run-ID/fold` (`Worked for DURATION`); plans and the
+  last reply stay below the rule, with no steps. A closed fold keeps the run's
   latest compaction under it; a compaction alone does not make a run fold. While a run is live,
   steps group into summaries such as `Ran N commands` and `Explored ...`,
   with tools (`run-ID/tool-N`), file changes with line counts
@@ -6160,7 +6226,8 @@ Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
 `--scene woken` (a run the agent started), `--scene jobs` (work still running),
 `--scene tasks` (a task in every state on claude-code and codex),
 `--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene shell` (a shell block to run), `--scene compaction` (a compaction in a folded run, one on its own and one
-running), `--scene reading` (a folded prompt, a plan, a table, a code
+running), `--scene retry` (a retry that recovered in an open fold, one that
+gave up and one waiting), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
 pressing Home shows `scroll-end`; script on `--scene reply-image` dragging
 across a line of the reply shows `cite`; UI script against a fake agent that streams a tool call

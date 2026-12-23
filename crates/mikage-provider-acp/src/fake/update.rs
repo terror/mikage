@@ -35,6 +35,24 @@ pub(crate) fn read(name: &'static str, extra: Option<Extra>) -> SessionUpdate {
   )
 }
 
+pub(crate) fn reconnecting(
+  message: &str,
+  details: Option<&str>,
+) -> SessionUpdate {
+  let error = json!({
+    "additionalDetails": details,
+    "message": message,
+    "turnId": "foo",
+    "willRetry": true,
+  });
+
+  let meta = [("codex".to_owned(), json!({"error": error}))]
+    .into_iter()
+    .collect::<Meta>();
+
+  SessionUpdate::SessionInfoUpdate(SessionInfoUpdate::new().meta(meta))
+}
+
 pub(crate) fn say(text: impl Into<String>) -> SessionUpdate {
   SessionUpdate::AgentMessageChunk(ContentChunk::new(text.into().into()))
 }

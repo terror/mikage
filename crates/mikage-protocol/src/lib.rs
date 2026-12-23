@@ -59,11 +59,11 @@ pub use self::{
   quota_entry::QuotaEntry, quota_meter::QuotaMeter, quota_pool::QuotaPool,
   quota_state::QuotaState, record::Record, reduction::Reduction,
   resolved::Resolved, response::Response, resume_when::ResumeWhen,
-  review_comment_id::ReviewCommentId, risk::Risk, rules::Rules, run::Run,
-  run_id::RunId, run_state::RunState, schedule::Schedule, scope::Scope,
-  scope::ScopeKind, scope_error::ScopeError, send_mode::SendMode,
-  server_message::ServerMessage, session::Session, session_id::SessionId,
-  session_state::SessionState, setting_key::SettingKey,
+  retry::Retry, retry_state::RetryState, review_comment_id::ReviewCommentId,
+  risk::Risk, rules::Rules, run::Run, run_id::RunId, run_state::RunState,
+  schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
+  send_mode::SendMode, server_message::ServerMessage, session::Session,
+  session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
   setting_key::SettingKind, setting_key_error::SettingKeyError,
   setting_value::SettingValue, settings::Settings, skew::Skew,
   slash_command::SlashCommand, state::State, state_error::StateError,
@@ -172,6 +172,8 @@ mod reduction;
 mod resolved;
 mod response;
 mod resume_when;
+mod retry;
+mod retry_state;
 mod review_comment_id;
 mod risk;
 mod rules;

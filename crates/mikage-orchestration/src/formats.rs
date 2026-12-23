@@ -3,9 +3,9 @@ use {
   mikage_protocol::{
     ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, CompactionState,
     ConfigOption, ConfigValue, ContextWindow, Cost, Job, JobKind, PlanEntry,
-    PlanStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Reduction, Scope,
-    SettingValue, SlashCommand, StopReason, Support, Tokens, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind, Usage,
+    PlanStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Reduction, Retry,
+    RetryState, Scope, SettingValue, SlashCommand, StopReason, Support, Tokens,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_storage::Receipt,
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
@@ -492,6 +492,26 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
         id: "foo".into(),
         state,
       },
+      run: id(3),
+    }),
+  );
+
+  events.extend(
+    [
+      (None, RetryState::Failed),
+      (Some(2), RetryState::Recovered),
+      (None, RetryState::Retrying { wait: None }),
+      (Some(2), RetryState::Retrying { wait: Some(1) }),
+      (None, RetryState::Stopped),
+    ]
+    .map(|(limit, state)| Event::ItemUpdated {
+      index: 0,
+      item: Item::Retry(Retry {
+        attempt: 1,
+        limit,
+        reason: "foo".into(),
+        state,
+      }),
       run: id(3),
     }),
   );

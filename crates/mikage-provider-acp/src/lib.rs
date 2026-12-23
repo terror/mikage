@@ -1,9 +1,10 @@
 use {
   self::{
-    acp_session::AcpSession, background_task::BackgroundTask,
-    compact_metadata::CompactMetadata, damaged::Damaged, envelope::Envelope,
-    notice::Notice, one_shot::OneShot, pump::Pump, throwaway::Throwaway,
-    waiter::Waiter, work::Work, writer::Writer,
+    acp_session::AcpSession, background_task::BackgroundTask, backoff::Backoff,
+    codex_error::CodexError, compact_metadata::CompactMetadata,
+    damaged::Damaged, envelope::Envelope, notice::Notice, one_shot::OneShot,
+    pump::Pump, throwaway::Throwaway, waiter::Waiter, work::Work,
+    writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -14,9 +15,9 @@ use {
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability, Category,
     CompactionState, ConfigOption, ConfigValue, ContextWindow, Cost,
     ErrorChain, Job, JobKind, PlanEntry, PlanStatus, Probe, ProbeStatus, Quota,
-    QuotaMeter, QuotaPool, QuotaState, Reduction, RunId, SlashCommand,
-    StopReason, Timestamp, Tokens, ToolCallStatus, ToolContent, ToolDetail,
-    ToolKind, Usage,
+    QuotaMeter, QuotaPool, QuotaState, Reduction, Retry, RetryState, RunId,
+    SlashCommand, StopReason, Timestamp, Tokens, ToolCallStatus, ToolContent,
+    ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
@@ -65,7 +66,9 @@ mod acp_session;
 mod agent;
 mod answer;
 mod background_task;
+mod backoff;
 mod client;
+mod codex_error;
 mod compact_metadata;
 mod connection;
 mod damaged;

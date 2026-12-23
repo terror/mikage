@@ -13,6 +13,7 @@ pub enum Item {
   Plan {
     entries: Vec<PlanEntry>,
   },
+  Retry(Retry),
   Thought {
     text: String,
   },
@@ -33,6 +34,11 @@ impl Item {
           *state = CompactionState::Stopped;
         }
       }
+      Self::Retry(retry) => {
+        if retry.retrying() {
+          retry.state = RetryState::Stopped;
+        }
+      }
       Self::Message { .. }
       | Self::Plan { .. }
       | Self::Thought { .. }
@@ -43,6 +49,7 @@ impl Item {
   pub(crate) fn settled(&self) -> bool {
     match self {
       Self::Compaction { state, .. } => *state != CompactionState::Running,
+      Self::Retry(retry) => !retry.retrying(),
       Self::Message { .. }
       | Self::Plan { .. }
       | Self::Thought { .. }

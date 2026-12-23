@@ -552,7 +552,7 @@ mod tests {
     )
     .await;
 
-    case(None, "retry", Ok("")).await;
+    case(None, "retry", Ok("bar")).await;
 
     case(
       Some("baz"),
@@ -861,6 +861,56 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn retry() {
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
+
+    exchange.commands(&["foo", "baz"]).await;
+
+    let retry = |run, attempt, reason: &str, state| ProviderEvent::ItemDelta {
+      event: AgentEvent::Retry(Retry {
+        attempt,
+        limit: Some(3),
+        reason: reason.into(),
+        state,
+      }),
+      run,
+    };
+
+    let retrying = RetryState::Retrying { wait: Some(2000) };
+
+    let run = exchange.prompt("retry");
+
+    exchange
+      .expect([
+        retry(run, 1, "foo", retrying),
+        retry(run, 1, "foo", RetryState::Recovered),
+        Exchange::says(run, "bar"),
+        retry(run, 1, "foo", retrying),
+        retry(run, 1, "foo", RetryState::Recovered),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    let run = exchange.prompt("exhaust");
+
+    exchange
+      .expect([
+        retry(run, 1, "foo", retrying),
+        retry(run, 2, "foo", retrying),
+        retry(run, 2, "bar", RetryState::Failed),
+        Exchange::ended(
+          run,
+          TurnOutcome::Failed {
+            message: "bar".into(),
+          },
+        ),
+      ])
+      .await;
+
+    exchange.close([]).await;
+  }
+
+  #[tokio::test]
   async fn stop_reason() {
     let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
@@ -879,7 +929,6 @@ mod tests {
           stop_reason: StopReason::MaxTokens,
         },
       ),
-      ("retry", TurnOutcome::ended()),
     ] {
       let run = exchange.prompt(text);
 

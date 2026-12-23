@@ -591,6 +591,75 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn retry() {
+    let mut exchange =
+      Exchange::open(&Fake::acp(), fake("FAKE_AGENT_CATEGORY", "")).await;
+
+    let retry =
+      |run, attempt, limit, reason: &str, state| ProviderEvent::ItemDelta {
+        event: AgentEvent::Retry(Retry {
+          attempt,
+          limit,
+          reason: reason.into(),
+          state,
+        }),
+        run,
+      };
+
+    let retrying = RetryState::Retrying { wait: Some(2000) };
+
+    let run = exchange.prompt("retry");
+
+    exchange
+      .expect([
+        retry(run, 1, Some(3), "HTTP 529 (overloaded)", retrying),
+        Exchange::says(run, "bar"),
+        retry(
+          run,
+          1,
+          Some(3),
+          "HTTP 529 (overloaded)",
+          RetryState::Recovered,
+        ),
+        Exchange::says(run, "baz"),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    let run = exchange.prompt("exhaust");
+
+    exchange
+      .expect([
+        retry(run, 1, Some(3), "HTTP 529 (overloaded)", retrying),
+        Exchange::says(run, "bar"),
+        retry(run, 1, Some(3), "HTTP 529 (overloaded)", RetryState::Failed),
+        Exchange::ended(
+          run,
+          TurnOutcome::Failed {
+            message: "agent returned error for `session/prompt`: foo".into(),
+          },
+        ),
+      ])
+      .await;
+
+    let run = exchange.prompt("reconnect");
+
+    let waiting = RetryState::Retrying { wait: None };
+
+    exchange
+      .expect([
+        retry(run, 2, Some(5), "foo", waiting),
+        retry(run, 3, None, "Waiting", waiting),
+        Exchange::says(run, "bar"),
+        retry(run, 3, None, "Waiting", RetryState::Recovered),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange.close([]).await;
+  }
+
+  #[tokio::test]
   async fn conformance() {
     mikage_provider::conformance(
       &Fake::acp(),

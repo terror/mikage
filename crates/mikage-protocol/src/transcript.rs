@@ -13,7 +13,7 @@ impl Transcript {
 
     for (index, item) in self.0.iter().enumerate() {
       match item {
-        Item::Compaction { .. } | Item::Message { .. } => {
+        Item::Compaction { .. } | Item::Message { .. } | Item::Retry(_) => {
           groups.extend(group.take());
         }
         Item::Plan { .. } => {}
@@ -76,6 +76,28 @@ impl Transcript {
       }
       (_, AgentEvent::MessageChunk { text }) => {
         self.0.push(Item::Message { text });
+        Some(self.0.len() - 1)
+      }
+      (_, AgentEvent::Retry(retry)) => {
+        let current =
+          self
+            .0
+            .iter_mut()
+            .enumerate()
+            .rev()
+            .find_map(|(index, item)| match item {
+              Item::Retry(current) if current.retrying() => {
+                Some((index, current))
+              }
+              _ => None,
+            });
+
+        if let Some((index, current)) = current {
+          *current = retry;
+          return Some(index);
+        }
+
+        self.0.push(Item::Retry(retry));
         Some(self.0.len() - 1)
       }
       (_, AgentEvent::ThoughtChunk { text }) => {
@@ -196,6 +218,12 @@ mod tests {
             'p' => Item::Plan {
               entries: Vec::new(),
             },
+            'r' => Item::Retry(Retry {
+              attempt: 1,
+              limit: None,
+              reason: "foo".into(),
+              state: RetryState::Recovered,
+            }),
             't' => Item::Thought { text: "foo".into() },
             'x' => Item::Compaction {
               id: "foo".into(),
@@ -228,10 +256,18 @@ mod tests {
     case("tpcpm", &[(0, 3)]);
     case("pmcp", &[(2, 3)]);
     case("cxc", &[(0, 1), (2, 3)]);
+    case("crc", &[(0, 1), (2, 3)]);
   }
 
   #[test]
   fn push() {
+    let retry = |attempt, state| Retry {
+      attempt,
+      limit: Some(3),
+      reason: "foo".into(),
+      state,
+    };
+
     let mut transcript = Transcript::default();
 
     for (event, expected) in [
@@ -285,6 +321,10 @@ mod tests {
         id: "foo".into(),
         state: CompactionState::Stopped,
       },
+      AgentEvent::Retry(retry(1, RetryState::Retrying { wait: None })),
+      AgentEvent::MessageChunk { text: "bar".into() },
+      AgentEvent::Retry(retry(2, RetryState::Recovered)),
+      AgentEvent::Retry(retry(1, RetryState::Retrying { wait: Some(1) })),
     ]
     .into_iter()
     .zip([
@@ -302,6 +342,10 @@ mod tests {
       Some(5),
       Some(6),
       Some(5),
+      Some(7),
+      Some(8),
+      Some(7),
+      Some(9),
     ]) {
       assert_eq!(transcript.push(event), expected);
     }
@@ -333,6 +377,9 @@ mod tests {
           state: CompactionState::Stopped,
         },
         Item::Message { text: "foo".into() },
+        Item::Retry(retry(2, RetryState::Recovered)),
+        Item::Message { text: "bar".into() },
+        Item::Retry(retry(1, RetryState::Retrying { wait: Some(1) })),
       ],
     );
   }

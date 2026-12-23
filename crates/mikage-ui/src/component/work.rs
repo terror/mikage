@@ -613,6 +613,77 @@ fn receipt(s: &State, theme: &Theme, receipt: &Receipt) -> El {
   col().w_full().child(header).children(body)
 }
 
+pub(crate) fn retry(theme: &Theme, key: String, retry: &Retry) -> El {
+  let p = theme.palette;
+
+  let progress = match retry.limit {
+    Some(limit) => format!("{}/{limit}", retry.attempt),
+    None => retry.attempt.to_string(),
+  };
+
+  let retries = if retry.attempt == 1 {
+    "retry"
+  } else {
+    "retries"
+  };
+
+  let title = match retry.state {
+    RetryState::Failed => {
+      format!("Provider error after {progress} {retries}")
+    }
+    RetryState::Recovered => {
+      format!("Provider recovered ({progress} {retries})")
+    }
+    RetryState::Retrying { .. } => format!("Retrying provider ({progress})"),
+    RetryState::Stopped => format!("Provider retry stopped ({progress})"),
+  };
+
+  let reason = line::flatten(&retry.reason);
+
+  let detail = match retry.state {
+    RetryState::Retrying { wait: Some(wait) } => {
+      let wait = if wait < 1000 {
+        format!("{wait}ms")
+      } else {
+        let tenths = (wait + 50) / 100;
+
+        if tenths % 10 == 0 {
+          format!("{}s", tenths / 10)
+        } else {
+          format!("{}.{}s", tenths / 10, tenths % 10)
+        }
+      };
+
+      let reason = reason.trim_end_matches('.');
+
+      if reason.is_empty() {
+        format!("Retrying in {wait}.")
+      } else {
+        format!("{reason}. Retrying in {wait}.")
+      }
+    }
+    RetryState::Failed
+    | RetryState::Recovered
+    | RetryState::Retrying { wait: None }
+    | RetryState::Stopped => reason,
+  };
+
+  let glyph = if retry.state == RetryState::Failed {
+    lane(&glyph::CROSS, p.danger)
+  } else {
+    lane(&glyph::REFRESH, p.ink_tertiary)
+  };
+
+  status(
+    theme,
+    key,
+    glyph,
+    &title,
+    Some(detail).filter(|detail| !detail.is_empty()),
+    retry.retrying(),
+  )
+}
+
 pub(crate) fn sites(
   run: RunId,
   step: &Step,

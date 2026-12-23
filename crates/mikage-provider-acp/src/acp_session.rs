@@ -59,6 +59,7 @@ impl AcpSession {
       Pump {
         acp: acp.clone(),
         agent,
+        backoff: Backoff::Idle,
         billed: cost,
         context: None,
         controls,
