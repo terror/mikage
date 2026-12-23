@@ -6648,6 +6648,25 @@ mod tests {
     .collect()
   }
 
+  async fn drained(fixture: &Fixture) {
+    let orchestrator = &fixture.orchestrator;
+
+    let mut state = orchestrator.state();
+
+    loop {
+      state.borrow_and_update();
+
+      if !orchestrator.log().store().any_effect(|_| true).unwrap() {
+        return;
+      }
+
+      tokio::time::timeout(Fixture::DEADLINE, state.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    }
+  }
+
   async fn leaves_alone(fixture: &Fixture, thread: ThreadHandle<'_>) {
     let orchestrator = &fixture.orchestrator;
 
@@ -6748,18 +6767,12 @@ mod tests {
 
     let Thread { project, .. } = thread.thread();
 
-    let delete = Effect::DeleteWorktree {
-      root: fixture.state().projects()[&project].root.clone(),
-      thread: thread.id,
-      worktree: worktree.into(),
-    };
-
     orchestrator
       .remove_project(CommandId::generate(), project, true)
       .await
       .unwrap();
 
-    orchestrator.effect(&delete).await.unwrap();
+    drained(fixture).await;
 
     assert_eq!(contents(&checkout), before);
   }
