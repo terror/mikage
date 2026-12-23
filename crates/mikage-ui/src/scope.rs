@@ -23,3 +23,13 @@ impl Scope {
     matches!(self, Self::Changes | Self::Latest | Self::Uncommitted)
   }
 }
+
+impl From<DiffScope> for Scope {
+  fn from(scope: DiffScope) -> Self {
+    match scope {
+      DiffScope::Changes => Self::Changes,
+      DiffScope::Turn { run } => Self::Turn { run },
+      DiffScope::Uncommitted => Self::Uncommitted,
+    }
+  }
+}

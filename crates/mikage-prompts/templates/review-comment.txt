@@ -1,0 +1,8 @@
+{% set fence = diff|fence %}
+Review comment on `{{ path }}`, {{ label }}:
+
+{{ fence }}diff
+{{ diff }}
+{{ fence }}
+
+{{ text }}

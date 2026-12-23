@@ -20,13 +20,14 @@ use {
     choices::Choices,
     chord::Chord,
     command_palette::CommandPalette,
+    comment_box::CommentBox,
     commit_form::CommitForm,
     completion::Completion,
     component::{
       activity::Activity, automations, banner, block::Block, button::Button,
       button_size::ButtonSize, button_variant::ButtonVariant, call::Call,
-      change::Change, clock, composer, count::Count, detail::Detail, details,
-      elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
+      change::Change, clock, comment, composer, count::Count, detail::Detail,
+      details, elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
       jobs::Jobs, layout::Layout, list::List, loading, palette, part::Part,
       permission::Permission, receipt::Receipt, send_state::SendState,
       settings, sidebar, stamp::Stamp, status::Status, step::Step,
@@ -86,6 +87,8 @@ use {
     prompt::Prompt,
     provider_action::ProviderAction,
     pty::Pty,
+    quote::Quote,
+    quoted_line::QuotedLine,
     rail::Rail,
     reason::Reason,
     region::Region,
@@ -93,6 +96,9 @@ use {
     rename::Rename,
     report::Report,
     request::Request,
+    review::Review,
+    review_comment::ReviewComment,
+    review_prompt::ReviewPrompt,
     row::Row,
     said::Said,
     scope::Scope,
@@ -137,12 +143,12 @@ use {
     FileChange, FileDiff, HarnessInfo, HarnessName, Item, Job, JobKind, Keep,
     Machine, Notification, Origin, PlanEntry, PlanStatus, Probe, ProbeStatus,
     Progress, Project, ProjectId, PromptText, Publish, PullRequest, Quota,
-    QuotaMeter, QuotaPool, QuotaState, Record, Response, ResumeWhen, Run,
-    RunId, RunState, Schedule, SessionId, SettingKey, SettingValue, Skew,
-    SlashCommand, StopReason, Support, Tail, Task, TaskId, TaskOutcome, Thread,
-    ThreadId, ThreadState, Timestamp, Tokens, ToolCallStatus, ToolContent,
-    ToolDetail, ToolKind, Transcript, Update, Usage, UsageLimit, UsageTotal,
-    WorktreeState,
+    QuotaMeter, QuotaPool, QuotaState, Record, Response, ResumeWhen,
+    ReviewCommentId, Run, RunId, RunState, Schedule, SessionId, SettingKey,
+    SettingValue, Skew, SlashCommand, StopReason, Support, Tail, Task, TaskId,
+    TaskOutcome, Thread, ThreadId, ThreadState, Timestamp, Tokens,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Update,
+    Usage, UsageLimit, UsageTotal, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, ClipboardContent, Color, Cursor, Cx,
@@ -158,7 +164,10 @@ use {
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
-    diff::{DiffLook, DiffMode, DiffState, DiffView, FileStatus, FoldRow},
+    diff::{
+      self, Annotation, DiffLook, DiffMode, DiffState, DiffView, FileStatus,
+      FoldRow, Line, LineKind, LineRange, LineRef,
+    },
     headless::{TooltipEffect, TooltipEvent, TooltipState},
     markdown::{self, Case, CodeFrame, Rendered},
     search::Fold,
@@ -237,6 +246,7 @@ mod cell;
 mod choices;
 mod chord;
 mod command_palette;
+mod comment_box;
 mod commit_form;
 mod completion;
 mod component;
@@ -306,6 +316,8 @@ mod preferences;
 mod prompt;
 mod provider_action;
 mod pty;
+mod quote;
+mod quoted_line;
 mod rail;
 mod reason;
 #[cfg(test)]
@@ -317,6 +329,9 @@ mod remote;
 mod rename;
 mod report;
 mod request;
+mod review;
+mod review_comment;
+mod review_prompt;
 mod row;
 mod said;
 mod scene;

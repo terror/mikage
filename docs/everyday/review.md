@@ -23,6 +23,9 @@ install it and sign in first.
 
 ## Change your mind
 
+- **Comment on a line**, in the changes, by pressing its number. Drag to pick
+  several lines. Your comments wait above the message box and go with your next
+  message.
 - **Edit from here**, on any message you sent, takes the thread back to that
   point. Your files can go back too.
 - **Fork from this response**, on any finished reply, starts a second thread from

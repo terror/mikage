@@ -413,6 +413,18 @@ impl State {
     (tab.clone(), self.catalog(&tab), config)
   }
 
+  pub(crate) fn cancel_comment(&mut self, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.review_mut(thread).writing = None;
+
+    self.settle_review();
+
+    tx.focus("inspector-files", false);
+  }
+
   pub(crate) fn cancel_edit(&mut self) {
     let edit = self
       .editing()
@@ -578,6 +590,32 @@ impl State {
           }
       })
       .map(|session| session.commands.as_slice())
+  }
+
+  pub(crate) fn comment_on(&mut self, lines: LineRange, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let Some((shown, scope)) = self.diff.shown else {
+      return;
+    };
+
+    let quote = self
+      .diff
+      .state
+      .files()
+      .get(lines.file)
+      .filter(|_| shown == thread)
+      .and_then(|file| Quote::new(file, lines, self.diff.state.mode(), scope));
+
+    if let Some(quote) = quote
+      && !self.review(thread).busy()
+    {
+      self.review_mut(thread).writing = Some(CommentBox::new(quote));
+    }
+
+    self.resume_comment(tx);
   }
 
   pub(crate) fn commit(&mut self, message: Option<String>, publish: Publish) {
@@ -1008,6 +1046,20 @@ impl State {
     }
 
     self.dialog = Some(Dialog::Rewind(run));
+  }
+
+  pub(crate) fn edit_comment(&mut self, id: ReviewCommentId, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let review = self.review_mut(thread);
+
+    if !review.busy() {
+      review.writing = review.comment(id).map(CommentBox::from);
+    }
+
+    self.resume_comment(tx);
   }
 
   pub(crate) fn edit_instance(
@@ -1865,6 +1917,31 @@ impl State {
     }
   }
 
+  pub(crate) fn open_comment(&mut self, id: ReviewCommentId, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let Some(comment) = self.review(thread).comment(id) else {
+      return;
+    };
+
+    let (path, scope) = (comment.quote.path.clone(), comment.quote.scope());
+
+    let scope = match self.source(thread) {
+      Source::Remote(shown) if Scope::from(shown) == scope => {
+        self.diff_scope(thread)
+      }
+      Source::Files(_) | Source::NoTurns | Source::Remote(_) => scope,
+    };
+
+    self.diff.target = Some(id);
+
+    self.open_diff(scope, Some(path));
+
+    self.reveal_comment(tx);
+  }
+
   pub(crate) fn open_diff(&mut self, scope: Scope, path: Option<String>) {
     let Some(thread) = self.thread() else {
       return;
@@ -2202,6 +2279,8 @@ impl State {
     if self.mention().is_none() {
       self.files.clear();
     }
+
+    self.reveal_comment(tx);
 
     if self.connection.remote().is_some()
       && self.mention().is_some()
@@ -2618,13 +2697,13 @@ impl State {
 
     match self.source(thread) {
       Source::Files(files) => {
-        self.diff.show(thread, &files);
+        self.diff.show(thread, self.diff_scope(thread), &files);
 
         if self.diff.collapsed() {
           self.diff.toggle_all();
         }
       }
-      Source::NoTurns => self.diff.show(thread, &[]),
+      Source::NoTurns => self.diff.show(thread, Scope::Latest, &[]),
       Source::Remote(scope) => {
         let options = DiffOptions {
           scope,
@@ -2641,6 +2720,8 @@ impl State {
         }
       }
     }
+
+    self.settle_review();
   }
 
   fn refuse_edit(&mut self, run: RunId, prompt: Prompt, error: &str) {
@@ -2683,6 +2764,7 @@ impl State {
       }
       Command::Diff { options, thread } => {
         self.diff.load(thread, &options, Err(&error));
+        self.settle_review();
       }
       Command::EditRun {
         attachments,
@@ -2788,6 +2870,16 @@ impl State {
         .any(|(id, _)| self.model.running(id).is_some())
   }
 
+  pub(crate) fn remove_comment(&mut self, id: ReviewCommentId) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.review_mut(thread).remove(id);
+
+    self.settle_review();
+  }
+
   fn removed(&mut self, project: ProjectId) {
     if self.preferences.project_scope == Some(project) {
       self.preferences.project_scope = None;
@@ -2878,6 +2970,7 @@ impl State {
       }
       (Command::Diff { options, thread }, Response::Diff { files }) => {
         self.diff.load(thread, &options, Ok(&files));
+        self.settle_review();
       }
       (Command::Files { project, thread }, Response::Files { files }) => {
         self.files.insert((project, thread), Listing::Ready(files));
@@ -3000,6 +3093,20 @@ impl State {
     self.drafts_saved = Some((path, Drafts::of(self)));
   }
 
+  fn resume_comment(&mut self, tx: &mut Tx) {
+    self.settle_review();
+
+    let writing = self
+      .thread()
+      .and_then(|thread| self.review(thread).writing.as_ref());
+
+    if let Some(id) = writing.map(|writing| writing.id) {
+      self.diff.unfold(id);
+
+      tx.focus_when_shown(comment::FIELD, false);
+    }
+  }
+
   pub(crate) fn retry(&mut self, run: RunId) {
     let Some(data) = self.model.runs().get(&run) else {
       return;
@@ -3034,6 +3141,30 @@ impl State {
     tx.release_stick_bottom("transcript");
 
     tx.scroll_center_unless_visible_in("transcript", Find::CURRENT);
+  }
+
+  fn reveal_comment(&mut self, tx: &mut Tx) {
+    if self.diff.pending.is_none()
+      && let Some(id) = self.diff.target.take()
+    {
+      self.diff.reveal(id, tx);
+    }
+  }
+
+  pub(crate) fn review(&self, thread: ThreadId) -> &Review {
+    &self
+      .drafts
+      .get(&DraftKey::Thread(thread))
+      .unwrap_or_else(|| Draft::empty())
+      .review
+  }
+
+  pub(crate) fn review_mut(&mut self, thread: ThreadId) -> &mut Review {
+    &mut self
+      .drafts
+      .entry(DraftKey::Thread(thread))
+      .or_default()
+      .review
   }
 
   pub(crate) fn rewind(&mut self, run: RunId, files: bool, tx: &mut Tx) {
@@ -3164,6 +3295,18 @@ impl State {
     let left = Self::SAMPLE_INTERVAL - elapsed.unwrap_or_default();
 
     Some(Duration::from_millis(left.unsigned_abs()))
+  }
+
+  pub(crate) fn save_comment(&mut self, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    if self.review_mut(thread).save() {
+      self.settle_review();
+
+      tx.focus("inspector-files", false);
+    }
   }
 
   pub(crate) fn save_defaults(&mut self) {
@@ -3306,6 +3449,20 @@ impl State {
     self.view();
   }
 
+  pub(crate) fn select_lines(&mut self, lines: Option<LineRange>, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.diff.state.set_cursor(None);
+
+    match lines {
+      Some(lines) => self.comment_on(lines, tx),
+      None if self.review(thread).busy() => self.resume_comment(tx),
+      None => self.cancel_comment(tx),
+    }
+  }
+
   pub(crate) fn select_provider(&mut self, harness: HarnessName) {
     if self.provider.as_ref() != Some(&harness) {
       self.instance.clear();
@@ -3375,7 +3532,7 @@ impl State {
     if self.answering().is_some() || self.selection == Selection::Automations {
       !draft.text.text.trim().is_empty()
     } else {
-      !draft.is_empty()
+      draft.has_message()
     }
   }
 
@@ -3452,6 +3609,17 @@ impl State {
       {
         self.give_back(DraftKey::Thread(thread), draft);
       }
+    }
+  }
+
+  pub(crate) fn settle_review(&mut self) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    match self.drafts.get_mut(&DraftKey::Thread(thread)) {
+      Some(draft) => self.diff.place(thread, &mut draft.review),
+      None => self.diff.place(thread, &mut Review::default()),
     }
   }
 
@@ -3615,7 +3783,7 @@ impl State {
     let text = if self.selection == Selection::Automations {
       AutomationDraft::setup(&text, &self.active(), &self.options().1)
     } else {
-      text
+      self.composed().review.prompt(&text)
     };
 
     let prompt = Prompt {
@@ -3644,9 +3812,19 @@ impl State {
 
     let focused = draft.text.focused;
 
-    *draft = Draft::default();
+    let writing = draft.review.writing.take();
+
+    *draft = Draft {
+      review: Review {
+        writing,
+        ..Review::default()
+      },
+      ..Draft::default()
+    };
 
     draft.text.focused = focused;
+
+    self.settle_review();
   }
 
   pub(crate) fn submit_commit(&mut self) {
@@ -4137,7 +4315,7 @@ fn matching<'a>(files: &'a [String], query: &str) -> Vec<&'a str> {
 #[cfg(test)]
 pub(crate) mod tests {
   use {
-    super::*,
+    super::{review_comment::tests::comment, *},
     indoc::{formatdoc, indoc},
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
     rune::{ClipboardContent, FileDialogError, FileDialogs},
@@ -6080,6 +6258,10 @@ pub(crate) mod tests {
 
     saved.attach([attachment.clone()]);
 
+    let comment = comment("baz");
+
+    saved.review_mut(thread).comments.push(comment.clone());
+
     assert!(saved.persist_drafts(0));
 
     saved.composed_mut().text = TextEdit::new("foo");
@@ -6096,6 +6278,31 @@ pub(crate) mod tests {
       std::fs::read_to_string(&path).unwrap(),
       formatdoc! {r#"
         {{
+          "comments": {{
+            "{thread}": [
+              {{
+                "id": "{}",
+                "quote": {{
+                  "before": false,
+                  "lines": [
+                    {{
+                      "kind": "added",
+                      "line": 1,
+                      "text": "```"
+                    }},
+                    {{
+                      "kind": "added",
+                      "line": 2,
+                      "text": "bar"
+                    }}
+                  ],
+                  "path": "foo.md",
+                  "scope": "changes"
+                }},
+                "text": "baz"
+              }}
+            ]
+          }},
           "hero": null,
           "threads": {{
             "{thread}": {{
@@ -6106,7 +6313,7 @@ pub(crate) mod tests {
             }}
           }}
         }}
-      "#},
+      "#, comment.id},
     );
 
     saved.select(Selection::None);
@@ -6138,6 +6345,8 @@ pub(crate) mod tests {
     assert_eq!(restored.composed().text.text, "foo");
 
     assert_eq!(restored.composed().attachments, [attachment]);
+
+    assert_eq!(restored.composed().review.comments, [comment]);
 
     assert_eq!(
       restored.drafts.keys().copied().collect::<Vec<DraftKey>>(),
@@ -6198,6 +6407,7 @@ pub(crate) mod tests {
     state.attachments = Some(attachments);
 
     Drafts {
+      comments: BTreeMap::new(),
       hero: Some(Prompt {
         attachments: vec![saved.clone()],
         text: String::new(),
@@ -6285,11 +6495,17 @@ pub(crate) mod tests {
 
     let (question, _) = state.question().unwrap();
 
+    let thread = state.thread().unwrap();
+
+    state.review_mut(thread).comments.push(comment("bar"));
+
     state.composed_mut().text = TextEdit::new("foo");
 
     state.submit(false);
 
     assert_eq!(state.composed().text.text, "");
+
+    assert_eq!(state.review(thread).comments.len(), 1);
 
     let answer = Command::Resolve {
       approval: question,

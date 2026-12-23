@@ -532,18 +532,18 @@ Goal: comment on lines of a diff and send the comments to the agent.
 Features:
 
 - [Inline review comments: create](parity.md#diff-pane-diff-statistics-and-inline-review-comments) and [Line review comments](parity.md#diff-panel).
+  Done, but for `Quote`.
 - [Inline review comments: queued in composer](parity.md#diff-pane-diff-statistics-and-inline-review-comments) and
-  [Review comment payload](parity.md#diff-panel).
+  [Review comment payload](parity.md#diff-panel). Done: comments are rendered
+  into the prompt.
 - [Review comment card in sent messages](parity.md#diff-pane-diff-statistics-and-inline-review-comments).
 
-Flows: add `app.review-comment`; change `app.composer.submit` and
-`app.transcript`.
+Flows: `app.review-comment` exists; the card changes `app.transcript`.
 
-Stored: a review comment attachment on the run, if it is stored rather than
-rendered into the prompt (`Events` migration of `RunQueued`).
+Stored: a review comment attachment on the run, for the card
+(`Events` migration of `RunQueued`).
 
-Tests: UI unit tests from comment to composer chip to sent prompt; a scene for
-the card.
+Tests: a scene for the card.
 
 Parallel: one track. Needs milestone 6 for turn scopes.
 

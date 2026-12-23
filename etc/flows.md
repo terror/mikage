@@ -220,7 +220,7 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
 `find`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
-`question-input`, `readme`, `receipts`, `settings`,
+`question-input`, `readme`, `receipts`, `review`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -4301,8 +4301,9 @@ Coverage:
 
 Behaviour:
 
-- Enter in `composer` submits the trimmed text. A prompt with attachments
-  needs no text; a composer with neither does nothing.
+- Enter in `composer` submits the trimmed text. A prompt with attachments or
+  review comments (`app.review-comment`), which are sent after the text, needs
+  no text; a composer with none of these does nothing.
   Shift+Enter or Option+Enter inserts a newline. With the send shortcut set
   to ⌘Enter (`app.settings`), ⌘Enter submits and Enter, with or without
   Shift or Option, inserts a newline; the hints below and the `send`
@@ -4325,8 +4326,8 @@ Behaviour:
   hero is still open, applies the model choices made in the picker (`configure`), then sends the
   prompt with the chosen harness. In a thread it sends to that thread. The
   composer's attachments go with the prompt (`app.composer.attach`). The
-  composer, its attachments and the cached file list are cleared, and the
-  composer keeps the focus.
+  composer, its attachments, its review comments and the cached file list are
+  cleared, and the composer keeps the focus.
 - A prompt over 120,000 characters is not sent: the draft stays and the banner
   reads `Message not sent: prompt is N characters; the limit is 120000`
   (`run.send`).
@@ -4415,12 +4416,13 @@ Coverage:
 
 Behaviour: each thread, the hero, the `automations` page and each question
 answered in the Inbox keep their own text and attachments, and the composer
-shows the ones for what is selected. A draft of whitespace and no attachments
-is dropped when the selection changes. When a question expires or is answered
+shows the ones for what is selected. A draft of whitespace with no attachments,
+review comments or open comment box is dropped when the selection changes. When a question expires or is answered
 elsewhere, an answer typed in the Inbox moves to its thread's draft.
 
 Drafts survive quitting: the app writes every thread's draft and the hero's,
-text and attachment paths, to `drafts.json` in the data directory
+text, attachment paths and review comments (`app.review-comment`), to
+`drafts.json` in the data directory
 (`MIKAGE_DATA`), 300 ms after the last change, on every selection change and
 on quit, and restores them at launch (the caret goes to the end). Once the app
 has caught up with the server, drafts of threads that no longer exist are
@@ -4684,8 +4686,8 @@ Coverage:
 
 Behaviour:
 
-- Escape (when the picker is closed, the composer is empty and `path` is not
-  focused), `stop` and the stop state of `send` send `stop` for the
+- Escape (when the picker is closed, the composer has nothing to send and
+  neither `path` nor a review comment is focused), `stop` and the stop state of `send` send `stop` for the
   thread's running run, which cancels it and pauses the runs queued behind it
   (`run.cancel`, `run.resume`). The button and the run's `run-ID/working`
   header show `Stopping…` for up to 10 seconds or until the run ends; a
@@ -5638,6 +5640,71 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::maximize`
 - `crates/mikage-ui/src/view.rs::resize`
 - `crates/mikage-ui/src/state.rs::resize`
+
+**`app.review-comment`** Comment on lines of the diff and send the comments.
+
+Behaviour:
+
+- In `inspector-files`, in every scope, stacked or split, pointing at a line
+  shows `plus` in its gutter. Pressing it or the line's number, dragging over
+  several numbers, or a Shift-click selects lines and opens `review-box` under
+  the last of them: `review-comment` (`Add a comment…`), `⌘↩ to add`,
+  `review-box/cancel` (`Cancel`) and `review-box/save` (`Comment`, dimmed while
+  the comment is blank). ⌘Enter or `Comment` saves, Enter adds a line, and
+  Escape or `Cancel` discards what was written.
+- With the diff focused, Up and Down move a line cursor, Shift with them selects
+  lines, Enter opens the box for the selection, or for the cursor's line, and
+  Escape clears the selection.
+- There is one box at a time. Selecting other lines moves an empty box there;
+  a box with unsaved words stays where it is and takes the focus back.
+- A saved comment is a `note-ID` card under its last line. Pressing it edits it
+  in the box, and `note-ID/remove`, shown on hover, removes it.
+- The composer lists each saved comment above the text, after the attached files
+  (`comment-ID`): the file's name and `L41 to L43`, `L2` for one line, with
+  ` (before)` when none of the lines was added and some were removed, or when
+  unchanged lines were picked on the old side. `comment-ID/remove` removes it.
+  Pressing the row opens the diff in the comment's scope, with its file
+  expanded, at the comment.
+- Comments and the box belong to the thread's draft (`app.composer.draft`): both
+  survive switching threads, and saved comments survive quitting. A comment
+  shows in the scope it was made in; for `Latest turn` that is the turn shown.
+- When the diff changes, each comment and the box move to the nearest place
+  that holds exactly the lines they quote. An added line that is now
+  unchanged still matches; a removed line matches only a removed line. A
+  comment whose lines are gone leaves the diff, keeps its row and its quote, and
+  is still sent. A box whose lines are gone, or whose scope is not shown, moves
+  above the files under its file's name and lines, keeps its text and focus, and
+  can still be saved.
+- Sending puts each comment after the text, a blank line apart
+  (`mikage-prompts`, `review-comment.txt`): `Review comment on PATH, LINES:`, the
+  quoted lines as a `diff` block, fenced with more backticks than they contain,
+  then the comment. Comments can be sent without text. An open box is not sent
+  and stays open. A prompt that is rejected, recalled, edited in the queue or
+  rewound comes back with its comments as text.
+- An answer to a question leaves the comments out, and their rows stay. While a
+  queued message is edited (`app.composer.queue`) they are neither listed nor
+  part of the edit, and `editing` reads `Comments wait for the next message`.
+- Saved comments count as something to send, as text and attachments do, so
+  `send` is on and Escape does not stop the run (`app.stop`). An open box does
+  not.
+
+Verify: `--scene review`; UI script: press ⌘D, tap `change-PATH`, tap a line's
+`nn`, type `foo`, press ⌘Enter, tap `composer`, press Enter; `t show` prints
+the quoted line and `foo`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::review` (select, write through a refresh that
+  removes and then moves the line, save, send alone)
+- `crates/mikage-ui/src/quote.rs::new` (lines, labels and quotes, stacked and
+  split)
+- `crates/mikage-ui/src/quote.rs::place` (lines that moved or are gone)
+- `crates/mikage-ui/src/review_comment.rs::display` (the prompt, with backticks
+  in the code)
+- `crates/mikage-ui/src/state.rs::persist_drafts` (comments survive a relaunch)
+- `crates/mikage-ui/src/state.rs::question` (an answer leaves them out)
+- `crates/mikage-ui/src/view.rs::edit_queued` (an edit leaves them out)
+- `crates/mikage-ui/src/view.rs::escape` (a comment and an open box)
 
 **`app.terminal`** Run a shell in the thread's worktree.
 

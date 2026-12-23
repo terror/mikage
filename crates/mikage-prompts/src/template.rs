@@ -20,6 +20,16 @@ static ENVIRONMENT: LazyLock<Environment> = LazyLock::new(|| {
     Excerpt(text, max).to_string()
   });
 
+  environment.add_filter("fence", |text: &str| {
+    let longest = text
+      .split(|character| character != '`')
+      .map(str::len)
+      .max()
+      .unwrap_or_default();
+
+    "`".repeat(3.max(longest + 1))
+  });
+
   environment.add_filter("trim_end", |text: &str| text.trim_end().to_owned());
 
   for (name, source) in TEMPLATES {
@@ -29,7 +39,7 @@ static ENVIRONMENT: LazyLock<Environment> = LazyLock::new(|| {
   environment
 });
 
-const TEMPLATES: [(&str, &str); 9] = [
+const TEMPLATES: [(&str, &str); 10] = [
   (
     "automation-instructions.txt",
     include_str!("../templates/automation-instructions.txt"),
@@ -51,6 +61,10 @@ const TEMPLATES: [(&str, &str); 9] = [
   (
     "pull-request-prompt.txt",
     include_str!("../templates/pull-request-prompt.txt"),
+  ),
+  (
+    "review-comment.txt",
+    include_str!("../templates/review-comment.txt"),
   ),
   (
     "summary-prompt.txt",

@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Drafts {
+  pub(crate) comments: BTreeMap<ThreadId, Vec<ReviewComment>>,
   pub(crate) hero: Option<Prompt>,
   pub(crate) threads: BTreeMap<ThreadId, Prompt>,
 }
@@ -18,7 +19,11 @@ impl ConfigFile for Drafts {
 
 impl Drafts {
   pub(crate) fn apply(self, state: &mut State) {
-    let Self { hero, threads } = self;
+    let Self {
+      comments,
+      hero,
+      threads,
+    } = self;
 
     state.drafts.extend(
       hero
@@ -31,6 +36,15 @@ impl Drafts {
         )
         .map(|(key, prompt)| (key, Draft::from(prompt))),
     );
+
+    for (thread, comments) in comments {
+      state
+        .drafts
+        .entry(DraftKey::Thread(thread))
+        .or_default()
+        .review
+        .comments = comments;
+    }
   }
 
   pub(crate) fn attachments(self) -> impl Iterator<Item = Attachment> {
@@ -42,9 +56,19 @@ impl Drafts {
   }
 
   pub(crate) fn of(state: &State) -> Self {
-    let kept = state.drafts.iter().filter(|(_, draft)| !draft.is_empty());
+    let kept = state.drafts.iter().filter(|(_, draft)| draft.has_message());
 
     Self {
+      comments: state
+        .drafts
+        .iter()
+        .filter_map(|(key, draft)| match key {
+          DraftKey::Thread(thread) if !draft.review.comments.is_empty() => {
+            Some((*thread, draft.review.comments.clone()))
+          }
+          _ => None,
+        })
+        .collect(),
       hero: kept
         .clone()
         .find(|(key, _)| **key == DraftKey::Hero)

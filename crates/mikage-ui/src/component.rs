@@ -14,6 +14,7 @@ pub(crate) mod call;
 pub(crate) mod change;
 pub(crate) mod chip;
 pub(crate) mod clock;
+pub(crate) mod comment;
 pub(crate) mod composer;
 pub(crate) mod context;
 pub(crate) mod count;

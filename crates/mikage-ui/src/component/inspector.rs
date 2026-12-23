@@ -256,6 +256,8 @@ pub(crate) fn inspector(
   } else {
     let theme = *theme;
 
+    let busy = s.review(thread).busy();
+
     col()
       .w_full()
       .grow(1.0)
@@ -269,8 +271,22 @@ pub(crate) fn inspector(
         )
         .key("inspector-files")
         .header_height(FILE)
+        .focusable(true)
         .file_header(move |s: &State, index, collapsed| {
           file(s, &theme, index, collapsed)
+        })
+        .annotation(move |s: &State, note: &Annotation| {
+          note
+            .id
+            .parse::<ReviewCommentId>()
+            .map_or_else(|_| el(), |id| comment::note(s, &theme, thread, id))
+        })
+        .comment_filter(move |_, _| !busy)
+        .on_comment(|s: &mut State, lines, tx| s.comment_on(lines, tx))
+        .on_select(|s: &mut State, lines, tx| {
+          if !tx.key_on_focused() {
+            s.select_lines(lines, tx);
+          }
         })
         .fold_row(FoldRow::LineInfo)
         .look(look(&theme))
@@ -336,6 +352,7 @@ pub(crate) fn inspector(
     )
     .children(shown.then(|| toolbar(s, theme, thread, loaded, now)))
     .children(error.filter(|_| shown))
+    .children(shown.then(|| comment::docked(s, theme, thread)).flatten())
     .child(body)
 }
 
@@ -403,6 +420,7 @@ fn look(theme: &Theme) -> DiffLook {
   let word = |color: Color| color.alpha(0.1);
 
   DiffLook::from_kit(theme.kit)
+    .accent(p.primary, p.on_primary)
     .bg(p.bg_page)
     .text(p.ink)
     .muted(p.ink_tertiary)
@@ -418,6 +436,7 @@ fn look(theme: &Theme) -> DiffLook {
     .removed_bar(p.diff_del)
     .removed_number(p.diff_del)
     .removed_count(p.diff_del)
+    .selected(p.surface_soft, p.surface_soft)
     .separator(p.surface_recessed)
 }
 

@@ -152,6 +152,21 @@ fn editing(s: &State, theme: &Theme) -> Option<El> {
 
   s.editing()?;
 
+  let waiting = s
+    .thread()
+    .filter(|thread| !s.review(*thread).comments.is_empty())
+    .map(|_| "Comments wait for the next message");
+
+  let waiting = waiting.map(|waiting| {
+    text(waiting)
+      .font(typography::CAPTION)
+      .color(p.ink_tertiary)
+      .truncate_fade()
+      .shrink()
+      .min_w(0.0)
+      .help(waiting)
+  });
+
   Some(
     row()
       .key("editing")
@@ -165,9 +180,10 @@ fn editing(s: &State, theme: &Theme) -> Option<El> {
       .child(
         text("Editing in the composer")
           .font(typography::UI)
-          .color(p.ink)
-          .grow(1.0),
+          .color(p.ink),
       )
+      .children(waiting)
+      .child(el().grow(1.0))
       .child(
         Button::new("editing-cancel", "Cancel")
           .size(ButtonSize::Sm)
@@ -188,6 +204,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let Draft {
     attachments: staged,
+    review,
     text: edit,
   } = s.composed();
 
@@ -240,8 +257,10 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
       .children(images)
   });
 
-  let attachments = (!files.is_empty()).then(|| {
-    let shelved = files.len() > SHELF;
+  let rows = files.len() + review.comments.len();
+
+  let attachments = (rows > 0).then(|| {
+    let shelved = rows > SHELF;
 
     let list = col()
       .key("attachments")
@@ -279,7 +298,13 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
               .min_w(0.0),
           )
           .child(remove(theme, index, attachment))
-      }));
+      }))
+      .children(
+        review
+          .comments
+          .iter()
+          .map(|comment| comment::staged(theme, comment)),
+      );
 
     if shelved {
       list
