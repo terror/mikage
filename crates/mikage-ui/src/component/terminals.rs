@@ -422,6 +422,7 @@ fn menu(s: &mut State, id: u32, press: PointerPress, tx: &mut Tx) {
 
   tx.popup_menu(
     PopupMenu::new()
+      .item(PopupItem::new("chat", "Add to chat").enabled(selected))
       .item(
         PopupItem::new("copy", "Copy")
           .enabled(selected)
@@ -432,6 +433,11 @@ fn menu(s: &mut State, id: u32, press: PointerPress, tx: &mut Tx) {
       .item(PopupItem::new("clear", "Clear")),
     press,
     move |s: &mut State, picked, tx| match picked {
+      Some("chat") => {
+        if s.excerpt(id) {
+          tx.focus("composer", false);
+        }
+      }
       Some("clear") => {
         if let Some(terminal) = s.terminal_mut(id) {
           terminal.clear();

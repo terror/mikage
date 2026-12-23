@@ -249,29 +249,52 @@ fn code(
 
   let copy = format!("{key}/copy");
 
-  col().key(key).w_full().hover_group().child(card).child(
-    row()
-      .pin(None, Some(space::SPACE_1_5), Some(space::SPACE_1_5), None)
-      .h(24.0)
-      .pl(space::SPACE_2)
-      .gap(space::SPACE_1)
-      .center_y()
-      .radius(radius::MD)
-      .fill(p.surface_recessed)
-      .group_opacity(0.0, 1.0)
-      .children(frame.language.map(|language| {
-        text(language.to_owned())
-          .font(typography::MICRO)
-          .color(p.ink_tertiary)
-      }))
-      .child(self::copy(
-        theme,
-        copy.clone(),
-        frame.source,
-        copied == Some(copy.as_str()),
-        "Copy code",
-      )),
-  )
+  col()
+    .key(key.clone())
+    .w_full()
+    .hover_group()
+    .child(card)
+    .child(
+      row()
+        .pin(None, Some(space::SPACE_1_5), Some(space::SPACE_1_5), None)
+        .h(24.0)
+        .pl(space::SPACE_2)
+        .gap(space::SPACE_1)
+        .center_y()
+        .radius(radius::MD)
+        .fill(p.surface_recessed)
+        .group_opacity(0.0, 1.0)
+        .children(frame.language.map(|language| {
+          text(language.to_owned())
+            .font(typography::MICRO)
+            .color(p.ink_tertiary)
+        }))
+        .children(
+          (!frame.open && runnable(frame.language, frame.source)).then(|| {
+            let source = frame.source.to_owned();
+
+            icon_button::tinted(
+              theme,
+              format!("{key}/run"),
+              (&glyph::TERMINAL, 12.0, p.ink_secondary),
+              24.0,
+              "Run in terminal",
+            )
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+              if let Some(id) = s.run_in_terminal(&source) {
+                tx.focus(format!("terminal-{id}"), false);
+              }
+            })
+          }),
+        )
+        .child(self::copy(
+          theme,
+          copy.clone(),
+          frame.source,
+          copied == Some(copy.as_str()),
+          "Copy code",
+        )),
+    )
 }
 
 fn copy(
@@ -1014,6 +1037,16 @@ fn prompter(s: &State, run: &Run) -> Option<Author> {
   }
 }
 
+fn runnable(language: Option<&str>, source: &str) -> bool {
+  const SHELLS: [&str; 5] = ["bash", "fish", "sh", "shell", "zsh"];
+
+  language.is_some_and(|language| SHELLS.contains(&language))
+    && !source.trim().is_empty()
+    && !source
+      .chars()
+      .any(|c| c.is_control() && c != '\n' && c != '\t')
+}
+
 fn runs(s: &State, thread: ThreadId) -> Vec<(RunId, &Run)> {
   s.model
     .conversation(thread)
@@ -1528,5 +1561,20 @@ mod tests {
       &format!("{}\n{}", "a".repeat(64 * 7), "\n".repeat(9)),
       Some(449),
     );
+  }
+
+  #[test]
+  fn runnable() {
+    #[track_caller]
+    fn case(language: Option<&str>, source: &str, expected: bool) {
+      assert_eq!(super::runnable(language, source), expected);
+    }
+
+    case(Some("sh"), "foo\n\tbar\n", true);
+    case(Some("zsh"), "foo", true);
+    case(Some("rust"), "foo", false);
+    case(None, "foo", false);
+    case(Some("sh"), " \n", false);
+    case(Some("sh"), "foo\x1b[2Jbar", false);
   }
 }

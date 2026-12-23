@@ -1492,6 +1492,36 @@ impl State {
       .collect()
   }
 
+  pub(crate) fn excerpt(&mut self, id: u32) -> bool {
+    let Some(text) = self
+      .terminal_mut(id)
+      .and_then(|terminal| terminal.selected())
+      .filter(|text| !text.trim().is_empty())
+    else {
+      return false;
+    };
+
+    let fence = "`".repeat(
+      text
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default()
+        .max(2)
+        + 1,
+    );
+
+    let draft = &mut self.composed_mut().text;
+
+    *draft = TextEdit::new(format!(
+      "{fence}\n{}\n{fence}\n\n{}",
+      text.trim_end(),
+      draft.text.trim(),
+    ));
+
+    true
+  }
+
   pub(crate) fn failed(&self) -> Option<RunId> {
     self
       .thread()
@@ -3668,6 +3698,14 @@ impl State {
 
   pub(crate) fn run(&mut self, command: Command) -> bool {
     self.request(Request::Command(command))
+  }
+
+  pub(crate) fn run_in_terminal(&mut self, command: &str) -> Option<u32> {
+    let id = self.show_terminal()?;
+
+    self.terminal_mut(id)?.run(command);
+
+    Some(id)
   }
 
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
