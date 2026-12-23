@@ -108,6 +108,8 @@ impl State {
 
   const PASTED: i64 = 8_000;
 
+  const PLAYBACK: Duration = Duration::from_millis(33);
+
   const SAMPLE: WakeKey = WakeKey::new(1);
 
   const SAMPLE_INTERVAL: i64 = 2_000;
@@ -696,7 +698,10 @@ impl State {
   }
 
   pub(crate) fn close_viewer(&mut self) {
-    self.modal = None;
+    if let Some(Modal::Viewer(mut viewer)) = self.modal.take() {
+      viewer.stop();
+    }
+
     self.thumbnails.release();
   }
 
@@ -2388,6 +2393,14 @@ impl State {
     Some(id)
   }
 
+  pub(crate) fn open_viewer(&mut self, items: Vec<Attachment>, index: usize) {
+    self.modal = Some(Modal::Viewer(Viewer::new(
+      items,
+      index,
+      self.waker.as_ref(),
+    )));
+  }
+
   pub(crate) fn options(&self) -> (&[ConfigOption], BTreeMap<String, String>) {
     let thread = self
       .thread()
@@ -2676,6 +2689,8 @@ impl State {
       changed |= drawer.pump();
     }
 
+    changed |= self.thumbnails.landed();
+
     self.settle_dialog();
 
     if self.modal != Some(Modal::Settings(Pane::Keybindings)) {
@@ -2769,6 +2784,16 @@ impl State {
     if title != self.title {
       tx.set_title(title.clone());
       self.title = title;
+    }
+
+    if let Some(Modal::Viewer(Viewer {
+      player: Some(player),
+      ..
+    })) = &self.modal
+      && (player.is_playing() || player.is_seeking())
+    {
+      tx.wake_after(Self::PLAYBACK);
+      changed = true;
     }
 
     changed
@@ -4212,6 +4237,14 @@ impl State {
   pub(crate) fn setup(&mut self, waker: Waker) {
     self.thumbnails = Thumbnails::new(waker.clone());
 
+    if let Some(Modal::Viewer(Viewer {
+      player: Some(player),
+      ..
+    })) = &self.modal
+    {
+      player.set_waker(waker.clone());
+    }
+
     self.waker = Some(waker);
 
     if self.mode == Mode::Scene {
@@ -4379,7 +4412,7 @@ impl State {
 
   pub(crate) fn step_viewer(&mut self, forward: bool) {
     if let Some(Modal::Viewer(viewer)) = &mut self.modal {
-      viewer.step(forward);
+      viewer.step(forward, self.waker.as_ref());
     }
   }
 

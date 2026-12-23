@@ -85,6 +85,7 @@ use {
     place::Place,
     point::Point,
     popover::Popover,
+    poster::Poster,
     preferences::Preferences,
     prompt::Prompt,
     provider_action::ProviderAction,
@@ -172,16 +173,18 @@ use {
     Align, Anim, App, AppSpec, Chrome, ClipboardContent, Color, Cursor, Cx,
     Cycle, Drag, Easing, Edge, El, Family, FileDialogFilesResult,
     FileDialogOptions, FileDialogResult, FillRule, GrowthSpec, Icon, Image,
-    ImageCache, Key, KeyEvent, KeyPlatform, LineCap, LinkPaint, Live,
-    LocalTime, LoopSpec, Mods, Phase, PointerEvent, PointerPress, PopupAnchor,
-    PopupItem, PopupMenu, ScrollPos, ScrollSpec, SecretInput, SelectionChange,
-    Shadow, Shape, Shortcut, Side, Span, SurfaceFit, TextDecoration, TextEdit,
-    TextHighlight, TextStyle, Transition, Tx, TxHandler, WakeKey, Waker,
-    WheelEvent, auto_grow, canvas, col, el, hairline, icon, rich, row,
-    secret_input, taskbar::AppBadge, text, text_input,
+    ImageCache, ImageError, ImageId, Key, KeyEvent, KeyPlatform, LineCap,
+    LinkPaint, Live, LocalTime, LoopSpec, MediaInfo, Mods, Phase, Player,
+    PlayerState, PointerEvent, PointerPress, PopupAnchor, PopupItem, PopupMenu,
+    ScrollPos, ScrollSpec, SecretInput, SelectionChange, Shadow, Shape,
+    Shortcut, Side, Span, SurfaceFit, TextDecoration, TextEdit, TextHighlight,
+    TextStyle, ThumbnailRequest, Transition, Tx, TxHandler, WakeKey, Waker,
+    WheelEvent, auto_grow, canvas, col, el, encode_png_rgba8, hairline, icon,
+    probe_media, rich, row, secret_input, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
-    FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
+    ControlSize, FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus,
+    PaletteSeed, Slider,
     diff::{
       self, Annotation, DiffLook, DiffMode, DiffState, DiffView, FileStatus,
       FoldRow, Line, LineKind, LineRange, LineRef,
@@ -352,6 +355,7 @@ mod picker;
 mod place;
 mod point;
 mod popover;
+mod poster;
 mod preferences;
 mod prompt;
 mod provider_action;
@@ -427,6 +431,7 @@ pub fn run() {
     ..AppSpec::new(State::NAME, (1200.0, 800.0), State::new, view::view)
   })
   .on_key_capture(view::key)
+  .settle_ready(Duration::from_secs(5), |s: &State| s.thumbnails.settled())
   .on_ready(|_| {
     if let Err(error) = rune::set_app_icon(ICON) {
       eprintln!("failed to set app icon: {error}");

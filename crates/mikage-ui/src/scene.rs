@@ -211,6 +211,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("receipts", |s| detached(s, receipts)),
   ("remove-confirm", |s| detached(s, remove_confirm)),
   ("reply-image", |s| detached(s, reply_image)),
+  ("reply-video", |s| detached(s, reply_video)),
   ("retry", |s| detached(s, retry)),
   ("review", |s| detached(s, review)),
   ("rewind", |s| detached(s, rewind)),
@@ -245,6 +246,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("usage", |s| detached(s, usage)),
   ("usage-empty", |s| detached(s, usage_empty)),
   ("usage-limits", |s| detached(s, usage_limits)),
+  ("video", |s| detached(s, video)),
+  ("video-viewer", |s| detached(s, video_viewer)),
   ("woken", |s| detached(s, woken)),
   ("worklog", |s| detached(s, worklog)),
   ("worktrees", |s| detached(s, worktrees)),
@@ -1823,6 +1826,33 @@ pub(crate) fn reply_image(s: &mut State) {
         "Here is the icon at 512 pixels:\n\n![The app icon](<",
         env!("CARGO_MANIFEST_DIR"),
         "/assets/icon.png>)\n\nIt keeps the ghost centred on a dark square.",
+      ))],
+    )
+    .play(s, unix_ms());
+
+  s.select(Selection::Thread(thread));
+}
+
+pub(crate) fn reply_video(s: &mut State) {
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let (thread, session) = thread(
+    s,
+    ThreadId::generate(),
+    project,
+    "Record the animation",
+    None,
+  );
+
+  Turn::new(session, "Record the animation and show it to me.", MINUTE)
+    .completed(
+      20 * SECOND,
+      vec![message(concat!(
+        "Here is the recording:\n\n![The animation](<",
+        env!("CARGO_MANIFEST_DIR"),
+        "/assets/clip.mp4>)\n\nThe dot crosses the frame in two seconds.",
       ))],
     )
     .play(s, unix_ms());
@@ -4060,6 +4090,42 @@ pub(crate) fn summary(s: &mut State) {
     .unwrap();
 
   s.expanded.remove(&format!("run-{run}/group-0"));
+}
+
+pub(crate) fn video(s: &mut State) {
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let (thread, session) =
+    thread(s, ThreadId::generate(), project, "Match the motion", None);
+
+  let attachments = [
+    concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icon.png"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/assets/clip.mp4"),
+  ]
+  .map(|path| path.parse::<Attachment>().unwrap());
+
+  Turn {
+    attachments: attachments.to_vec(),
+    ..Turn::new(session, "Match the motion in this recording.", MINUTE)
+  }
+  .completed(20 * SECOND, vec![message("Matched the easing and timing.")])
+  .play(s, unix_ms());
+
+  s.select(Selection::Thread(thread));
+
+  s.attach(attachments);
+
+  s.composed_mut().text = TextEdit::new("Slow the bounce down a little.");
+}
+
+pub(crate) fn video_viewer(s: &mut State) {
+  video(s);
+
+  let items = s.composed_mut().attachments.clone();
+
+  s.open_viewer(items, 1);
 }
 
 pub(crate) fn woken(s: &mut State) {

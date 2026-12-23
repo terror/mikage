@@ -47,6 +47,7 @@ pub(crate) mod permissions;
 pub(crate) mod picker;
 pub(crate) mod placement;
 pub(crate) mod plan;
+pub(crate) mod play_mark;
 pub(crate) mod provider;
 pub(crate) mod providers;
 pub(crate) mod receipt;
