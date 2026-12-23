@@ -322,28 +322,29 @@ impl Repository {
           .into_iter()
           .filter(|worktree| {
             worktree.base().is_ok_and(|base| resolve(&base) == path)
+              && (!path.exists()
+                || worktree
+                  .lock_reason()
+                  .is_some_and(|reason| reason == Self::INITIALIZING))
           })
-          .any(|worktree| {
-            !path.exists()
-              || worktree
-                .lock_reason()
-                .is_some_and(|reason| reason == Self::INITIALIZING)
-          }),
+          .map(|worktree| worktree.git_dir().to_owned())
+          .collect::<Vec<PathBuf>>(),
       )
     })
     .await?;
 
-    if stale {
-      match tokio::fs::remove_dir_all(path).await {
+    if stale.is_empty() {
+      return Ok(());
+    }
+
+    let directories = std::iter::once(path.as_std_path())
+      .chain(stale.iter().map(PathBuf::as_path));
+
+    for directory in directories {
+      match tokio::fs::remove_dir_all(directory).await {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         result => result.context(error::WorktreeClear { path })?,
       }
-
-      Self::git(
-        &self.root,
-        &["worktree", "remove", "--force", "--force", path.as_str()],
-      )
-      .await?;
     }
 
     Ok(())
@@ -1509,7 +1510,11 @@ impl Repository {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, indoc::indoc, tempfile::TempDir};
+  use {
+    super::*,
+    indoc::{formatdoc, indoc},
+    tempfile::TempDir,
+  };
 
   fn owned(path: &Utf8Path) -> Owned {
     Owned::new(path.parent().unwrap(), path, []).unwrap()
@@ -1608,29 +1613,64 @@ mod tests {
 
   #[tokio::test]
   async fn clear_worktree() {
-    let (_dir, checkout) = repository();
+    async fn case(damage: impl FnOnce(&Utf8Path, &Utf8Path)) {
+      let (_dir, checkout) = repository();
 
-    let worktree = checkout.path().join("foo");
+      let (foo, bar) =
+        (checkout.path().join("foo"), checkout.path().join("bar"));
 
-    checkout.git(&[
-      "worktree",
-      "add",
-      "--no-checkout",
-      "--lock",
-      "--reason=initializing",
-      worktree.as_str(),
-    ]);
+      for worktree in [&foo, &bar] {
+        checkout.git(&[
+          "worktree",
+          "add",
+          "--no-checkout",
+          "--lock",
+          "--reason=initializing",
+          worktree.as_str(),
+        ]);
+      }
 
-    std::fs::write(worktree.join(".git"), "").unwrap();
+      let admin = checkout.path().join(".git/worktrees/foo");
 
-    Repository::open(checkout.path())
-      .await
-      .unwrap()
-      .clear_worktree(&owned(&worktree))
-      .await
-      .unwrap();
+      std::fs::write(admin.join("commondir"), "").unwrap();
 
-    assert!(!worktree.exists());
+      damage(&admin, &foo);
+
+      Repository::open(checkout.path())
+        .await
+        .unwrap()
+        .clear_worktree(&owned(&foo))
+        .await
+        .unwrap();
+
+      assert!(!foo.exists());
+
+      assert_eq!(
+        checkout.git(&["worktree", "list", "--porcelain"]),
+        formatdoc! {"
+          worktree {root}
+          HEAD {head}
+          branch refs/heads/{branch}
+
+          worktree {bar}
+          HEAD {head}
+          branch refs/heads/bar
+          locked initializing",
+          branch = checkout.git(&["branch", "--show-current"]),
+          head = checkout.git(&["rev-parse", "HEAD"]),
+          root = checkout.path(),
+        },
+      );
+    }
+
+    case(|_, worktree| std::fs::write(worktree.join(".git"), "").unwrap())
+      .await;
+
+    case(|admin, worktree| {
+      std::fs::remove_file(admin.join("locked")).unwrap();
+      std::fs::remove_dir_all(worktree).unwrap();
+    })
+    .await;
   }
 
   #[tokio::test]

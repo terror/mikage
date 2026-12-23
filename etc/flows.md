@@ -3842,7 +3842,9 @@ Behaviour:
   message.
 - A worktree stays locked (`git worktree lock`, reason `initializing`) until its
   setup has ended. One that was cut off before that, for example by a crash, is
-  thrown away and made again, and a worktree whose directory was deleted by hand can be added again.
+  thrown away and made again, even when Git was stopped part way through
+  writing its record of the worktree and can no longer read it, and a worktree
+  whose directory was deleted by hand can be added again.
 - One thread at a time creates or removes a worktree. Threads that share one and
   are reopened together set it up once, and one that is reopened while the
   worktree is being removed waits, then makes it again.
@@ -3879,7 +3881,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::setup_of_a_shared_worktree`
   (two threads that share it are reopened at once)
 - `crates/mikage-orchestration/src/repository.rs::clear_worktree` (Git was cut
-  off while writing it)
+  off while writing the checkout and its record of it; another worktree is left
+  alone)
 - `crates/mikage-orchestration/src/repository.rs::worktree` (a deleted
   directory; a locked worktree is left alone)
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
