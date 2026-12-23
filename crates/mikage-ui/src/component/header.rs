@@ -35,7 +35,7 @@ pub(crate) fn header(
         "show-sidebar",
         &glyph::SIDEBAR,
         28.0,
-        &Action::ToggleSidebar.help("Show sidebar"),
+        &s.keymap.help(Action::ToggleSidebar, "Show sidebar"),
       )
       .radius(radius::SM)
       .mr(space::SPACE_1)
@@ -205,7 +205,8 @@ pub(crate) fn terminal_toggle(s: &State, theme: &Theme) -> El {
     "toggle-terminal",
     &glyph::PANEL_BOTTOM,
     28.0,
-    &Action::ToggleTerminal.help("Toggle terminal drawer"),
+    &s.keymap
+      .help(Action::ToggleTerminal, "Toggle terminal drawer"),
   )
   .fill(if s.drawer().is_some() {
     theme.palette.fill_hover

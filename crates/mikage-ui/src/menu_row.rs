@@ -30,8 +30,12 @@ impl MenuRow {
 
     let item = item.id(action.id()).enabled(self.enabled);
 
-    match self.chord.filter(|_| self.enabled) {
-      Some(chord) => item.key_equivalent(chord.shortcut()).keys_first(),
+    match self
+      .chord
+      .filter(|_| self.enabled)
+      .and_then(Chord::shortcut)
+    {
+      Some(shortcut) => item.key_equivalent(shortcut).keys_first(),
       None => item,
     }
   }
@@ -57,7 +61,7 @@ impl MenuRow {
     Self {
       action,
       children,
-      chord: spec.chords.first().copied(),
+      chord: s.keymap.chords(action).first().copied(),
       enabled: s.reaches(spec.area) && action.available(s.thread(), s),
       section,
       title,

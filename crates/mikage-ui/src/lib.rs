@@ -12,6 +12,7 @@ use {
     automation_filter::AutomationFilter,
     automation_instructions::AutomationInstructions,
     automation_setup::AutomationSetup,
+    binding::Binding,
     boot::Boot,
     branches::Branches,
     breakdown::Breakdown,
@@ -59,6 +60,7 @@ use {
     hyperlink::Hyperlink,
     ink::Ink,
     instance::Instance,
+    keymap::Keymap,
     lane::Lane,
     layer::Layer,
     limit::Limit,
@@ -91,6 +93,8 @@ use {
     quoted_line::QuotedLine,
     rail::Rail,
     reason::Reason,
+    rebind::Rebind,
+    refusal::Refusal,
     region::Region,
     remote::Remote,
     rename::Rename,
@@ -167,13 +171,13 @@ use {
     Align, Anim, App, AppSpec, Chrome, ClipboardContent, Color, Cursor, Cx,
     Cycle, Drag, Easing, Edge, El, Family, FileDialogFilesResult,
     FileDialogOptions, FileDialogResult, FillRule, GrowthSpec, Icon, Image,
-    ImageCache, Key, KeyEvent, LineCap, LinkPaint, Live, LocalTime, LoopSpec,
-    Mods, Phase, PointerEvent, PointerPress, PopupAnchor, PopupItem, PopupMenu,
-    ScrollPos, ScrollSpec, SecretInput, SelectionChange, Shadow, Shape,
-    Shortcut, Side, Span, SurfaceFit, TextDecoration, TextEdit, TextHighlight,
-    TextStyle, Transition, Tx, TxHandler, WakeKey, Waker, WheelEvent,
-    auto_grow, canvas, col, el, hairline, icon, rich, row, secret_input,
-    taskbar::AppBadge, text, text_input,
+    ImageCache, Key, KeyEvent, KeyPlatform, LineCap, LinkPaint, Live,
+    LocalTime, LoopSpec, Mods, Phase, PointerEvent, PointerPress, PopupAnchor,
+    PopupItem, PopupMenu, ScrollPos, ScrollSpec, SecretInput, SelectionChange,
+    Shadow, Shape, Shortcut, Side, Span, SurfaceFit, TextDecoration, TextEdit,
+    TextHighlight, TextStyle, Transition, Tx, TxHandler, WakeKey, Waker,
+    WheelEvent, auto_grow, canvas, col, el, hairline, icon, rich, row,
+    secret_input, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -215,6 +219,7 @@ use {
     config_file::ConfigFile,
     drafts::Drafts,
     error::Error,
+    keymap_file::KeymapFile,
     menu::Menu,
     menu_bar::MenuBar,
     menu_row::MenuRow,
@@ -262,6 +267,7 @@ mod automation_instructions;
 mod automation_setup;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
+mod binding;
 mod boot;
 mod branches;
 mod breakdown;
@@ -306,6 +312,9 @@ mod hit;
 mod hyperlink;
 mod ink;
 mod instance;
+mod keymap;
+#[cfg(not(target_arch = "wasm32"))]
+mod keymap_file;
 mod lane;
 mod layer;
 mod limit;
@@ -350,10 +359,12 @@ mod quote;
 mod quoted_line;
 mod rail;
 mod reason;
+mod rebind;
 #[cfg(test)]
 mod recorder;
 #[cfg(test)]
 mod recording;
+mod refusal;
 mod region;
 mod remote;
 mod rename;

@@ -236,7 +236,7 @@ fn footer(s: &State, theme: &Theme) -> El {
           "settings",
           &glyph::SETTINGS,
           28.0,
-          &Action::OpenSettings.help("Settings"),
+          &s.keymap.help(Action::OpenSettings, "Settings"),
         )
         .size(32.0, 32.0)
         .on_press(|s: &mut State, tx: &mut Tx| {
@@ -249,7 +249,7 @@ fn footer(s: &State, theme: &Theme) -> El {
           "usage",
           &glyph::CHART,
           28.0,
-          &Action::OpenUsage.help("Usage"),
+          &s.keymap.help(Action::OpenUsage, "Usage"),
         )
         .size(32.0, 32.0)
         .on_press(|s: &mut State| {
@@ -360,7 +360,7 @@ fn nav(s: &State, theme: &Theme) -> El {
           "new-thread",
           &glyph::COMPOSE,
           "New thread",
-          &Action::NewThread.help("New thread"),
+          &s.keymap.help(Action::NewThread, "New thread"),
         ),
         matches!(s.selection, Selection::Project(_)),
         s.drafted(DraftKey::Hero).then(|| {
@@ -384,7 +384,7 @@ fn nav(s: &State, theme: &Theme) -> El {
           "inbox",
           &glyph::INBOX,
           "Inbox",
-          &Action::OpenInbox.help("Inbox"),
+          &s.keymap.help(Action::OpenInbox, "Inbox"),
         ),
         s.selection == Selection::Inbox,
         count(s, theme),
@@ -892,7 +892,7 @@ pub(crate) fn sidebar(
             "search",
             &glyph::SEARCH,
             28.0,
-            &Action::OpenPalette.help("Search"),
+            &s.keymap.help(Action::OpenPalette, "Search"),
           )
           .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
         )
@@ -902,7 +902,7 @@ pub(crate) fn sidebar(
             "hide-sidebar",
             &glyph::SIDEBAR,
             28.0,
-            &Action::ToggleSidebar.help("Hide sidebar"),
+            &s.keymap.help(Action::ToggleSidebar, "Hide sidebar"),
           )
           .on_press(|s: &mut State| s.toggle_sidebar()),
         ),

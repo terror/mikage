@@ -29,21 +29,21 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 16 | 32 | 27 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 16 | 33 | 26 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
 | [Git](#git) | 13 | 50 | 136 | 1 | 4 | 204 |
 | [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
-| [Settings](#settings) | 7 | 30 | 75 | 8 | 0 | 120 |
+| [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 130 | 299 | 470 | 26 | 35 | 960 |
+| **Total** | 130 | 301 | 468 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 188 | 119 | 9 | 3 | 390 |
+| core | 71 | 190 | 117 | 9 | 3 | 390 |
 | common | 45 | 102 | 230 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
@@ -142,10 +142,10 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 ### Keyboard shortcuts and keybinding config
 
 - `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, ⌥⌘A theme, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`); elsewhere ⌘W closes the window through Rune's Window menu (flows `app.menu`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. Missing: ⌘[ ⌘], F6, ⌘P, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T.
-- `missing` **keybindings.json** (core). Shortcuts are hard-coded in view.rs:key and `Action::keys` (action.rs).
+- `partial` **keybindings.json** (core). `keybindings.json` beside `settings.json` holds the overrides of one `Keymap` (keymap.rs; flow `app.keybindings`): an object from command id to a shortcut or `null`, per device, read at launch and written on every change; what it cannot use falls back to the default with a notice in Settings → Keybindings (tests `keymap.rs::load`, `keymap.rs::ids`, `state.rs::persist_keymap`). Missing: `when` conditions, more than one shortcut for a command, shortcuts without ⌘, project script commands, and picking up edits to the file while the app runs.
 - `missing` **When-clause variables** (common). No contexts. Ad-hoc checks in view.rs (`tx.focus_within("terminal-drawer")`, `typing`, `s.picker`) stand in for them.
-- `partial` **Keybindings settings page** (core). Settings → Keybindings lists every palette action with a shortcut, grouped under Navigation, Threads and General, from `Action::keys` (settings.rs, `--scene keybindings`). Read-only, with no search and no When column; ⌘1–9, ⌘G, ⌘Z and Escape are bound in view.rs outside `Action` and are not listed.
-- `done` **Shortcut hints in UI** (common). Keycaps on palette rows (palette.rs, `Action::keys`), `key_equivalent` in menus (thread_menu.rs), keys in tooltips (`Settings  ⌘,`, `Hide sidebar  ⌘B`, `New thread  ⌘N`) and on buttons (`Open folder…  ⌘O`), per design §2 principle 8. Those of actions come from `Action`, which will need to read the keymap once **keybindings.json** exists.
+- `partial` **Keybindings settings page** (core). Settings → Keybindings lists every palette action, grouped under Navigation, Threads and General, with its shortcut from the keymap, and each can be changed (settings.rs, `--scene keybindings`, flow `app.keybindings`). No search and no When column; ⌘1–9, ⌘G, ⌘Z and Escape are bound in view.rs outside `Action` and are not listed.
+- `done` **Shortcut hints in UI** (common). Keycaps on palette rows (palette.rs, `Keymap::keys`), `key_equivalent` in menus (thread_menu.rs), keys in tooltips (`Settings  ⌘,`, `Hide sidebar  ⌘B`, `New thread  ⌘N`) and on buttons (`Open folder…  ⌘O`), per design §2 principle 8. Those of actions come from the keymap (`Keymap::keys`, `Keymap::help`, `Keymap::item`), so they follow a rebinding (flow `app.keybindings`).
 
 ### Notifications and badges
 
@@ -1084,7 +1084,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### Keybindings
 
-- `missing` **Keybindings editor** (core). Shortcuts are hard-coded in the key handler (`crates/mikage-ui/src/view.rs`, `:285`); Settings → Keybindings lists them but they cannot be changed.
+- `partial` **Keybindings editor** (core). In Settings → Keybindings a row's keycaps are a button that records the next key combination (`Press keys…`, Escape cancels); a conflict names the other command and offers `Replace`; a row menu has `Reset to default` and `Unassign`; `Reset all` restores every default (flow `app.keybindings`, test `view.rs::keybindings`). Reserved and bare keys are refused. Missing: search, adding a second shortcut for a command, the When editor, and a button that opens `keybindings.json`.
 
 ### Voice
 

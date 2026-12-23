@@ -220,49 +220,255 @@ pub(crate) fn group(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {
     }))
 }
 
-fn keybindings(theme: &Theme) -> El {
+fn keybindings(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  col().w_full().gap(space::SPACE_3).children(
-    Area::ALL.into_iter().enumerate().flat_map(|(index, area)| {
-      let rows = Action::ALL
-        .into_iter()
-        .map(Action::spec)
-        .filter(|spec| spec.area == area && !spec.chords.is_empty())
-        .map(|spec| {
-          row()
-            .w_full()
-            .px(space::SPACE_4)
-            .py(space::SPACE_3)
-            .gap(space::SPACE_4)
-            .center_y()
-            .label(spec.title)
-            .child(
-              text(spec.title)
-                .font(typography::ROW_STRONG)
-                .color(p.ink)
-                .grow(1.0)
-                .wrap(),
-            )
-            .children(
-              spec
-                .chords
-                .iter()
-                .map(|chord| keycap::keycap(theme, &chord.keys())),
-            )
-        });
+  let notice = (!s.keymap_problems.is_empty()).then(|| {
+    col()
+      .key("keybindings-notice")
+      .w_full()
+      .px(space::SPACE_4)
+      .py(space::SPACE_3)
+      .gap(space::SPACE_1)
+      .radius(radius::LG)
+      .fill(p.danger_wash)
+      .child(
+        text("Some keybindings could not be used. Their defaults apply.")
+          .font(typography::ROW_STRONG)
+          .color(p.ink)
+          .wrap(),
+      )
+      .children(s.keymap_saved.as_ref().map(|(path, _)| {
+        text(path.to_string())
+          .font(typography::MONO_SM)
+          .color(p.ink_secondary)
+          .wrap()
+      }))
+      .children(s.keymap_problems.iter().map(|problem| {
+        text(problem.clone())
+          .font(typography::CAPTION)
+          .color(p.danger)
+          .wrap()
+      }))
+  });
 
-      [
-        heading(theme, area.name()).pt(if index == 0 {
-          0.0
-        } else {
-          space::SPACE_4
-        }),
-        group(theme, rows)
-          .key(format!("keybindings-{}", area.name().to_lowercase())),
-      ]
-    }),
-  )
+  let saved = s.keymap_saved.as_ref().map_or_else(
+    || "Click a shortcut, then press the new keys.".into(),
+    |(path, _)| {
+      format!("Click a shortcut, then press the new keys. Saved in {path}.")
+    },
+  );
+
+  let intro = row()
+    .w_full()
+    .min_h(28.0)
+    .px(space::SPACE_4)
+    .gap(space::SPACE_4)
+    .center_y()
+    .child(
+      text(saved)
+        .font(typography::CAPTION)
+        .color(p.ink_secondary)
+        .flex_basis(0.0)
+        .grow(1.0)
+        .wrap(),
+    )
+    .children((!s.keymap.is_default()).then(|| {
+      Button::new("keybindings-reset-all", "Reset all")
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Outline)
+        .build(theme)
+        .on_press(|s: &mut State| {
+          s.keymap = Keymap::default();
+          s.rebind = None;
+        })
+    }));
+
+  let groups = Area::ALL.into_iter().flat_map(|area| {
+    let rows = Action::ALL
+      .into_iter()
+      .filter(|action| action.spec().area == area)
+      .map(|action| keybinding(s, theme, action));
+
+    [
+      heading(theme, area.name()).pt(space::SPACE_4),
+      group(theme, rows)
+        .key(format!("keybindings-{}", area.name().to_lowercase())),
+    ]
+  });
+
+  col()
+    .w_full()
+    .gap(space::SPACE_3)
+    .children(notice)
+    .child(intro)
+    .children(groups)
+}
+
+fn keybinding(s: &State, theme: &Theme, action: Action) -> El {
+  let p = theme.palette;
+
+  let id = action.id();
+
+  let title = action.spec().title;
+
+  let rebind = s.rebind.filter(|rebind| rebind.action() == action);
+
+  let chords = match rebind {
+    Some(Rebind::Conflict { binding, .. }) => binding.chords(action),
+    Some(Rebind::Listening(_) | Rebind::Refused { .. }) | None => {
+      s.keymap.chords(action)
+    }
+  };
+
+  let quiet = |label: &str| {
+    text(label.to_owned())
+      .font(typography::UI)
+      .color(p.ink_tertiary)
+  };
+
+  let keys = match rebind {
+    Some(Rebind::Listening(_) | Rebind::Refused { .. }) => quiet("Press keys…"),
+    Some(Rebind::Conflict { .. }) | None if chords.is_empty() => {
+      quiet("Unassigned")
+    }
+    Some(Rebind::Conflict { .. }) | None => row().gap(space::SPACE_2).children(
+      chords
+        .iter()
+        .map(|chord| keycap::keycap(theme, &chord.keys())),
+    ),
+  };
+
+  let chip = row()
+    .key(format!("keybinding-key-{id}"))
+    .h(28.0)
+    .px(space::SPACE_2)
+    .center()
+    .radius(radius::MD)
+    .box_shadow(if rebind.is_some() {
+      Shadow {
+        spread: 2.0,
+        ..shadow::ring(p.focus)
+      }
+    } else {
+      shadow::ring(Color::TRANSPARENT)
+    })
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .label(format!("Edit shortcut for {title}"))
+    .child(keys)
+    .on_press(move |s: &mut State| {
+      s.rebind = Some(Rebind::Listening(action));
+    });
+
+  let changed = s.keymap.binding(action) != Binding::Default;
+
+  let menu = [
+    changed.then(|| PopupItem::new("reset", "Reset to default")),
+    (!s.keymap.chords(action).is_empty())
+      .then(|| PopupItem::new("unassign", "Unassign").destructive(true)),
+  ]
+  .into_iter()
+  .flatten()
+  .fold(None::<PopupMenu>, |menu, item| {
+    Some(menu.unwrap_or_default().item(item))
+  });
+
+  let more = match menu {
+    Some(menu) => {
+      let anchor = format!("keybinding-more-{id}");
+
+      icon_button::icon_button(
+        theme,
+        anchor.clone(),
+        &glyph::MORE,
+        28.0,
+        &format!("Actions for {title}"),
+      )
+      .on_press(move |_: &mut State, tx: &mut Tx| {
+        tx.popup_menu(
+          menu.clone(),
+          &anchor,
+          move |s: &mut State, picked, _| match picked {
+            Some("reset") => s.bind(action, Binding::Default),
+            Some("unassign") => s.bind(action, Binding::Unassigned),
+            _ => {}
+          },
+        );
+      })
+    }
+    None => el().size(28.0, 28.0),
+  };
+
+  let problem = match rebind {
+    Some(Rebind::Conflict { holder, .. }) => Some(
+      row()
+        .w_full()
+        .gap(space::SPACE_3)
+        .center_y()
+        .child(
+          text(format!("Conflicts with {}.", holder.spec().title))
+            .font(typography::CAPTION)
+            .color(p.danger)
+            .flex_basis(0.0)
+            .grow(1.0)
+            .wrap(),
+        )
+        .child(
+          Button::new("keybinding-replace", "Replace")
+            .size(ButtonSize::Sm)
+            .variant(ButtonVariant::Outline)
+            .build(theme)
+            .on_press(State::take_over),
+        )
+        .child(
+          Button::new("keybinding-cancel", "Cancel")
+            .size(ButtonSize::Sm)
+            .variant(ButtonVariant::Quiet)
+            .build(theme)
+            .on_press(|s: &mut State| s.rebind = None),
+        ),
+    ),
+    Some(Rebind::Refused { refusal, .. }) => Some(
+      text(refusal.to_string())
+        .font(typography::CAPTION)
+        .color(p.danger)
+        .w_full()
+        .wrap(),
+    ),
+    Some(Rebind::Listening(_)) | None => None,
+  };
+
+  col()
+    .key(format!("keybinding-{id}"))
+    .w_full()
+    .px(space::SPACE_4)
+    .py(space::SPACE_2)
+    .gap(space::SPACE_2)
+    .label(title)
+    .child(
+      row()
+        .w_full()
+        .gap(space::SPACE_2)
+        .center_y()
+        .child(
+          text(title)
+            .font(typography::ROW_STRONG)
+            .color(p.ink)
+            .flex_basis(0.0)
+            .grow(1.0)
+            .wrap()
+            .help(id),
+        )
+        .children(changed.then(|| {
+          text("Custom")
+            .font(typography::CAPTION)
+            .color(p.ink_tertiary)
+        }))
+        .child(chip)
+        .child(more),
+    )
+    .children(problem)
 }
 
 pub(crate) fn heading(theme: &Theme, title: &str) -> El {
@@ -428,7 +634,7 @@ pub(crate) fn settings(
     Pane::Appearance => appearance(s, theme),
     Pane::Archive => triage::archive(s, theme),
     Pane::General => general(s, theme),
-    Pane::Keybindings => keybindings(theme),
+    Pane::Keybindings => keybindings(s, theme),
     Pane::Providers => providers::providers(s, theme),
     Pane::Threads => threads::threads(s, theme),
     Pane::Worktrees => worktrees::worktrees(s, theme, now),

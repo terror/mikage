@@ -51,7 +51,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
   };
 
   if available(Action::PinThread) {
-    first.push(Action::PinThread.item("pin", pin));
+    first.push(s.keymap.item(Action::PinThread, "pin", pin));
   }
 
   let menu = first.into_iter().fold(PopupMenu::new(), PopupMenu::item);
@@ -65,7 +65,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
   };
 
   let menu = menu
-    .item(Action::SettleThread.item(settle.0, settle.1))
+    .item(s.keymap.item(Action::SettleThread, settle.0, settle.1))
     .separator();
 
   let copy = PopupMenu::new().item(PopupItem::new("thread-id", "Thread ID"));

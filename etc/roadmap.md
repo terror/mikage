@@ -592,8 +592,8 @@ Features:
 
 - [Default shortcut table](parity.md#keyboard-shortcuts-and-keybinding-config), then [keybindings.json](parity.md#keyboard-shortcuts-and-keybinding-config),
   then [Keybindings settings page](parity.md#keyboard-shortcuts-and-keybinding-config) and
-  [Keybindings editor](parity.md#keybindings). Done: a read-only Keybindings
-  page listing every palette action's shortcut.
+  [Keybindings editor](parity.md#keybindings). Done: one keymap,
+  `keybindings.json` and the editor (`app.keybindings`), without when-clauses.
 - [Panel keybindings (defaults)](parity.md#keybindings-and-usage) and [Focus areas (F6)](parity.md#keybindings-and-usage).
 - [History navigation](parity.md#window-chrome-and-layout), [Window title](parity.md#window-chrome-and-layout),
   [Status pill (header and title)](parity.md#thread-list-sidebar-inbox) and

@@ -50,6 +50,9 @@ pub(crate) struct State {
   pub(crate) gallery: Gallery,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) instance: Slot<HarnessName, Instance>,
+  pub(crate) keymap: Keymap,
+  pub(crate) keymap_problems: Vec<String>,
+  pub(crate) keymap_saved: Option<(Utf8PathBuf, Keymap)>,
   pub(crate) launched: i64,
   pub(crate) machine: Option<Machine>,
   #[cfg(not(target_arch = "wasm32"))]
@@ -66,6 +69,7 @@ pub(crate) struct State {
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences_saved: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) provider: Option<HarnessName>,
+  pub(crate) rebind: Option<Rebind>,
   pub(crate) recalled: Option<(ThreadId, usize)>,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<Rename>,
@@ -373,6 +377,22 @@ impl State {
 
     if project.is_none() && self.model.scratch().is_none() {
       self.request(Request::Scratch { select: false });
+    }
+  }
+
+  pub(crate) fn bind(&mut self, action: Action, binding: Binding) {
+    self.rebind =
+      self
+        .keymap
+        .holder(action, binding)
+        .map(|holder| Rebind::Conflict {
+          action,
+          binding,
+          holder,
+        });
+
+    if self.rebind.is_none() {
+      self.keymap.set(action, binding);
     }
   }
 
@@ -2170,6 +2190,9 @@ impl State {
       frame: Frame::Wide,
       gallery: Gallery::default(),
       instance: Slot::default(),
+      keymap: Keymap::default(),
+      keymap_problems: Vec::new(),
+      keymap_saved: None,
       launched: 0,
       machine: None,
       #[cfg(not(target_arch = "wasm32"))]
@@ -2187,6 +2210,7 @@ impl State {
       #[cfg(not(target_arch = "wasm32"))]
       preferences_saved: None,
       provider: None,
+      rebind: None,
       recalled: None,
       receiver,
       renaming: None,
@@ -2534,6 +2558,24 @@ impl State {
     false
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn persist_keymap(&mut self) {
+    let Some((path, saved)) = &mut self.keymap_saved else {
+      return;
+    };
+
+    if *saved == self.keymap {
+      return;
+    }
+
+    match self.keymap.save(path) {
+      Ok(()) => self.keymap_problems.clear(),
+      Err(error) => self.error = Some(error.to_string()),
+    }
+
+    saved.clone_from(&self.keymap);
+  }
+
   pub(crate) fn pick(&mut self, index: usize) -> bool {
     let Some((id, option)) = self.question().and_then(|(id, approval)| {
       Some((id, approval.options.get(index)?.id.clone()))
@@ -2632,8 +2674,15 @@ impl State {
 
     self.settle_dialog();
 
+    if self.modal != Some(Modal::Settings(Pane::Keybindings)) {
+      self.rebind = None;
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     self.persist();
+
+    #[cfg(not(target_arch = "wasm32"))]
+    self.persist_keymap();
 
     #[cfg(not(target_arch = "wasm32"))]
     self.sync_menu();
@@ -2852,6 +2901,31 @@ impl State {
       | Layer::Popover
       | Layer::Sheet => true,
     }
+  }
+
+  pub(crate) fn rebind_key(&mut self, event: &KeyEvent) -> bool {
+    let Some(rebind) = self.rebind else {
+      return false;
+    };
+
+    let action = rebind.action();
+
+    if event.key == Key::Escape {
+      self.rebind = None;
+      return true;
+    }
+
+    let refusal = match Chord::of(event) {
+      Some(chord) => chord.refusal().ok_or(chord),
+      None => Ok(Refusal::Shape),
+    };
+
+    match refusal {
+      Ok(refusal) => self.rebind = Some(Rebind::Refused { action, refusal }),
+      Err(chord) => self.bind(action, Binding::Key(chord)),
+    }
+
+    true
   }
 
   pub(crate) fn recall(&mut self, older: bool) -> bool {
@@ -3536,6 +3610,17 @@ impl State {
     self.drafts_saved = Some((path, Drafts::of(self)));
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn restore_keymap(&mut self, path: Utf8PathBuf) {
+    let (keymap, problems) = Keymap::load(&path);
+
+    self.keymap = keymap;
+
+    self.keymap_problems = problems;
+
+    self.keymap_saved = Some((path, self.keymap.clone()));
+  }
+
   fn resume_comment(&mut self, tx: &mut Tx) {
     self.settle_review();
 
@@ -4143,6 +4228,12 @@ impl State {
       Err(error) => self.error = Some(error.to_string()),
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    match KeymapFile::path() {
+      Ok(path) => self.restore_keymap(path),
+      Err(error) => self.error = Some(error.to_string()),
+    }
+
     self.connection = Connection::Booting(Boot::Connecting);
     self.launched = unix_ms();
 
@@ -4477,6 +4568,21 @@ impl State {
       Rail::Harness(harness) => harness.clone(),
       Rail::Active | Rail::Favorites => self.active(),
     }
+  }
+
+  pub(crate) fn take_over(&mut self) {
+    let Some(Rebind::Conflict {
+      action,
+      binding,
+      holder,
+    }) = self.rebind
+    else {
+      return;
+    };
+
+    self.keymap.set(holder, Binding::Unassigned);
+
+    self.bind(action, binding);
   }
 
   pub(crate) fn terminal_mut(&mut self, id: u32) -> Option<&mut Terminal> {
@@ -6931,6 +7037,80 @@ pub(crate) mod tests {
     assert_eq!(
       broken.error,
       Some(format!("failed to parse settings `{path}`")),
+    );
+  }
+
+  #[test]
+  fn persist_keymap() {
+    let dir = TempDir::new().unwrap();
+
+    let path = Utf8Path::from_path(dir.path()).unwrap().join("foo.json");
+
+    let mut saved = State::new();
+
+    saved.restore_keymap(path.clone());
+
+    saved.persist_keymap();
+
+    assert!(!path.exists());
+
+    saved.bind(Action::ToggleSidebar, Binding::Key(Chord::command('e')));
+
+    saved.bind(Action::OpenUsage, Binding::Unassigned);
+
+    saved.persist_keymap();
+
+    assert_eq!(
+      std::fs::read_to_string(&path).unwrap(),
+      indoc! {r#"
+        {
+          "open-usage": null,
+          "toggle-sidebar": "mod+e"
+        }
+      "#},
+    );
+
+    let mut restored = State::new();
+
+    restored.restore_keymap(path.clone());
+
+    assert_eq!(restored.keymap, saved.keymap);
+
+    std::fs::write(&path, "foo").unwrap();
+
+    let mut broken = State::new();
+
+    broken.restore_keymap(path.clone());
+
+    assert_eq!(
+      (&broken.keymap, broken.keymap_problems.as_slice()),
+      (
+        &Keymap::default(),
+        [format!(
+          "failed to parse keybindings `{path}`: expected ident at line 1 \
+           column 2",
+        )]
+        .as_slice(),
+      ),
+    );
+
+    broken.bind(Action::OpenUsage, Binding::Unassigned);
+
+    broken.persist_keymap();
+
+    assert_eq!(
+      (
+        broken.keymap_problems.as_slice(),
+        std::fs::read_to_string(&path).unwrap().as_str(),
+      ),
+      (
+        [].as_slice(),
+        indoc! {r#"
+          {
+            "open-usage": null
+          }
+        "#},
+      ),
     );
   }
 
