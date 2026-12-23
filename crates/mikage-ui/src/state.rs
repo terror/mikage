@@ -547,6 +547,14 @@ impl State {
     self.configure(option, value);
   }
 
+  fn clearable(&self) -> bool {
+    let started = self
+      .thread()
+      .is_some_and(|thread| !self.model.conversation(thread).is_empty());
+
+    started && self.answering().is_none() && self.editing().is_none()
+  }
+
   pub(crate) fn close(&mut self, thread: ThreadId) {
     self.run(Command::CloseThread { thread });
   }
@@ -680,6 +688,10 @@ impl State {
       .completions()
       .and_then(|completions| completions.get(index).copied())
     {
+      Some(Completion::Clear) => {
+        self.freshen();
+        return true;
+      }
       Some(Completion::Command(command)) => format!("/{} ", command.name),
       Some(Completion::File(path)) => {
         let query = self.mention().map_or(0, str::len);
@@ -720,20 +732,30 @@ impl State {
       return None;
     }
 
+    let clear = self.clearable().then_some(Completion::Clear);
+
+    let commands = self.commands().unwrap_or_default();
+
     let fold = rune_kit::search::Fold::default();
 
-    let mut completions = self
-      .commands()?
-      .iter()
-      .filter(|command| {
-        command.name.starts_with(query)
-          || !fold.find(&command.name, query).is_empty()
+    let mut completions = clear
+      .into_iter()
+      .chain(commands.iter().map(Completion::Command).filter(|command| {
+        clear.is_none_or(|clear| command.name() != clear.name())
+      }))
+      .filter(|completion| {
+        completion.name().starts_with(query)
+          || !fold.find(completion.name(), query).is_empty()
       })
-      .collect::<Vec<&SlashCommand>>();
+      .collect::<Vec<Completion>>();
 
-    completions.sort_by_key(|command| !command.name.starts_with(query));
+    if commands.is_empty() && completions.is_empty() {
+      return None;
+    }
 
-    Some(completions.into_iter().map(Completion::Command).collect())
+    completions.sort_by_key(|completion| !completion.name().starts_with(query));
+
+    Some(completions)
   }
 
   fn composable(&self) -> bool {
@@ -1109,6 +1131,7 @@ impl State {
 
     let draft = Draft::from(Prompt {
       attachments: data.attachments.clone(),
+      fresh: false,
       text: data.prompt.clone(),
     });
 
@@ -1412,6 +1435,18 @@ impl State {
     }
   }
 
+  pub(crate) fn follow_up(&self, alternate: bool) -> FollowUp {
+    if self.fresh() {
+      return FollowUp::Queue;
+    }
+
+    if alternate {
+      self.preferences.follow_up.opposite()
+    } else {
+      self.preferences.follow_up
+    }
+  }
+
   pub(crate) fn force_stop(&mut self, run: RunId) {
     if let Some(session) =
       self.model.runs().get(&run).and_then(|run| run.session)
@@ -1422,6 +1457,22 @@ impl State {
 
   pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) {
     self.run(Command::ForkThread { run, thread });
+  }
+
+  pub(crate) fn fresh(&self) -> bool {
+    self.composed().fresh && self.clearable()
+  }
+
+  fn freshen(&mut self) {
+    let draft = self.composed_mut();
+
+    let focused = draft.text.focused;
+
+    draft.fresh = true;
+    draft.text = TextEdit::default();
+    draft.text.focused = focused;
+
+    self.slash = Highlight::default();
   }
 
   pub(crate) fn front(&self) -> Layer {
@@ -2773,6 +2824,7 @@ impl State {
       } => {
         let prompt = Prompt {
           attachments,
+          fresh: false,
           text: text.to_string(),
         };
 
@@ -2800,20 +2852,22 @@ impl State {
         };
 
         let prompt = Prompt {
-          attachments: Vec::new(),
           text,
+          ..Prompt::default()
         };
 
         self.unsent(key, prompt, &error);
       }
       Command::Send {
         attachments,
+        mode,
         text,
         thread,
         ..
       } => {
         let prompt = Prompt {
           attachments,
+          fresh: mode == SendMode::Fresh,
           text: text.to_string(),
         };
 
@@ -3114,6 +3168,7 @@ impl State {
 
     let prompt = Prompt {
       attachments: data.attachments.clone(),
+      fresh: data.fresh,
       text: data.prompt.clone(),
     };
 
@@ -3170,17 +3225,19 @@ impl State {
   pub(crate) fn rewind(&mut self, run: RunId, files: bool, tx: &mut Tx) {
     self.dialog = None;
 
-    let Some((attachments, prompt)) = self
+    let Some((attachments, fresh, prompt)) = self
       .model
       .runs()
       .get(&run)
-      .map(|run| (run.attachments.clone(), run.prompt.clone()))
+      .map(|run| (run.attachments.clone(), run.fresh, run.prompt.clone()))
     else {
       return;
     };
 
     if self.run(Command::Rewind { files, run }) {
-      self.composed_mut().attachments.splice(0..0, attachments);
+      let draft = self.composed_mut();
+      draft.attachments.splice(0..0, attachments);
+      draft.fresh |= fresh;
       self.prefill(&prompt);
       tx.focus("composer", false);
     }
@@ -3489,13 +3546,21 @@ impl State {
       .or_else(|| self.harnesses.first())
   }
 
-  pub(crate) fn send(&mut self, prompt: Prompt, interrupt: bool) -> bool {
+  pub(crate) fn send(&mut self, prompt: Prompt, steer: bool) -> bool {
     let text = match prompt.text.parse::<PromptText>() {
       Ok(text) => text,
       Err(error) => {
         self.error = Some(Self::unsent_notice(&error));
         return false;
       }
+    };
+
+    let mode = if prompt.fresh {
+      SendMode::Fresh
+    } else if steer {
+      SendMode::Steer
+    } else {
+      SendMode::Queue
     };
 
     let harness = self.active();
@@ -3519,7 +3584,7 @@ impl State {
       Selection::Thread(thread) => self.run(Command::Send {
         attachments: prompt.attachments,
         harness: Some(harness),
-        interrupt,
+        mode,
         text,
         thread,
       }),
@@ -3780,6 +3845,11 @@ impl State {
       return;
     }
 
+    if text.eq_ignore_ascii_case("/clear") && self.clearable() {
+      self.freshen();
+      return;
+    }
+
     let text = if self.selection == Selection::Automations {
       AutomationDraft::setup(&text, &self.active(), &self.options().1)
     } else {
@@ -3788,6 +3858,7 @@ impl State {
 
     let prompt = Prompt {
       attachments: self.composed().attachments.clone(),
+      fresh: self.fresh(),
       text,
     };
 
@@ -3796,13 +3867,7 @@ impl State {
       .and_then(|thread| self.running(thread))
       .is_some();
 
-    let follow_up = if alternate {
-      self.preferences.follow_up.opposite()
-    } else {
-      self.preferences.follow_up
-    };
-
-    let steer = running && follow_up == FollowUp::Steer;
+    let steer = running && self.follow_up(alternate) == FollowUp::Steer;
 
     if !self.send(prompt, steer) {
       return;
@@ -4380,6 +4445,7 @@ pub(crate) mod tests {
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
     ]
@@ -4388,6 +4454,7 @@ pub(crate) mod tests {
       [
         Event::RunQueued {
           attachments: Vec::new(),
+          fresh: false,
           id: *run,
           origin: Origin::User,
           prompt: "foo".into(),
@@ -4578,6 +4645,7 @@ pub(crate) mod tests {
     for event in [
       Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: run,
         origin: Origin::User,
         prompt: "foo".into(),
@@ -4698,10 +4766,7 @@ pub(crate) mod tests {
       state.completions().map(|completions| {
         completions
           .into_iter()
-          .map(|completion| match completion {
-            Completion::Command(command) => command.name.clone(),
-            Completion::File(path) => path.to_owned(),
-          })
+          .map(|completion| completion.name().to_owned())
           .collect::<Vec<String>>()
       })
     };
@@ -4769,6 +4834,35 @@ pub(crate) mod tests {
     assert_eq!(state.composed().text.text, "see @bar/foo.rs ");
 
     assert!(!state.complete(0));
+
+    let session = state
+      .model
+      .live_sessions(state.thread().unwrap())
+      .next()
+      .unwrap()
+      .0;
+
+    state
+      .model
+      .apply(&Event::SessionCommands {
+        commands: vec![SlashCommand {
+          description: "foo".into(),
+          hint: None,
+          name: "clear".into(),
+        }],
+        id: session,
+      })
+      .unwrap();
+
+    state.composed_mut().text = TextEdit::new("/cl");
+
+    assert_eq!(state.completions(), Some(vec![Completion::Clear]));
+
+    assert!(state.complete(0));
+
+    assert!(state.fresh());
+
+    assert_eq!(state.composed().text.text, "");
 
     let recording = Recording::new(&mut state);
 
@@ -4886,6 +4980,7 @@ pub(crate) mod tests {
         project: spec.project,
         prompt: Prompt {
           attachments: Vec::new(),
+          fresh: false,
           text: "foo\n\nSet this up as an automation with your \
                    create_automation tool: pick the schedule (cron in the \
                    server's local time, an interval or once), a short title, \
@@ -5172,6 +5267,7 @@ pub(crate) mod tests {
       .model
       .apply(&Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: run,
         origin: Origin::User,
         prompt: "foo".into(),
@@ -5433,7 +5529,7 @@ pub(crate) mod tests {
         command: Command::Send {
           attachments: vec![attachment.clone()],
           harness: None,
-          interrupt: false,
+          mode: SendMode::Fresh,
           text: text.parse().unwrap(),
           thread,
         },
@@ -5444,6 +5540,7 @@ pub(crate) mod tests {
         error: "bar".into(),
         prompt: Prompt {
           attachments: vec![attachment.clone()],
+          fresh: false,
           text: text.into(),
         },
       },
@@ -5456,6 +5553,8 @@ pub(crate) mod tests {
     assert_eq!(state.composed().text.text, "foo");
 
     assert_eq!(state.composed().attachments, vec![attachment.clone()]);
+
+    assert!(state.fresh());
 
     state.composed_mut().attachments.clear();
 
@@ -5496,6 +5595,7 @@ pub(crate) mod tests {
       project,
       prompt: Prompt {
         attachments: vec![attachment.clone(), attachment],
+        fresh: false,
         text: "qux\n\nfoo".into(),
       },
     })]);
@@ -5519,6 +5619,7 @@ pub(crate) mod tests {
         error: "bar".into(),
         prompt: Prompt {
           attachments: Vec::new(),
+          fresh: false,
           text: AutomationDraft::setup(
             "foo",
             &"bar".parse().unwrap(),
@@ -5595,6 +5696,7 @@ pub(crate) mod tests {
     for event in [
       Event::RunQueued {
         attachments: vec!["/foo".parse().unwrap()],
+        fresh: false,
         id: attached,
         origin: Origin::User,
         prompt: "bar".into(),
@@ -6264,6 +6366,8 @@ pub(crate) mod tests {
 
     assert!(saved.persist_drafts(0));
 
+    saved.composed_mut().fresh = true;
+
     saved.composed_mut().text = TextEdit::new("foo");
 
     assert!(saved.persist_drafts(200));
@@ -6309,6 +6413,7 @@ pub(crate) mod tests {
               "attachments": [
                 "/bar"
               ],
+              "fresh": true,
               "text": "foo"
             }}
           }}
@@ -6324,6 +6429,7 @@ pub(crate) mod tests {
       DraftKey::Thread(ThreadId::generate()),
       Draft::from(Prompt {
         attachments: Vec::new(),
+        fresh: false,
         text: "qux".into(),
       }),
     );
@@ -6386,6 +6492,7 @@ pub(crate) mod tests {
       .model
       .apply(&Event::RunQueued {
         attachments: vec![run.clone()],
+        fresh: false,
         id,
         origin: Origin::User,
         prompt: String::new(),
@@ -6410,7 +6517,7 @@ pub(crate) mod tests {
       comments: BTreeMap::new(),
       hero: Some(Prompt {
         attachments: vec![saved.clone()],
-        text: String::new(),
+        ..Prompt::default()
       }),
       threads: BTreeMap::new(),
     }
@@ -6728,6 +6835,41 @@ pub(crate) mod tests {
     state.retry(failed);
 
     assert_eq!(state.error.as_deref(), Some(OFFLINE));
+
+    let recording = Recording::new(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let fresh = RunId::generate();
+
+    for event in [
+      Event::RunQueued {
+        attachments: Vec::new(),
+        fresh: true,
+        id: fresh,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread,
+      },
+      Event::RunFailed {
+        id: fresh,
+        message: "bar".into(),
+        transcript: Transcript::default(),
+      },
+    ] {
+      state.model.apply(&event).unwrap();
+    }
+
+    state.retry(fresh);
+
+    recording.requests([Request::Command(Command::Send {
+      attachments: Vec::new(),
+      harness: Some(state.active()),
+      mode: SendMode::Fresh,
+      text: "foo".parse().unwrap(),
+      thread,
+    })]);
   }
 
   #[test]
@@ -6876,23 +7018,59 @@ pub(crate) mod tests {
 
     state.select(Selection::Thread(thread));
 
+    let comment = comment("foo");
+
+    state.attach([attachment.clone()]);
+
+    state.composed_mut().review.comments.push(comment.clone());
+
+    state.composed_mut().text = TextEdit::new(" /Clear ");
+
+    state.submit(false);
+
+    assert!(state.fresh());
+
+    assert_eq!(state.composed().text.text, "");
+
+    state.composed_mut().text = TextEdit::new("bob");
+
+    state.submit(true);
+
+    assert!(!state.fresh());
+
+    state.edit_queued(queued[1].0);
+
+    state.composed_mut().text = TextEdit::new("/clear");
+
+    state.submit(false);
+
     state.dequeue(queued[0].0);
 
-    let send = |text: &str, interrupt: bool, attachments: Vec<Attachment>| {
+    let send = |text: &str, mode: SendMode, attachments: Vec<Attachment>| {
       Request::Command(Command::Send {
         attachments,
         harness: Some(state.active()),
-        interrupt,
+        mode,
         text: text.parse().unwrap(),
         thread,
       })
     };
 
     recording.requests([
-      send("foo", false, Vec::new()),
-      send("bar", true, Vec::new()),
-      send("baz", false, Vec::new()),
-      send("", true, vec![attachment]),
+      send("foo", SendMode::Queue, Vec::new()),
+      send("bar", SendMode::Steer, Vec::new()),
+      send("baz", SendMode::Queue, Vec::new()),
+      send("", SendMode::Steer, vec![attachment.clone()]),
+      send(
+        &format!("bob\n\n{comment}"),
+        SendMode::Fresh,
+        vec![attachment],
+      ),
+      Request::Command(Command::EditRun {
+        attachments: Vec::new(),
+        run: queued[1].0,
+        text: "/clear".parse().unwrap(),
+      }),
       Request::Command(Command::Cancel { run: queued[0].0 }),
     ]);
 
@@ -6958,6 +7136,7 @@ pub(crate) mod tests {
         harness: state.active(),
         id: session,
         native: None,
+        since: None,
         thread: child,
       },
       Event::RunStarted {
@@ -7235,6 +7414,7 @@ pub(crate) mod tests {
         harness: harness.clone(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
       Event::SessionConfigured {
@@ -7285,6 +7465,7 @@ pub(crate) mod tests {
         harness: state.active(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
       Event::SessionConfigured {

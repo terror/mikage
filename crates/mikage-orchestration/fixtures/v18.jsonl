@@ -26,7 +26,7 @@
 {"type":"worktree-commit-phase","phase":"describing","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-phase","phase":"opening","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-failed","commit":"foo","message":"bar","thread":"00000000-0000-0000-0000-000000000001"}
-{"type":"session-started","capabilities":["audio-prompts","configure","embedded-context","image-prompts","list-sessions","load-session","mcp-http","mcp-sse","steer"],"harness":"foo","id":"00000000-0000-0000-0000-000000000001","native":"bar","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"session-started","capabilities":["audio-prompts","configure","embedded-context","image-prompts","list-sessions","load-session","mcp-http","mcp-sse","steer"],"harness":"foo","id":"00000000-0000-0000-0000-000000000001","native":"bar","since":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-commands","commands":[{"description":"foo","hint":"bar","name":"baz"}],"id":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-configured","id":"00000000-0000-0000-0000-000000000001","options":[{"category":"foo","current":"bar","id":"baz","name":"qux","values":[{"name":"foo","value":"bar"}]}]}
 {"type":"run-queued","attachments":["/foo"],"id":"00000000-0000-0000-0000-000000000001","origin":{"type":"agent","thread":"00000000-0000-0000-0000-000000000002"},"prompt":"bar","steer":false,"thread":"00000000-0000-0000-0000-000000000001"}
@@ -78,6 +78,7 @@
 {"type":"thread-rewound","run":"00000000-0000-0000-0000-000000000009","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-forked","id":"00000000-0000-0000-0000-000000000003","run":"00000000-0000-0000-0000-000000000008"}
 {"type":"run-queued","id":"00000000-0000-0000-0000-000000000010","prompt":"foo","steer":true,"thread":"00000000-0000-0000-0000-000000000002"}
+{"type":"run-queued","fresh":true,"id":"00000000-0000-0000-0000-000000000013","prompt":"foo","steer":false,"thread":"00000000-0000-0000-0000-000000000002"}
 {"type":"task-created","child":"00000000-0000-0000-0000-000000000002","id":"00000000-0000-0000-0000-000000000001","parent":"00000000-0000-0000-0000-000000000001","parent_run":"00000000-0000-0000-0000-000000000009","run":"00000000-0000-0000-0000-000000000010","title":"foo"}
 {"type":"task-created","child":"00000000-0000-0000-0000-000000000002","id":"00000000-0000-0000-0000-000000000002","parent":"00000000-0000-0000-0000-000000000001","parent_run":"00000000-0000-0000-0000-000000000009","run":"00000000-0000-0000-0000-000000000010","title":"foo"}
 {"type":"task-created","child":"00000000-0000-0000-0000-000000000002","id":"00000000-0000-0000-0000-000000000003","parent":"00000000-0000-0000-0000-000000000001","parent_run":"00000000-0000-0000-0000-000000000009","run":"00000000-0000-0000-0000-000000000010","title":"foo"}

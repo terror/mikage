@@ -311,14 +311,14 @@ impl Client {
     harness: Option<HarnessName>,
     text: &str,
     attachments: Vec<Attachment>,
-    interrupt: bool,
+    mode: SendMode,
   ) -> Result<RunId> {
     self
       .call(
         Command::Send {
           attachments,
           harness,
-          interrupt,
+          mode,
           text: text.parse()?,
           thread,
         },

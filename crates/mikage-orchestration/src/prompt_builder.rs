@@ -4,12 +4,17 @@ use {super::*, std::panic::Location};
 pub struct PromptBuilder<'a> {
   fixture: &'a Fixture,
   harness: Option<&'a str>,
-  interrupt: bool,
+  mode: SendMode,
   text: String,
   thread: ThreadId,
 }
 
 impl<'a> PromptBuilder<'a> {
+  #[track_caller]
+  pub fn fresh(self) -> Self {
+    self.mode(SendMode::Fresh)
+  }
+
   #[track_caller]
   pub fn harness(self, harness: &'a str) -> Self {
     assert_eq!(self.harness, None, "the harness is already set");
@@ -22,12 +27,14 @@ impl<'a> PromptBuilder<'a> {
 
   #[track_caller]
   pub fn interrupt(self) -> Self {
-    assert!(!self.interrupt, "the prompt already interrupts");
+    self.mode(SendMode::Steer)
+  }
 
-    Self {
-      interrupt: true,
-      ..self
-    }
+  #[track_caller]
+  fn mode(self, mode: SendMode) -> Self {
+    assert_eq!(self.mode, SendMode::Queue, "the mode is already set");
+
+    Self { mode, ..self }
   }
 
   pub(crate) fn new(
@@ -38,7 +45,7 @@ impl<'a> PromptBuilder<'a> {
     Self {
       fixture,
       harness: None,
-      interrupt: false,
+      mode: SendMode::Queue,
       text: text.into(),
       thread,
     }
@@ -58,7 +65,7 @@ impl<'a> PromptBuilder<'a> {
           self.harness.unwrap_or("foo").parse().unwrap(),
           self.text,
           Vec::new(),
-          self.interrupt,
+          self.mode,
         )
         .await
         .unwrap_or_else(|error| panic!("{caller}: {error}"));

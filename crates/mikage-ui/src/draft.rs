@@ -5,6 +5,7 @@ static EMPTY: LazyLock<Draft> = LazyLock::new(Draft::default);
 #[derive(Default)]
 pub(crate) struct Draft {
   pub(crate) attachments: Vec<Attachment>,
+  pub(crate) fresh: bool,
   pub(crate) review: Review,
   pub(crate) text: TextEdit,
 }
@@ -30,6 +31,7 @@ impl Draft {
         .into_iter()
         .chain(later.attachments)
         .collect(),
+      fresh: self.fresh || later.fresh,
       review: self.review.before(later.review),
       text,
     }
@@ -46,22 +48,30 @@ impl Draft {
   }
 
   pub(crate) fn is_empty(&self) -> bool {
-    !self.has_message() && self.review.writing.is_none()
+    !self.fresh && !self.has_message() && self.review.writing.is_none()
   }
 
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   pub(crate) fn prompt(&self) -> Prompt {
     Prompt {
       attachments: self.attachments.clone(),
+      fresh: self.fresh,
       text: self.text.text.clone(),
     }
   }
 }
 
 impl From<Prompt> for Draft {
-  fn from(Prompt { attachments, text }: Prompt) -> Self {
+  fn from(
+    Prompt {
+      attachments,
+      fresh,
+      text,
+    }: Prompt,
+  ) -> Self {
     Self {
       attachments,
+      fresh,
       review: Review::default(),
       text: TextEdit::new(text),
     }

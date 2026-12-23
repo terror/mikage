@@ -90,6 +90,18 @@ fn restart() {
     "foo",
     &format!("> baz\nbar\n[EndTurn]\n\n> echo\n{echo}\n[EndTurn]\n"),
   );
+
+  let run = server
+    .cli("thread")
+    .arg("send")
+    .arg(&thread)
+    .args(["echo", "--fresh"])
+    .read()
+    .trim()
+    .parse::<RunId>()
+    .unwrap();
+
+  server.wait(run, &Turn::completed(&format!("{instructions} echo")));
 }
 
 #[test]

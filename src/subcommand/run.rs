@@ -183,7 +183,13 @@ impl Run {
     client.subscribe(None).await?;
 
     let sent = client
-      .send(thread, self.harness, &self.prompt, Vec::new(), false)
+      .send(
+        thread,
+        self.harness,
+        &self.prompt,
+        Vec::new(),
+        SendMode::Queue,
+      )
       .await;
 
     let run = match sent {

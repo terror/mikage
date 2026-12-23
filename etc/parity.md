@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 30 | 29 | 1 | 6 | 82 |
-| [Composer](#composer) | 15 | 29 | 34 | 1 | 3 | 82 |
+| [Composer](#composer) | 16 | 29 | 33 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 31 | 22 | 0 | 5 | 82 |
-| [Providers](#providers) | 11 | 49 | 22 | 4 | 1 | 87 |
+| [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 45 | 142 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
 | [Settings](#settings) | 4 | 29 | 79 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 121 | 283 | 495 | 26 | 35 | 960 |
+| **Total** | 122 | 284 | 493 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 182 | 125 | 9 | 3 | 390 |
-| common | 38 | 93 | 246 | 9 | 10 | 396 |
+| common | 39 | 94 | 244 | 9 | 10 | 396 |
 | niche | 12 | 8 | 124 | 8 | 22 | 174 |
 
 Navigation
@@ -210,7 +210,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **@ model mentions** (common). `@` searches files only.
 - `n/a` **@ machine mentions** (niche). mikage has no linked machines: the app talks to one `mikage serve` (AGENTS.md, first paragraph).
 - `missing` **# pull requests** (common). No pull-request listing anywhere (`gh` is used only to create pull requests).
-- `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). Missing: built-in commands (/model, /side, /btw, /fork, /clear), hiding provider fork/clear when built-ins exist, skills in the menu, "Commands" group label; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
+- `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). A built-in `/clear` replaces the harness's own (`app.composer.fresh`). Missing: built-in commands (/model, /side, /btw, /fork), hiding provider fork when a built-in exists, skills in the menu, "Commands" group label; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
 - `missing` **$ skills** (common). No skill discovery or `$` trigger.
 - `missing` **: skill expander** (niche). No skills.
 - `missing` **/model** (common). Typing `/model` sends it to the harness as text.
@@ -218,7 +218,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **/goal** (niche). No standing-goal concept; a harness that advertises `/goal` gets it as plain prompt text.
 - `missing` **/side and /btw** (common). No side chats.
 - `missing` **/fork** (common). No built-in slash commands; the same fork is `Fork from last response` in the thread menu and palette (`app.fork`).
-- `missing` **/clear (fresh session)** (common). No way to start a fresh session in a thread; a harness that advertises its own `/clear` gets it as text.
+- `done` **/clear (fresh session)** (common). `/clear`, from the menu or typed, arms the composer: `Your next message starts a fresh session` with `Keep the current session` (crates/mikage-ui/src/component/composer.rs, `app.composer.fresh`). Staged attachments and review comments go with that message. Unlike the reference, it is kept with the draft over a restart, and `mikage thread send --fresh` does the same (`cli.thread-send`).
 
 ### Attachments and context
 
@@ -299,7 +299,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `done` **Live working indicator** (core). A running run opens with `run-ID/working` "Working for {prose}", ticking each second, over a rule, then a shimmering "Thinking" row until the first output and the live steps; "Stopping…" and "Not responding to stop" with Force stop take its place after a stop (`crates/mikage-ui/src/component/transcript.rs`, `app.transcript`, `app.stop`, design §10.4). The composer keeps its placeholder and only the send button turns into Stop. The worktree notice above the composer shows "Creating worktree" / "Setting up" / "Worktree setup failed" (`app.composer.strip`). No "Compacting" variant (see Context compaction row).
 - `done` **Thinking row** (core). Live thought shows the blinking eyes and a "Thinking" shimmer with a 3-line tail; finished, it is a "Thought" disclosure that opens to the text on the rail (`crates/mikage-ui/src/component/work.rs`, `--scene thinking`). Consecutive thoughts are not merged into "Thought (×N)".
 - `missing` **Context compaction row** (common). No compaction event in `AgentEvent`/`Item` (`crates/mikage-protocol/src/item.rs`); `/compact` is only passed through as the harness's own slash command.
-- `partial` **Lifecycle rows** (common). Task rows under the run that delegated (`crates/mikage-ui/src/component/task.rs`) show "TITLE · Working / Waiting for you / Done / Failed / Cancelled" and open the child thread (`task.delegate`); cancelled and queued runs get a "Cancelled"/"Queued" note (`transcript.rs`). Stopped runs show "Run interrupted · Stopped by user" with Retry (`app.retry`). Forks show "Forked from conversation" with "Open source conversation" after the inherited turns, and the source shows "Conversation fork" with "Open fork" after the forked turn (`transcript.rs`, `app.fork`). Missing: a "New session" divider, and a handoff row although `run.handoff` exists server-side; no "Show N more" for long groups.
+- `partial` **Lifecycle rows** (common). Task rows under the run that delegated (`crates/mikage-ui/src/component/task.rs`) show "TITLE · Working / Waiting for you / Done / Failed / Cancelled" and open the child thread (`task.delegate`); cancelled and queued runs get a "Cancelled"/"Queued" note (`transcript.rs`). Stopped runs show "Run interrupted · Stopped by user" with Retry (`app.retry`). Forks show "Forked from conversation" with "Open source conversation" after the inherited turns, and the source shows "Conversation fork" with "Open fork" after the forked turn (`transcript.rs`, `app.fork`). A "New session" divider stands above a run that started a fresh session (`run.fresh`). Missing: a handoff row although `run.handoff` exists server-side; no "Show N more" for long groups.
 - `partial` **Parent thread link** (niche). A child thread's first run reads "From TITLE" above the bubble (`transcript.rs`), but it is plain text, not a link, and has no environment.
 
 ### User messages
@@ -487,7 +487,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 - `partial` **Session start and status** (core). Sessions open on the first send (`harness.session`, `run.send`); `SessionState` is only `ended`/`running` (`crates/mikage-protocol/src/session_state.rs`); the sidebar shows live timers and the harness mark. No starting/ready/waiting/error states, no generated title, no idle release (a session lives until close, rewind or the agent exits).
 - `done` **Native resume** (core). ACP `session/load` when the agent advertises `loadSession` (`acp.rs`), Pi `--session-id` (`pi.rs`); otherwise the first turn carries a handoff (`run.handoff`, `orchestrator.rs`, `1794`). Tests `orchestrator.rs::resume`, `tests/restart.rs::restart`.
-- `missing` **Fresh session (/clear)** (common). No `/clear`, "New session" divider or "Restart agent session"; only rewind clears native ids (`thread.rewind`, `orchestrator.rs`).
+- `partial` **Fresh session (/clear)** (common). A fresh message ends the live session and opens one that resumes nothing and gets no handoff; later handoffs start there (`run.fresh`, `orchestrator.rs`). Missing: "Restart agent session".
 - `different` **Provider switch with portable handoff** (core). AGENTS.md invariant 7: "A thread is locked to one harness" (`StateError`, `orchestrator.rs::harness_locked`). The handoff text a switch would need already exists (`run.handoff`).
 - `different` **Fork** (common). AGENTS.md Map: adapters speak ACP and Pi RPC, and ACP `session/fork` is unstable, so mikage never forks a native session: a fork (`thread.fork`) is a new thread whose first session gets the inherited conversation as a handoff (`run.handoff`), the reference's portable-context path.
 - `missing` **Native session import** (niche). `Capability::ListSessions` is detected (`capability.rs`) and never used.

@@ -218,7 +218,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
+`find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `review`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
@@ -876,7 +876,7 @@ Coverage:
 - `--json`: none
 
 **`cli.thread-send`** `mikage thread send [--harness NAME] [--json] [--attach
-PATH]... [--steer] THREAD PROMPT`
+PATH]... [--fresh | --steer] THREAD PROMPT`
 
 Behaviour:
 
@@ -885,6 +885,8 @@ Behaviour:
   at once; use `cli.thread-watch` to follow the run.
 - Each `--attach PATH` (a relative one from the current directory) attaches
   that file to the run (`run.send`).
+- `--fresh` starts a new session for PROMPT, without the earlier messages
+  (`run.fresh`). A PROMPT of `/clear` is sent as text.
 - `--steer` steers the thread's running run with PROMPT, which runs next
   (`run.steer`).
 - Errors: ``error: thread `ID` not found`` and ``error: prompt is N
@@ -898,6 +900,7 @@ Coverage:
 
 - `tests/thread.rs::lifecycle` (default harness; errors have none)
 - `tests/thread.rs::attach` (a relative path)
+- `tests/restart.rs::restart` (`--fresh`)
 
 **`cli.thread-watch`** `mikage thread watch [--json] THREAD`
 
@@ -1680,10 +1683,11 @@ Runs and streaming
 
 Behaviour:
 
-- `send {thread, harness, text, attachments, interrupt}` records a `queued` run
-  (origin `user`) and answers `run-queued`. With `interrupt` the prompt
-  steers the thread's running run and runs next (`run.steer`). Either way the
-  thread's pending approvals are declined. `attachments` (optional) are absolute
+- `send {thread, harness, text, attachments, mode}` records a `queued` run
+  (origin `user`) and answers `run-queued`. MODE is `queue`, `steer`, which
+  steers the thread's running run with the prompt and runs it next
+  (`run.steer`), or `fresh`, which runs it in a new session (`run.fresh`). In
+  every mode the thread's pending approvals are declined. `attachments` (optional) are absolute
   paths on the server's machine, each checked to be a file (``attachment `PATH`
   is not a file``) and kept on the run; the harness reads them when the turn
   starts (`harness.acp`, `harness.pi`), and a file it cannot read then fails
@@ -1718,7 +1722,8 @@ Coverage:
 **`run.queue`** Serialise runs within a thread.
 
 Behaviour: a run sent while another run of the same thread is queued or running
-stays `queued` until the runs ahead of it end, then starts in the same session.
+stays `queued` until the runs ahead of it end, then starts in the same session,
+or in a new one if it is fresh (`run.fresh`).
 Queued runs start in the order `State::queue` gives: steers first
 (`run.steer`), then the rest, each group oldest first. Each queued run's
 `StartTurn` effect waits until no run of the thread is running, then starts
@@ -1744,8 +1749,8 @@ Behaviour:
 
 - `edit-run {run, text, attachments}` replaces the prompt and the attachments of
   a queued run (`run-edited`) and answers `done`. The run keeps its id, its
-  place in the queue, its origin and whether it is a steer, and starts with the
-  new prompt even if the edit lands while its turn is being prepared.
+  place in the queue, its origin and whether it is a steer or fresh, and starts
+  with the new prompt even if the edit lands while its turn is being prepared.
 - Text and attachments are checked as in `run.send`.
 - Fails with ``run `ID` not found``, ``run `ID` is not queued``, or
   ``run `ID` is steering the running run`` for a steer sent while a run is
@@ -1764,11 +1769,57 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::steer` (keeps its place)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
+**`run.fresh`** Start a new session that knows nothing of the earlier messages.
+
+Behaviour:
+
+- `send` with mode `fresh` queues the run with `fresh: true` on `run-queued`.
+  It waits its turn like any queued run and is never steered into the running
+  one.
+- When its turn comes, the thread's live session ends, with its background jobs
+  (`run.jobs`), and a new one starts that neither resumes the agent's previous
+  session nor gets a handoff: the first prompt the agent reads is this one. The
+  run's `session-started` records it as `since`.
+- A fresh run that has started, or failed to, is where the thread's context
+  begins (`State::since`). Sessions opened later resume only one with the same
+  `since`, and their handoff (`run.handoff`) starts at that run. A fork
+  inherits it with the conversation (`thread.fork`).
+- A fresh run cancelled while queued changes nothing: the next prompt goes on in
+  the session before it. Rewinding a fresh run (`thread.rewind`) brings back
+  the context before it, as a handoff; rewinding a later run does not.
+- The thread's context window (`run.quota`) ends with the conversation it
+  measured, so it is unknown from the fresh start until the new session reports
+  one.
+- At a usage limit (`run.limit`) a fresh message is a person's message like any
+  other: it calls a scheduled resume off and resumes the queue. `Continue where
+  you left off.` always goes to the session that hit the limit: ahead of a fresh
+  run that is still queued, and into a fresh run's own session when that run was
+  the limited one.
+- A fresh run still queued when the server restarts stays fresh.
+- Agents' tools cannot send one.
+
+Verify: complete a run, then `t send --fresh $THREAD echo`: the answer has none
+of the earlier messages.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::fresh` (the exact prompt
+  after a fresh start, a handoff, a rewind before and after it, and a fork;
+  background jobs end)
+- `crates/mikage-orchestration/src/orchestrator.rs::fresh_failed`
+- `crates/mikage-orchestration/src/orchestrator.rs::fresh_limited` (which
+  session `Continue` reaches; a scheduled resume called off)
+- `crates/mikage-orchestration/src/orchestrator.rs::fresh_queued` (queued behind
+  a run, cancelled, over a restart; which native session is resumed)
+- `crates/mikage-protocol/src/state/tests.rs::since`
+- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo)
+- `tests/restart.rs::restart`
+
 **`run.steer`** Steer the running run with a new prompt.
 
 Behaviour:
 
-- `send` with `interrupt` (and `message` with `interrupt`, `task.message`)
+- `send` with mode `steer` (and `message` with `interrupt`, `task.message`)
   queues the prompt as a steer (`steer: true` on `run-queued`). A steer runs
   next: ahead of every run queued without one, and after steers queued before
   it. A thread with no running run just queues it there.
@@ -1801,7 +1852,7 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (`session cannot
   steer`)
-- `crates/mikage-ui/src/state.rs::submit` (⌘Enter sends with `interrupt`)
+- `crates/mikage-ui/src/state.rs::submit` (⌘Enter steers)
 - `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo runs the steer
   next)
 
@@ -2056,7 +2107,8 @@ previous one, the first prompt that reaches the agent is prefixed with `This
 conversation continues from an earlier session that could not be resumed. The
 conversation so far:` followed by `User: PROMPT` and `Assistant: MESSAGES` for every completed, failed or limited run
 of the thread's conversation (a fork's inherited runs first, `thread.fork`)
-that is not rewound (`thread.rewind`), and `Continue from here.`. A thread with
+that is not rewound (`thread.rewind`), from the latest fresh start on
+(`run.fresh`), and `Continue from here.`. A thread with
 no finished runs gets no prefix.
 
 Verify: complete a run, restart `serve`, then `t send $THREAD echo`; the
@@ -2214,7 +2266,9 @@ Behaviour:
   dropped. `State::quotas` keeps the latest per harness; a report for an
   unknown session is rejected.
 - The last context window a run reports (`run.usage`) is the thread's, from
-  `State::context`, until the thread is deleted.
+  `State::context`, until the conversation it measured ends: with a rewind
+  (`thread.rewind`), when a fresh run starts or fails to (`run.fresh`), or with
+  the thread.
 - Pi reports no limits.
 
 Verify: `mikage run quota` records one snapshot per change.
@@ -4369,14 +4423,15 @@ Behaviour:
   and its tooltip reads `Steer ↩ · Queue ⌘↩` (`Steer ⌘↩ · Queue ⇧⌘↩` when the
   send shortcut is ⌘Enter; reversed when the setting is Queue). The send key,
   or `send`, does what the setting says; the alternate key in `composer` does
-  the opposite for that message. Steering sends with `interrupt`
-  (`run.steer`), queueing without (`run.queue`). Either clears the composer.
+  the opposite for that message. Steering sends with mode `steer`
+  (`run.steer`), queueing with `queue` (`run.queue`). Either clears the composer.
 - A steer goes into the transcript at once (`app.transcript`). While the queue
   is paused, one the agent has not read is listed with the queued runs.
 - The thread's queued runs are listed above the composer in the order they
-  will run (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
-  first line, or its attachments' names when it has no text.
-  `queued-RUN/remove` cancels that run (`run.cancel`).
+  will run (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued`
+  (`Queued · New session` for a fresh one) and the prompt's first line, or its
+  attachments' names when it has no text. `queued-RUN/remove` cancels that run
+  (`run.cancel`).
 - `queued-RUN/edit`, or ⌥↑ in `composer` for the last one listed, loads that
   run's prompt and attachments into the composer. The card starts with `editing`,
   `Editing in the composer` and `editing-cancel`, and `send` is a check labelled
@@ -4412,17 +4467,54 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::steer` (a steer is in the transcript, or in the
   list while paused)
 
+**`app.composer.fresh`** Start a fresh session with the next message.
+
+Behaviour:
+
+- Choosing `/clear` in the slash menu (`app.composer.slash`), or sending
+  exactly `/clear` in any case, sends nothing. It empties the text and shows
+  `fresh` above it: `Your next message starts a fresh session`, `The agent won't
+  see earlier messages in this thread.` and `fresh-keep` (`Keep the current
+  session`), which puts it back. Escape does the same when there is nothing to
+  send, before it stops a run (`app.stop`).
+- Attachments and review comments (`app.review-comment`) stay in the composer
+  and go with the fresh message, which needs no text when it has either. A fresh
+  start alone is nothing to send.
+- The next message is sent with mode `fresh` (`run.fresh`). While a run is
+  running it queues whatever `Follow-up behavior` says, and `send` offers only
+  `Queue`.
+- It is part of the draft, so it survives switching threads and quitting
+  (`app.composer.draft`), comes back when the server rejects the message, and
+  comes back with a fresh message that is edited from here (`app.rewind`).
+- In a thread with no messages, while a text question waits for an answer and
+  while a queued message is edited (`app.composer.queue`), there is no `/clear`
+  of ours, and typing it sends it as text.
+
+Verify: `--scene fresh`; or UI script: in a thread with a message, type
+`/clear`, Enter, `echo`, Enter; the transcript shows `New session` above
+`echo`.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::submit` (typed `/Clear`, which keeps an
+  attachment and a comment; queued, not steered)
+- `crates/mikage-ui/src/state.rs::completions` (chosen from the menu)
+- `crates/mikage-ui/src/state.rs::persist_drafts`
+- `crates/mikage-ui/src/state.rs::unsent`
+- `crates/mikage-ui/src/view.rs::escape`
+
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
 Behaviour: each thread, the hero, the `automations` page and each question
 answered in the Inbox keep their own text and attachments, and the composer
 shows the ones for what is selected. A draft of whitespace with no attachments,
-review comments or open comment box is dropped when the selection changes. When a question expires or is answered
+review comments, open comment box or fresh start is dropped when the selection
+changes. When a question expires or is answered
 elsewhere, an answer typed in the Inbox moves to its thread's draft.
 
 Drafts survive quitting: the app writes every thread's draft and the hero's,
-text, attachment paths and review comments (`app.review-comment`), to
-`drafts.json` in the data directory
+text, attachment paths, review comments (`app.review-comment`) and a fresh
+start (`app.composer.fresh`), to `drafts.json` in the data directory
 (`MIKAGE_DATA`), 300 ms after the last change, on every selection change and
 on quit, and restores them at launch (the caret goes to the end). Once the app
 has caught up with the server, drafts of threads that no longer exist are
@@ -4635,22 +4727,26 @@ Behaviour:
 
 - Typing `/` at the start of the composer lists the session's slash commands
   matching the text up to the first space (`slash-menu`, rows `slash-N`); with
-  none, `No matching command.`
+  none, `No matching command.` In a thread with messages `/clear` (`Start a
+  fresh session; earlier messages stay visible`) comes first, for every harness
+  and before a session exists, in place of the harness's own
+  (`app.composer.fresh`).
 - Typing `@` starts a file mention: the app fetches `project.files` for the
   thread (or project) once per mention, so files added since the last one
   are listed, and lists up to 50 matches, showing `Searching
   workspace files...` until they arrive and `No matching files.` when none
   match. A failed fetch, such as in a settled thread whose worktree is gone,
   reads `Could not list files.` and shows its error in the banner.
-- Up and Down move, Enter or Tab insert `/NAME` or `@PATH` followed by a space,
-  Escape dismisses the menu for the current text. Clicking a row inserts it.
+- Up and Down move, Enter or Tab insert `/NAME` or `@PATH` followed by a space
+  (or act on `/clear`), Escape dismisses the menu for the current text. Clicking a row inserts it.
   Either way the composer keeps focus, so typing goes on after the insert.
 
 Verify: `--scene slash`; or UI script: type `@`, wait, Tab; read `composer`.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again)
+- `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again; one
+  `/clear`)
 - `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
 - `crates/mikage-ui/src/view.rs::slash_files_refused`
 
@@ -4674,6 +4770,7 @@ Behaviour:
   (`app.settings.providers`); a signed-out harness with an `agent` method also
   gets `notice-sign-in` (`harness.sign-in`). `worktree-notice` shows
   `Creating worktree`, `Setting up` or `Worktree setup failed`.
+- `fresh` shows below either (`app.composer.fresh`).
 
 Verify: `--scene signed-out`; UI script against a
 fake harness that is not signed in.
@@ -4686,8 +4783,9 @@ Coverage:
 
 Behaviour:
 
-- Escape (when the picker is closed, the composer has nothing to send and
-  neither `path` nor a review comment is focused), `stop` and the stop state of `send` send `stop` for the
+- Escape (when the picker is closed, the composer has nothing to send and is
+  not set to start a fresh session, and neither `path` nor a review comment is
+  focused), `stop` and the stop state of `send` send `stop` for the
   thread's running run, which cancels it and pauses the runs queued behind it
   (`run.cancel`, `run.resume`). The button and the run's `run-ID/working`
   header show `Stopping…` for up to 10 seconds or until the run ends; a
@@ -5235,7 +5333,7 @@ Coverage:
 
 Behaviour: `run-ID/retry` on a failed run, or beside `Run interrupted` on a
 stopped run, sends the same prompt and attachments again to the thread as a new run,
-unless a run is already running. When the thread's last run failed, ⌘R and
+fresh if that run was (`run.fresh`), unless a run is already running. When the thread's last run failed, ⌘R and
 `Retry failed run` do the same. A run the agent started (`run.wake`) has no
 prompt to send again, so it offers none of these.
 
@@ -5287,6 +5385,9 @@ Behaviour:
   and the result; runs the agent started (`run.wake`) show `run-ID/woken`,
   a row that names what finished, and are exported without a `## You` section. A prompt of about 16 wrapped lines or more clips with a fade
   and `run-ID/more` toggles `Show full message` and `Show less`.
+- `run-ID/new-session` (`New session`), a quiet divider, stands above a run
+  that started a fresh session (`run.fresh`), unless it is the first. The runs
+  above it stay readable.
 - Clicking an image above the bubble (`run-ID/attachment-N`) opens it in a
   viewer (`viewer-dialog`) under its name, at its own size or as large as the
   window allows. When the message has several, the name is followed by

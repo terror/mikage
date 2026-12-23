@@ -108,17 +108,29 @@ impl History {
   }
 
   #[track_caller]
-  pub fn enqueues(self, origin: Origin, prompt: &str, steer: bool) -> Self {
+  fn enqueue(
+    self,
+    fresh: bool,
+    origin: Origin,
+    prompt: &str,
+    steer: bool,
+  ) -> Self {
     let run = RunId::generate();
 
     Self { run, ..self }.event(|history| Event::RunQueued {
       attachments: vec!["/foo".parse().unwrap()],
+      fresh,
       id: run,
       origin,
       prompt: prompt.into(),
       steer,
       thread: history.thread,
     })
+  }
+
+  #[track_caller]
+  pub fn enqueues(self, origin: Origin, prompt: &str, steer: bool) -> Self {
+    self.enqueue(false, origin, prompt, steer)
   }
 
   #[track_caller]
@@ -152,6 +164,11 @@ impl History {
       message: message.into(),
       transcript: vec![Item::Message { text: text.into() }].into(),
     })
+  }
+
+  #[track_caller]
+  pub fn freshens(self, prompt: &str) -> Self {
+    self.enqueue(true, Origin::User, prompt, false)
   }
 
   #[track_caller]
@@ -222,6 +239,7 @@ impl History {
       harness: "foo".parse().unwrap(),
       id: session,
       native: Some("bar".into()),
+      since: history.state.since(history.thread),
       thread: history.thread,
     })
   }

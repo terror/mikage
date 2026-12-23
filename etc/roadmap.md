@@ -381,10 +381,11 @@ Features:
 - [Fork titles](parity.md#thread-titles) and the lineage rows in
   [Lifecycle rows](parity.md#layout-and-timeline-structure). Done.
 - [Fresh session (/clear)](parity.md#session-lifecycle) and [/clear (fresh session)](parity.md#trigger-menus-mentions-pull-requests-commands-skills).
+  Done (`run.fresh`, `app.composer.fresh`).
 - Optional: thread option choices become thread-scope setting keys
   ([configuration](configuration.md#milestones) C9).
 
-Flows: add `thread.title`, `thread.fork` and `run.clear`; change
+Flows: add `thread.title`, `thread.fork` and `run.fresh`; change
 `thread.rename` and `app.transcript`.
 
 Stored: a title `Effect` variant; `ForkThread` and a thread created with

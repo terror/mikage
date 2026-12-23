@@ -22,9 +22,9 @@ use {
     CommitState, Cron, Definition, Event, Exposure, HEARTBEAT, HarnessName,
     Item, Job, Notification, Origin, Probe, Progress, Project, ProjectId,
     PromptText, Publish, Record, Resolved, ResumeWhen, Run, RunId, RunState,
-    Schedule, Scope, ServerMessage, SessionId, SettingKey, SettingValue, State,
-    StateError, Tail, Thread, ThreadId, ThreadState, Timestamp, Update,
-    UsageLimit, UsageTotal, WorktreeState,
+    Schedule, Scope, SendMode, ServerMessage, SessionId, SettingKey,
+    SettingValue, State, StateError, Tail, Thread, ThreadId, ThreadState,
+    Timestamp, Update, UsageLimit, UsageTotal, WorktreeState,
   },
   mikage_provider::{
     BoxError, BoxFuture, Driver, DriverKind, Generation, Harness, Instructions,

@@ -417,7 +417,11 @@ impl Round {
           "foo".parse().unwrap(),
           "foo".into(),
           Vec::new(),
-          matches!(step, Step::Steer),
+          if matches!(step, Step::Steer) {
+            SendMode::Steer
+          } else {
+            SendMode::Queue
+          },
         )
         .await
         .map(|_| ()),

@@ -511,13 +511,21 @@ impl Stage {
       return None;
     }
 
-    let (run, prompt) = self
+    let (run, fresh, prompt) = self
       .model
       .queue(thread)
       .first()
-      .map(|(id, run)| (*id, run.prompt.clone()))?;
+      .map(|(id, run)| (*id, run.fresh, run.prompt.clone()))?;
 
-    let session = self.model.live_sessions(thread).map(|(id, _)| id).next()?;
+    let since = if fresh {
+      Some(run)
+    } else {
+      self.model.since(thread)
+    };
+
+    let harness = self.model.threads().get(&thread)?.harness.clone()?;
+
+    let session = self.session(thread, harness, since, now)?;
 
     if !self.emit(
       Event::RunCheckpointed {
@@ -668,8 +676,8 @@ impl Stage {
         let harness = self.model.threads().get(&thread)?.harness.clone()?;
 
         let prompt = Prompt {
-          attachments: Vec::new(),
           text: Continuation.render(),
+          ..Prompt::default()
         };
 
         self.send(harness, true, prompt, thread, now)
@@ -808,18 +816,19 @@ impl Stage {
       Command::Send {
         attachments,
         harness,
-        interrupt,
+        mode,
         text,
         thread,
       } => {
         let prompt = Prompt {
           attachments,
+          fresh: mode == SendMode::Fresh,
           text: text.to_string(),
         };
 
         return self.send(
           harness.unwrap_or_else(HarnessName::default_harness),
-          interrupt,
+          mode == SendMode::Steer,
           prompt,
           thread,
           now,
@@ -910,24 +919,23 @@ impl Stage {
   fn send(
     &mut self,
     harness: HarnessName,
-    interrupt: bool,
+    steer: bool,
     prompt: Prompt,
     thread: ThreadId,
     now: i64,
   ) -> Option<Wake> {
-    let active = interrupt.then(|| self.active(thread)).flatten();
+    let active = steer.then(|| self.active(thread)).flatten();
 
     self.reopen(thread, now);
 
-    let started =
-      self.start(thread, harness, prompt, Origin::User, interrupt, now);
+    let started = self.start(thread, harness, prompt, Origin::User, steer, now);
 
     let promoted = active.and_then(|run| self.cancel(run, now));
 
     let pending = self
       .model
       .pending(thread)
-      .filter(|_| !interrupt)
+      .filter(|_| !steer)
       .map(|(approval, _)| approval)
       .collect::<Vec<ApprovalId>>();
 
@@ -945,12 +953,21 @@ impl Stage {
     &mut self,
     thread: ThreadId,
     harness: HarnessName,
+    since: Option<RunId>,
     now: i64,
   ) -> Option<SessionId> {
-    let running = self.model.live_sessions(thread).map(|(id, _)| id).next();
+    let live = self
+      .model
+      .live_sessions(thread)
+      .map(|(id, session)| (id, session.since))
+      .next();
 
-    if running.is_some() {
-      return running;
+    if let Some((id, current)) = live {
+      if current == since {
+        return Some(id);
+      }
+
+      self.emit(Event::SessionEnded { id }, now);
     }
 
     let id = SessionId::generate();
@@ -963,6 +980,7 @@ impl Stage {
         harness,
         id,
         native: None,
+        since,
         thread,
       },
       now,
@@ -1076,7 +1094,11 @@ impl Stage {
     steer: bool,
     now: i64,
   ) -> Option<Wake> {
-    let Prompt { attachments, text } = prompt;
+    let Prompt {
+      attachments,
+      fresh,
+      text,
+    } = prompt;
 
     let project = self.model.threads().get(&thread)?.project;
 
@@ -1096,7 +1118,7 @@ impl Stage {
         .collect()
     };
 
-    self.session(thread, harness, now)?;
+    self.session(thread, harness, self.model.since(thread), now)?;
 
     if self.paused(thread) {
       self.emit(Event::QueueResumed { thread }, now);
@@ -1107,6 +1129,7 @@ impl Stage {
     let queued = self.emit(
       Event::RunQueued {
         attachments,
+        fresh,
         id: run,
         origin,
         prompt: text,
@@ -1316,8 +1339,8 @@ impl Stage {
       thread,
       automation.spec.harness,
       Prompt {
-        attachments: Vec::new(),
         text: automation.spec.prompt,
+        ..Prompt::default()
       },
       Origin::Automation { automation: id },
       false,
@@ -1361,7 +1384,7 @@ impl Stage {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, mikage_protocol::SessionState};
 
   fn seeded() -> (Stage, mpsc::Receiver<Message>, ThreadId) {
     let (sender, receiver) = mpsc::channel();
@@ -1384,7 +1407,7 @@ mod tests {
     stage.handle(Request::Command(Command::Send {
       attachments: Vec::new(),
       harness: Some(HarnessName::default_harness()),
-      interrupt: false,
+      mode: SendMode::Queue,
       text: "foo".parse().unwrap(),
       thread,
     }))
@@ -1477,7 +1500,7 @@ mod tests {
       .handle(Request::Command(Command::Send {
         attachments: Vec::new(),
         harness: Some(HarnessName::default_harness()),
-        interrupt: false,
+        mode: SendMode::Queue,
         text: "foo".parse().unwrap(),
         thread,
       }))
@@ -1532,21 +1555,21 @@ mod tests {
       }),
     );
 
-    let send = |stage: &mut Stage, interrupt: bool| {
+    let send = |stage: &mut Stage, mode: SendMode| {
       stage.handle(Request::Command(Command::Send {
         attachments: Vec::new(),
         harness: Some(HarnessName::default_harness()),
-        interrupt,
+        mode,
         text: "foo".parse().unwrap(),
         thread,
       }))
     };
 
-    let first = send(&mut stage, false).unwrap().run;
+    let first = send(&mut stage, SendMode::Queue).unwrap().run;
 
-    assert_eq!(send(&mut stage, false), None);
+    assert_eq!(send(&mut stage, SendMode::Queue), None);
 
-    assert_eq!(send(&mut stage, false), None);
+    assert_eq!(send(&mut stage, SendMode::Queue), None);
 
     let waiting = |stage: &Stage| {
       stage
@@ -1572,7 +1595,7 @@ mod tests {
       None
     );
 
-    let steered = send(&mut stage, true).unwrap().run;
+    let steered = send(&mut stage, SendMode::Steer).unwrap().run;
 
     assert_eq!(waiting(&stage).len(), 1);
 
@@ -1604,7 +1627,7 @@ mod tests {
 
     assert_eq!(stage.model.runs()[&queued[1]].state, RunState::Queued);
 
-    send(&mut stage, false);
+    send(&mut stage, SendMode::Queue);
 
     assert!(!stage.paused(thread));
 
@@ -1618,7 +1641,7 @@ mod tests {
 
     assert!(!stopped(&mut stage, last));
 
-    let ended = send(&mut stage, false).unwrap().run;
+    let ended = send(&mut stage, SendMode::Queue).unwrap().run;
 
     let session = stage.model.runs()[&ended].session.unwrap();
 
@@ -1639,6 +1662,22 @@ mod tests {
         },
       ],
     );
+
+    let old = send(&mut stage, SendMode::Queue).unwrap().run;
+
+    stopped(&mut stage, old);
+
+    let fresh = send(&mut stage, SendMode::Fresh).unwrap().run;
+
+    let [old, new] = [old, fresh].map(|run| {
+      let session = stage.model.runs()[&run].session.unwrap();
+      let session = &stage.model.sessions()[&session];
+      (session.since, session.state)
+    });
+
+    assert_eq!(old, (None, SessionState::Ended));
+
+    assert_eq!(new, (Some(fresh), SessionState::Running));
 
     let mut mirror = State::new();
 

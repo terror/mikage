@@ -6,6 +6,7 @@ pub struct Run {
   pub changes: Vec<FileChange>,
   pub checkpoint: Option<String>,
   pub end: Option<String>,
+  pub fresh: bool,
   pub origin: Origin,
   pub prompt: String,
   pub rewound: bool,
@@ -51,12 +52,18 @@ impl Run {
       .join(", ")
   }
 
+  #[must_use]
+  pub fn opens_session(&self) -> bool {
+    self.fresh && !matches!(self.state, RunState::Cancelled | RunState::Queued)
+  }
+
   pub fn queued(thread: ThreadId, prompt: String) -> Self {
     Self {
       attachments: Vec::new(),
       changes: Vec::new(),
       checkpoint: None,
       end: None,
+      fresh: false,
       origin: Origin::User,
       prompt,
       rewound: false,

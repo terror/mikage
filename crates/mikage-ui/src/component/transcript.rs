@@ -26,6 +26,27 @@ fn answered_at(s: &State, run: RunId) -> Option<i64> {
     .or_else(|| run.unix_ms())
 }
 
+fn boundary(theme: &Theme, run: RunId) -> El {
+  let p = theme.palette;
+
+  let line = || el().grow(1.0).h(1.0).fill(p.line);
+
+  row()
+    .key(format!("run-{run}/new-session"))
+    .w_full()
+    .h(work::ROW)
+    .gap(space::SPACE_2)
+    .center_y()
+    .child(line())
+    .child(icon(&glyph::ERASER, 12.0).color(p.ink_tertiary))
+    .child(
+      text("New session")
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary),
+    )
+    .child(line())
+}
+
 fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   let p = theme.palette;
 
@@ -1251,7 +1272,11 @@ fn turns(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> Vec<El> {
 
   let mut turns = Vec::new();
 
-  for (id, data) in runs(s, thread) {
+  for (index, (id, data)) in runs(s, thread).into_iter().enumerate() {
+    if index > 0 && data.opens_session() {
+      turns.push(boundary(theme, id));
+    }
+
     turns.push(run(s, theme, id, data, now));
 
     if let Some(fork) = origin.filter(|fork| fork.runs.last() == Some(&id)) {

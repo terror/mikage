@@ -142,6 +142,8 @@ pub enum Event {
   RunQueued {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fresh: bool,
     id: RunId,
     #[serde(default, skip_serializing_if = "Origin::is_user")]
     origin: Origin,
@@ -178,6 +180,7 @@ pub enum Event {
     harness: HarnessName,
     id: SessionId,
     native: Option<String>,
+    since: Option<RunId>,
     thread: ThreadId,
   },
   SettingChanged {

@@ -333,6 +333,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       harness: "foo".parse().unwrap(),
       id: session,
       native: Some("bar".into()),
+      since: Some(id(1)),
       thread,
     },
     Event::SessionCommands {
@@ -359,6 +360,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     .zip(1..)
     .map(|(origin, n)| Event::RunQueued {
       attachments: vec!["/foo".parse::<Attachment>().unwrap()],
+      fresh: false,
       id: id(n),
       origin,
       prompt: "bar".into(),
@@ -575,10 +577,20 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
     Event::RunQueued {
       attachments: Vec::new(),
+      fresh: false,
       id: id(10),
       origin: Origin::User,
       prompt: "foo".into(),
       steer: true,
+      thread: child,
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      fresh: true,
+      id: id(13),
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: false,
       thread: child,
     },
   ]);
@@ -657,6 +669,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::AutomationThreaded { id: id(1), thread },
     Event::RunQueued {
       attachments: Vec::new(),
+      fresh: false,
       id: id(11),
       origin: Origin::Automation { automation: id(1) },
       prompt: "bar".into(),
@@ -683,6 +696,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::RunCancelled { id: id(11) },
     Event::RunQueued {
       attachments: Vec::new(),
+      fresh: false,
       id: id(12),
       origin: Origin::Harness,
       prompt: String::new(),
@@ -698,6 +712,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::QueueResumed { thread },
     Event::RunQueued {
       attachments: Vec::new(),
+      fresh: false,
       id: id(13),
       origin: Origin::User,
       prompt: "foo".into(),

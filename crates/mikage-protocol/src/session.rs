@@ -8,6 +8,7 @@ pub struct Session {
   pub jobs: Vec<Job>,
   pub native: Option<String>,
   pub options: Vec<ConfigOption>,
+  pub since: Option<RunId>,
   pub state: SessionState,
   pub thread: ThreadId,
 }

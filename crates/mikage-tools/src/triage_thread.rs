@@ -115,7 +115,11 @@ impl TypedTool for TriageThread {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_orchestration::Fixture, mikage_protocol::ProjectId};
+  use {
+    super::*,
+    mikage_orchestration::Fixture,
+    mikage_protocol::{ProjectId, SendMode},
+  };
 
   #[tokio::test]
   async fn triage() {
@@ -213,7 +217,7 @@ mod tests {
         "foo".parse().unwrap(),
         "wait".into(),
         Vec::new(),
-        false,
+        SendMode::Queue,
       )
       .await
       .unwrap();

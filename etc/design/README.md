@@ -438,7 +438,7 @@ column on each side so the editor's text lines up with the prose. Bottom to top:
 1. **Composer** (always). Its one surface shows the editor; a pending approval is a card in
    the transcript and a question docks its panel above the composer (9.11).
 2. **Status strip**, attached to the composer's top edge as one surface while there is a
-   harness notice or worktree progress (9.9). A working run never shows here: its status is
+   harness notice, worktree progress or a fresh start (9.9). A working run never shows here: its status is
    the run's header in the transcript (10.4), and a waiting approval is its card (9.11).
 3. **Queued list**, the thread's queued prompts oldest first (a steer goes into the
    transcript instead), 8 above the composer and inset
@@ -833,6 +833,9 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
   Refresh, Open provider setup.
 - Worktree: arc glyph · "Creating worktree" or "Setting up" (command in `mono-sm`), or
   "Worktree setup failed".
+- Fresh session: eraser glyph · "Your next message starts a fresh session" over "The agent won't
+  see earlier messages in this thread." · Keep the current session. Two lines, so it grows past
+  32, and it stacks under either of the others.
 - A working run is not shown here: the run's header in the transcript reads "Working for 12s"
   (10.4), and Escape and the Stop button stop it. Enter and exit with `motion.settle` (height
   and fade). Hidden otherwise.

@@ -197,6 +197,7 @@ mod tests {
             harness: harness.parse().unwrap(),
             id: session,
             native: None,
+            since: None,
             thread,
           })
           .unwrap();

@@ -216,6 +216,7 @@ fn apply() {
           changes: Vec::new(),
           checkpoint: None,
           end: None,
+          fresh: false,
           origin: Origin::User,
           prompt: "foo".into(),
           rewound: false,
@@ -250,6 +251,7 @@ fn apply() {
             name: "baz".into(),
             values: Vec::new(),
           }],
+          since: None,
           state: SessionState::Ended,
           thread: history.thread,
         },
@@ -697,6 +699,7 @@ fn queue() {
         changes: Vec::new(),
         checkpoint: None,
         end: None,
+        fresh: false,
         origin,
         prompt: "foo".into(),
         rewound: false,
@@ -931,6 +934,7 @@ fn rewind() {
       changes: files,
       checkpoint: Some("baz".into()),
       end: Some("qux".into()),
+      fresh: false,
       origin: Origin::Agent { thread },
       prompt: "foo".into(),
       rewound: true,
@@ -1107,6 +1111,112 @@ fn spent() {
       currency: "foo".into(),
     }),
   );
+}
+
+#[test]
+fn since() {
+  let context = ContextWindow { size: 4, used: 2 };
+
+  let history = History::default()
+    .thread("foo")
+    .session()
+    .runs("foo")
+    .event(|history| Event::UsageRecorded {
+      at: Timestamp::from(0),
+      run: history.run,
+      usage: Usage {
+        context: Some(context),
+        ..Usage::default()
+      },
+    })
+    .completes("bar");
+
+  let thread = history.thread;
+
+  let known = |history: &History| {
+    let state = history.state();
+
+    (state.since(thread), state.context(thread))
+  };
+
+  let history = history.freshens("foo");
+
+  assert_eq!(known(&history), (None, Some(context)));
+
+  let history = history.event(cancelled);
+
+  assert_eq!(known(&history), (None, Some(context)));
+
+  let history = history.freshens("foo").fails("bar", "");
+
+  let failed = history.run;
+
+  assert_eq!(known(&history), (Some(failed), None));
+
+  let history = history
+    .runs("foo")
+    .event(|history| Event::UsageRecorded {
+      at: Timestamp::from(0),
+      run: history.run,
+      usage: Usage {
+        context: Some(context),
+        ..Usage::default()
+      },
+    })
+    .completes("bar")
+    .freshens("foo")
+    .starts();
+
+  let fresh = history.run;
+
+  assert_eq!(known(&history), (Some(fresh), None));
+
+  let history = history.completes("bar").runs("foo").completes("bar");
+
+  let rewound = history.run;
+
+  let history = history.event(|_| Event::ThreadRewound {
+    run: rewound,
+    thread,
+  });
+
+  assert_eq!(history.state().since(thread), Some(fresh));
+
+  let history = history
+    .thread("foo")
+    .event(|history| Event::ThreadForked {
+      id: history.thread,
+      run: fresh,
+    })
+    .session();
+
+  let (fork, session) = (history.thread, history.session);
+
+  let since = |history: &History| {
+    let state = history.state();
+
+    (state.since(fork), state.sessions()[&session].since)
+  };
+
+  assert_eq!(since(&history), (Some(fresh), Some(fresh)));
+
+  let history = history.event(|_| Event::ThreadRewound { run: fresh, thread });
+
+  assert_eq!(history.state().since(thread), Some(failed));
+
+  assert_eq!(since(&history), (Some(fresh), Some(fresh)));
+
+  let live = history
+    .state()
+    .live_sessions(thread)
+    .map(|(id, _)| Event::SessionEnded { id })
+    .collect::<Vec<Event>>();
+
+  let history = history
+    .events(live)
+    .event(|_| Event::ThreadDeleted { id: thread });
+
+  assert_eq!(since(&history), (None, None));
 }
 
 #[test]
@@ -1643,6 +1753,7 @@ fn check() {
     harness: "foo".parse().unwrap(),
     id: session,
     native: None,
+    since: None,
     thread: history.thread,
   };
 
@@ -1931,6 +2042,7 @@ fn errors() {
       harness: "foo".parse().unwrap(),
       id: history.session,
       native: None,
+      since: None,
       thread: history.thread,
     }
   }
@@ -1938,6 +2050,7 @@ fn errors() {
   fn queued(history: &History) -> Event {
     Event::RunQueued {
       attachments: Vec::new(),
+      fresh: false,
       id: history.run,
       origin: Origin::User,
       prompt: "foo".into(),
