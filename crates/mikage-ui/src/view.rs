@@ -489,7 +489,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
       if !typing
         && s.thread().is_some()
         && s.inspecting()
-        && s.diff.tab == Visibility::Hidden =>
+        && s.surface().is_none() =>
     {
       inspector::shortcut(s, text, tx) || typed(s, event, tx)
     }
@@ -1658,10 +1658,7 @@ mod tests {
 
   #[test]
   fn diff_tools() {
-    let mut app = TestApp::scene(|s| {
-      scene::file_tree(s);
-      s.editors = Vec::new();
-    });
+    let mut app = TestApp::scene(scene::file_tree);
 
     let paths = |app: &TestApp| {
       app
@@ -2603,13 +2600,13 @@ mod tests {
     app
       .update(|s, _| {
         s.modal = None;
-        s.bind(Action::OpenPalette, Binding::Key(Chord::command('p')));
+        s.bind(Action::OpenPalette, Binding::Key(Chord::command('y')));
       })
-      .command('p');
+      .command('y');
 
     assert!(app.state().palette.is_some());
 
-    app.command('p');
+    app.command('y');
 
     assert!(app.state().palette.is_none());
   }
@@ -3291,6 +3288,163 @@ mod tests {
     case(Key::Enter);
 
     case(Key::Tab);
+  }
+
+  #[test]
+  fn file() {
+    let mut app = TestApp::scene(scene::demo);
+
+    let (project, thread) = app.state().scope().unwrap();
+
+    let read = Command::ReadFile {
+      path: "baz/foo.md".into(),
+      thread: thread.unwrap(),
+    };
+
+    let types = |app: &mut TestApp, text: &str| {
+      app.types(Key::Text(text.into()), Mods::default());
+    };
+
+    app
+      .command('p')
+      .poll()
+      .requests([
+        Request::Command(Command::Files { project, thread }),
+        Request::Command(Command::Machine),
+      ])
+      .says("Searching workspace files...")
+      .reply(
+        Command::Files { project, thread },
+        Ok(Response::Files {
+          files: vec!["bar".into(), "baz/foo.md".into()],
+        }),
+      );
+
+    types(&mut app, "foo");
+
+    assert_eq!(app.texts("palette-0"), ["foo.md", "baz"]);
+
+    app
+      .types(Key::Enter, Mods::default())
+      .requests([Request::Command(read.clone())])
+      .shown("file-loading")
+      .reply(read.clone(), Err("bar".into()))
+      .says("bar")
+      .press("file-retry")
+      .requests([Request::Command(read.clone())])
+      .reply(
+        read.clone(),
+        Ok(Response::File {
+          contents: FileContents::Text {
+            text: "# bar\nbaz\n".into(),
+            truncated: true,
+          },
+          size: 2_000_000,
+        }),
+      )
+      .says("Showing the first 10 B of 2.0 MB.");
+
+    assert_eq!(app.texts("file-meta"), ["2 lines · 2.0 MB"]);
+
+    let [x, y, width, height] = app
+      .runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.path.ends_with("df0.n2/new/n"))
+      .unwrap()
+      .rect;
+
+    app.tap(x + width / 2.0, y + height / 2.0).frame();
+
+    types(&mut app, "qux");
+
+    app.types(
+      Key::Enter,
+      Mods {
+        cmd: true,
+        ..Mods::default()
+      },
+    );
+
+    let comment = app.state().review(thread.unwrap()).comments[0].clone();
+
+    assert_eq!(
+      app.texts(&format!("attachments/comment-{}", comment.id)),
+      ["foo.md", "L2"],
+    );
+
+    assert_eq!(
+      comment.to_string(),
+      indoc! {"
+        Review comment on `baz/foo.md`, L2:
+
+        ```md
+        baz
+        ```
+
+        qux"},
+    );
+
+    app
+      .press("file-render")
+      .shown("file-preview")
+      .press("inspector-tab")
+      .requests([
+        Request::Command(read),
+        Request::Command(Command::Diff {
+          options: DiffOptions {
+            base: None,
+            ignore_whitespace: true,
+            scope: DiffScope::Changes,
+          },
+          thread: thread.unwrap(),
+        }),
+      ])
+      .shown("inspector-toolbar")
+      .press("inspector-tab-file-close")
+      .absent("inspector-tab-file");
+  }
+
+  #[test]
+  fn file_link() {
+    let mut app = TestApp::sized((1100.0, 1400.0), |s| {
+      scene::readme(s);
+      s.editors = vec![Editor::Zed];
+      s.preferences.inspector = Visibility::Hidden;
+    });
+
+    let thread = app.state().thread().unwrap();
+
+    let [x, y, width, height] = app
+      .runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.path.ends_with("#link-0"))
+      .unwrap()
+      .rect;
+
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+
+    app.runtime.secondary_down(x, y);
+
+    app.runtime.secondary_up(x, y);
+
+    app
+      .frame()
+      .menu(&[
+        "Open in Zed",
+        "View in mikage",
+        "Reveal in Finder",
+        "-",
+        "Copy relative path",
+        "Copy full path",
+      ])
+      .pick("view")
+      .requests([Request::Command(Command::ReadFile {
+        path: "crates/mikage-ui/src/sidebar.rs".into(),
+        thread,
+      })])
+      .shown("file-loading");
   }
 
   #[test]

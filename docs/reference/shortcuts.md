@@ -10,6 +10,7 @@ else.
 | Search commands, projects, threads and messages | <kbd>⌘</kbd> <kbd>K</kbd> |
 | Go to what needs you | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> |
 | Open the inbox | <kbd>⌘</kbd> <kbd>0</kbd> |
+| Go to a file in the thread's worktree | <kbd>⌘</kbd> <kbd>P</kbd> |
 | Open one of the first nine threads | <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
 | Go back, go forward | <kbd>⌘</kbd> <kbd>[</kbd>, <kbd>⌘</kbd> <kbd>]</kbd> |
 | Previous thread, next thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>[</kbd>, <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>]</kbd> |

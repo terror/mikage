@@ -48,13 +48,14 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 41] = [
+  pub(crate) const ALL: [Self; 42] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
     Self::Review,
     Self::Retry,
     Self::FindInThread,
+    Self::Page(Page::Files),
     Self::PreviousTurn,
     Self::NextTurn,
     Self::ForkThread,
@@ -226,7 +227,7 @@ impl Action {
       | Self::CopyThread
       | Self::CopyThreadId
       | Self::FindInThread
-      | Self::Page(Page::CopyOther)
+      | Self::Page(Page::CopyOther | Page::Files)
       | Self::ToggleDetails
       | Self::ToggleInspector
       | Self::ToggleTerminal => thread.is_some(),
@@ -308,6 +309,7 @@ impl Action {
       Self::OpenUsage => "open-usage",
       Self::Page(Page::Appearance) => "change-appearance",
       Self::Page(Page::CopyOther) => "copy-other",
+      Self::Page(Page::Files) => "go-to-file",
       Self::Page(Page::Projects) => "new-thread-in",
       Self::Page(Page::Scope) => "scope-sidebar",
       Self::Page(Page::Snooze) => "snooze-thread",
@@ -338,9 +340,10 @@ impl Action {
       Self::CopyThread | Self::OpenEditor | Self::Page(Page::CopyOther) => {
         Some((Menu::Thread, 3))
       }
-      Self::FindInThread | Self::NextTurn | Self::PreviousTurn => {
-        Some((Menu::Thread, 1))
-      }
+      Self::FindInThread
+      | Self::NextTurn
+      | Self::Page(Page::Files)
+      | Self::PreviousTurn => Some((Menu::Thread, 1)),
       Self::ForkThread | Self::Retry => Some((Menu::Thread, 0)),
       Self::NewScratchThread | Self::NewThread | Self::Page(Page::Projects) => {
         Some((Menu::File, 0))
@@ -520,6 +523,10 @@ impl Action {
       }
       Self::Page(Page::CopyOther) => {
         ActionSpec::new(Area::Threads, &glyph::COPY, "Copy other")
+      }
+      Self::Page(Page::Files) => {
+        ActionSpec::new(Area::Navigation, &glyph::FILE, "Go to file")
+          .chords(const { &[Chord::command('p')] })
       }
       Self::Page(Page::Projects) => {
         ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread in...")

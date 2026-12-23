@@ -49,8 +49,8 @@ pub use self::{
   cron::Cron, cron_error::CronError, definition::Definition,
   delivery::Delivery, diff_options::DiffOptions, diff_scope::DiffScope,
   error_chain::ErrorChain, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, fork::Fork,
-  harness_info::HarnessInfo, harness_name::HarnessName,
+  file_change::FileChange, file_contents::FileContents, file_diff::FileDiff,
+  fork::Fork, harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
   notification::Notification, open::Open, origin::Origin, pane::Pane,
@@ -144,6 +144,7 @@ mod error_chain;
 mod event;
 mod exposure;
 mod file_change;
+mod file_contents;
 mod file_diff;
 mod fork;
 mod harness_info;

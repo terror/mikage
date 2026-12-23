@@ -122,6 +122,10 @@ pub enum Command {
     branch: Option<String>,
     thread: ThreadId,
   },
+  ReadFile {
+    path: String,
+    thread: ThreadId,
+  },
   Refresh {
     thread: ThreadId,
   },

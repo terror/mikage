@@ -188,7 +188,7 @@ impl DiffPanel {
   pub(crate) fn place(&mut self, thread: ThreadId, review: &mut Review) {
     let (annotations, selection) = match self.shown {
       Some((shown, scope)) if shown == thread => {
-        review.place(self.state.files(), scope)
+        review.place(self.state.files(), Some(scope))
       }
       _ => (Vec::new(), None),
     };

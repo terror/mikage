@@ -1,6 +1,6 @@
 use super::*;
 
-const BAR: f32 = 28.0;
+pub(crate) const BAR: f32 = 28.0;
 
 const COUNT: TextStyle = TextStyle::new(12.0, 400.0)
   .lh(16.0)
@@ -11,7 +11,7 @@ const FILE: f32 = 32.0;
 
 pub(crate) const KEY: &str = "inspector";
 
-const STAT: TextStyle = TextStyle::new(11.0, 400.0)
+pub(crate) const STAT: TextStyle = TextStyle::new(11.0, 400.0)
   .lh(16.0)
   .family(Family::SystemMono)
   .features("'tnum' 1");
@@ -30,8 +30,9 @@ const TREE_MIN: f32 = 160.0;
 
 const TREE_SHARE: f32 = 0.4;
 
-const SURFACES: [(&str, &str, &str, &Icon); 2] = [
+const SURFACES: [(&str, &str, &str, &Icon); 3] = [
   ("terminal", "Terminal", "T", &glyph::TERMINAL),
+  ("files", "Files", "F", &glyph::FILE),
   ("diff", "Diff", "D", &glyph::FILE_DIFF),
 ];
 
@@ -334,10 +335,14 @@ pub(crate) fn inspector(
       )
   });
 
-  let shown = s.diff.tab == Visibility::Shown;
+  let surface = s.surface();
 
-  let body = if !shown {
+  let shown = surface == Some(Surface::Diff);
+
+  let body = if surface.is_none() {
     launcher(theme)
+  } else if surface == Some(Surface::File) {
+    file_view::file_view(s, theme, thread, now)
   } else if scope == Scope::Latest && s.turns(thread).is_empty() {
     note("inspector-empty", "No completed turns yet.")
   } else if s.diff.loading(thread) {
@@ -443,7 +448,14 @@ pub(crate) fn inspector(
         .gap(space::SPACE_1)
         .center_y()
         .window_drag()
-        .children(shown.then(|| tab(theme)))
+        .children(
+          (s.diff.tab == Visibility::Shown)
+            .then(|| tab(theme, Surface::Diff, "Diff", shown)),
+        )
+        .children(
+          s.viewed()
+            .map(|file| tab(theme, Surface::File, file.name(), !shown)),
+        )
         .child(add(theme))
         .child(el().grow(1.0))
         .child(
@@ -474,13 +486,14 @@ pub(crate) fn inspector(
     .children(shown.then(|| toolbar(s, theme, thread, loaded, now)))
     .children(owner.filter(|_| shown))
     .children(error.filter(|_| shown))
-    .children(shown.then(|| comment::docked(s, theme, thread)).flatten())
+    .children(comment::docked(s, theme, thread))
     .child(body)
 }
 
 pub(crate) fn launch(s: &mut State, surface: &str, tx: &mut Tx) -> bool {
   match surface {
     "diff" => s.show_diff(),
+    "files" => s.open_palette(Some(Page::Files), tx),
     "terminal" => {
       if let Some(id) = s.show_terminal() {
         tx.focus_when_shown(format!("terminal-{id}"), false);
@@ -536,7 +549,7 @@ fn launcher(theme: &Theme) -> El {
     )
 }
 
-fn look(theme: &Theme) -> DiffLook {
+pub(crate) fn look(theme: &Theme) -> DiffLook {
   let p = theme.palette;
 
   let word = |color: Color| color.alpha(0.1);
@@ -613,7 +626,12 @@ pub(crate) fn menu_button(
     .child(icon(&glyph::CHEVRON_DOWN, 14.0).color(color))
 }
 
-fn options(s: &mut State, path: &str, at: PointerPress, tx: &mut Tx) {
+pub(crate) fn options(
+  s: &mut State,
+  path: &str,
+  at: PointerPress,
+  tx: &mut Tx,
+) {
   let Some(target) = s.changed(path) else {
     return;
   };
@@ -732,7 +750,7 @@ fn scope(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
     })
 }
 
-fn tool(
+pub(crate) fn tool(
   theme: &Theme,
   key: &str,
   glyph: &'static Icon,
@@ -870,10 +888,7 @@ fn toolbar(
         },
         wrap,
       )
-      .on_press(|s: &mut State| {
-        s.preferences.wrap = !s.preferences.wrap;
-        s.diff.configure(&s.preferences);
-      }),
+      .on_press(|s: &mut State| s.toggle_wrap()),
     )
     .child(
       tool(
@@ -972,38 +987,60 @@ fn status(
   }
 }
 
-fn tab(theme: &Theme) -> El {
+fn tab(theme: &Theme, surface: Surface, name: &str, front: bool) -> El {
   let p = theme.palette;
 
+  let (key, glyph) = match surface {
+    Surface::Diff => ("inspector-tab", &glyph::FILE_DIFF),
+    Surface::File => ("inspector-tab-file", &glyph::FILE),
+  };
+
+  let (fill, ink) = if front {
+    (p.fill_hover, p.ink)
+  } else {
+    (Color::TRANSPARENT, p.ink_secondary)
+  };
+
+  let close = format!("Close {name}");
+
   row()
-    .key("inspector-tab")
+    .key(key)
     .h(24.0)
     .px(space::SPACE_2)
     .gap(space::SPACE_1)
     .center_y()
+    .min_w(0.0)
+    .shrink()
     .radius(radius::SM)
-    .fill(p.fill_hover)
+    .fill(fill)
+    .hover_fill(p.fill_hover)
     .hover_group()
+    .label(name.to_owned())
+    .on_press(move |s: &mut State| s.show_surface(surface))
     .child(
       el()
-        .key("inspector-tab-close")
+        .key(format!("{key}-close"))
         .size(12.0, 12.0)
-        .label("Close Diff")
-        .help("Close Diff")
-        .child(
-          icon(&glyph::FILE_DIFF, 12.0)
-            .color(p.ink)
-            .group_opacity(1.0, 0.0),
-        )
+        .label(close.clone())
+        .help(close)
+        .child(icon(glyph, 12.0).color(ink).group_opacity(1.0, 0.0))
         .child(
           icon(&glyph::CROSS, 12.0)
-            .color(p.ink)
+            .color(ink)
             .group_opacity(0.0, 1.0)
             .pin(Some(0.0), Some(0.0), None, None),
         )
-        .on_press(|s: &mut State| s.diff.tab = Visibility::Hidden),
+        .on_press(move |s: &mut State| s.close_surface(surface)),
     )
-    .child(text("Diff").font(typography::CAPTION).color(p.ink))
+    .child(
+      text(name.to_owned())
+        .font(typography::CAPTION)
+        .color(ink)
+        .truncate_fade()
+        .shrink()
+        .min_w(0.0)
+        .max_w(160.0),
+    )
 }
 
 fn tree(s: &State, theme: &Theme, width: f32) -> El {

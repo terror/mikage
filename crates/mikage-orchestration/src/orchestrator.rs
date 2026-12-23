@@ -1178,6 +1178,14 @@ impl Orchestrator {
         self.sync_changes(command, thread, branch, SyncKind::Push)?;
         Ok(Response::Done)
       }
+      Command::ReadFile { path, thread } => {
+        let worktree = self.log().thread(thread)?.worktree;
+
+        let (contents, size) =
+          path.parse::<WorktreePath>()?.read(worktree).await?;
+
+        Ok(Response::File { contents, size })
+      }
       Command::Refresh { thread } => {
         self.0.worktrees.refresh(thread).await?;
         self.sync_pull_request(thread).await;

@@ -1133,6 +1133,12 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
         .item(PopupItem::new("open", format!("Open in {}", editor.name())))
     })
     .items(
+      target
+        .root
+        .is_some()
+        .then(|| PopupItem::new("view", "View in mikage")),
+    )
+    .items(
       turn
         .is_some()
         .then(|| PopupItem::new("open-diff", "Open diff")),
@@ -1158,6 +1164,10 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
     Some("reveal") => {
       tx.reveal_path(&target.path).ok();
     }
+    Some("view") => s.open_file(
+      relative.to_string(),
+      target.position.map(|position| position.line.get()),
+    ),
     _ => {}
   });
 }

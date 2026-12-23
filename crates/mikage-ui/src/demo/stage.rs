@@ -882,6 +882,20 @@ impl Stage {
       Command::MarkUnread { thread } => {
         self.emit(Event::ThreadUnread { id: thread }, now);
       }
+      Command::ReadFile { ref path, .. } => {
+        let text = script::file(path);
+
+        self.reply(
+          command,
+          Response::File {
+            contents: FileContents::Text {
+              text: text.into(),
+              truncated: false,
+            },
+            size: u64::try_from(text.len()).unwrap_or_default(),
+          },
+        );
+      }
       Command::OpenAutomation { automation } => {
         if let Some(thread) = self.home(automation, now) {
           self.reply(command, Response::AutomationOpened { thread });

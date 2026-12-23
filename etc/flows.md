@@ -1366,6 +1366,25 @@ Coverage:
 
 - `crates/mikage-orchestration/src/repository.rs::files`
 
+**`project.file`** Read a file of a thread's worktree.
+
+Behaviour: `read-file {path, thread}` answers `file {contents, size}`: the
+file's size in bytes and its `text`, or `binary` when the bytes are not UTF-8
+or hold a NUL. At most the first 1 MiB is read; a longer file is cut there, at
+the end of a character, and marked `truncated`. PATH is relative to the
+thread's worktree: an empty or absolute path, or one with a `..`
+component, fails with `` `PATH` is outside the worktree ``, and so does one
+that a symbolic link leads out of the worktree. A directory or special file
+fails with `` `PATH` is a directory or special file, not a regular file ``,
+and a missing or unreadable one with `` failed to read `PATH` ``. Only a
+person can ask for it; the gate refuses the command to tools.
+
+Verify: unit; in the app, ⌘P and choose a file (`app.file`).
+
+Coverage:
+
+- `crates/mikage-orchestration/src/worktree_path.rs::load`
+
 **`project.remove`** Remove a project.
 
 Behaviour:
@@ -5400,7 +5419,7 @@ the composer takes focus, so the rest of the word follows it. A paste does the
 same with the clipboard's text, or attaches what it holds
 (`app.composer.attach`). Shift is allowed; keys with ⌘, ⌥ or Control are not
 redirected, and neither is a space or other blank text. Keys that already mean
-something keep their meaning: j, k and o in the Inbox, T and D while the
+something keep their meaning: j, k and o in the Inbox, T, D and F while the
 inspector shows `Open a surface`, the approval keys, and everything typed or
 pasted into a focused terminal.
 
@@ -5807,7 +5826,7 @@ Behaviour:
   that do not fit scroll with the choice.
 - Actions are listed only when available: `New thread in PROJECT` (⌘N, also
   ⇧⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
-  thread` (⌘F, `app.find`), `Previous turn` and `Next turn` (`app.minimap`),
+  thread` (⌘F, `app.find`), `Go to file` (⌘P, `app.file`), `Previous turn` and `Next turn` (`app.minimap`),
   `Fork from last response` (`app.fork`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Mark unread` (`app.unread`), `Archive thread`
@@ -5819,8 +5838,8 @@ Behaviour:
   sidebar threads` or `Group sidebar threads by project`.
 - The keycaps beside an action are its shortcut in the keymap
   (`app.keybindings`); the ones above are the defaults.
-- `New thread in...`, `Copy other`, `Add project`, `Change appearance` and `Change theme` end in a chevron and
-  open a page in the palette: the placeholder becomes `Search...`,
+- `New thread in...`, `Go to file`, `Copy other`, `Add project`, `Change appearance` and `Change theme` end in a chevron and
+  open a page in the palette: the placeholder becomes `Search...` (`Search files...` for `Go to file`),
   `palette-back` replaces the search icon and the footer reads `Backspace Back`
   and `Esc Back`. `New thread in...` lists `Projects`: the current project
   (`Current · ROOT`), `No project` (⌥⌘N, `project.scratch`), then the other
@@ -6543,7 +6562,9 @@ Behaviour:
 - Links to local files (absolute, `file://`, or relative to the worktree, with
   an optional `:LINE`, `:LINE:COLUMN`, `:LINE-LINE` or `#L12C3`) are teal and
   open in the chosen editor at that line and column, or in Finder when there
-  is none (`app.editor`); right-click offers `Open in EDITOR`, `Open diff`
+  is none (`app.editor`); right-click offers `Open in EDITOR`, `View in mikage` (for a file in
+  the thread's worktree; it opens the file in the right panel at the link's
+  line, `app.file`), `Open diff`
   (`open-diff`), `Reveal in Finder`, `Copy relative path` and `Copy full
   path`. `Open diff` shows when the newest of the thread's turns that changed
   a file matching the link (its path relative to the worktree, or a bare name
@@ -6895,6 +6916,8 @@ Cursor, Trae, Kiro, VS Code, VS Code Insiders, VSCodium, Zed, Antigravity,
 Devin, IntelliJ IDEA, Aqua, CLion, DataGrip, DataSpell, GoLand, PhpStorm,
 PyCharm, Rider, RubyMine, RustRover, WebStorm, Xcode and Finder. The first one
 installed is used until another is chosen (`app.settings`, `app.details`).
+The app looks for them when it starts; a scene offers Zed and Finder whatever
+the machine has, and a test only the editors it names.
 
 A file link with a position (`src/main.rs:120:7` in a reply,
 `app.transcript`; a path in the terminal, `app.terminal`) opens the file at
@@ -6918,9 +6941,9 @@ tool, and for the `--goto` editors when the path contains a colon, the editor
 opens the file or folder with `open -a BUNDLE PATH`.
 
 Verify: with `HOME` set to a directory whose
-`Applications/Cursor.app/Contents/Resources/app/bin/cursor` is a script that
+`Applications/Zed.app/Contents/MacOS/cli` is a script that
 writes its arguments to a file, `--scene reading` and a tap on the `store.rs`
-link write `--classic --goto WORKTREE/crates/mikage-storage/src/store.rs:42`.
+link write `WORKTREE/crates/mikage-storage/src/store.rs:42`.
 
 Coverage:
 
@@ -6934,14 +6957,14 @@ Coverage:
 
 Behaviour: ⌘D, `toggle-panel` (shown while the panel is hidden) and
 `details-changes` toggle `inspector` for the selected thread, showing it
-reopens the Diff tab; its `close-inspector` hides it. Its bar holds the
+reopens the Diff tab unless a file is in front (`app.file`); its `close-inspector` hides it. Its bar holds the
 `inspector-tab` tab (`Diff`), whose glyph turns into `inspector-tab-close`
-(`Close Diff`) on hover, and `inspector-add` (`Add panel surface`), a menu of
-`Terminal` (T) and `Diff` (D). With the tab closed the panel shows
-`inspector-launcher`, `Open a surface` over `inspector-launch-terminal` and
-`inspector-launch-diff` with their keys; T and D work while nothing editable
+(`Close Diff`) on hover, the viewed file's tab when there is one (`app.file`), and `inspector-add` (`Add panel surface`), a menu of
+`Terminal` (T), `Diff` (D) and `Files` (F). With every tab closed the panel shows
+`inspector-launcher`, `Open a surface` over `inspector-launch-terminal`,
+`inspector-launch-diff` and `inspector-launch-files` with their keys; T, D and F work while nothing editable
 has focus. Terminal shows the terminal drawer (starting a terminal when it has
-none) and focuses it; Diff reopens the tab. While the panel is open its bar,
+none) and focuses it; Diff reopens the tab; Files opens `Go to file` (`app.file`). While the panel is open its bar,
 not the header, holds `toggle-terminal`, and `inspector-maximize` (`Maximize panel`, then `Restore
 panel size`) widens it over the conversation, leaving the sidebar. While it
 covers the conversation, at full size or in a narrow window, Escape restores or
@@ -7059,6 +7082,11 @@ Behaviour:
   unchanged lines were picked on the old side. `comment-ID/remove` removes it.
   Pressing the row opens the diff in the comment's scope, with its file
   expanded, at the comment.
+- Lines of a file in the file viewer take comments the same way
+  (`app.file`). Such a comment belongs to the file, not to a scope: it shows
+  whenever that file is viewed, its row opens the file at the comment, and it
+  is sent with the quoted lines as they are, in a block named for the file's
+  extension (`text` without one).
 - Comments and the box belong to the thread's draft (`app.composer.draft`): both
   survive switching threads, and saved comments survive quitting. A comment
   shows in the scope it was made in; for `Latest turn` that is the turn shown.
@@ -7094,11 +7122,71 @@ Coverage:
   split)
 - `crates/mikage-ui/src/quote.rs::place` (lines that moved or are gone)
 - `crates/mikage-ui/src/review_comment.rs::display` (the prompt, with backticks
-  in the code)
+  in the code, and for a line of a file)
 - `crates/mikage-ui/src/state.rs::persist_drafts` (comments survive a relaunch)
 - `crates/mikage-ui/src/state.rs::question` (an answer leaves them out)
 - `crates/mikage-ui/src/view.rs::edit_queued` (an edit leaves them out)
 - `crates/mikage-ui/src/view.rs::escape` (a comment and an open box)
+
+**`app.file`** Go to a file and read it in the right panel.
+
+Behaviour:
+
+- ⌘P, `Go to file` in the palette (`app.palette`) or the Thread menu, and
+  `Files` (F) in the panel's launcher and `inspector-add` open the palette's
+  `Go to file` page for the selected thread: `palette-input` reads `Search
+  files...` and the rows, under `palette-group-Files`, are the worktree's
+  files (`project.files`, fetched each time the page opens), a file's name
+  with its folder beside it, at most 50, narrowed and ranked as `@` mentions
+  are. `palette-note` reads `Searching workspace files...` until they arrive,
+  `No files found.` for an empty worktree, `No matching files.` and, when the
+  listing fails, `Could not list files.`
+- Choosing a file shows the right panel with the file in front, as a tab
+  beside `Diff`: `inspector-tab-file` (the file's name), whose glyph turns
+  into `inspector-tab-file-close` (`Close NAME`) on hover. Pressing a tab
+  brings it to the front; there is one file tab, and going to another file
+  replaces it. The tab shows only in the thread the file was opened in.
+- The file is read with `project.file` when it is opened, whenever the panel
+  refreshes the diff (`app.inspector`: the panel is shown, the thread's
+  changes change) and on `file-retry`. `file-loading` reads `Loading file…`
+  until the first answer; a failure shows its error in red over `file-retry`
+  (`Try again`).
+- `file-toolbar` holds the path relative to the worktree (`file-path`,
+  shortened in the middle; right-click offers what a changed file's row does,
+  `app.inspector`), `file-copy` (`Copy path`, then `Copied`), `file-meta`
+  (`N lines · SIZE`), for Markdown (`.md`, `.mdx`, `.markdown`, `.mdown`,
+  `.mkd`) `file-render` (`Show rendered markdown`, then `Show markdown
+  source`), `file-wrap` (`Disable word wrap`, then `Enable word wrap`; the
+  diff's setting) and `file-open` (`Open in EDITOR`, or `Reveal in Finder`
+  without one), which opens the file in the editor at the first line in view
+  (`app.editor`).
+- The text shows with line numbers and syntax colours by the file's
+  extension, and is read-only. Rendered Markdown (`file-preview`) draws as an
+  answer does, without line numbers; the choice lasts while the app runs.
+- A file longer than 1 MiB shows its start under `file-truncated` (`Showing
+  the first SHOWN of SIZE.`). One that is not text reads `No preview for this
+  file` over `This file is not UTF-8 text. Open it in another app to view
+  its contents.` (`file-binary`), and an empty one `This file is empty.`
+  (`file-empty`).
+- Lines take review comments as the diff's do (`app.review-comment`): the
+  gutter's `plus`, a line's number, a drag or a Shift-click open `review-box`,
+  a saved comment is a `note-ID` card under its line and a `comment-ID` row
+  in the composer (`NAME L8`), and pressing that row opens the file at the
+  comment.
+- A link to a file in an answer still opens the editor; its right-click menu
+  has `View in mikage`, which opens the file here, scrolled to the link's line
+  with the line selected until other lines are.
+
+Verify: `--scene file`, `--scene file-preview`; UI script on the demo: ⌘P,
+type `side`, Enter, tap a line's `n`, type `foo`, press ⌘Enter.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::file` (⌘P, the listing, a failed read and
+  `Try again`, a cut file, a comment on a line, rendered Markdown, the tabs)
+- `crates/mikage-ui/src/view.rs::file_link` (`View in mikage`)
+- `crates/mikage-ui/src/file_panel.rs::load`
+- `crates/mikage-orchestration/src/worktree_path.rs::load`
 
 **`app.terminal`** Run a shell in the thread's worktree.
 

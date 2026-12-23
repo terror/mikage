@@ -10,8 +10,9 @@ pub(crate) struct ReviewComment {
 impl Display for ReviewComment {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     let prompt = ReviewPrompt {
-      diff: self.quote.diff(),
+      excerpt: self.quote.excerpt(),
       label: self.quote.label(),
+      language: self.quote.language(),
       path: &self.quote.path,
       text: &self.text,
     };
@@ -40,8 +41,13 @@ pub(crate) mod tests {
 
     ReviewComment {
       id: ReviewCommentId::generate(),
-      quote: Quote::new(&files[0], range, DiffMode::Unified, Scope::Changes)
-        .unwrap(),
+      quote: Quote::new(
+        &files[0],
+        range,
+        DiffMode::Unified,
+        Some(Scope::Changes),
+      )
+      .unwrap(),
       text: text.into(),
     }
   }
@@ -57,6 +63,33 @@ pub(crate) mod tests {
         +```
         +bar
         ````
+
+        baz"},
+    );
+
+    let file =
+      diff::FileDiff::between(None, Some("foo.rs".into()), "", "bar\n");
+
+    let comment = ReviewComment {
+      id: ReviewCommentId::generate(),
+      quote: Quote::new(
+        &file,
+        LineRange::line(0, LineRef::new(diff::Side::New, 1)),
+        DiffMode::Split,
+        None,
+      )
+      .unwrap(),
+      text: "baz".into(),
+    };
+
+    assert_eq!(
+      comment.to_string(),
+      indoc! {"
+        Review comment on `foo.rs`, L1:
+
+        ```rs
+        bar
+        ```
 
         baz"},
     );

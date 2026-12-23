@@ -83,6 +83,15 @@ impl QuotedLine {
       },
     })
   }
+
+  pub(crate) fn text(&self) -> &str {
+    match self {
+      Self::Added { text, .. }
+      | Self::Context { text, .. }
+      | Self::Removed { text, .. } => text,
+      Self::Gap => "…",
+    }
+  }
 }
 
 impl Display for QuotedLine {

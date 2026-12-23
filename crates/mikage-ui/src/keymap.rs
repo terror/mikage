@@ -208,6 +208,7 @@ mod tests {
         "go-to-what-needs-you",
         "retry-failed-run",
         "find-in-thread",
+        "go-to-file",
         "previous-turn",
         "next-turn",
         "fork-thread",
