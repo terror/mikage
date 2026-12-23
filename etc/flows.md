@@ -5632,6 +5632,10 @@ Behaviour:
   `file://`, or relative to the worktree) draws in the message, at its own
   size up to the column's width, and a click opens it in the viewer. Any other
   image, one from the web included, shows its alt text; nothing is fetched.
+- Selecting text in the transcript shows `cite` (`Cite`) above the
+  selection's first line, or under its last line when the header is in the
+  way. It puts the selection above the draft as a Markdown blockquote, clears
+  the selection and focuses the composer.
 - Work the agent has running in the background (`run.jobs`) is one line after
   the last run, `session-ID/jobs`: `Running · TITLE` and how long it has run,
   ticking, or for several a count by kind such as `Running 1 subagent and 2
@@ -5653,7 +5657,8 @@ Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
 `--scene tasks` (a task in every state on claude-code and codex),
 `--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
-pressing Home shows `scroll-end`; UI script against a fake agent that streams a tool call
+pressing Home shows `scroll-end`; script on `--scene reply-image` dragging
+across a line of the reply shows `cite`; UI script against a fake agent that streams a tool call
 and a message, reading `run-ID/...` keys from the tree; move the pointer over a
 bubble and click `run-ID/copy-prompt`.
 
@@ -5675,6 +5680,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::open_diff`
 - `crates/mikage-ui/src/view.rs::tool_detail`
 - `crates/mikage-ui/src/view.rs::scroll`
+- `crates/mikage-ui/src/view.rs::cite`
 - `crates/mikage-ui/src/view.rs::viewer`
 - `crates/mikage-ui/src/view.rs::queue` (stopping background work)
 - `crates/mikage-ui/src/component/transcript.rs::clip`

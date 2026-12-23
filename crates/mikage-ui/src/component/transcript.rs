@@ -472,6 +472,56 @@ fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
   Some(note(theme, reason))
 }
 
+pub(crate) fn cite(s: &State, theme: &Theme, cx: &Cx<State>) -> Option<El> {
+  const GAP: f32 = 6.0;
+
+  const HEIGHT: f32 = 28.0;
+
+  const WIDTH: f32 = 64.0;
+
+  s.cite.as_ref()?;
+
+  let boxes = cx.selection_rects();
+
+  let [left, top, ..] = *boxes.first()?;
+
+  let [_, last, _, height] = *boxes.last()?;
+
+  let above = top - HEIGHT - GAP;
+
+  let top = if above >= header::HEIGHT {
+    above
+  } else {
+    last + height + GAP
+  };
+
+  let p = theme.palette;
+
+  Some(
+    row()
+      .key("cite")
+      .absolute(left.min(cx.window_width() - WIDTH - GAP), top)
+      .size(WIDTH, HEIGHT)
+      .center()
+      .gap(space::SPACE_1_5)
+      .radius(radius::MD)
+      .fill(p.surface_float)
+      .elevate(&shadow::pop(theme.dark))
+      .hover_fill(p.surface_raised)
+      .label("Cite selection in composer")
+      .keeps_text_selection()
+      .child(icon(&glyph::REPLY, 12.0).color(p.ink_secondary))
+      .child(text("Cite").font(typography::CAPTION).color(p.ink))
+      .on_press(|s: &mut State, tx: &mut Tx| {
+        if let Some(text) = s.cite.take() {
+          s.quote(&text);
+          tx.clear_text_selection();
+          tx.focus("composer", false);
+        }
+      }),
+  )
+}
+
 pub(crate) fn jump(theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -1261,6 +1311,13 @@ pub(crate) fn transcript(
         .children(turns(s, theme, thread, now)),
     )
     .scroll(ScrollSpec::stick_bottom())
+    .on_selection_change(|s: &mut State, change: &SelectionChange, _| {
+      s.cite = change
+        .selection()
+        .filter(|_| !change.dragging)
+        .map(|selection| selection.text().trim().to_owned())
+        .filter(|text| !text.is_empty());
+    })
     .on_scroll_tail_gap_if(BEHIND, |s: &mut State, behind| {
       mem::replace(&mut s.behind, behind) != behind
     })

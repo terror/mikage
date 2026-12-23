@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 31 | 28 | 1 | 6 | 82 |
-| [Composer](#composer) | 16 | 29 | 33 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 24 | 32 | 21 | 0 | 5 | 82 |
+| [Composer](#composer) | 16 | 30 | 32 | 1 | 3 | 82 |
+| [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
 | [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 290 | 487 | 26 | 35 | 960 |
+| **Total** | 122 | 292 | 485 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 184 | 123 | 9 | 3 | 390 |
-| common | 39 | 97 | 241 | 9 | 10 | 396 |
+| common | 39 | 99 | 239 | 9 | 10 | 396 |
 | niche | 12 | 9 | 123 | 8 | 22 | 174 |
 
 Navigation
@@ -198,7 +198,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `done` **Type and paste to focus** (common). With no text field focused and nothing open over the page, a printable key or a paste goes into the composer of the thread or hero and focuses it; the Inbox's j, k and o, the surface launcher's T and D and a focused terminal keep their input (`view.rs::typed`, `State::compose`; flow `app.composer.type`).
 - `done` **Typing guard for approvals** (niche). The approval card sits in the transcript and the composer stays, so typing never reaches it: ↩ approves only when nothing or the card is focused, and ⌘↩ / ⌘⌫ do nothing while a text field is focused (crates/mikage-ui/src/view.rs; `app.approval`).
 - `partial` **Reply to a response** (common). `run-ID/reply` "Reply to this response" quotes the answer as a Markdown blockquote above the draft and focuses the composer (crates/mikage-ui/src/component/transcript.rs, crates/mikage-ui/src/state.rs; flow `app.transcript`). Missing: the "Replying to {excerpt}" strip with Cancel reply, and a reply reference carried by the run and linked in the timeline.
-- `missing` **Cite assistant text** (common). Assistant markdown is selectable and copyable only; no Cite action on a selection.
+- `partial` **Cite assistant text** (common). Selecting text in the transcript shows `cite` (`Cite`), which puts the selection above the draft as a Markdown blockquote and focuses the composer (crates/mikage-ui/src/component/transcript.rs `cite`; flow `app.transcript`). Missing: the citation as a chip that links back to the reply and can carry a comment.
 - `partial` **Responsive footer** (common). Footer: attach, spacer, the queue/steer hint while a run works, model trigger (model and effort), the permission chip in a thread, send; on the hero, a row under the card holds the `placement` chip, the branch chip and the permission chip (crates/mikage-ui/src/component/composer.rs; flows `app.composer.permissions`, `app.hero`). Missing: compact layout under 620 px and the "More composer controls" overflow menu; no image-thumbnail cap (no thumbnails).
 
 ### Trigger menus: mentions, pull requests, commands, skills
@@ -335,7 +335,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `partial` **Reply to this response** (common). `run-ID/reply` quotes the reply into the composer as a Markdown blockquote and focuses it; only offered on finished runs (`transcript.rs`, `state.rs::quote`). No "Replying to {preview}" banner with an X; the quote is ordinary draft text.
 - `done` **Edit from here (rewind)** (core). `run-ID/edit` opens `rewind-dialog` "Edit from here?" with Cancel, "Revert files too" and "Revert and keep changes"; busy threads get "Interrupt the current turn before reverting checkpoints." (`crates/mikage-ui/src/component/rewind.rs`, `state.rs`; `app.rewind`, `thread.rewind`, `tests/ui.rs::rewind`). "Revert files too" is hidden rather than disabled without a checkpoint, and the body copy differs.
 - `missing` **Read aloud** (niche). No speech support.
-- `missing` **Selection toolbar (cite, side chat)** (common). Answers are selectable (`selectable(true)`, `transcript.rs`) but selecting shows no toolbar; no cite or side chat.
+- `partial` **Selection toolbar (cite, side chat)** (common). Once a selection in the transcript is made, `cite` (`Cite`) floats above its first line, or under its last when there is no room, and quotes it into the composer (`transcript.rs` `cite`; flow `app.transcript`; test `view.rs::cite`). Missing: "Ask in side chat" and "Read from here", the too-long notice, and a key that cites without the mouse.
 
 ### Work rows (tool calls)
 

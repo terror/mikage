@@ -535,6 +535,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       cx.window_height(),
     ))
     .children(component::dialog::dialog(s, theme, cx.window_width()))
+    .children(transcript::cite(s, theme, cx))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste_content(paste)
 }
@@ -3866,6 +3867,45 @@ mod tests {
     app.press(format!("{turn}/more")).frame();
 
     assert_eq!(top(&app, &turn), before);
+  }
+
+  #[test]
+  fn cite() {
+    let mut app = TestApp::scene(scene::reply_image);
+
+    let thread = app.state().thread().unwrap();
+
+    let run = app.state().model.runs_of(thread).next().unwrap().0;
+
+    app.absent("cite");
+
+    app
+      .update(|_, tx| tx.select_all_text(format!("run-{run}/message-0")))
+      .frame();
+
+    let (x, y) = app.runtime.find("cite").unwrap();
+
+    app.runtime.pointer_down(x, y);
+
+    app.frame();
+
+    app.runtime.pointer_up(x, y);
+
+    app.frame().absent("cite");
+
+    assert_eq!(
+      app.state().composed().text.text,
+      indoc! {"
+        > Here is the icon at 512 pixels:
+        >
+        > The app icon
+        >
+        > It keeps the ghost centred on a dark square.
+
+      "},
+    );
+
+    assert_eq!(app.runtime.selected_text(), None);
   }
 
   #[test]
