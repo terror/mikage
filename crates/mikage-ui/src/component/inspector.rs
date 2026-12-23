@@ -233,6 +233,32 @@ pub(crate) fn inspector(
       )
   });
 
+  let owner = match scope {
+    Scope::Changes | Scope::Uncommitted => {
+      Some("Every change in your checkout, also ones the agent didn’t make")
+    }
+    Scope::Latest | Scope::Turn { .. } => Some(
+      "Every change in your checkout during the turn, also ones the agent \
+       didn’t make",
+    ),
+    Scope::Tool { .. } => None,
+  };
+
+  let owner = owner.filter(|_| s.model.in_checkout(thread)).map(|owner| {
+    row()
+      .key("inspector-checkout")
+      .w_full()
+      .px(space::SPACE_3)
+      .pb(space::SPACE_1_5)
+      .child(
+        text(owner)
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+          .wrap()
+          .w_full(),
+      )
+  });
+
   let shown = s.diff.tab == Visibility::Shown;
 
   let body = if !shown {
@@ -351,6 +377,7 @@ pub(crate) fn inspector(
         ),
     )
     .children(shown.then(|| toolbar(s, theme, thread, loaded, now)))
+    .children(owner.filter(|_| shown))
     .children(error.filter(|_| shown))
     .children(shown.then(|| comment::docked(s, theme, thread)).flatten())
     .child(body)

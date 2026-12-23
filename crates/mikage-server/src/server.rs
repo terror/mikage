@@ -89,7 +89,8 @@ mod tests {
     super::*,
     mikage_orchestration::Fixture,
     mikage_protocol::{
-      Command, Event, HEARTBEAT, Hello, Record, ThreadState, WorktreeState,
+      Command, Event, HEARTBEAT, Hello, Placement, Record, ThreadState,
+      WorktreeState,
     },
     std::assert_matches,
     tokio::{net::TcpStream, runtime::Runtime},
@@ -418,7 +419,7 @@ mod tests {
     client
       .send(&ClientMessage::Command {
         command: Command::CreateThread {
-          base: None,
+          placement: Placement::Worktree { base: None },
           project,
           title: "foo".into(),
         },

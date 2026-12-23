@@ -50,9 +50,9 @@ pub use self::{
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
   notification::Notification, open::Open, origin::Origin, pane::Pane,
-  plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
-  probe_status::ProbeStatus, progress::Progress, project::Project,
-  project_id::ProjectId, prompt_text::PromptText,
+  placement::Placement, plan_entry::PlanEntry, plan_status::PlanStatus,
+  probe::Probe, probe_status::ProbeStatus, progress::Progress,
+  project::Project, project_id::ProjectId, prompt_text::PromptText,
   prompt_text_error::PromptTextError, publish::Publish,
   pull_request::PullRequest, queue_state::QueueState, quota::Quota,
   quota_entry::QuotaEntry, quota_meter::QuotaMeter, quota_pool::QuotaPool,
@@ -145,6 +145,7 @@ mod notification;
 mod open;
 mod origin;
 mod pane;
+mod placement;
 mod plan_entry;
 mod plan_status;
 mod probe;

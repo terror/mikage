@@ -21,6 +21,9 @@ repository with at least one commit. No project in mind? Press <kbd>⌥</kbd>
 Every thread gets its own copy of your project, on its own branch. Agents can't
 trip over each other, or over you.
 
+Would you rather have it work on the files you have open? Press **New worktree**,
+under the message box, and pick **Current checkout**.
+
 ## While it works
 
 You don't have to wait your turn. Type a message and press <kbd>↩</kbd> to

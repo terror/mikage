@@ -19,6 +19,41 @@ pub enum Error {
     base: String,
   },
   #[snafu(display(
+    "`{branch}` is the default branch of `{path}`: commit to it from the app \
+     or with `mikage thread commit --branch {branch}`"
+  ))]
+  BranchDefault {
+    backtrace: Option<Backtrace>,
+    branch: String,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display(
+    "`{path}` is no longer on `{branch}`: nothing was committed"
+  ))]
+  BranchMoved {
+    backtrace: Option<Backtrace>,
+    branch: String,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display(
+    "`{path}` is not on a branch: switch to one before committing"
+  ))]
+  CheckoutDetached {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display(
+    "`{path}` is in the middle of a {operation}: finish or abort it before \
+     committing"
+  ))]
+  CheckoutInProgress {
+    backtrace: Option<Backtrace>,
+    operation: &'static str,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display("a thread without a project needs a new worktree"))]
+  CheckoutScratch { backtrace: Option<Backtrace> },
+  #[snafu(display(
     "no worktree cleanup rule is on: turn one on in Settings → Worktrees"
   ))]
   CleanupOff { backtrace: Option<Backtrace> },
@@ -202,6 +237,13 @@ pub enum Error {
   Provider {
     backtrace: Option<Backtrace>,
     source: mikage_provider::Error,
+  },
+  #[snafu(display(
+    "Cannot create a pull request from `{branch}`, the default branch."
+  ))]
+  PullRequestDefault {
+    backtrace: Option<Backtrace>,
+    branch: String,
   },
   #[snafu(display("Cannot create a pull request from detached HEAD."))]
   PullRequestDetached {

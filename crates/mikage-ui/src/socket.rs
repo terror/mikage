@@ -13,10 +13,10 @@ impl Socket {
     outbox: &Outbox,
   ) -> Result<(), (DraftKey, mikage_client::Error)> {
     let NewThread {
-      base,
       config,
       draft,
       harness,
+      placement,
       project,
       prompt,
     } = new;
@@ -25,7 +25,7 @@ impl Socket {
       .create_thread(
         project,
         &PromptText::title(&prompt.text, &prompt.attachments),
-        base.as_deref(),
+        placement,
       )
       .await
       .map_err(|error| (draft, error))?;

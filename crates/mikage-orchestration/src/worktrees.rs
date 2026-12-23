@@ -518,6 +518,47 @@ impl Worktrees {
     }
   }
 
+  pub(crate) async fn follow(
+    &self,
+    seen: &mut BTreeMap<Utf8PathBuf, Position>,
+  ) {
+    let checkouts = {
+      let state = self.log.read();
+
+      state
+        .threads()
+        .iter()
+        .filter(|(id, thread)| {
+          thread.is_open()
+            && thread.worktree_state == WorktreeState::Ready
+            && state.in_checkout(**id)
+        })
+        .map(|(id, thread)| (thread.worktree.clone(), *id))
+        .collect::<BTreeMap<Utf8PathBuf, ThreadId>>()
+    };
+
+    seen.retain(|worktree, _| checkouts.contains_key(worktree));
+
+    for (worktree, thread) in checkouts {
+      let Ok(position) = Repository::position(&worktree).await else {
+        continue;
+      };
+
+      if seen.get(&worktree) == Some(&position) {
+        continue;
+      }
+
+      seen.insert(worktree, position);
+
+      if let Err(error) = self.refresh(thread).await {
+        eprintln!(
+          "error: failed to follow the checkout of thread `{thread}`: {}",
+          ErrorChain(&error)
+        );
+      }
+    }
+  }
+
   pub(crate) async fn forget(
     repository: &Repository,
     thread: ThreadId,
@@ -721,15 +762,17 @@ impl Worktrees {
   ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
     let _diffing = self.diffing.lock().await;
 
-    let worktree = self.log.thread(thread)?.worktree;
+    let Thread { base, worktree, .. } = self.log.thread(thread)?;
 
-    let base = self
-      .log
-      .read()
-      .threads()
-      .values()
-      .filter(|thread| thread.worktree == worktree)
-      .find_map(|thread| thread.base.clone());
+    let base = base.or_else(|| {
+      self
+        .log
+        .read()
+        .threads()
+        .values()
+        .filter(|thread| thread.worktree == worktree)
+        .find_map(|thread| thread.base.clone())
+    });
 
     if !worktree.exists() {
       return Ok(None);
@@ -753,6 +796,12 @@ impl Worktrees {
         .iter()
         .filter(|(_, thread)| thread.worktree == worktree && thread.is_open())
         .flat_map(|(id, thread)| {
+          let files = if thread.base.as_ref().is_none_or(|own| *own == base) {
+            &snapshot.changes
+          } else {
+            &thread.changes
+          };
+
           let branched = (thread.branch != branch || thread.remote != remote)
             .then(|| Event::WorktreeBranched {
               branch: branch.clone(),
@@ -760,10 +809,10 @@ impl Worktrees {
               thread: *id,
             });
 
-          let changed = (thread.changes != snapshot.changes
+          let changed = (thread.changes != *files
             || thread.uncommitted != snapshot.dirty)
             .then(|| Event::WorktreeChanged {
-              files: snapshot.changes.clone(),
+              files: files.clone(),
               thread: *id,
               uncommitted: snapshot.dirty,
             });

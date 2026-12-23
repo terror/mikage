@@ -19,6 +19,7 @@ pub enum Command {
     thread: ThreadId,
   },
   Commit {
+    branch: Option<String>,
     message: Option<String>,
     #[serde(flatten)]
     publish: Publish,
@@ -37,7 +38,7 @@ pub enum Command {
     thread: Option<ThreadId>,
   },
   CreateThread {
-    base: Option<String>,
+    placement: Placement,
     project: ProjectId,
     title: String,
   },
@@ -100,6 +101,9 @@ pub enum Command {
   },
   Probe {
     harness: Option<HarnessName>,
+  },
+  Refresh {
+    thread: ThreadId,
   },
   RemoveProject {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

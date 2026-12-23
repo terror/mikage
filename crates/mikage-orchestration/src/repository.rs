@@ -6,13 +6,15 @@ use {
     dir::entry::{Kind, Status},
     objs::tree::EntryKind,
     refs::transaction::{Change, PreviousValue, RefEdit, RefLog},
+    remote::Direction,
+    state::InProgress,
     status::{
       UntrackedFiles, index_worktree,
       plumbing::index_as_worktree::{self, EntryStatus},
       tree_index::TrackRenames,
     },
   },
-  std::io::Read,
+  std::io::{Read, Write},
   tokio::process::Command,
 };
 
@@ -347,9 +349,24 @@ impl Repository {
       error::NothingToCommit { path },
     }
 
+    let index = Self::index(path).await?;
+
+    let saved = tokio::fs::read(&index).await.ok();
+
     Self::git(path, &["add", "--all"]).await?;
 
-    Self::git(path, &["commit", "--quiet", "--message", message]).await?;
+    let committed =
+      Self::git(path, &["commit", "--quiet", "--message", message]).await;
+
+    if let Err(error) = committed {
+      if let Some(saved) = saved
+        && let Err(error) = Self::write_index(index.clone(), saved).await
+      {
+        eprintln!("error: failed to put back `{}`: {error}", index.display());
+      }
+
+      return Err(error);
+    }
 
     Self::head(path).await
   }
@@ -483,21 +500,10 @@ impl Repository {
   }
 
   pub(crate) async fn default_branch(&self) -> Result<String> {
-    if let Some(remote) = self.remote().await?
-      && let Ok(head) = Self::git(
-        &self.root,
-        &[
-          "symbolic-ref",
-          "--quiet",
-          &format!("refs/remotes/{remote}/HEAD"),
-        ],
-      )
-      .await
-    {
-      return Ok(head.trim().into());
+    match self.remote_head().await? {
+      Some(head) => Ok(head),
+      None => Self::head(&self.root).await,
     }
-
-    Self::head(&self.root).await
   }
 
   pub(crate) async fn delete_branch(&self, branch: &str) -> Result {
@@ -588,6 +594,10 @@ impl Repository {
   pub(crate) async fn head(path: &Utf8Path) -> Result<String> {
     Self::blocking(path, |repository| Ok(repository.head_id()?.to_string()))
       .await
+  }
+
+  async fn index(path: &Utf8Path) -> Result<PathBuf> {
+    Self::blocking(path, |repository| Ok(repository.index_path())).await
   }
 
   pub(crate) async fn init(root: &Utf8Path) -> Result<Self> {
@@ -790,11 +800,38 @@ impl Repository {
     Self::blocking(path, Self::top).await
   }
 
+  pub(crate) async fn operation(
+    path: &Utf8Path,
+  ) -> Result<Option<&'static str>> {
+    Self::blocking(path, |repository| {
+      Ok(repository.state().map(|state| match state {
+        InProgress::ApplyMailbox | InProgress::ApplyMailboxRebase => "patch",
+        InProgress::Bisect => "bisect",
+        InProgress::CherryPick | InProgress::CherryPickSequence => {
+          "cherry-pick"
+        }
+        InProgress::Merge => "merge",
+        InProgress::Rebase | InProgress::RebaseInteractive => "rebase",
+        InProgress::Revert | InProgress::RevertSequence => "revert",
+      }))
+    })
+    .await
+  }
+
   async fn output(dir: &Utf8Path, args: &[&str]) -> Result<Vec<u8>> {
+    Self::output_with(dir, args, None).await
+  }
+
+  async fn output_with(
+    dir: &Utf8Path,
+    args: &[&str],
+    index: Option<&Path>,
+  ) -> Result<Vec<u8>> {
     let output = Command::new("git")
       .arg("-C")
       .arg(dir)
       .args(args)
+      .envs(index.map(|index| ("GIT_INDEX_FILE", index)))
       .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap_or(dir))
       .env("GIT_TERMINAL_PROMPT", "0")
       .output_shared()
@@ -803,8 +840,14 @@ impl Repository {
     command_output(&format!("git {}", args.join(" ")), output)
   }
 
-  async fn patch(dir: &Utf8Path, args: &[&str]) -> Result<Option<String>> {
-    let output = Self::output(dir, &[&Self::DIFF[..], args].concat()).await?;
+  async fn patch(
+    dir: &Utf8Path,
+    args: &[&str],
+    index: Option<&Path>,
+  ) -> Result<Option<String>> {
+    let args = [&Self::DIFF[..], args].concat();
+
+    let output = Self::output_with(dir, &args, index).await?;
 
     let output = &output[..output.len().min(Self::PATCH_BYTES)];
 
@@ -829,21 +872,53 @@ impl Repository {
       .and_then(gix::Object::peel_to_tree)
   }
 
+  pub(crate) async fn position(path: &Utf8Path) -> Result<Position> {
+    Self::blocking(path, |repository| {
+      Ok(Position {
+        branch: repository
+          .head_name()?
+          .map(|name| name.shorten().to_string()),
+        head: repository.head_id().ok().map(|id| id.to_string()),
+        index: std::fs::metadata(repository.index_path())
+          .and_then(|metadata| metadata.modified())
+          .ok(),
+      })
+    })
+    .await
+  }
+
   pub(crate) async fn push(
     path: &Utf8Path,
     remote: &str,
+    branch: Option<&str>,
     timeout: Duration,
   ) -> Result {
-    tokio::time::timeout(
-      timeout,
-      Self::git(path, &["push", "--quiet", "--set-upstream", remote, "HEAD"]),
-    )
-    .await
-    .ok()
-    .context(error::Timeout {
-      command: "git push",
-      timeout,
-    })??;
+    let reference = branch
+      .map_or_else(|| "HEAD".into(), |branch| format!("refs/heads/{branch}"));
+
+    let tracked = match branch {
+      Some(branch) => Self::git(
+        path,
+        &["rev-parse", "--verify", &format!("{branch}@{{upstream}}")],
+      )
+      .await
+      .is_ok(),
+      None => false,
+    };
+
+    let args = if tracked {
+      vec!["push", "--quiet", remote, &reference]
+    } else {
+      vec!["push", "--quiet", "--set-upstream", remote, &reference]
+    };
+
+    tokio::time::timeout(timeout, Self::git(path, &args))
+      .await
+      .ok()
+      .context(error::Timeout {
+        command: "git push",
+        timeout,
+      })??;
 
     Ok(())
   }
@@ -861,6 +936,42 @@ impl Repository {
       )
     })
     .await
+  }
+
+  async fn remote_head(&self) -> Result<Option<String>> {
+    let Some(remote) = self.remote().await? else {
+      return Ok(None);
+    };
+
+    let head = Self::git(
+      &self.root,
+      &[
+        "symbolic-ref",
+        "--quiet",
+        &format!("refs/remotes/{remote}/HEAD"),
+      ],
+    )
+    .await;
+
+    Ok(head.ok().map(|head| head.trim().into()))
+  }
+
+  pub(crate) async fn remote_of(&self, branch: &str) -> Result<Option<String>> {
+    let branch = branch.to_owned();
+
+    let configured = Self::blocking(&self.root, move |repository| {
+      Ok(
+        repository
+          .branch_remote_name(branch.as_str(), Direction::Push)
+          .and_then(|name| name.as_symbol().map(str::to_owned)),
+      )
+    })
+    .await?;
+
+    match configured {
+      Some(remote) => Ok(Some(remote)),
+      None => self.remote().await,
+    }
   }
 
   pub(crate) async fn remove_worktree(&self, owned: &Owned) -> Result {
@@ -928,19 +1039,41 @@ impl Repository {
     .await
   }
 
-  pub(crate) async fn stage(lease: &Lease) -> Result {
-    Self::git(lease.path(), &["add", "--all"]).await?;
-
-    Ok(())
-  }
-
   pub(crate) async fn staged(
-    path: &Utf8Path,
+    lease: &Lease,
   ) -> Result<(String, Option<String>)> {
-    Ok((
-      Self::git(path, &["diff", "--cached", "--stat"]).await?,
-      Self::patch(path, &["--cached"]).await?,
-    ))
+    let path = lease.path();
+
+    let index = Self::index(path).await?;
+
+    let scratch = index.with_extension("mikage");
+
+    match tokio::fs::copy(&index, &scratch).await {
+      Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+      result => {
+        result.context(error::WorktreeFile { path: &index })?;
+      }
+    }
+
+    let staged = async {
+      let git = |args| Self::output_with(path, args, Some(&scratch));
+
+      git(&["add", "--all"]).await?;
+
+      let stat = git(&["diff", "--cached", "--stat"]).await?;
+
+      Ok((
+        String::from_utf8(stat).context(error::CommandUtf8 {
+          command: "git diff --cached --stat",
+        })?,
+        Self::patch(path, &["--cached"], Some(&scratch)).await?,
+      ))
+    }
+    .await;
+
+    tokio::fs::remove_file(&scratch).await.ok();
+
+    staged
   }
 
   fn status(
@@ -1029,7 +1162,7 @@ impl Repository {
     Ok((
       Self::git(path, &["log", "--oneline", &format!("{base}..HEAD")]).await?,
       Self::git(path, &["diff", "--stat", base, "HEAD"]).await?,
-      Self::patch(path, &[base, "HEAD"]).await?,
+      Self::patch(path, &[base, "HEAD"], None).await?,
     ))
   }
 
@@ -1162,6 +1295,39 @@ impl Repository {
     Ok((editor.write()?.detach(), !items.is_empty()))
   }
 
+  pub(crate) async fn trunk(&self) -> Result<Option<String>> {
+    if let Some(head) = self.remote_head().await?
+      && let Some(remote) = self.remote().await?
+    {
+      return Ok(
+        head
+          .strip_prefix(&format!("refs/remotes/{remote}/"))
+          .map(str::to_owned),
+      );
+    }
+
+    Self::blocking(&self.root, |repository| {
+      let configured = repository
+        .config_snapshot()
+        .string("init.defaultBranch")
+        .and_then(|branch| branch.to_str().ok().map(str::to_owned));
+
+      for branch in configured
+        .into_iter()
+        .chain(["main", "master"].map(str::to_owned))
+      {
+        let reference = format!("refs/heads/{branch}");
+
+        if repository.try_find_reference(reference.as_str())?.is_some() {
+          return Ok(Some(branch));
+        }
+      }
+
+      Ok(None)
+    })
+    .await
+  }
+
   pub(crate) async fn unlock_worktree(&self, owned: &Owned) -> Result {
     Self::git(&self.root, &["worktree", "unlock", owned.path().as_str()])
       .await?;
@@ -1180,6 +1346,28 @@ impl Repository {
 
   fn whitespace(ignore: bool) -> &'static [&'static str] {
     if ignore { &["--ignore-all-space"] } else { &[] }
+  }
+
+  async fn write_index(index: PathBuf, content: Vec<u8>) -> io::Result<()> {
+    tokio::task::spawn_blocking(move || {
+      let lock = index.with_extension("lock");
+
+      let mut file = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&lock)?;
+
+      let written = file
+        .write_all(&content)
+        .and_then(|()| std::fs::rename(&lock, index));
+
+      if written.is_err() {
+        std::fs::remove_file(lock)?;
+      }
+
+      written
+    })
+    .await?
   }
 }
 
@@ -1364,13 +1552,97 @@ mod tests {
     );
 
     assert_eq!(
-      Repository::stage(&Lease::new(&Arc::default(), &subdirectory).unwrap())
+      Repository::git(&subdirectory, &["add", "--all"])
         .await
         .unwrap_err()
         .to_string(),
       "`git add --all` failed: fatal: not a git repository (or any of the \
        parent directories): .git",
     );
+  }
+
+  #[tokio::test]
+  async fn staged() {
+    let (_dir, checkout) = repository();
+
+    checkout.write("foo", "a\n").git(&["add", "foo"]);
+
+    checkout.write("foo", "b\n").write("bar", "c\n");
+
+    let index = std::fs::read(checkout.path().join(".git/index")).unwrap();
+
+    let lease = Lease::new(&Arc::default(), checkout.path()).unwrap();
+
+    let (stat, _) = Repository::staged(&lease).await.unwrap();
+
+    assert_eq!(
+      stat,
+      " bar | 1 +\n foo | 1 +\n 2 files changed, 2 insertions(+)\n",
+    );
+
+    assert_eq!(
+      std::fs::read(checkout.path().join(".git/index")).unwrap(),
+      index,
+    );
+
+    assert!(!checkout.path().join(".git/index.mikage").exists());
+  }
+
+  #[tokio::test]
+  async fn write_index() {
+    let (_dir, checkout) = repository();
+
+    let index = checkout.path().join(".git/index");
+
+    let lock = checkout.path().join(".git/index.lock");
+
+    std::fs::write(&lock, "foo").unwrap();
+
+    Repository::write_index(index.clone().into(), Vec::new())
+      .await
+      .unwrap_err();
+
+    assert_eq!(checkout.read(".git/index.lock"), "foo");
+
+    std::fs::remove_file(&lock).unwrap();
+
+    std::fs::remove_file(&index).unwrap();
+
+    std::fs::create_dir_all(index.join("foo")).unwrap();
+
+    Repository::write_index(index.clone().into(), Vec::new())
+      .await
+      .unwrap_err();
+
+    assert!(!lock.exists());
+  }
+
+  #[tokio::test]
+  async fn trunk() {
+    let (_dir, checkout) = repository();
+
+    let repository = Repository::open(checkout.path()).await.unwrap();
+
+    checkout.git(&["config", "init.defaultBranch", "foo"]);
+
+    for (args, expected) in [
+      (&["branch", "-M", "qux"][..], None),
+      (&["branch", "master"], Some("master")),
+      (&["branch", "main"], Some("main")),
+      (&["branch", "foo"], Some("foo")),
+      (&["remote", "add", "bar/baz", "/corge"], Some("foo")),
+      (
+        &[
+          "symbolic-ref",
+          "refs/remotes/bar/baz/HEAD",
+          "refs/remotes/bar/baz/qux",
+        ],
+        Some("qux"),
+      ),
+    ] {
+      checkout.git(args);
+      assert_eq!(repository.trunk().await.unwrap().as_deref(), expected);
+    }
   }
 
   #[tokio::test]

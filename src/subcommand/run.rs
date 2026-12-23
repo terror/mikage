@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Parser)]
 pub(crate) struct Run {
+  #[arg(long, help = "Work in the current checkout instead of a new worktree")]
+  checkout: bool,
   #[arg(long, help = "Run with <HARNESS> instead of the default harness")]
   harness: Option<HarnessName>,
   #[arg(help = "Send <PROMPT> to the agent")]
@@ -176,8 +178,14 @@ impl Run {
 
     let project = client.open_project(&repository).await?;
 
+    let placement = if self.checkout {
+      Placement::Checkout
+    } else {
+      Placement::Worktree { base: None }
+    };
+
     let thread = client
-      .create_thread(project, &PromptText::title(&self.prompt, &[]), None)
+      .create_thread(project, &PromptText::title(&self.prompt, &[]), placement)
       .await?;
 
     client.subscribe(None).await?;

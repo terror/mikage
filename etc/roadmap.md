@@ -694,8 +694,8 @@ Features:
 
 - [Workspace mode selector (composer context strip)](parity.md#worktrees-and-workspace-modes),
   [Workspace mode](parity.md#permissions-workspace-and-host) and [Default workspace](parity.md#threads): Current
-  checkout threads skip `git worktree add`. This needs a decision first,
-  since mikage is built around a worktree per thread.
+  checkout threads exist (`thread.checkout`); a default, its shortcuts and
+  reusing a previous worktree are left.
 - [Shared-checkout busy guard](parity.md#branches-and-checkout), [Deleting a thread that owns a worktree](parity.md#worktrees-and-workspace-modes)
   and [Archiving a thread with a worktree](parity.md#worktrees-and-workspace-modes).
 - [BranchPicker search, list and pagination](parity.md#branches-and-checkout),
@@ -713,14 +713,11 @@ Flows: change `thread.create`, `worktree.add`, `worktree.setup`,
 `worktree.remove`, `project.branches` and `app.composer.branch`; add
 `thread.delete` and `worktree.checkout`.
 
-Stored: `CreateThread` gains a workspace (`ThreadCreated` migration);
-`SwitchBranch`/`ThreadBranchChanged`; `DeleteThread`/`ThreadDeleted`.
+Stored: `SwitchBranch`/`ThreadBranchChanged`; `DeleteThread`/`ThreadDeleted`.
 
-Tests: `Fixture` tests: a current-checkout thread never removes the
-checkout; checkout refuses a dirty tree; cleanup rules run under paused time.
+Tests: `Fixture` tests: checkout refuses a dirty tree; cleanup rules run under paused time.
 
-Parallel: branch picking and workspace mode are separate tracks once the
-decision is made.
+Parallel: branch picking and workspace mode are separate tracks.
 
 Size: L.
 

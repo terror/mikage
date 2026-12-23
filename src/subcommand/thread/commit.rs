@@ -2,6 +2,11 @@ use super::*;
 
 #[derive(Parser)]
 pub(crate) struct Commit {
+  #[arg(
+    long,
+    help = "Commit only on <BRANCH>, which may be the default branch"
+  )]
+  branch: Option<String>,
   #[arg(long, help = "Use <MESSAGE> instead of a generated commit message")]
   message: Option<String>,
   #[arg(long, help = "Push the commit to the thread's remote")]
@@ -16,6 +21,7 @@ impl Commit {
     remote
       .client
       .run(Command::Commit {
+        branch: self.branch,
         message: self.message,
         publish: if self.push {
           Publish::Push

@@ -112,12 +112,12 @@ impl Client {
     &self,
     project: ProjectId,
     title: &str,
-    base: Option<&str>,
+    placement: Placement,
   ) -> Result<ThreadId> {
     self
       .call(
         Command::CreateThread {
-          base: base.map(str::to_owned),
+          placement,
           project,
           title: title.into(),
         },

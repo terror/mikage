@@ -33,19 +33,19 @@ Summary
 | [Composer](#composer) | 16 | 29 | 33 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 31 | 22 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
-| [Git](#git) | 12 | 45 | 142 | 1 | 4 | 204 |
+| [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
 | [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 286 | 491 | 26 | 35 | 960 |
+| **Total** | 122 | 289 | 488 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 183 | 124 | 9 | 3 | 390 |
-| common | 39 | 95 | 243 | 9 | 10 | 396 |
-| niche | 12 | 8 | 124 | 8 | 22 | 174 |
+| core | 71 | 184 | 123 | 9 | 3 | 390 |
+| common | 39 | 96 | 242 | 9 | 10 | 396 |
+| niche | 12 | 9 | 123 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -199,7 +199,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `done` **Typing guard for approvals** (niche). The approval card sits in the transcript and the composer stays, so typing never reaches it: ↩ approves only when nothing or the card is focused, and ⌘↩ / ⌘⌫ do nothing while a text field is focused (crates/mikage-ui/src/view.rs; `app.approval`).
 - `partial` **Reply to a response** (common). `run-ID/reply` "Reply to this response" quotes the answer as a Markdown blockquote above the draft and focuses the composer (crates/mikage-ui/src/component/transcript.rs, crates/mikage-ui/src/state.rs; flow `app.transcript`). Missing: the "Replying to {excerpt}" strip with Cancel reply, and a reply reference carried by the run and linked in the timeline.
 - `missing` **Cite assistant text** (common). Assistant markdown is selectable and copyable only; no Cite action on a selection.
-- `partial` **Responsive footer** (common). Footer: attach, spacer, the queue/steer hint while a run works, model trigger (model and effort), the permission chip in a thread, send; on the hero, a row under the card holds "New worktree", the branch chip and the permission chip (crates/mikage-ui/src/component/composer.rs; flows `app.composer.permissions`, `app.hero`). Missing: compact layout under 620 px and the "More composer controls" overflow menu; no image-thumbnail cap (no thumbnails).
+- `partial` **Responsive footer** (common). Footer: attach, spacer, the queue/steer hint while a run works, model trigger (model and effort), the permission chip in a thread, send; on the hero, a row under the card holds the `placement` chip, the branch chip and the permission chip (crates/mikage-ui/src/component/composer.rs; flows `app.composer.permissions`, `app.hero`). Missing: compact layout under 620 px and the "More composer controls" overflow menu; no image-thumbnail cap (no thumbnails).
 
 ### Trigger menus: mentions, pull requests, commands, skills
 
@@ -247,8 +247,8 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 ### Permissions, workspace and host
 
 - `partial` **Permissions (runtime mode)** (core). The permission chip (composer footer in a thread, the row under the card on the hero) shows the harness's `mode` option as Supervised, Auto-accept edits, Auto or Full access by rank, and opens a "Permissions" popover with the four icon segments and the chosen mode's description; a segment sets the harness's mode of that rank with `configure`, and one the harness lacks is dimmed (crates/mikage-ui/src/component/permissions.rs, crates/mikage-ui/src/component/permission.rs; flows `app.composer.permissions`, `harness.config`). The picker footer still shows the harness's own mode names (`picker-mode`). Missing: default Full access for new threads, the shortcut (⇧⌘A is already Go to what needs you, crates/mikage-ui/src/view.rs), managed caps.
-- `partial` **Workspace mode** (core). Every thread gets its own worktree on `mikage/ID` (flow `thread.create`), the equivalent of "New worktree". Missing: "Current checkout" (run in the project root) and the toggle, setting and ⇧⌘X/⇧⌘L shortcuts. `Workspace::Shared` already exists for delegated children (crates/mikage-protocol/src/workspace.rs; flow `task.delegate`).
-- `partial` **Branch / base ref** (core). On the hero, `branch` shows the current branch and opens a menu of up to 40 branches; the choice becomes `base` of `create-thread` (crates/mikage-ui/src/component/composer.rs; flows `app.composer.branch`, `project.branches`). Missing: searchable list ("Search refs...", "current" marker), remote refs ("From X (remote)"), ⇧⌘G, switching the branch in current-checkout mode, and "Preparing worktree" as a send state (the strip shows "Creating worktree", crates/mikage-ui/src/component/composer.rs).
+- `partial` **Workspace mode** (core). The hero's `placement` chip offers "New worktree" (the default) and "Current checkout", the project's own folder (crates/mikage-ui/src/component/placement.rs; flows `app.composer.placement`, `thread.checkout`). Missing: the setting for a default and the ⇧⌘X/⇧⌘L shortcuts.
+- `partial` **Branch / base ref** (core). On the hero, `branch` shows the current branch and opens a menu of up to 40 branches; the choice becomes `base` of `create-thread` (crates/mikage-ui/src/component/composer.rs; flows `app.composer.branch`, `project.branches`). Missing: searchable list ("Search refs...", "current" marker), remote refs ("From X (remote)"), ⇧⌘G, switching the branch in current-checkout mode (the thread follows a switch made outside), and "Preparing worktree" as a send state (the strip shows "Creating worktree", crates/mikage-ui/src/component/composer.rs).
 - `n/a` **Host (run on)** (niche). No multi-machine environments; one server per app connection (AGENTS.md, first paragraph).
 
 ### Send, stop, steer and queue
@@ -554,7 +554,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 
 ### Worktrees and workspace modes
 
-- `partial` **Workspace mode selector (composer context strip)** (core). Every thread gets a new worktree (`thread.create`, orchestrator.rs); the hero has only the `branch` chip (composer.rs). No "Workspace" menu, no "Current checkout" or "Previous worktree" modes, no locked label after start, no ⇧⌘X, no details radio group. Delegated tasks alone can share a worktree (`Workspace::Shared`, workspace.rs).
+- `partial` **Workspace mode selector (composer context strip)** (core). The hero's `placement` menu offers "New worktree" and "Current checkout" with a line on each, and hides the `branch` chip for the latter; once started, `details-worktree` reads "Current checkout" (component/placement.rs, component/details.rs; flows `app.composer.placement`, `thread.checkout`). No "Previous worktree" mode, no ⇧⌘X, no details radio group.
 - `missing` **Reuse previous worktree** (common). No "Previous worktree" item; a new thread always gets a fresh `mikage/THREAD` worktree.
 - `missing` **Default workspace mode for new threads** (common). Only one mode exists; no Threads settings pane (settings has General and Appearance only, `app.settings`).
 - `partial` **Base branch for a new worktree (branch picker in worktree mode)** (core). Hero `branch` chip lists up to 40 local and remote refs and sets `base` (composer.rs, `app.composer.branch`, `project.branches`); `base` is resolved to a commit at create time (repository.rs). Missing: "From X"/"From X (remote)" label, search, badges (current/worktree/remote/default), default-ref preselection, "Start from remote" switch and fetch, ⇧⌘G.
@@ -584,7 +584,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Missing worktree recreation and "Workspace folder missing"** (common). A missing worktree is only re-added when its `AddWorktree` effect runs again (orchestrator.rs); nothing checks before a turn starts, so a send to a thread whose folder vanished starts the agent in a missing directory, and `diff` returns no files (orchestrator.rs). No "Workspace folder missing" warning.
 - `missing` **Moving a thread's workspace (Move to project / directory / scratch)** (niche). Not supported.
 - `missing` **Branch picker: switching into existing worktrees** (common). No branch switching at all; threads stay on `mikage/THREAD`.
-- `missing` **Worktree branch sync** (niche). `branch` is recorded once at `worktree-added`; an agent `git checkout` is never noticed.
+- `partial` **Worktree branch sync** (niche). `branch` is read again after every run and diff (flow `diff.changes`), and every second for a thread in the project's checkout (`Worktrees::follow`, flow `thread.checkout`). Missing: a worktree's switch made between runs shows only at the next one.
 - `partial` **Agent worktree MCP tools** (common). `delegate_task` takes `workspace` `shared` or `worktree` (delegate_task.rs, `mcp.delegate_task`). Missing: worktree handoff, worktree status and list tools.
 - `missing` **Multiple-model sends force worktrees** (niche). No multi-model send.
 - `partial` **Project inside another repo / worktree container errors** (niche). `open-project` discovers the enclosing repository's top level, so a subfolder opens it; non-repos fail with the raw discovery error (`project.open`). No tailored messages for bare containers or untracked subfolders.
@@ -599,11 +599,11 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Create branch from picker** (core). No create-ref command.
 - `missing` **Checkout (local, remote, other worktree)** (core). No checkout command; threads stay on their worktree branch.
 - `missing` **Dirty-tree checkout handling** (common). No checkout.
-- `missing` **Shared-checkout busy guard** (common). Only rewind checks for queued/running runs in the same worktree (orchestrator.rs); nothing switches branches yet.
+- `partial` **Shared-checkout busy guard** (common). Threads in one checkout run at the same time, as in the reference, and the composer names the other one (`neighbor`, flow `app.composer.strip`); commits are refused while it runs (flow `worktree.commit`). Nothing switches branches yet.
 - `missing` **Checkout pull request from picker** (common). No PR support.
 - `partial` **Branch-in-panel mode** (common). Thread details `details-branch` row shows the branch and copies it on click (details.rs, `app.details`). Missing: picker in the row, PR and issue rows under it.
 - `missing` **Live branch following** (niche). Branch recorded once at worktree creation.
-- `missing` **Branch mismatch banner and restore** (common). Not applicable today (threads always own their branch); needed once local-checkout threads exist.
+- `missing` **Branch mismatch banner and restore** (common). A thread in the project's checkout shows the branch it is on now (flow `thread.checkout`) and no banner says it changed since the last message.
 - `partial` **New thread on branch** (common). The header thread menu's `New thread on BRANCH` opens the project's hero with the thread's branch as the base (`State::branch_off`; flows `app.thread-menu`). Difference: the new thread gets its own worktree branched from that branch, since mikage threads never share a worktree. Not in the row menu, as in the reference.
 
 ### Git actions: commit, push, pull, publish and PR creation
@@ -614,7 +614,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **Commit dialog** (core). An inline field `commit-message` ("Leave empty to auto-generate") commits on Enter (details.rs). Missing: "Commit changes" dialog with Folder/Branch summary, file list with +N/-N, Edit/include checkboxes (partial commit), "Commit on new branch", inline retry.
 - `done` **AI-generated commit message** (core). A blank message is generated from the branch, staged stat and a capped staged patch by the text harness, as a JSON subject and body; a failed generation falls back to the thread title (commit_prompt.rs, orchestrator.rs; `worktree.commit`). Differences: smaller caps; no repository convention sampling.
 - `missing` **Commit on new branch / feature branch** (common). No branch creation.
-- `missing` **Default-branch confirmation dialog** (core). Unreachable today: every thread commits on its own `mikage/THREAD` branch. Needed once local-checkout threads can sit on the default branch.
+- `partial` **Default-branch confirmation dialog** (core). Committing or pushing on the default branch asks `Commit to BRANCH?` first, also for a plain commit, and the server refuses it unless the branch is named (component/dialog.rs; flows `app.details`, `worktree.commit`). No pull request is offered there. Missing: moving the changes to a new branch from the dialog.
 - `missing` **Expected-branch guard** (common). Commit sends no expected branch.
 - `partial` **Push** (core). Push exists only after a commit: `commit {push: true}` runs `git push --quiet --set-upstream REMOTE HEAD` with prompts disabled, recording `worktree-commit-failed` on error (repository.rs, orchestrator.rs). Missing: push without committing, up-to-date skip, mapped error messages (raw stderr is shown), recorded merge base.
 - `partial` **Create PR / Commit, push & create PR** (core). `commit {pr: true}` commits (generated message), pushes, reuses an open PR or runs `gh pr create` with a generated title and body (`--fill` if generation fails), and records the PR on the thread; no `gh`, a non-GitHub remote, no auth, no remote and detached HEAD fail with their messages (github.rs, orchestrator.rs; `worktree.pull-request`). Missing: repository PR templates, base branch choice (uses the repository's default branch), draft PRs, a generated branch name.
@@ -826,10 +826,10 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `done` **Card rows and sections styling** (niche). 32-tall rows with icon, hover and press fills, split rows with a 32px chevron, a label over each group (crates/mikage-ui/src/component/details.rs). No "Show N more" (no lists yet).
 - `missing` **Thread details settings row** (common). Settings has General and Appearance only (flow `app.settings`).
 - `missing` **Environment row ("Run on")** (core). mikage has one server per machine and no environment choice (AGENTS.md: `mikage serve` runs harnesses in git worktrees on its host).
-- `partial` **Checkout / worktree row** (core). `details-worktree` shows the worktree folder name and reveals it in Finder (crates/mikage-ui/src/component/details.rs). Missing: label "Current worktree"/"Local checkout", the Workspace menu (local vs new vs previous worktree), lock once started, full-path tooltip, ⇧⌘X. Every thread gets its own worktree (flow `thread.create`); `Workspace::Shared` exists only for delegated tasks (crates/mikage-protocol/src/workspace.rs).
+- `partial` **Checkout / worktree row** (core). `details-worktree` shows the worktree folder name and reveals it in Finder (crates/mikage-ui/src/component/details.rs). A thread in the project's checkout reads "Current checkout" beside it (flow `thread.checkout`); the choice is made on the hero and fixed after. Missing: a label for a worktree, "Previous worktree", full-path tooltip, ⇧⌘X.
 - `partial` **Open in editor row** (core). split row `details-editor` "Open in NAME" plus `details-editors` chooser that only sets the preference (details.rs; flow `app.details`). Missing: editor icons, ⌘O hint, "No installed editors found" (the row disappears instead), "Opened in NAME" announcement.
 - `missing` **Project scripts row** (core). no project scripts (only `mikage.toml` setup commands, flow `worktree.setup`).
-- `partial` **Branch row** (core). `details-branch` shows `mikage/ID` and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
+- `partial` **Branch row** (core). `details-branch` shows the branch the thread is on, or `Detached HEAD` in the project's checkout, and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
 - `missing` **Linked pull request rows** (core). no git-host integration.
 - `missing` **Linked issue rows** (common). no issue trackers (issue trackers come after GitHub, see the [roadmap](roadmap.md#deliberately-last)).
 - `partial` **Git actions row** (common). `details-commit` split control: "Commit, push & PR" / "Commit & push" / "Commit" / "Create PR" / the phase, chevron "Commit…", "Commit & push…" and "Create PR", failure line (details.rs; flows `worktree.commit`, `worktree.pull-request`). Missing: Push alone, Cancel, "Initialize Git", off-by-default visibility.
@@ -1096,7 +1096,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **New project defaults** (common). Add project opens the native folder dialog at its default location (`app.project.open`); no start folder or clone layout.
 - `partial` **Default model and fallback** (core). Settings → Threads sets the default harness and its model and option defaults, for all projects or overridden per project, and the picker's `Set as default` saves the hero's choice (`app.settings`, `app.picker`, `settings.configure`); the hero, CLI, automations and delegated tasks use them. Missing: a fallback model when the default is unavailable.
 - `partial` **Default permissions** (core). The agent's `mode` option takes a saved default like any other option, per project too (Settings → Threads, `settings.configure`), within the mode ceiling for delegated tasks (`task.delegate`); each thread can switch it (`picker-mode`, `harness.config`) and approvals are answered per request (`approval.request`). The composer's permission chip shows Supervised / Auto-accept edits / Auto / Full access (`app.composer.permissions`). Missing: Settings → Threads still lists the agent's own mode names.
-- `partial` **Default workspace** (core). Every user thread gets its own worktree (`thread.create`); only delegated tasks can share a checkout (`Workspace::Shared`, `crates/mikage-protocol/src/workspace.rs`). Missing: "Current checkout" for user threads and the setting.
+- `partial` **Default workspace** (core). A new thread always starts at "New worktree"; "Current checkout" is a choice per thread (flow `app.composer.placement`), by design not remembered. Missing: the setting.
 - `missing` **Snooze options** (common). The snooze presets are fixed (snooze_choice.rs); no settings for them.
 - `missing` **Usage limits** (common). Reported limits are recorded and shown (`run.quota`), and a thread can resume or sleep until the reset (`app.limit`), but there are no settings for them.
 - `partial` **Auto-settle** (core). Settings → Threads › Settling has `Settle inactive threads`, on at 7 days, per project too (`thread.settle-inactive`, `app.settings`). Missing: the merged-thread and keep-with-a-PR settings.

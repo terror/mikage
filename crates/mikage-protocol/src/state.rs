@@ -875,6 +875,16 @@ impl State {
     Ok(())
   }
 
+  #[must_use]
+  pub fn in_checkout(&self, thread: ThreadId) -> bool {
+    self.threads.get(&thread).is_some_and(|thread| {
+      self
+        .projects
+        .values()
+        .any(|project| project.root == thread.worktree)
+    })
+  }
+
   fn item_updated(
     &mut self,
     index: usize,

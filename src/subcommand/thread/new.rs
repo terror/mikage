@@ -4,6 +4,12 @@ use super::*;
 pub(crate) struct New {
   #[arg(long, help = "Cut the worktree from <BASE>")]
   base: Option<String>,
+  #[arg(
+    long,
+    conflicts_with = "base",
+    help = "Work in the current checkout instead of a new worktree"
+  )]
+  checkout: bool,
   #[arg(long, help = "Print JSON")]
   json: bool,
   #[arg(long, help = "Create thread in <REPOSITORY>")]
@@ -18,9 +24,15 @@ impl New {
 
     let project = remote.client.open_project(&repository).await?;
 
+    let placement = if self.checkout {
+      Placement::Checkout
+    } else {
+      Placement::Worktree { base: self.base }
+    };
+
     let thread = remote
       .client
-      .create_thread(project, &self.title, self.base.as_deref())
+      .create_thread(project, &self.title, placement)
       .await?;
 
     if self.json {

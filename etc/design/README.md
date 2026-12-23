@@ -1218,8 +1218,9 @@ The default view when nothing is selected, using the last project.
   (fallback: solid underline in `line.strong`). Its top sits at 34% of the pane height.
 - Composer centred 20 below, column width, placeholder "Ask anything. @ files, / commands",
   footer: attach, model chip, send.
-- 6 below the card, a quiet row in `ui` `ink.tertiary`: folder + "New worktree" on the left;
-  the branch chip (⎇ main) and the permission chip on the right. Nothing else under it.
+- 6 below the card, a quiet row in `ui` `ink.tertiary`: the workspace chip, folder + "New
+  worktree" or "Current checkout", on the left, which opens a 320 menu with a line on each;
+  the branch chip (⎇ main, not for a checkout) and the permission chip on the right. Nothing else under it.
 - On first send the composer moves to the dock with `motion.morph`
   (`El::matched("composer").matched_motion(..)` **[verify]**) while the headline and the row
   under the card fade out on the `motion.fade` exit. Fallback: cross-fade over 0.3s.

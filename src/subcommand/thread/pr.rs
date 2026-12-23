@@ -18,6 +18,7 @@ impl Pr {
     remote
       .client
       .run(Command::Commit {
+        branch: None,
         message: self.message,
         publish: Publish::PullRequest,
         thread: self.thread,
