@@ -1190,6 +1190,9 @@ Behaviour:
 - After that mikage uses only that directory and its threads' worktrees. If one
   is no longer a repository the command fails; it never falls back to a
   repository further up.
+- A thread's worktree can be opened as a project too, for example by running
+  `mikage thread new` in it. From then on it is the project's folder, which
+  mikage never resets or removes (`worktree.remove`).
 - A path outside git fails with `failed to open git repository: Could not find
   a git repository in "ROOT" or in any of its parents`, and a repository
   with no commits, which cannot hold worktrees or checkpoints, with `` git
@@ -1569,9 +1572,10 @@ Behaviour:
   `changes` are refreshed.
 - Fails with ``run `ID` not found``, ``run `ID` is already rewound``,
   ``thread `ID` has a queued or running run``, ``thread `ID` is closed``,
-  and, with `files`, ``run `ID` has no checkpoint`` or ``thread `ID` shares
+  and, with `files`, ``run `ID` has no checkpoint``, ``thread `ID` shares
   its worktree with a queued or running run`` (a delegated task working in the
-  same checkout).
+  same checkout) or `` `PATH` is a project's folder or not a worktree mikage
+  made, so its files cannot be rewound `` (`worktree.remove`).
 
 Verify: `cli.thread-rewind`; in the app, `app.rewind`.
 
@@ -1584,6 +1588,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_race` (a prompt sent
   during a rewind; files that cannot be restored)
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
+- `crates/mikage-orchestration/src/orchestrator.rs::worktree_opened_as_project`
+  (files refused, the conversation rewound)
 - `crates/mikage-orchestration/src/repository.rs::checkpoint` (restore)
 - `crates/mikage-protocol/src/state/tests.rs::rewind`
 - `crates/mikage-protocol/src/state/tests.rs::steer` (after a steer)
@@ -3401,6 +3407,8 @@ Behaviour:
   (`thread.reopen`), or from its base when the branch was deleted. When the
   server stops while the restored worktree is being set up, the run sets it up
   again after the restart.
+- A directory mikage does not own (`worktree.remove`) is never made, cleared or
+  set up: only its base, branch and remote are recorded.
 - Submodules are left uninitialized, since cloning them can need the network
   and credentials; a project that needs them initializes them in setup
   (`worktree.setup`), for example `setup = ["git submodule update --init"]`.
@@ -3501,6 +3509,14 @@ turn up at the path once git no longer has a worktree there, for example from a
 process still writing as it is removed, are moved to `PATH.ID` beside it, so
 reopening the thread works and nothing is lost.
 
+mikage owns a directory only when it is directly in `DATA/worktrees` and no
+project's folder is that directory or inside it, comparing paths with symlinks,
+`..` and letter case resolved. It never resets, cleans, moves, sets up or
+removes any other: settling or deleting its thread, removing its project and
+cleanup leave the files, the index and the branch as they are, and `serve.log`
+says `it has files mikage does not own`. Once the project is removed, the
+worktree is the thread's again.
+
 Verify: `cli.thread-close`; with an untracked file in the worktree, the
 worktree stays and `serve.log` has a `keeping worktree` line.
 
@@ -3511,6 +3527,9 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delete_worktree` (commits on
   no branch)
+- `crates/mikage-orchestration/src/orchestrator.rs::thread_in_project_root`
+- `crates/mikage-orchestration/src/orchestrator.rs::worktree_opened_as_project`
+- `crates/mikage-orchestration/src/owned.rs::new`
 - `crates/mikage-orchestration/src/repository.rs::stranded`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
 
@@ -3535,9 +3554,10 @@ Behaviour:
   rules for all projects.
 - The default branch is the remote's `HEAD` (`refs/remotes/REMOTE/HEAD`), else
   the project checkout's `HEAD`.
-- Never removed: a worktree another thread shares, one still being added, and
-  one whose thread has a running session or a queued or running run (kept with
-  `thread is running or has pending work`). A worktree with local changes is
+- Never removed: a worktree another thread shares, one still being added, a
+  directory mikage does not own (`worktree.remove`), and one whose thread has a
+  running session or a queued or running run (kept with `thread is running or
+  has pending work`). A worktree with local changes is
   kept with `has local changes`, and one with commits that would be lost
   (`worktree.remove`) with `has commits on no branch` or `has unpushed
   submodule commits`.

@@ -1115,8 +1115,7 @@ impl Orchestrator {
         if let Some(checkpoint) = checkpoint {
           self.0.worktrees.ensure(id).await?;
 
-          Repository::restore(&self.0.worktrees.lease(id).await?, checkpoint)
-            .await?;
+          self.0.worktrees.restore(id, checkpoint).await?;
 
           self.0.worktrees.refresh(id).await?;
         }
@@ -1787,6 +1786,8 @@ impl Orchestrator {
       return Ok(id);
     }
 
+    let _paused = self.0.worktrees.pause_changes(root).await;
+
     ensure! {
       Repository::head(root).await.is_ok(),
       error::RepositoryEmpty { path: root },
@@ -2407,6 +2408,13 @@ impl Orchestrator {
         ensure! {
           !files || !state.worktree_busy(thread),
           error::WorktreeShared { id: thread },
+        }
+
+        let path = &state.thread(thread)?.worktree;
+
+        ensure! {
+          !files || self.0.worktrees.own(state, None, path).is_some(),
+          error::WorktreeNotOwned { path },
         }
 
         let checkpoint = if files {
@@ -6048,6 +6056,196 @@ mod tests {
       .unwrap();
 
     fixture.wait(|_| references().is_empty()).await;
+  }
+
+  fn contents(checkout: &Checkout) -> Vec<String> {
+    let files = checkout.git(&["ls-files", "--cached", "--others"]);
+
+    [
+      checkout.git(&["ls-files", "--stage"]),
+      checkout.git(&["status", "--branch", "--ignored", "--porcelain"]),
+    ]
+    .into_iter()
+    .chain(
+      files
+        .lines()
+        .map(|file| format!("{file}: {}", checkout.read(file))),
+    )
+    .collect()
+  }
+
+  async fn leaves_alone(fixture: &Fixture, thread: ThreadHandle<'_>) {
+    let orchestrator = &fixture.orchestrator;
+
+    let run = thread.send("baz").await;
+
+    run.completes().await;
+
+    let checkout = thread.checkout().await;
+
+    let worktree = checkout.path();
+
+    checkout
+      .write("foo", "foo")
+      .write("bar", "foo")
+      .write(".gitignore", "baz")
+      .commit("foo");
+
+    checkout.write("foo", "bar").git(&["add", "foo"]);
+
+    checkout
+      .write("foo", "baz")
+      .write("bar", "bar")
+      .write("baz", "foo")
+      .write("qux", "foo");
+
+    let before = contents(&checkout);
+
+    let rewind =
+      |files| orchestrator.rewind(CommandId::generate(), run.id, files);
+
+    assert_eq!(
+      rewind(true).await.unwrap_err().to_string(),
+      format!(
+        "`{worktree}` is a project's folder or not a worktree mikage made, \
+         so its files cannot be rewound"
+      ),
+    );
+
+    assert!(!run.run().rewound);
+
+    rewind(false).await.unwrap();
+
+    assert!(run.run().rewound);
+
+    assert_eq!(contents(&checkout), before);
+
+    checkout.git(&["reset", "--hard", "--quiet", "HEAD^"]);
+
+    let before = contents(&checkout);
+
+    orchestrator.archive_thread(thread.id, true).unwrap();
+
+    assert_eq!(
+      cleaned(
+        fixture,
+        &[
+          (SettingKey::DeleteMerged, "true"),
+          (SettingKey::DeleteUnchanged, "true"),
+          (SettingKey::Keep, "tracked"),
+        ],
+      )
+      .await
+      .entries,
+      [],
+    );
+
+    assert_eq!(contents(&checkout), before);
+
+    orchestrator.archive_thread(thread.id, false).unwrap();
+
+    checkout.write(".gitignore", "baz\nqux").commit("foo");
+
+    let before = contents(&checkout);
+
+    thread.close().await;
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), thread.id)
+      .unwrap();
+
+    thread.becomes(WorktreeState::Ready).await;
+
+    assert_eq!(contents(&checkout), before);
+
+    let Thread { project, .. } = thread.thread();
+
+    let delete = Effect::DeleteWorktree {
+      root: fixture.state().projects()[&project].root.clone(),
+      thread: thread.id,
+      worktree: worktree.into(),
+    };
+
+    orchestrator
+      .remove_project(CommandId::generate(), project, true)
+      .await
+      .unwrap();
+
+    orchestrator.effect(&delete).await.unwrap();
+
+    assert_eq!(contents(&checkout), before);
+  }
+
+  #[tokio::test]
+  async fn worktree_opened_as_project() {
+    let fixture = Fixture::default();
+
+    let thread = fixture.start().await;
+
+    let checkout = thread.checkout().await;
+
+    fixture
+      .orchestrator
+      .open_project(checkout.path())
+      .await
+      .unwrap();
+
+    leaves_alone(&fixture, thread).await;
+  }
+
+  #[tokio::test]
+  async fn thread_in_project_root() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let worktree = fixture.data.join("worktrees/foo");
+
+    Checkout::new(&fixture.repository).git(&[
+      "worktree",
+      "add",
+      "--quiet",
+      worktree.as_str(),
+    ]);
+
+    let project = orchestrator.open_project(&worktree).await.unwrap();
+
+    let thread = ThreadId::generate();
+
+    let add = Effect::AddWorktree {
+      base: None,
+      checkpoint: None,
+      thread,
+    };
+
+    orchestrator
+      .log()
+      .commit(|_| {
+        Ok(
+          Commit::new()
+            .effect(add.enqueue(CommandId::generate()))
+            .event(Event::ThreadCreated {
+              id: thread,
+              parent: None,
+              pending: true,
+              project,
+              title: "foo".into(),
+              worktree: worktree.clone(),
+            }),
+        )
+      })
+      .unwrap();
+
+    let thread = fixture.handle(thread);
+
+    let head = Repository::head(&worktree).await.unwrap();
+
+    let Thread { base, branch, .. } =
+      thread.becomes(WorktreeState::Ready).await;
+
+    assert_eq!((base, branch), (Some(head), Some("foo".into())));
+
+    leaves_alone(&fixture, thread).await;
   }
 
   #[tokio::test]

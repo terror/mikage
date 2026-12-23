@@ -40,10 +40,12 @@ impl Repository {
 
   pub(crate) async fn add_worktree(
     &self,
-    path: &Utf8Path,
+    owned: &Owned,
     branch: &str,
     base: Option<&str>,
   ) -> Result {
+    let path = owned.path();
+
     let reference = format!("refs/heads/{branch}");
 
     let exists = Self::blocking(&self.root, move |repository| {
@@ -288,7 +290,9 @@ impl Repository {
     .await
   }
 
-  pub(crate) async fn clear_worktree(&self, path: &Utf8Path) -> Result {
+  pub(crate) async fn clear_worktree(&self, owned: &Owned) -> Result {
+    let path = owned.path();
+
     let target = path.to_owned();
 
     let stale = Self::blocking(&self.root, move |repository| {
@@ -859,10 +863,10 @@ impl Repository {
     .await
   }
 
-  pub(crate) async fn remove_worktree(&self, lease: &Lease) -> Result {
+  pub(crate) async fn remove_worktree(&self, owned: &Owned) -> Result {
     Self::git(
       &self.root,
-      &["worktree", "remove", "--force", lease.path().as_str()],
+      &["worktree", "remove", "--force", owned.path().as_str()],
     )
     .await?;
 
@@ -884,8 +888,8 @@ impl Repository {
     .context(error::BaseNotFound { base })
   }
 
-  pub(crate) async fn restore(lease: &Lease, checkpoint: &str) -> Result {
-    let path = lease.path();
+  pub(crate) async fn restore(owned: &Owned, checkpoint: &str) -> Result {
+    let path = owned.path();
 
     Self::git(path, &["read-tree", "--reset", "-u", checkpoint]).await?;
 
@@ -1158,8 +1162,9 @@ impl Repository {
     Ok((editor.write()?.detach(), !items.is_empty()))
   }
 
-  pub(crate) async fn unlock_worktree(&self, path: &Utf8Path) -> Result {
-    Self::git(&self.root, &["worktree", "unlock", path.as_str()]).await?;
+  pub(crate) async fn unlock_worktree(&self, owned: &Owned) -> Result {
+    Self::git(&self.root, &["worktree", "unlock", owned.path().as_str()])
+      .await?;
 
     Ok(())
   }
@@ -1181,6 +1186,10 @@ impl Repository {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc, tempfile::TempDir};
+
+  fn owned(path: &Utf8Path) -> Owned {
+    Owned::new(path.parent().unwrap(), path, []).unwrap()
+  }
 
   fn repository() -> (TempDir, Checkout) {
     let dir = TempDir::new().unwrap();
@@ -1241,12 +1250,9 @@ mod tests {
 
     checkout.write("baz", "e\n").write("qux", "f\n");
 
-    Repository::restore(
-      &Lease::new(&Arc::default(), checkout.path()).unwrap(),
-      &checkpoint,
-    )
-    .await
-    .unwrap();
+    Repository::restore(&owned(checkout.path()), &checkpoint)
+      .await
+      .unwrap();
 
     assert_eq!(
       std::fs::read_to_string(checkout.path().join("foo")).unwrap(),
@@ -1296,7 +1302,7 @@ mod tests {
     Repository::open(checkout.path())
       .await
       .unwrap()
-      .clear_worktree(&worktree)
+      .clear_worktree(&owned(&worktree))
       .await
       .unwrap();
 
@@ -1643,7 +1649,10 @@ mod tests {
 
     let path = checkout.path().join("bar");
 
-    repository.add_worktree(&path, "baz", None).await.unwrap();
+    repository
+      .add_worktree(&owned(&path), "baz", None)
+      .await
+      .unwrap();
 
     assert_eq!(Repository::linked(&path).await.unwrap(), repository);
   }
@@ -1704,43 +1713,42 @@ mod tests {
 
     let repository = Repository::discover(checkout.path()).await.unwrap();
 
-    let path = checkout.path().join("foo");
+    let owned = owned(&checkout.path().join("foo"));
 
-    repository.add_worktree(&path, "bar", None).await.unwrap();
+    let path = owned.path();
+
+    repository.add_worktree(&owned, "bar", None).await.unwrap();
 
     assert_eq!(
       checkout.git(&["-C", "foo", "branch", "--show-current"]),
       "bar",
     );
 
-    repository.unlock_worktree(&path).await.unwrap();
+    repository.unlock_worktree(&owned).await.unwrap();
 
-    repository
-      .remove_worktree(&Lease::new(&Arc::default(), &path).unwrap())
-      .await
-      .unwrap();
+    repository.remove_worktree(&owned).await.unwrap();
 
     assert!(!path.exists());
 
-    repository.add_worktree(&path, "bar", None).await.unwrap();
+    repository.add_worktree(&owned, "bar", None).await.unwrap();
 
-    repository.clear_worktree(&path).await.unwrap();
+    repository.clear_worktree(&owned).await.unwrap();
 
     assert!(!path.exists());
 
-    repository.add_worktree(&path, "bar", None).await.unwrap();
+    repository.add_worktree(&owned, "bar", None).await.unwrap();
 
-    std::fs::remove_dir_all(&path).unwrap();
+    std::fs::remove_dir_all(path).unwrap();
 
-    repository.clear_worktree(&path).await.unwrap();
+    repository.clear_worktree(&owned).await.unwrap();
 
-    repository.add_worktree(&path, "bar", None).await.unwrap();
+    repository.add_worktree(&owned, "bar", None).await.unwrap();
 
-    repository.unlock_worktree(&path).await.unwrap();
+    repository.unlock_worktree(&owned).await.unwrap();
 
     checkout.git(&["worktree", "lock", "foo"]);
 
-    repository.clear_worktree(&path).await.unwrap();
+    repository.clear_worktree(&owned).await.unwrap();
 
     assert!(path.exists());
 
