@@ -231,6 +231,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
   ("settled", |s| detached(s, settled)),
+  ("setup", |s| detached(s, setup)),
+  ("setup-failed", |s| detached(s, setup_failed)),
   ("sheet", |s| detached(s, sheet)),
   ("shell", |s| detached(s, shell)),
   ("side-chat", |s| detached(s, side_chat)),
@@ -1899,6 +1901,47 @@ pub(crate) fn question_input(s: &mut State) {
   ask(s, true, Vec::new());
 }
 
+fn preparing(s: &mut State, thread: ThreadId, stages: Vec<(i64, Event)>) {
+  populate(s);
+
+  let now = unix_ms();
+
+  let created = vec![
+    (
+      15 * SECOND,
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: true,
+        project: named(s, "mikage").unwrap(),
+        title: "Bump the toolchain".into(),
+        worktree: "/data/worktrees/bump-the-toolchain".into(),
+      },
+    ),
+    (
+      15 * SECOND,
+      Event::RunQueued {
+        attachments: Vec::new(),
+        fresh: false,
+        id: id_at(now - 15 * SECOND),
+        origin: Origin::User,
+        prompt: "Bump the toolchain to the latest stable and fix what breaks."
+          .into(),
+        steer: false,
+        thread,
+      },
+    ),
+  ];
+
+  for (ago, event) in created.into_iter().chain(stages) {
+    s.model
+      .apply_at(&event, Some(Timestamp::from(now - ago)))
+      .unwrap();
+  }
+
+  s.select(Selection::Thread(thread));
+}
+
 pub(crate) fn queued(s: &mut State) {
   let demo = populate(s);
 
@@ -2536,6 +2579,102 @@ pub(crate) fn providers(s: &mut State) {
 pub(crate) fn settings(s: &mut State) {
   demo(s);
   s.modal = Some(Modal::Settings(Pane::Appearance));
+}
+
+const SETUP: [&str; 2] = ["cargo fetch --locked", "npm ci --prefix www"];
+
+pub(crate) fn setup(s: &mut State) {
+  let thread = ThreadId::generate();
+
+  preparing(
+    s,
+    thread,
+    vec![
+      (
+        14_600,
+        Event::WorktreeProgressed {
+          stage: WorktreeStage::Fetching,
+          thread,
+        },
+      ),
+      (
+        13_200,
+        Event::WorktreeProgressed {
+          stage: WorktreeStage::CheckingOut,
+          thread,
+        },
+      ),
+      (
+        11_400,
+        Event::WorktreePlanned {
+          commands: SETUP.map(str::to_owned).into(),
+          thread,
+        },
+      ),
+      (
+        11_400,
+        Event::WorktreeSetup {
+          command: SETUP[0].into(),
+          thread,
+        },
+      ),
+    ],
+  );
+
+  s.tails.insert(
+    thread,
+    [
+      "Downloaded serde v1.0.228",
+      "Downloaded tokio v1.48.0",
+      "Downloaded 212 crates (38.4MiB) in 9.81s",
+    ]
+    .map(str::to_owned)
+    .into(),
+  );
+}
+
+pub(crate) fn setup_failed(s: &mut State) {
+  let thread = ThreadId::generate();
+
+  preparing(
+    s,
+    thread,
+    vec![
+      (
+        13_200,
+        Event::WorktreeProgressed {
+          stage: WorktreeStage::CheckingOut,
+          thread,
+        },
+      ),
+      (
+        11_400,
+        Event::WorktreePlanned {
+          commands: SETUP.map(str::to_owned).into(),
+          thread,
+        },
+      ),
+      (
+        11_400,
+        Event::WorktreeSetup {
+          command: SETUP[0].into(),
+          thread,
+        },
+      ),
+      (
+        3_000,
+        Event::WorktreeFailed {
+          message: format!(
+            "setup command `{}` failed with exit status: 101\nerror: failed \
+             to get `serde` as a dependency of package `mikage`\nCaused by: \
+             the lock file needs to be updated but --locked was passed",
+            SETUP[0],
+          ),
+          thread,
+        },
+      ),
+    ],
+  );
 }
 
 pub(crate) fn settled(s: &mut State) {

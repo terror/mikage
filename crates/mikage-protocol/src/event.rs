@@ -334,6 +334,9 @@ pub enum Event {
     remote: Option<String>,
     thread: ThreadId,
   },
+  WorktreeCancelled {
+    thread: ThreadId,
+  },
   WorktreeChanged {
     files: Vec<FileChange>,
     thread: ThreadId,
@@ -366,6 +369,14 @@ pub enum Event {
   },
   WorktreeFailed {
     message: String,
+    thread: ThreadId,
+  },
+  WorktreePlanned {
+    commands: Vec<String>,
+    thread: ThreadId,
+  },
+  WorktreeProgressed {
+    stage: WorktreeStage,
     thread: ThreadId,
   },
   WorktreeSetup {

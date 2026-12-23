@@ -51,6 +51,7 @@ impl Peer {
     let Subscription {
       mut notices,
       records,
+      setups,
       tails,
     } = match orchestrator.subscribe(after) {
       Ok(subscription) => subscription,
@@ -64,6 +65,11 @@ impl Peer {
       .into_iter()
       .map(ServerMessage::Event)
       .chain(tails.into_iter().map(|tail| ServerMessage::Tail { tail }))
+      .chain(
+        setups
+          .into_iter()
+          .map(|tail| ServerMessage::SetupTail { tail }),
+      )
       .chain([ServerMessage::Response {
         id,
         response: Response::Done,
@@ -78,6 +84,7 @@ impl Peer {
     loop {
       let message = match notices.recv().await {
         Ok(Notice::Event(record)) => ServerMessage::Event(record),
+        Ok(Notice::SetupTail(tail)) => ServerMessage::SetupTail { tail },
         Ok(Notice::Update(update)) => ServerMessage::Update { update },
         Err(_) => return error::Lagged.fail(),
       };

@@ -101,6 +101,7 @@ impl Streams {
     Ok(Subscription {
       notices,
       records,
+      setups: Vec::new(),
       tails: streams
         .iter()
         .map(|(run, stream)| Tail {

@@ -10,7 +10,9 @@ impl SetupCommand {
     &self,
     worktree: &Utf8Path,
     root: &Utf8Path,
-  ) -> Result {
+    cancelled: impl Future<Output = ()>,
+    mut report: impl FnMut(&[String]) + Send,
+  ) -> Result<SetupOutcome> {
     let process = Process::spawn(
       process::Command::new("sh")
         .arg("-c")
@@ -22,26 +24,31 @@ impl SetupCommand {
     )
     .context(error::SetupSpawn { command: &self.0 })?;
 
-    let output = process
-      .output(&[])
+    let mut output = Vec::new();
+
+    let status = Watched(process)
+      .run(cancelled, |lines| {
+        report(&lines);
+
+        output.extend(lines);
+
+        output.drain(..output.len().saturating_sub(Self::OUTPUT));
+      })
       .await
       .context(error::SetupSpawn { command: &self.0 })?;
 
-    if output.status.success() {
-      return Ok(());
+    let Some(status) = status else {
+      return Ok(SetupOutcome::Cancelled);
+    };
+
+    if status.success() {
+      return Ok(SetupOutcome::Finished);
     }
-
-    let text = [output.stdout, output.stderr]
-      .into_iter()
-      .filter_map(|bytes| String::from_utf8(bytes).ok())
-      .collect::<String>();
-
-    let lines = text.lines().collect::<Vec<&str>>();
 
     error::SetupFailed {
       command: &self.0,
-      output: lines[lines.len().saturating_sub(Self::OUTPUT)..].join("\n"),
-      status: output.status,
+      output: output.join("\n"),
+      status,
     }
     .fail()
   }
@@ -57,25 +64,38 @@ mod tests {
 
     let path = Utf8Path::from_path(dir.path()).unwrap();
 
-    SetupCommand("echo $MIKAGE_ROOT > foo".into())
-      .run(path, "/bar".into())
-      .await
-      .unwrap();
+    let run = async |command: &str| {
+      SetupCommand(command.into())
+        .run(path, "/bar".into(), std::future::pending(), |_| {})
+        .await
+    };
+
+    assert_eq!(
+      run("echo $MIKAGE_ROOT > foo").await.unwrap(),
+      SetupOutcome::Finished,
+    );
 
     assert_eq!(std::fs::read_to_string(path.join("foo")).unwrap(), "/bar\n");
 
-    SetupCommand("sleep 60 &".into())
-      .run(path, "/bar".into())
-      .await
-      .unwrap();
+    run("sleep 60 &").await.unwrap();
 
     assert_eq!(
-      SetupCommand("echo baz; exit 3".into())
-        .run(path, "/bar".into())
-        .await
-        .unwrap_err()
-        .to_string(),
+      run("echo baz; exit 3").await.unwrap_err().to_string(),
       "setup command `echo baz; exit 3` failed with exit status: 3\nbaz",
     );
+
+    let mut reported = Vec::new();
+
+    assert_eq!(
+      SetupCommand("echo foo; sleep 60".into())
+        .run(path, "/bar".into(), async {}, |lines| {
+          reported.extend_from_slice(lines);
+        })
+        .await
+        .unwrap(),
+      SetupOutcome::Cancelled,
+    );
+
+    assert_eq!(reported, Vec::<String>::new());
   }
 }

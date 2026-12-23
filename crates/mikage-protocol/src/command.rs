@@ -18,6 +18,9 @@ pub enum Command {
   CancelClone {
     clone: CloneId,
   },
+  CancelWorktree {
+    thread: ThreadId,
+  },
   Cleanup,
   CloneProject {
     root: Utf8PathBuf,

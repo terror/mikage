@@ -8,12 +8,13 @@ use {
     owned::Owned, position::Position, project_file::ProjectFile,
     prompt::Prompt, pull_request_prompt::PullRequestPrompt,
     repository::Repository, secrets::Secrets, sessions::Sessions,
-    setup_command::SetupCommand, snapshot::Snapshot, start::Start,
-    step_group::StepGroup, stream::Stream, streams::Streams,
-    suggestion_prompt::SuggestionPrompt, summaries::Summaries,
-    summarizing::Summarizing, summary_prompt::SummaryPrompt,
-    title_prompt::TitlePrompt, verdict::Verdict, waiter::Waiter,
-    waiting::Waiting, worktree_path::WorktreePath, worktrees::Worktrees,
+    setup_command::SetupCommand, setup_outcome::SetupOutcome,
+    snapshot::Snapshot, start::Start, step_group::StepGroup, stream::Stream,
+    streams::Streams, suggestion_prompt::SuggestionPrompt,
+    summaries::Summaries, summarizing::Summarizing,
+    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
+    waiter::Waiter, waiting::Waiting, watched::Watched,
+    worktree_path::WorktreePath, worktrees::Worktrees,
   },
   camino::{Utf8Component, Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -29,15 +30,16 @@ use {
     Project, ProjectClone, ProjectId, PromptText, Publish, PullRequest,
     PullRequestState, PullRequestStatus, Record, Response, ResumeWhen,
     ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
-    SessionState, SettingKey, SettingValue, Settings, State, StateError,
-    StopReason, SyncKind, Tail, Task, TaskId, TaskOutcome, TaskState, Thread,
-    ThreadId, Timestamp, ToolContent, ToolDetail, ToolKind, Transcript,
-    Transport, Update, Upstream, UsageLimit, Workspace, WorktreeState,
+    SessionState, SettingKey, SettingValue, Settings, SetupTail, State,
+    StateError, StopReason, SyncKind, Tail, Task, TaskId, TaskOutcome,
+    TaskState, Thread, ThreadId, Timestamp, ToolContent, ToolDetail, ToolKind,
+    Transcript, Transport, Update, Upstream, UsageLimit, Workspace,
+    WorktreeStage, WorktreeState,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,
-    OpenSession, Opened, Process, ProviderEvent, Resume, Session, SpawnExt,
-    TurnInput, TurnOutcome, Versions,
+    OpenSession, Opened, Process, ProviderEvent, Reader, Resume, Session,
+    SpawnExt, TurnInput, TurnOutcome, Versions,
   },
   mikage_storage::{Claim, Commit, Enqueue, Settle, Store},
   serde::{Deserialize, Serialize},
@@ -49,6 +51,7 @@ use {
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
     io::{self, Read, Write},
+    mem,
     ops::Range,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
@@ -133,6 +136,7 @@ mod sessions;
 #[cfg(any(test, feature = "fixture"))]
 mod setup;
 mod setup_command;
+mod setup_outcome;
 mod snapshot;
 mod start;
 mod step_group;
@@ -151,6 +155,7 @@ mod tool_server;
 mod verdict;
 mod waiter;
 mod waiting;
+mod watched;
 mod worktree_path;
 mod worktrees;
 

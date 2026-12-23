@@ -226,7 +226,7 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
-`question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
+`question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `setup`, `setup-failed`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
 still takes its mode from `--theme dark` or `--theme light`.
@@ -357,11 +357,14 @@ Behaviour:
 - `{"type":"subscribe","id":N,"after":K}` sends every stored event with sequence
   greater than K (all when `after` is null) as `{"type":"event",...}` with
   `sequence` and `at` (unix milliseconds), then one `{"type":"tail",...}` per
-  run that is streaming (the transcript so far), then
+  run that is streaming (the transcript so far) and one
+  `{"type":"setup-tail",...}` per thread whose setup command has printed
+  (`worktree.setup`), then
   `{"type":"response","id":N,"response":{"type":"done"}}`.
-- After that it forwards new events and `{"type":"update",...}` messages (one
-  per agent stream delta, see `run.stream`) as they happen, in the order the
-  server produced them, so a run's updates arrive before its `run-completed`.
+- After that it forwards new events, `{"type":"update",...}` messages (one
+  per agent stream delta, see `run.stream`) and `setup-tail` messages as
+  they happen, in the order the server produced them, so a run's updates
+  arrive before its `run-completed`.
 - A subscriber that falls more than 1024 events and updates behind is
   disconnected, as is a connection whose socket stops reading: each
   connection queues at most 1024 outgoing messages, and a live event or
@@ -3737,8 +3740,8 @@ Behaviour: argument `path`, an absolute path; a relative one fails with
 `` project path `PATH` must be absolute ``. Runs `project.open` and returns
 `project_id`, the existing one for a repository mikage already knows. Any
 session may add a project, without approval. Agents can only add a folder
-that exists: `clone-project`, `create-project` and `cancel-clone` are a
-person's commands, refused to every tool.
+that exists: `clone-project`, `create-project`, `cancel-clone` and
+`cancel-worktree` are a person's commands, refused to every tool.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t project list`.
@@ -3977,6 +3980,26 @@ Behaviour:
 - See `thread.create` for the path, branch and base. The `worktree_state` moves
   from `adding` to `setup` (per command) to `ready`, or to `failed` with a
   message.
+- Each stage is recorded as it starts: `worktree-progressed {stage}` with
+  `fetching` (only when there is a remote branch to fetch,
+  `worktree.start-from-remote`) and `checking-out`, then
+  `worktree-planned {commands}` and one `worktree-setup {command}` per
+  setup command (`worktree.setup`). The thread's `setup` lists the stages
+  (`fetch`, `checkout`, `command`) with a status (`pending`, `running`,
+  `done`, `failed`, `cancelled`, `skipped`) and the times each started and
+  ended, taken from the events. A stage that starts ends the one before it;
+  when the worktree fails, the running stage is `failed` and those after it
+  `skipped`. Adding the worktree again starts the list afresh.
+  `setup.cancelled` says whether the last attempt was cancelled.
+- `cancel-worktree {thread}` records `worktree-cancelled`: the worktree is
+  `failed` with `setup was cancelled`, the running stage is `cancelled`, and
+  the git command or setup command that was running is ended with the
+  processes it started. Nothing more is recorded for that attempt, also when
+  the server restarts before the work has stopped. A checkout that was cut
+  off is thrown away when the worktree is added again, and settling and
+  reopening the thread adds it again (`thread.reopen`). A thread whose
+  worktree is not being added fails with `` thread `ID` has no worktree being
+  added ``. Tools may not send it, and there is no CLI command.
 - A worktree stays locked (`git worktree lock`, reason `initializing`) until its
   setup has ended. One that was cut off before that, for example by a crash, is
   thrown away and made again, even when Git was stopped part way through
@@ -4023,6 +4046,13 @@ Coverage:
 - `crates/mikage-orchestration/src/repository.rs::worktree` (a deleted
   directory; a locked worktree is left alone)
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
+- `crates/mikage-protocol/src/state/tests.rs::setup` (stages and their
+  times; failing, cancelling and adding again)
+- `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (a running
+  command is ended; a cancel before the work starts; reopening sets it up)
+- `crates/mikage-orchestration/src/orchestrator.rs::start_from_remote` (the
+  fetch stage)
+- `crates/mikage-tools/src/gate.rs::person_only` (tools may not cancel)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (an
   automation or a rewind restores a cleaned worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_skips` (a queued
@@ -4173,9 +4203,17 @@ Behaviour:
 
 - If the new worktree contains `mikage.toml` with `setup = ["COMMAND", ...]`,
   each command runs in order with `sh -c` in the worktree, with stdin closed and
-  `MIKAGE_ROOT` (the project root) and `MIKAGE_WORKTREE` set. Each records
-  `worktree-setup {command}` first. Processes a command leaves running are
-  ended when it exits.
+  `MIKAGE_ROOT` (the project root) and `MIKAGE_WORKTREE` set.
+  `worktree-planned {commands}` records them all first, and each records
+  `worktree-setup {command}` as it starts. Processes a command leaves running
+  are ended when it exits.
+- While a command runs, the last 4 lines it printed, each cut to 400
+  characters, are sent to subscribers as `setup-tail {thread, lines}`
+  (`server.subscribe`) whenever it prints. They are not stored in the log.
+  A carriage return starts a line too, so a progress bar shows its latest
+  state.
+- `cancel-worktree` ends the running command and the processes it started
+  (`worktree.add`).
 - A failing command stops setup and marks the worktree `failed` with ``setup
   command `COMMAND` failed with exit status: N`` followed by the last 20 lines
   of its output. Setup failures are not retried.
@@ -4193,6 +4231,10 @@ Coverage:
 
 - `crates/mikage-orchestration/src/project_file.rs::load`
 - `crates/mikage-orchestration/src/setup_command.rs::run`
+- `crates/mikage-orchestration/src/watched.rs::run` (lines from both streams;
+  a process the command left running; cancelling)
+- `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (the tail
+  as it is sent and to a new subscriber)
 - `crates/mikage-orchestration/src/orchestrator.rs::base` (malformed file)
 - `crates/mikage-orchestration/src/orchestrator.rs::setup_breaks_worktree`
 
@@ -5820,7 +5862,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
 - `crates/mikage-ui/src/view.rs::slash_files_refused`
 
-**`app.composer.strip`** Show harness problems and worktree setup.
+**`app.composer.strip`** Show harness problems.
 
 Behaviour:
 
@@ -5838,9 +5880,8 @@ Behaviour:
   `notice-refresh` probes the harness again (`harness.probe`) and
   `notice-setup` (`Open provider setup`) opens Settings on Providers
   (`app.settings.providers`); a signed-out harness with an `agent` method also
-  gets `notice-sign-in` (`harness.sign-in`). `worktree-notice` shows
-  `Creating worktree`, `Setting up` or `Worktree setup failed` (`Opening
-  checkout` or `Checkout could not be opened` in a project's checkout).
+  gets `notice-sign-in` (`harness.sign-in`). Worktree setup is shown in the
+  transcript (`app.transcript.setup`).
 - `neighbor` reads `TITLE is working in this checkout too` when another thread
   has a queued or running run in the project's checkout this thread works in, or
   the hero has chosen, and `TITLE has queued messages for this checkout` when
@@ -6012,7 +6053,8 @@ Behaviour:
   of the window less 420, no higher than 10%) and is at most 420 tall; rows
   that do not fit scroll with the choice.
 - Actions are listed only when available: `New thread in PROJECT` (⌘N, also
-  ⇧⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
+  ⇧⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Cancel worktree setup`
+  (`app.transcript.setup`), `Find in
   thread` (⌘F, `app.find`), `Go to file` (⌘P, `app.file`), `Previous turn` and `Next turn` (`app.minimap`),
   `Fork from last response` (`app.fork`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
@@ -6888,6 +6930,41 @@ Coverage:
 - `crates/mikage-ui/src/terminal.rs::find` (the scrollback)
 - `crates/mikage-ui/src/component/work.rs::window`
 - `crates/mikage-ui/src/action.rs::available`
+
+**`app.transcript.setup`** Show worktree setup as it happens.
+
+Behaviour:
+
+- While a thread's worktree is being added or set up, and after that has
+  failed or been cancelled, `setup` stands at the end of the transcript. Its
+  header reads `Setting up worktree…` beside the time since the first stage
+  began, ticking each second, then `Worktree setup failed` or `Worktree setup
+  cancelled` beside the time it took (`Opening checkout…` and `Checkout
+  could not be opened` in a project's checkout). It goes when the worktree
+  is ready.
+- Under a rule, one row per stage (`setup-stage-N`, `worktree.add`): `Fetch
+  base branch`, `Check out files`, then each setup command as written. A
+  finished stage has a check, the running one a spinner, a failed one a red
+  cross, a cancelled one a bar and one that has not run a dashed circle. Each
+  shows how long it took, in tenths of a second under ten seconds, and the
+  running one counts up.
+- `setup-tail`, under the running command, shows the last 4 lines it printed
+  (`worktree.setup`), and goes when the command ends.
+- After a failure, `setup-error` shows the message.
+- `setup-cancel` (`Cancel`), and `Cancel worktree setup` in the palette, send
+  `cancel-worktree` (`worktree.add`) while the worktree is being added or set
+  up.
+
+Verify: `--scene setup` and `--scene setup-failed`; UI script against a
+project whose `mikage.toml` has `setup = ["sleep 60"]`: create a thread, and
+the tree shows `setup-stage-1`; tap `setup-cancel`, and `setup-header` reads
+`Worktree setup cancelled`.
+
+Coverage:
+
+- `crates/mikage-ui/src/component/setup.rs::duration`
+- `crates/mikage-ui/src/component/setup.rs::tail` (the tail is kept until the
+  stage changes; the action is offered only while setup runs)
 
 **`app.minimap`** Move between turns.
 

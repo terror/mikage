@@ -9,6 +9,7 @@ pub(crate) struct Worktrees {
   log: Arc<Log>,
   reserved: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   root: Utf8PathBuf,
+  tails: Mutex<BTreeMap<ThreadId, Vec<String>>>,
   timing: Timing,
 }
 
@@ -16,6 +17,10 @@ impl Worktrees {
   const CHECKPOINTS: &str = "refs/mikage/checkpoints";
 
   const DIRECTORY: &str = "worktrees";
+
+  const LINE: usize = 400;
+
+  const TAIL: usize = 4;
 
   async fn add(
     &self,
@@ -50,6 +55,13 @@ impl Worktrees {
 
     let fetched = match fetch {
       Some(name) => {
+        if matches!(repository.upstream(name).await, Ok(Some(_))) {
+          self.log.append(Event::WorktreeProgressed {
+            stage: WorktreeStage::Fetching,
+            thread: id,
+          })?;
+        }
+
         self.fetch(repository, name).await.unwrap_or_else(|error| {
           eprintln!(
             "starting from the local `{name}` of `{}`: {}",
@@ -89,6 +101,11 @@ impl Worktrees {
       None => self.name(id, repository).await?,
     };
 
+    self.log.append(Event::WorktreeProgressed {
+      stage: WorktreeStage::CheckingOut,
+      thread: id,
+    })?;
+
     let _changing = self.changing.lock().await;
 
     let Some(owned) =
@@ -102,6 +119,10 @@ impl Worktrees {
       .await?;
 
     Ok(Some((owned, true)))
+  }
+
+  async fn cancelled(&self, id: ThreadId) {
+    self.log.until(|state| Self::stopped(state, id)).await;
   }
 
   pub(crate) async fn checkpoint(
@@ -721,6 +742,7 @@ impl Worktrees {
       log,
       reserved: Arc::default(),
       root: data.join(Self::DIRECTORY),
+      tails: Mutex::default(),
       timing,
     }
   }
@@ -796,9 +818,18 @@ impl Worktrees {
       None => None,
     };
 
-    let added = self
-      .add(&repository, id, thread, base, parent.as_deref(), fetch)
-      .await?;
+    let added = tokio::select! {
+      biased;
+      () = self.cancelled(id) => return Ok(Vec::new()),
+      added = self.add(
+        &repository,
+        id,
+        thread,
+        base,
+        parent.as_deref(),
+        fetch,
+      ) => added?,
+    };
 
     if let Some(checkpoint) = checkpoint {
       self.restore(id, checkpoint).await?;
@@ -811,15 +842,20 @@ impl Worktrees {
       let prepared = if unprepared {
         self.setup(id, &owned, &root).await
       } else {
-        Ok(())
+        Ok(SetupOutcome::Finished)
       };
 
       if fresh {
         repository.unlock_worktree(&owned).await?;
       }
 
-      if let Err(error) = prepared {
-        return Ok(vec![Self::failed(id, &error)]);
+      match prepared {
+        Ok(SetupOutcome::Finished) => {}
+        Ok(SetupOutcome::Cancelled) => return Ok(Vec::new()),
+        Err(_) if Self::stopped(&self.log.read(), id) => {
+          return Ok(Vec::new());
+        }
+        Err(error) => return Ok(vec![Self::failed(id, &error)]),
       }
     }
 
@@ -998,10 +1034,17 @@ impl Worktrees {
     thread: ThreadId,
     owned: &Owned,
     root: &Utf8Path,
-  ) -> Result {
+  ) -> Result<SetupOutcome> {
     let worktree = owned.path();
 
     let file = ProjectFile::load(worktree).await?;
+
+    if !file.setup.is_empty() {
+      self.log.append(Event::WorktreePlanned {
+        commands: file.setup.iter().map(|command| command.0.clone()).collect(),
+        thread,
+      })?;
+    }
 
     for path in file.clone {
       if let Err(error) = path.clone_into(worktree, root).await {
@@ -1015,10 +1058,20 @@ impl Worktrees {
         thread,
       })?;
 
-      command.run(worktree, root).await?;
+      let outcome = command
+        .run(worktree, root, self.cancelled(thread), |lines| {
+          self.tail(thread, lines);
+        })
+        .await;
+
+      self.tails.lock().unwrap().remove(&thread);
+
+      if outcome? == SetupOutcome::Cancelled {
+        return Ok(SetupOutcome::Cancelled);
+      }
     }
 
-    Ok(())
+    Ok(SetupOutcome::Finished)
   }
 
   pub(crate) fn shared(
@@ -1046,6 +1099,44 @@ impl Worktrees {
       .flatten()
       .map(|entry| Self::size(&entry.path()))
       .sum()
+  }
+
+  fn stopped(state: &State, id: ThreadId) -> bool {
+    state.threads().get(&id).is_some_and(|thread| {
+      matches!(thread.worktree_state, WorktreeState::Failed { .. })
+    })
+  }
+
+  fn tail(&self, thread: ThreadId, lines: &[String]) {
+    let mut tails = self.tails.lock().unwrap();
+
+    let tail = tails.entry(thread).or_default();
+
+    tail.extend(
+      lines
+        .iter()
+        .map(|line| line.chars().take(Self::LINE).collect::<String>()),
+    );
+
+    tail.drain(..tail.len().saturating_sub(Self::TAIL));
+
+    self.log.tail(SetupTail {
+      lines: tail.clone(),
+      thread,
+    });
+  }
+
+  pub(crate) fn tails(&self) -> Vec<SetupTail> {
+    self
+      .tails
+      .lock()
+      .unwrap()
+      .iter()
+      .map(|(thread, lines)| SetupTail {
+        lines: lines.clone(),
+        thread: *thread,
+      })
+      .collect()
   }
 
   pub(crate) fn take(&self, worktree: &Utf8Path) -> Option<Lease> {

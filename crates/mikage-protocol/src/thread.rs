@@ -17,6 +17,7 @@ pub struct Thread {
   pub pull_request: Option<PullRequest>,
   pub remote: Option<String>,
   pub renamed: bool,
+  pub setup: Setup,
   #[serde(flatten)]
   pub state: ThreadState,
   pub title: String,

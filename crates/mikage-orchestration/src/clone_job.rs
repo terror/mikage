@@ -1,7 +1,4 @@
-use {
-  super::*,
-  tokio::{io::AsyncReadExt, process::Command},
-};
+use {super::*, tokio::process::Command};
 
 pub(crate) struct CloneJob<'a> {
   pub(crate) root: &'a Utf8Path,
@@ -63,81 +60,39 @@ impl CloneJob<'_> {
   pub(crate) async fn run(
     &self,
     cancelled: impl Future<Output = ()>,
-    mut report: impl FnMut(CloneStage, Option<u8>),
+    mut report: impl FnMut(CloneStage, Option<u8>) + Send,
   ) -> Result<CloneOutcome> {
     const COMMAND: &str = "git clone";
 
-    let mut process = Process::spawn(&mut self.command(), Stdio::piped())
+    let process = Process::spawn(&mut self.command(), Stdio::piped())
       .context(error::CommandInvoke { command: COMMAND })?;
-
-    let (_, _stdout) = process.pipes();
-
-    let mut stderr = process.stderr();
 
     let mut messages = Vec::new();
 
-    let status = {
-      let read = async {
-        let mut reported = None;
+    let mut reported = None;
 
-        let mut line = Vec::new();
-
-        let mut chunk = [0; 4096];
-
-        loop {
-          let count = stderr.read(&mut chunk).await.unwrap_or_default();
-
-          for byte in &chunk[..count] {
-            if !matches!(byte, b'\r' | b'\n') {
-              line.push(*byte);
-              continue;
+    let status = Watched(process)
+      .run(cancelled, |lines| {
+        for line in lines {
+          match Self::progress(&line) {
+            Some(progress) if reported != Some(progress) => {
+              report(progress.0, progress.1);
+              reported = Some(progress);
             }
-
-            let Ok(text) = str::from_utf8(&line) else {
-              line.clear();
-              continue;
-            };
-
-            match Self::progress(text) {
-              Some(progress) if reported != Some(progress) => {
-                report(progress.0, progress.1);
-                reported = Some(progress);
-              }
-              Some(_) => {}
-              None
-                if text.trim().is_empty()
-                  || text.starts_with("Cloning into ") => {}
-              None => messages.push(text.trim().to_owned()),
-            }
-
-            line.clear();
-          }
-
-          if count == 0 {
-            break;
+            Some(_) => {}
+            None
+              if line.trim().is_empty()
+                || line.starts_with("Cloning into ") => {}
+            None => messages.push(line.trim().to_owned()),
           }
         }
-      };
-
-      let finished = async { tokio::join!(read, process.wait()).1 };
-
-      tokio::select! {
-        biased;
-        () = cancelled => None,
-        status = finished => Some(status),
-      }
-    };
+      })
+      .await
+      .context(error::CommandInvoke { command: COMMAND })?;
 
     let Some(status) = status else {
-      process
-        .kill()
-        .await
-        .context(error::CommandInvoke { command: COMMAND })?;
-
       return Ok(CloneOutcome::Cancelled);
     };
-
-    let status = status.context(error::CommandInvoke { command: COMMAND })?;
 
     if status.success() {
       return Ok(CloneOutcome::Cloned);

@@ -293,6 +293,7 @@ fn apply() {
           pull_request: None,
           remote: None,
           renamed: true,
+          setup: Setup::default(),
           state: ThreadState::Closed,
           title: "qux".into(),
           uncommitted: false,
@@ -2275,10 +2276,215 @@ fn worktree() {
       changes: files,
       named: Some("bar".into()),
       remote: Some("baz".into()),
+      setup: Setup {
+        cancelled: false,
+        stages: vec![SetupStage {
+          ended: None,
+          kind: StageKind::Command {
+            command: "foo".into(),
+          },
+          started: None,
+          status: StageStatus::Done,
+        }],
+      },
       uncommitted: true,
       worktree_state: WorktreeState::Ready,
       ..setup
     },
+  );
+}
+
+#[test]
+fn setup() {
+  #[track_caller]
+  fn case(
+    events: &[fn(ThreadId) -> Event],
+    state: &WorktreeState,
+    cancelled: bool,
+    stages: &[(Option<i64>, StageKind, Option<i64>, StageStatus)],
+  ) {
+    let history = History::default().adds("foo");
+
+    let id = history.thread;
+
+    let mut applied = history.state().clone();
+
+    for (at, event) in (1..).zip(events) {
+      applied
+        .apply_at(&event(id), Some(Timestamp::from(at)))
+        .unwrap();
+    }
+
+    let thread = &applied.threads()[&id];
+
+    assert_eq!(thread.worktree_state, *state);
+
+    assert_eq!(
+      thread.setup,
+      Setup {
+        cancelled,
+        stages: stages
+          .iter()
+          .cloned()
+          .map(|(ended, kind, started, status)| SetupStage {
+            ended: ended.map(Timestamp::from),
+            kind,
+            started: started.map(Timestamp::from),
+            status,
+          })
+          .collect(),
+      },
+    );
+  }
+
+  fn command(command: &str) -> StageKind {
+    StageKind::Command {
+      command: command.into(),
+    }
+  }
+
+  fn fetching(thread: ThreadId) -> Event {
+    Event::WorktreeProgressed {
+      stage: WorktreeStage::Fetching,
+      thread,
+    }
+  }
+
+  fn checking_out(thread: ThreadId) -> Event {
+    Event::WorktreeProgressed {
+      stage: WorktreeStage::CheckingOut,
+      thread,
+    }
+  }
+
+  fn planned(thread: ThreadId) -> Event {
+    Event::WorktreePlanned {
+      commands: vec!["foo".into(), "bar".into()],
+      thread,
+    }
+  }
+
+  fn foo(thread: ThreadId) -> Event {
+    Event::WorktreeSetup {
+      command: "foo".into(),
+      thread,
+    }
+  }
+
+  fn bar(thread: ThreadId) -> Event {
+    Event::WorktreeSetup {
+      command: "bar".into(),
+      thread,
+    }
+  }
+
+  fn added(thread: ThreadId) -> Event {
+    Event::WorktreeAdded {
+      base: None,
+      branch: None,
+      remote: None,
+      thread,
+    }
+  }
+
+  fn failed(thread: ThreadId) -> Event {
+    Event::WorktreeFailed {
+      message: "baz".into(),
+      thread,
+    }
+  }
+
+  fn cancelled(thread: ThreadId) -> Event {
+    Event::WorktreeCancelled { thread }
+  }
+
+  case(
+    &[fetching, checking_out, planned, foo, bar, added],
+    &WorktreeState::Ready,
+    false,
+    &[
+      (Some(2), StageKind::Fetch, Some(1), StageStatus::Done),
+      (Some(3), StageKind::Checkout, Some(2), StageStatus::Done),
+      (Some(5), command("foo"), Some(4), StageStatus::Done),
+      (Some(6), command("bar"), Some(5), StageStatus::Done),
+    ],
+  );
+
+  case(
+    &[checking_out, planned, foo, failed],
+    &WorktreeState::Failed {
+      message: "baz".into(),
+    },
+    false,
+    &[
+      (Some(2), StageKind::Checkout, Some(1), StageStatus::Done),
+      (Some(4), command("foo"), Some(3), StageStatus::Failed),
+      (None, command("bar"), None, StageStatus::Skipped),
+    ],
+  );
+
+  case(
+    &[cancelled],
+    &WorktreeState::Failed {
+      message: "setup was cancelled".into(),
+    },
+    true,
+    &[],
+  );
+
+  case(
+    &[fetching, checking_out, cancelled],
+    &WorktreeState::Failed {
+      message: "setup was cancelled".into(),
+    },
+    true,
+    &[
+      (Some(2), StageKind::Fetch, Some(1), StageStatus::Done),
+      (
+        Some(3),
+        StageKind::Checkout,
+        Some(2),
+        StageStatus::Cancelled,
+      ),
+    ],
+  );
+
+  case(
+    &[fetching, checking_out, fetching],
+    &WorktreeState::Adding,
+    false,
+    &[(None, StageKind::Fetch, Some(3), StageStatus::Running)],
+  );
+
+  case(
+    &[checking_out, planned, foo, planned],
+    &WorktreeState::Setup {
+      command: Some("foo".into()),
+    },
+    false,
+    &[
+      (None, command("foo"), None, StageStatus::Pending),
+      (None, command("bar"), None, StageStatus::Pending),
+    ],
+  );
+
+  case(
+    &[foo, bar],
+    &WorktreeState::Setup {
+      command: Some("bar".into()),
+    },
+    false,
+    &[
+      (Some(2), command("foo"), Some(1), StageStatus::Done),
+      (None, command("bar"), Some(2), StageStatus::Running),
+    ],
+  );
+
+  let history = History::default().thread("foo");
+
+  history.rejects(
+    |history| cancelled(history.thread),
+    &format!("thread `{}` has no worktree being added", history.thread),
   );
 }
 
