@@ -2502,6 +2502,10 @@ fn setup() {
     Event::WorktreeCancelled { thread }
   }
 
+  fn retried(thread: ThreadId) -> Event {
+    Event::WorktreeRetried { thread }
+  }
+
   case(
     &[fetching, checking_out, planned, foo, bar, added],
     &WorktreeState::Ready,
@@ -2584,11 +2588,30 @@ fn setup() {
     ],
   );
 
+  case(
+    &[checking_out, planned, foo, failed, retried],
+    &WorktreeState::Setup { command: None },
+    false,
+    &[],
+  );
+
+  case(
+    &[checking_out, cancelled, retried, foo, added],
+    &WorktreeState::Ready,
+    false,
+    &[(Some(5), command("foo"), Some(4), StageStatus::Done)],
+  );
+
   let history = History::default().thread("foo");
 
   history.rejects(
     |history| cancelled(history.thread),
     &format!("thread `{}` has no worktree being added", history.thread),
+  );
+
+  history.rejects(
+    |history| retried(history.thread),
+    &format!("thread `{}` has no failed worktree", history.thread),
   );
 }
 

@@ -415,6 +415,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` has no failed worktree"))]
+  WorktreeNotFailed {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` has no ready worktree"))]
   WorktreeNotReady {
     backtrace: Option<Backtrace>,

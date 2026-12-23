@@ -4124,8 +4124,9 @@ Behaviour:
   the git command or setup command that was running is ended with the
   processes it started. Nothing more is recorded for that attempt, also when
   the server restarts before the work has stopped. A checkout that was cut
-  off is thrown away when the worktree is added again, and settling and
-  reopening the thread adds it again (`thread.reopen`). A thread whose
+  off is thrown away when the worktree is added again, and the next run in
+  the thread, or settling and reopening it (`thread.reopen`), adds it again.
+  A thread whose
   worktree is not being added fails with `` thread `ID` has no worktree being
   added ``. Tools may not send it, and there is no CLI command.
 - A worktree stays locked (`git worktree lock`, reason `initializing`) until its
@@ -4139,8 +4140,15 @@ Behaviour:
 - Git failures are retried (`server.effects`); after the last attempt the state
   is `failed` with the error text, for example `` `git worktree add --lock
   --reason initializing -b BRANCH PATH` failed: STDERR ``.
-- Sends to a thread whose worktree failed fail with ``worktree for thread `ID`
-  failed: MESSAGE``.
+- A run sent to an open thread whose worktree failed, whether from a person, an
+  agent, an automation or a finished task, records `worktree-retried` in the
+  same commit and queues adding the worktree again from its request before the
+  turn: the worktree is pending (`setup`) with an empty stage list, a checkout
+  that is already there is kept and its setup commands run again, and the run
+  waits in the queue until the worktree is ready. `cancel-worktree` works as
+  it did the first time. A run that is queued when the worktree fails or is
+  cancelled fails with ``worktree for thread `ID` failed: MESSAGE``, and the
+  next run tries again.
 - A run in an open thread whose worktree cleanup removed (`worktree_state`
   `removed`, `worktree.cleanup`), whether from a person, an agent, an automation
   or a finished task, first restores the worktree from its branch
@@ -4176,9 +4184,10 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::worktree` (the request, and the
   base alone once added)
 - `crates/mikage-protocol/src/state/tests.rs::setup` (stages and their
-  times; failing, cancelling and adding again)
+  times; failing, cancelling, adding again and retrying)
 - `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (a running
-  command is ended; a cancel before the work starts; reopening sets it up)
+  command is ended; a cancel before the work starts; a run sets the worktree
+  up again, fails when that is cancelled too, and the next one runs)
 - `crates/mikage-orchestration/src/orchestrator.rs::start_from_remote` (the
   fetch stage)
 - `crates/mikage-tools/src/gate.rs::person_only` (tools may not cancel)
@@ -4188,7 +4197,6 @@ Coverage:
   run, a running session, another branch, a shared worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
   (a send restores a cleaned worktree)
-- the failed-worktree send path: none
 
 **`worktree.start-from-remote`** Start new worktrees from the remote's latest commit.
 
@@ -4347,8 +4355,9 @@ Behaviour:
   command `COMMAND` failed with exit status: N`` followed by the last 20 lines
   of its output. Setup failures are not retried.
 - A restored worktree is marked `failed` too when Git fails in it after setup
-  has begun, for example because a command broke the checkout. Settling and
-  reopening the thread sets it up again (`thread.reopen`).
+  has begun, for example because a command broke the checkout. The next run
+  in the thread, or settling and reopening it, sets it up again
+  (`worktree.add`, `thread.reopen`).
 - A malformed file fails with `` failed to parse `PATH/mikage.toml`: ``
   followed by the parser's message.
 
@@ -6964,14 +6973,24 @@ Behaviour: `run-ID/retry` on a failed run, or beside `Run interrupted` on a
 stopped run, sends the same prompt and attachments again to the thread as a new run,
 fresh if that run was (`run.fresh`), unless a run is already running. When the thread's last run failed, ⌘R and
 `Retry failed run` do the same. A run the agent started (`run.wake`) has no
-prompt to send again, so it offers none of these.
+prompt to send again, so it offers none of these. When the run failed because
+the thread's worktree failed or its setup was cancelled, the new run sets the
+worktree up again first (`worktree.add`): `setup` shows the stages and
+`Cancel` again (`app.transcript.setup`), the run reads `Waiting for the
+agent` until the worktree is ready, and it fails with the reason when setup
+fails or is cancelled again.
 
 Verify: `--scene failed`, `--scene paused`; UI script against a fake agent
-that fails once, clicking `run-ID/retry`.
+that fails once, clicking `run-ID/retry`. UI script against a project whose
+`mikage.toml` has `setup = ["test -e $MIKAGE_ROOT/foo || sleep 60"]`: create a
+thread with a prompt, tap `setup-cancel`, create `foo` in the project, tap
+`run-ID/retry`, and the tree shows `setup-stage-0` and then the run's answer.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::retry`
+- `crates/mikage-orchestration/src/orchestrator.rs::setup_cancel` (the
+  worktree is set up again before the run)
 - `crates/mikage-ui/src/view.rs::queue` (retrying a stopped run)
 
 **`app.limit`** Get past a usage limit.
@@ -7254,7 +7273,8 @@ Behaviour:
   began, ticking each second, then `Worktree setup failed` or `Worktree setup
   cancelled` beside the time it took (`Opening checkout…` and `Checkout
   could not be opened` in a project's checkout). It goes when the worktree
-  is ready.
+  is ready, and runs again when a run sets a failed worktree up again
+  (`app.retry`).
 - Under a rule, one row per stage (`setup-stage-N`, `worktree.add`): `Fetch
   base branch`, `Check out files`, then each setup command as written. A
   finished stage has a check, the running one a spinner, a failed one a red

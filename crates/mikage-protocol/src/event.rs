@@ -384,6 +384,9 @@ pub enum Event {
     request: WorktreeRequest,
     thread: ThreadId,
   },
+  WorktreeRetried {
+    thread: ThreadId,
+  },
   WorktreeSetup {
     command: String,
     thread: ThreadId,
