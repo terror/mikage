@@ -93,6 +93,10 @@ impl UiScript {
     )
   }
 
+  pub(crate) fn menu(self, id: &str) -> Self {
+    self.event(Duration::ZERO, json!({"menu": id}))
+  }
+
   pub(crate) fn new() -> Self {
     Self {
       clock: Self::START,

@@ -36,14 +36,14 @@ Summary
 | [Git](#git) | 13 | 50 | 136 | 1 | 4 | 204 |
 | [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 30 | 75 | 8 | 0 | 120 |
-| [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 130 | 298 | 471 | 26 | 35 | 960 |
+| [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
+| **Total** | 130 | 299 | 470 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 187 | 120 | 9 | 3 | 390 |
+| core | 71 | 188 | 119 | 9 | 3 | 390 |
 | common | 45 | 102 | 230 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
@@ -59,7 +59,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `partial` **Sidebar footer** (core). The footer has the `Settings  ⌘,` and `Usage  ⌘U` buttons, a connection indicator (Connected, Connecting…, Offline, Not connected), and, between them, the triage undo notice (`Snoozed,`/`Archived,`/`Unpinned,` then an undo arrow and `⌘Z to undo`) for 5 seconds (sidebar.rs, component/triage.rs; flows `app.connect`, `app.offline`, `app.sidebar.triage`). Missing: an update pill and an MCP-failure warning dot on Settings. Pull requests and Issues have no mikage feature behind them. Host pressure does not apply to a local server. Measured: a 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart. mikage matches the settings button and puts a connection dot at the right.
 - `done` **Collapse and resize the sidebar** (core). ⌘B, `hide-sidebar` and `show-sidebar` toggle it (view.rs, header.rs). Dragging `sidebar-resize` resizes from 208 to the window less 640, double-click resets, and a drag below 52 hides it (view.rs, state.rs). Visibility and width persist in `settings.json` (flows `app.sidebar`, `app.settings`). Measured: 256 wide, dragged from 208 to the window less 640 on a 16-wide rail with a 2px line on hover; double-click resets. mikage matches with a 9-wide handle.
 - `partial` **Window title** (common). `Project / Thread` for an open thread, `No project / Thread` outside a project, and the page's name elsewhere (`State::title`; flows `app.title`). Missing: the screen-reader status prefix and its setting.
-- `partial` **Desktop application menu** (common). Only Rune's default macOS app menu exists: About, Services, Hide, Hide Others, Show All, Quit (rune/tests/macos_harness/default_menu_macos.rs). mikage adds nothing (lib.rs). There is no `Settings…` item (⌘, is handled only in view.rs), no File/Edit/View/Window/Help menus, no Close Window, Zoom or Full Screen. Reload, Developer Tools and Custom Frontend are Electron-only.
+- `partial` **Desktop application menu** (common). The menus are generated from the action table (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`): `Settings…` (⌘,) in the app menu beside Rune's About, Services, Hide, Hide Others, Show All and Quit; File; Rune's Edit and Window (Minimize ⌘M, Zoom, Close ⌘W, Bring All to Front); View, where AppKit adds its own Enter Full Screen; Thread; Help. Missing: Check for Updates, Paste as Text, Delete, Speech, and Actual Size, Zoom In and Zoom Out. Reload, Developer Tools and Custom Frontend are Electron-only.
 - `missing` **Quit confirmation** (niche). Cmd+Q quits at once through the default menu.
 - `missing` **History navigation** (common). Selection is a single `Selection` value (state.rs). There is no history stack, no ⌘[ or ⌘], and no buttons.
 - `missing` **Focus cycling between areas** (niche). No F6 handling in view.rs.
@@ -141,7 +141,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 ### Keyboard shortcuts and keybinding config
 
-- `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, ⌥⌘A theme, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. Missing: ⌘[ ⌘], F6, ⌘P, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T, ⌘W outside the terminal.
+- `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, ⌥⌘A theme, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`); elsewhere ⌘W closes the window through Rune's Window menu (flows `app.menu`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. Missing: ⌘[ ⌘], F6, ⌘P, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T.
 - `missing` **keybindings.json** (core). Shortcuts are hard-coded in view.rs:key and `Action::keys` (action.rs).
 - `missing` **When-clause variables** (common). No contexts. Ad-hoc checks in view.rs (`tx.focus_within("terminal-drawer")`, `typing`, `s.picker`) stand in for them.
 - `partial` **Keybindings settings page** (core). Settings → Keybindings lists every palette action with a shortcut, grouped under Navigation, Threads and General, from `Action::keys` (settings.rs, `--scene keybindings`). Read-only, with no search and no When column; ⌘1–9, ⌘G, ⌘Z and Escape are bound in view.rs outside `Action` and are not listed.
@@ -802,7 +802,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Tab selection and reorder** (common). no tabs.
 - `missing` **Tab context menu** (core). no tabs.
 - `partial` **Closing tabs** (core). `inspector-tab-close` closes the Diff tab and leaves the launcher; `close-inspector` hides the panel, and showing it again reopens Diff (inspector.rs, state.rs::inspect). No left-neighbour activation (one tab), terminal close confirmation in the panel.
-- `missing` **Close active tab (Mod+W)** (core). ⌘W is only handled inside the terminal drawer (crates/mikage-ui/src/component/terminals.rs).
+- `missing` **Close active tab (Mod+W)** (core). ⌘W closes a terminal tab inside the terminal drawer (crates/mikage-ui/src/component/terminals.rs) and the window anywhere else (Rune's Window → Close; flows `app.menu`); there are no tabs to close.
 - `missing` **Reopen closed tab** (common). no closed-surface history.
 - `partial` **Maximize panel** (common). `inspector-maximize` toggles "Maximize panel"/"Restore panel size" and fills the space right of the sidebar (inspector.rs, crates/mikage-ui/src/view.rs; test `view.rs::maximize`). Missing: ⌥⌘E, opening maximized when the panel is closed.
 - `done` **Panel width and resizing** (core). left-edge `inspector-resize`, default 540, min 360, max 70% of the window leaving 360 (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs), saved on drag end in `settings.json` (crates/mikage-ui/src/preferences.rs; flows `app.inspector`, `app.settings`). One global width, as with the reference's shared-width setting on; no per-thread widths. Measured: 540 wide, dragged from 360 to 70% of the window leaving 360 beside it; a 52-tall bar with a 24-tall `Diff` chip (radius 6) and 28px buttons 4 apart. mikage matches.
@@ -1294,7 +1294,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Desktop shell
 
-- `missing` **Application menu** (core). mikage-ui installs no native menu bar (no `native_menu` use in crates/mikage-ui/src); shortcuts live in the app (⌘, ⌘B ⌘K ⌘N ⌘O, etc/design/README.md §12). The design adopts "native tooltips and menus" (etc/design/README.md), and Rune ships a `native_menu` module.
+- `partial` **Application menu** (core). A native menu bar generated from the action table, so every action is in a menu or explicitly in none, with the palette's labels, shortcuts and availability (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`; tests `menu_bar.rs::model`, `tests/ui.rs::menu`). Missing: Check for Updates, Paste as Text, Speech, the zoom items, and hiding the bar on Windows and Linux until Alt is tapped (Rune decides how it shows there).
 - `n/a` **Quit confirmation** (common). Quitting is harmless in mikage: the app starts `serve` in its own process group (backend.rs `process_group(0)`) and agents keep running without a client.
 - `done` **No tray icon; dock badge** (common). Badge = threads with a pending approval, cleared at zero (crates/mikage-ui/src/state.rs; `app.notify`). No tray icon, as in the reference.
 - `partial` **Single instance and window lifecycle** (core). Closing the window leaves the server and agents running (`app.connect`, which is better than the reference stopping its local server). Missing: a single-instance lock, so a second launch opens a second window and a second `Backend`; links are not forwarded to the first instance. Rune has `open_url::instance`.

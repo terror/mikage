@@ -77,6 +77,22 @@ fn draft() {
 }
 
 #[test]
+fn menu() {
+  let server = Server::new();
+
+  let foo = server.open("foo");
+
+  let tree = server.ui(
+    &UiScript::new()
+      .tap(format!("thread-{foo}"))
+      .menu("find-in-thread")
+      .text("bar"),
+  );
+
+  assert_eq!(tree.texts("find"), ["bar", "No matches"]);
+}
+
+#[test]
 fn palette() {
   let server = Server::new();
 

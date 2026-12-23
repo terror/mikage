@@ -37,6 +37,16 @@ impl Chord {
       .collect()
   }
 
+  #[cfg(test)]
+  pub(crate) fn mods(self) -> Mods {
+    Mods {
+      alt: self.alt,
+      cmd: true,
+      shift: self.shift,
+      ..Mods::default()
+    }
+  }
+
   pub(crate) fn of(event: &KeyEvent) -> Option<Self> {
     let Key::Command(key) = event.key else {
       return None;
