@@ -209,6 +209,7 @@ impl Gate {
       | Command::Probe { .. }
       | Command::Pull { .. }
       | Command::Push { .. }
+      | Command::ReadFile { .. }
       | Command::Refresh { .. }
       | Command::RenameThread { .. }
       | Command::ReopenThread { .. }

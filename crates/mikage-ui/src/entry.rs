@@ -6,6 +6,7 @@ pub(crate) enum Entry {
   Appearance(Appearance),
   Create,
   CustomSnooze,
+  File(String),
   Message(Mention),
   Project(ProjectId),
   Scope(Option<ProjectId>),

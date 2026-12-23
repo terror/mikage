@@ -524,6 +524,18 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
+  #[snafu(display("`{path}` is outside the worktree"))]
+  WorktreePathOutside {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display(
+    "`{path}` is a directory or special file, not a regular file"
+  ))]
+  WorktreePathSpecial {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
   #[snafu(display(
     "thread `{id}` shares its worktree with a queued or running run"
   ))]

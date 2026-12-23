@@ -1,8 +1,8 @@
-{% set fence = diff|fence %}
+{% set fence = excerpt|fence %}
 Review comment on `{{ path }}`, {{ label }}:
 
-{{ fence }}diff
-{{ diff }}
+{{ fence }}{{ language }}
+{{ excerpt }}
 {{ fence }}
 
 {{ text }}

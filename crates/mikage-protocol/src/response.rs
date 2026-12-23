@@ -33,6 +33,10 @@ pub enum Response {
     files: Vec<FileDiff>,
   },
   Done,
+  File {
+    contents: FileContents,
+    size: u64,
+  },
   Files {
     files: Vec<String>,
   },

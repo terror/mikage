@@ -86,8 +86,6 @@ mod tests {
 
       scene(&mut state);
 
-      state.editors.clear();
-
       let actual = MenuBar::of(&state)
         .0
         .iter()
@@ -141,6 +139,7 @@ mod tests {
           Fork from last response
           -
           Find in thread  ⌘F
+          Go to file  ⌘P
           Previous turn
           (Next turn)
           -
@@ -211,6 +210,7 @@ mod tests {
           (Fork from last response)
           -
           (Find in thread)  ⌘F
+          (Go to file)  ⌘P
           (Previous turn)
           (Next turn)
           -

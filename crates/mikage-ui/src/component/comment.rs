@@ -17,7 +17,12 @@ fn card(theme: &Theme) -> El {
 pub(crate) fn docked(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   let writing = s.review(thread).writing.as_ref()?;
 
-  if s.diff.holds(writing.id) && !s.diff.loading(thread) {
+  let held = match s.surface()? {
+    Surface::Diff => s.diff.holds(writing.id) && !s.diff.loading(thread),
+    Surface::File => s.file.holds(writing.id),
+  };
+
+  if held {
     return None;
   }
 

@@ -45,10 +45,12 @@ pub(crate) struct State {
   pub(crate) ending: HashSet<SessionId>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
+  pub(crate) file: FilePanel,
   pub(crate) files:
     HashMap<(ProjectId, Option<ThreadId>), Listing<Vec<String>>>,
   find: Option<Find>,
   pub(crate) frame: Frame,
+  pub(crate) front: Surface,
   pub(crate) gallery: Gallery,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) history: History,
@@ -565,7 +567,9 @@ impl State {
 
     self.settle_review();
 
-    tx.focus("inspector-files", false);
+    if let Some(surface) = self.surface() {
+      tx.focus(surface.key(), false);
+    }
   }
 
   pub(crate) fn cancel_edit(&mut self) {
@@ -642,6 +646,7 @@ impl State {
           self.snooze_custom(thread, tx);
         }
       }
+      Entry::File(path) => self.open_file(path, None),
       Entry::Message(mention) => {
         self.select(Selection::Thread(mention.thread));
 
@@ -764,6 +769,13 @@ impl State {
       .is_some_and(|thread| self.sides.remove(&thread).is_some())
   }
 
+  pub(crate) fn close_surface(&mut self, surface: Surface) {
+    match surface {
+      Surface::Diff => self.diff.tab = Visibility::Hidden,
+      Surface::File => self.file.close(),
+    }
+  }
+
   pub(crate) fn close_terminal(&mut self, id: u32) -> Option<u32> {
     let thread = self.thread()?;
 
@@ -809,17 +821,29 @@ impl State {
       return;
     };
 
-    let Some((shown, scope)) = self.diff.shown else {
-      return;
+    let quote = match self.surface() {
+      Some(Surface::Diff) => self
+        .diff
+        .shown
+        .filter(|(shown, _)| *shown == thread)
+        .and_then(|(_, scope)| {
+          Quote::new(
+            self.diff.state.files().get(lines.file)?,
+            lines,
+            self.diff.state.mode(),
+            Some(scope),
+          )
+        }),
+      Some(Surface::File) => self.viewed().and_then(|file| {
+        Quote::new(
+          file.state.files().get(lines.file)?,
+          lines,
+          file.state.mode(),
+          None,
+        )
+      }),
+      None => None,
     };
-
-    let quote = self
-      .diff
-      .state
-      .files()
-      .get(lines.file)
-      .filter(|_| shown == thread)
-      .and_then(|file| Quote::new(file, lines, self.diff.state.mode(), scope));
 
     if let Some(quote) = quote
       && !self.review(thread).busy()
@@ -1218,7 +1242,7 @@ impl State {
   pub(crate) fn diffing(&self) -> bool {
     self.thread().is_some()
       && self.inspecting()
-      && self.diff.tab == Visibility::Shown
+      && self.surface() == Some(Surface::Diff)
   }
 
   fn disconnected(&mut self, reason: Reason) {
@@ -1515,6 +1539,18 @@ impl State {
             action.available(self.thread(), self) && matches(&action.name(self))
           })
           .map(Entry::Action)
+          .collect();
+      }
+      Some(Page::Files) => {
+        let files = self
+          .scope()
+          .and_then(|scope| self.files.get(&scope))
+          .and_then(Listing::ready)
+          .map_or_default(Vec::as_slice);
+
+        return matching(files, query)
+          .into_iter()
+          .map(|file| Entry::File(file.into()))
           .collect();
       }
       Some(Page::Projects) => {
@@ -2059,7 +2095,10 @@ impl State {
     };
 
     if self.preferences.inspector == Visibility::Shown {
-      self.show_diff();
+      match self.surface() {
+        Some(Surface::Diff) | None => self.show_diff(),
+        Some(Surface::File) => self.refresh(),
+      }
     }
   }
 
@@ -2422,13 +2461,15 @@ impl State {
       drafts_unsaved: None,
       drawers: HashMap::new(),
       drop_ring: Visibility::Hidden,
-      editors: Editor::installed(),
+      editors: Vec::new(),
       error: None,
       ending: HashSet::new(),
       expanded: HashSet::new(),
+      file: FilePanel::default(),
       files: HashMap::new(),
       find: None,
       frame: Frame::Wide,
+      front: Surface::default(),
       gallery: Gallery::default(),
       instance: Slot::default(),
       keymap: Keymap::default(),
@@ -2540,7 +2581,17 @@ impl State {
       return;
     };
 
-    let (path, scope) = (comment.quote.path.clone(), comment.quote.scope());
+    let path = comment.quote.path.clone();
+
+    let Some(scope) = comment.quote.scope() else {
+      let line = comment.quote.line();
+
+      self.open_file(path, None);
+
+      self.file.go(line);
+
+      return;
+    };
 
     let scope = match self.source(thread) {
       Source::Remote(shown) if Scope::from(shown) == scope => {
@@ -2581,6 +2632,26 @@ impl State {
     self.preferences.inspector = Visibility::Shown;
 
     self.show_diff();
+  }
+
+  pub(crate) fn open_file(&mut self, path: String, line: Option<u32>) {
+    self.close_side_chat();
+
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.file.open(thread, path);
+
+    self.file.mark(line);
+
+    self.front = Surface::File;
+
+    self.preferences.inspector = Visibility::Shown;
+
+    self.read_file();
+
+    self.settle_review();
   }
 
   pub(crate) fn open_find(&mut self, searched: Searched, tx: &mut Tx) {
@@ -2981,14 +3052,20 @@ impl State {
       self.list_branches(project);
     }
 
-    if self.mention().is_none() {
+    let listing = self.mention().is_some()
+      || self
+        .palette
+        .as_ref()
+        .is_some_and(|palette| palette.page == Some(Page::Files));
+
+    if !listing {
       self.files.clear();
     }
 
     self.reveal_comment(tx);
 
     if self.connection.remote().is_some()
-      && self.mention().is_some()
+      && listing
       && let Some(scope) = self.scope()
       && !self.files.contains_key(&scope)
     {
@@ -3233,6 +3310,33 @@ impl State {
       .get(&thread)
       .is_some_and(|data| data.viewed.is_some())
       && Status::of_thread(self, thread) == Status::Idle
+  }
+
+  fn read_file(&mut self) {
+    let Some(file) = self.viewed() else {
+      return;
+    };
+
+    let Some(thread) = file.thread else {
+      return;
+    };
+
+    let command = Command::ReadFile {
+      path: file.path.clone(),
+      thread,
+    };
+
+    if !self.run(command) && self.file.body == FileBody::Loading {
+      self.file.fail(OFFLINE);
+    }
+  }
+
+  pub(crate) fn reading(&self) -> Option<Target> {
+    let file = self.viewed()?;
+
+    let position = file.top().and_then(|line| Position::new(line, None));
+
+    Some(self.changed(&file.path)?.position(position))
   }
 
   pub(crate) fn rebind_key(&mut self, event: &KeyEvent) -> bool {
@@ -3538,6 +3642,8 @@ impl State {
       return;
     };
 
+    self.read_file();
+
     match self.source(thread) {
       Source::Files(files) => {
         self.diff.show(thread, self.diff_scope(thread), &files);
@@ -3631,6 +3737,11 @@ impl State {
         self.error = Some(error);
       }
       Command::Machine => self.machine = None,
+      Command::ReadFile { path, thread } => {
+        if self.file.shows(thread, &path) {
+          self.file.fail(&error);
+        }
+      }
       Command::Refresh { .. } => {}
       Command::Resolve {
         approval,
@@ -3867,6 +3978,16 @@ impl State {
         self.machine = Some(machine);
       }
       (
+        Command::ReadFile { path, thread },
+        Response::File { contents, size },
+      ) => {
+        if self.file.shows(thread, &path) {
+          self.file.load(contents, size);
+        }
+
+        self.settle_review();
+      }
+      (
         Command::StartSideChat { thread, .. },
         Response::ThreadCreated { thread: side },
       ) => {
@@ -3979,6 +4100,7 @@ impl State {
     match Preferences::load(&path, &self.preferences) {
       Ok(Some(preferences)) => {
         self.diff.configure(&preferences);
+        self.file.configure(&preferences);
         self.preferences = preferences;
       }
       Ok(None) => {}
@@ -4083,6 +4205,8 @@ impl State {
     {
       self.diff.reveal(id, tx);
     }
+
+    self.file.seek(tx);
   }
 
   pub(crate) fn review(&self, thread: ThreadId) -> &Review {
@@ -4399,7 +4523,15 @@ impl State {
       return;
     };
 
-    self.diff.state.set_cursor(None);
+    match self.surface() {
+      Some(Surface::Diff) => self.diff.state.set_cursor(None),
+      Some(Surface::File) => {
+        self.file.state.set_cursor(None);
+
+        self.file.mark(None);
+      }
+      None => {}
+    }
 
     match lines {
       Some(lines) => self.comment_on(lines, tx),
@@ -4595,9 +4727,17 @@ impl State {
       return;
     };
 
-    match self.drafts.get_mut(&DraftKey::Thread(thread)) {
-      Some(draft) => self.diff.place(thread, &mut draft.review),
-      None => self.diff.place(thread, &mut Review::default()),
+    let mut empty = Review::default();
+
+    let review = self
+      .drafts
+      .get_mut(&DraftKey::Thread(thread))
+      .map_or(&mut empty, |draft| &mut draft.review);
+
+    self.diff.place(thread, review);
+
+    if self.file.thread == Some(thread) {
+      self.file.place(review);
     }
   }
 
@@ -4625,6 +4765,8 @@ impl State {
 
       return;
     }
+
+    self.editors = Editor::installed();
 
     #[cfg(not(target_arch = "wasm32"))]
     match Preferences::path() {
@@ -4722,7 +4864,16 @@ impl State {
   pub(crate) fn show_diff(&mut self) {
     self.diff.tab = Visibility::Shown;
 
+    self.front = Surface::Diff;
+
     self.refresh();
+  }
+
+  pub(crate) fn show_surface(&mut self, surface: Surface) {
+    match surface {
+      Surface::Diff => self.show_diff(),
+      Surface::File => self.front = Surface::File,
+    }
   }
 
   pub(crate) fn show_terminal(&mut self) -> Option<u32> {
@@ -5038,6 +5189,17 @@ impl State {
       .filter(|(run, _)| writable && empty && !self.skipped.contains(run))
   }
 
+  pub(crate) fn surface(&self) -> Option<Surface> {
+    let diff = (self.diff.tab == Visibility::Shown).then_some(Surface::Diff);
+
+    let file = self.viewed().map(|_| Surface::File);
+
+    match self.front {
+      Surface::Diff => diff.or(file),
+      Surface::File => file.or(diff),
+    }
+  }
+
   #[cfg(not(target_arch = "wasm32"))]
   fn sweep(&mut self, now: i64) {
     let (Some(attachments), Some((path, _)), None) =
@@ -5323,6 +5485,14 @@ impl State {
     }
   }
 
+  pub(crate) fn toggle_wrap(&mut self) {
+    self.preferences.wrap = !self.preferences.wrap;
+
+    self.diff.configure(&self.preferences);
+
+    self.file.configure(&self.preferences);
+  }
+
   fn tool(&self, run: RunId, index: usize) -> Option<&[ToolContent]> {
     let data = self.model.runs().get(&run).filter(|run| !run.rewound)?;
 
@@ -5522,6 +5692,11 @@ impl State {
         self.run(Command::ViewThread { run, thread });
       }
     }
+  }
+
+  pub(crate) fn viewed(&self) -> Option<&FilePanel> {
+    Some(&self.file)
+      .filter(|file| file.thread.is_some() && file.thread == self.thread())
   }
 
   pub(crate) fn waiting(&self) -> Vec<ThreadId> {

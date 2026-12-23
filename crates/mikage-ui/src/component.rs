@@ -26,6 +26,7 @@ pub(crate) mod dialog;
 pub(crate) mod elapsed;
 pub(crate) mod empty_state;
 pub(crate) mod field;
+pub(crate) mod file_view;
 pub(crate) mod finder;
 pub(crate) mod glyph;
 pub(crate) mod header;

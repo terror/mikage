@@ -30,7 +30,7 @@ impl Review {
   pub(crate) fn place(
     &mut self,
     files: &[diff::FileDiff],
-    scope: Scope,
+    scope: Option<Scope>,
   ) -> (Vec<Annotation>, Option<LineRange>) {
     let mut places = BTreeMap::new();
 

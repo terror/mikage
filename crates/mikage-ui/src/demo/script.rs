@@ -27,9 +27,50 @@ const CHUNK: usize = 3;
 
 const HOUR: i64 = 60 * MINUTE;
 
+const JUSTFILE: &str = "\
+check:
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets
+  cargo nextest run --workspace
+
+e2e:
+  cargo nextest run --profile e2e
+";
+
+const MANIFEST: &str = "\
+[workspace]
+members = [\"crates/*\"]
+resolver = \"3\"
+
+[workspace.package]
+edition = \"2024\"
+license = \"MIT\"
+";
+
 const MINUTE: i64 = 60 * SECOND;
 
 const PACE: u64 = 45;
+
+const README: &str = "\
+# mikage
+
+A native control plane for coding agents.
+
+## Getting started
+
+1. Run `mikage serve`.
+2. Open a project and start a thread.
+3. Review the changes before they land.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `just check` | Format, lint and test |
+| `just e2e` | Drive the app headlessly |
+
+> Threads run in git worktrees, so your checkout stays clean.
+";
 
 const SECOND: i64 = 1000;
 
@@ -47,6 +88,32 @@ let rows = threads(s, project);
 
 Reorder::new(rows)
   .key(|row| row.id)";
+
+const SOURCE: &str = "\
+use super::*;
+
+const WIDTH: f32 = 260.0;
+
+pub(crate) fn sidebar(s: &State, k: &Kit) -> El {
+  let mut rows = threads(s, s.project);
+
+  rows.sort_by_key(|row| (row.status.rank(), Reverse(row.id)));
+
+  Reorder::new(rows)
+    .key(|row| row.id)
+    .spring(motion::GLIDE)
+    .build(k)
+    .w(WIDTH)
+}
+
+fn threads(s: &State, project: ProjectId) -> Vec<Row> {
+  s.threads
+    .iter()
+    .filter(|thread| thread.project == project)
+    .map(Row::from)
+    .collect()
+}
+";
 
 const SPLIT_NEW: &str = "\
 SplitView::new(main)
@@ -320,6 +387,18 @@ fn edit(path: &str, old: Option<&str>, new: &str) -> Vec<(u64, Beat)> {
     ),
     (200, Beat::Change(vec![diff(path, old, new)])),
   ]
+}
+
+pub(crate) fn file(path: &str) -> &'static str {
+  let path = Utf8Path::new(path);
+
+  match (path.file_name(), path.extension()) {
+    (Some("Cargo.toml"), _) => MANIFEST,
+    (Some("justfile"), _) => JUSTFILE,
+    (_, Some("md")) => README,
+    (_, Some("rs")) => SOURCE,
+    _ => "",
+  }
 }
 
 fn finish(

@@ -175,6 +175,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("drafts", |s| detached(s, drafts)),
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
+  ("file", |s| detached(s, file)),
+  ("file-preview", |s| detached(s, file_preview)),
   ("file-tree", |s| detached(s, file_tree)),
   ("find", |s| detached(s, find)),
   ("fork", |s| detached(s, fork)),
@@ -1037,6 +1039,7 @@ pub(crate) fn clones(s: &mut State) {
 }
 
 fn detached(s: &mut State, scene: fn(&mut State)) {
+  s.editors = vec![Editor::Zed, Editor::Finder];
   s.mode = Mode::Scene;
   scene(s);
 }
@@ -1070,6 +1073,44 @@ pub(crate) fn empty(s: &mut State) {
 pub(crate) fn failed(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.failed));
+}
+
+pub(crate) fn file(s: &mut State) {
+  const PATH: &str = "crates/mikage-ui/src/component/sidebar.rs";
+
+  inspector(s);
+
+  let thread = s.thread().unwrap();
+
+  read(s, thread, PATH);
+
+  let quote = Quote::new(
+    &s.file.state.files()[0],
+    LineRange::line(0, LineRef::new(diff::Side::New, 8)),
+    DiffMode::Split,
+    None,
+  );
+
+  let review = s.review_mut(thread);
+
+  review.writing = Some(CommentBox {
+    text: TextEdit::new("Should a pinned thread sort first?"),
+    ..CommentBox::new(quote.unwrap())
+  });
+
+  review.save();
+
+  s.settle_review();
+}
+
+pub(crate) fn file_preview(s: &mut State) {
+  inspector(s);
+
+  let thread = s.thread().unwrap();
+
+  read(s, thread, "README.md");
+
+  s.file.rendered = true;
 }
 
 pub(crate) fn file_tree(s: &mut State) {
@@ -2135,6 +2176,22 @@ pub(crate) fn retry(s: &mut State) {
   s.select(Selection::Thread(thread));
 }
 
+fn read(s: &mut State, thread: ThreadId, path: &str) {
+  let text = demo::script::file(path);
+
+  s.file.open(thread, path.into());
+
+  s.file.load(
+    FileContents::Text {
+      text: text.into(),
+      truncated: false,
+    },
+    u64::try_from(text.len()).unwrap_or_default(),
+  );
+
+  s.front = Surface::File;
+}
+
 pub(crate) fn review(s: &mut State) {
   const COMMENTS: [(Range<u32>, &str); 2] = [
     (
@@ -2161,7 +2218,7 @@ pub(crate) fn review(s: &mut State) {
       &s.diff.state.files()[0],
       range,
       DiffMode::Unified,
-      Scope::Changes,
+      Some(Scope::Changes),
     );
 
     let review = s.review_mut(thread);

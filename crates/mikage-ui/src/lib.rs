@@ -51,7 +51,9 @@ use {
     editor_spec::EditorSpec,
     entry::Entry,
     example::Example,
+    file_body::FileBody,
     file_kind::FileKind,
+    file_panel::FilePanel,
     find::Find,
     follow_up::FollowUp,
     form_phase::FormPhase,
@@ -135,6 +137,7 @@ use {
     spot::Spot,
     state::State,
     stroke::Stroke,
+    surface::Surface,
     target::Target,
     terminal::Terminal,
     terminal_link::TerminalLink,
@@ -176,12 +179,12 @@ use {
     CleanupId, CleanupOutcome, CloneId, CloneStage, CloneState, CloneUrl,
     Command, CommitPhase, CommitState, CompactionState, ConfigOption,
     ConfigValue, ContextWindow, Cost, DiffOptions, DiffScope, Event,
-    FileChange, FileDiff, HarnessInfo, HarnessName, Item, Job, JobKind, Keep,
-    Machine, Notification, Origin, Placement, PlanEntry, PlanStatus, Probe,
-    ProbeStatus, Progress, Project, ProjectId, PromptText, Publish,
-    PullRequest, PullRequestState, PullRequestStatus, Quota, QuotaMeter,
-    QuotaPool, QuotaState, Record, Reduction, Response, ResumeWhen, Retry,
-    RetryState, ReviewCommentId, ReviewDecision, Run, RunId, RunState,
+    FileChange, FileContents, FileDiff, HarnessInfo, HarnessName, Item, Job,
+    JobKind, Keep, Machine, Notification, Origin, Placement, PlanEntry,
+    PlanStatus, Probe, ProbeStatus, Progress, Project, ProjectId, PromptText,
+    Publish, PullRequest, PullRequestState, PullRequestStatus, Quota,
+    QuotaMeter, QuotaPool, QuotaState, Record, Reduction, Response, ResumeWhen,
+    Retry, RetryState, ReviewCommentId, ReviewDecision, Run, RunId, RunState,
     Schedule, SendMode, SessionId, SettingKey, SettingValue, Skew,
     SlashCommand, StopReason, Support, SyncKind, Tail, Task, TaskId,
     TaskOutcome, Thread, ThreadId, ThreadState, Timestamp, Tokens,
@@ -327,7 +330,9 @@ mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
 mod example;
+mod file_body;
 mod file_kind;
+mod file_panel;
 mod find;
 mod follow_up;
 mod form_phase;
@@ -432,6 +437,7 @@ mod split;
 mod spot;
 mod state;
 mod stroke;
+mod surface;
 mod target;
 mod terminal;
 mod terminal_link;

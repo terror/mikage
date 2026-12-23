@@ -63,6 +63,7 @@ fn group(page: Option<Page>, entry: &Entry) -> &'static str {
     | Entry::Snooze(_)
     | Entry::Source(_)
     | Entry::Theme(..) => "Actions",
+    Entry::File(_) => "Files",
     Entry::Message(_) => "In messages",
     Entry::Project(_) | Entry::Scope(_) | Entry::Scratch => "Projects",
     Entry::Setting(_) => "Settings",
@@ -78,6 +79,7 @@ fn row_height(page: Option<Page>, entry: &Entry) -> f32 {
     | Entry::Appearance(_)
     | Entry::Create
     | Entry::CustomSnooze
+    | Entry::File(_)
     | Entry::Project(_)
     | Entry::Scope(_)
     | Entry::Scratch
@@ -134,6 +136,21 @@ fn item(
       None,
       Vec::new(),
     ),
+    Entry::File(ref path) => {
+      let path = Utf8Path::new(path);
+
+      (
+        Some(icon(&glyph::FILE, 16.0).color(p.ink_secondary)),
+        path.file_name().unwrap_or(path.as_str()).to_owned(),
+        path
+          .parent()
+          .filter(|parent| !parent.as_str().is_empty())
+          .map(ToString::to_string),
+        None,
+        None,
+        Vec::new(),
+      )
+    }
     Entry::Message(Mention {
       at,
       author,
@@ -367,6 +384,7 @@ fn item(
     | Entry::Appearance(_)
     | Entry::Create
     | Entry::CustomSnooze
+    | Entry::File(_)
     | Entry::Message(_)
     | Entry::Project(_)
     | Entry::Scope(_)
@@ -458,12 +476,25 @@ pub(crate) fn palette(
   let missing =
     (entries.is_empty() || entries == [Entry::Create]) && !query.is_empty();
 
+  let note = if palette.page == Some(Page::Files) {
+    entries.is_empty().then(|| {
+      match s.scope().and_then(|scope| s.files.get(&scope)) {
+        Some(Listing::Failed) => "Could not list files.".into(),
+        Some(Listing::Loading) | None => "Searching workspace files...".into(),
+        Some(Listing::Ready(_)) if query.is_empty() => "No files found.".into(),
+        Some(Listing::Ready(_)) => "No matching files.".into(),
+      }
+    })
+  } else {
+    missing.then(|| format!("Nothing called \"{query}\"."))
+  };
+
   let room = max_h
     - FIELD
     - FOOTER
     - 1.0
     - space::SPACE_2
-    - if missing { 36.0 } else { 0.0 };
+    - if note.is_some() { 36.0 } else { 0.0 };
 
   let fits = |start: usize| {
     let mut used = 0.0;
@@ -504,10 +535,10 @@ pub(crate) fn palette(
     .key("palette-input")
     .label("Search")
     .placeholder(
-      if palette.page.is_some() {
-        "Search..."
-      } else {
-        "Search commands, projects, and threads..."
+      match palette.page {
+        Some(Page::Files) => "Search files...",
+        Some(_) => "Search...",
+        None => "Search commands, projects, and threads...",
       },
       p.ink_tertiary,
     )
@@ -543,12 +574,14 @@ pub(crate) fn palette(
     list = list.child(item(s, theme, palette, entry, index, index == choice));
   }
 
-  let empty = missing.then(|| {
-    el().w_full().h(36.0).px(space::SPACE_4).center_y().child(
-      text(format!("Nothing called \"{query}\"."))
-        .font(typography::UI)
-        .color(p.ink_secondary),
-    )
+  let empty = note.map(|note: String| {
+    el()
+      .key("palette-note")
+      .w_full()
+      .h(36.0)
+      .px(space::SPACE_4)
+      .center_y()
+      .child(text(note).font(typography::UI).color(p.ink_secondary))
   });
 
   let card_width = WIDTH.min(width - space::SPACE_3 * 2.0);

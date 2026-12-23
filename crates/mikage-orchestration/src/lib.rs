@@ -13,7 +13,7 @@ use {
     suggestion_prompt::SuggestionPrompt, summaries::Summaries,
     summarizing::Summarizing, summary_prompt::SummaryPrompt,
     title_prompt::TitlePrompt, verdict::Verdict, waiter::Waiter,
-    waiting::Waiting, worktrees::Worktrees,
+    waiting::Waiting, worktree_path::WorktreePath, worktrees::Worktrees,
   },
   camino::{Utf8Component, Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -24,9 +24,9 @@ use {
     Change, CheckState, Checks, CleanupEntry, CleanupId, CleanupOutcome,
     CloneId, CloneStage, CloneUrl, Command, CommandId, CommitPhase,
     CommitState, ConfigOption, Delivery, DiffOptions, DiffScope, ErrorChain,
-    Event, Exposure, FileChange, FileDiff, HarnessInfo, HarnessName, Item,
-    Keep, Machine, Origin, Placement, Probe, ProbeStatus, Project,
-    ProjectClone, ProjectId, PromptText, Publish, PullRequest,
+    Event, Exposure, FileChange, FileContents, FileDiff, HarnessInfo,
+    HarnessName, Item, Keep, Machine, Origin, Placement, Probe, ProbeStatus,
+    Project, ProjectClone, ProjectId, PromptText, Publish, PullRequest,
     PullRequestState, PullRequestStatus, Record, Response, ResumeWhen,
     ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
     SessionState, SettingKey, SettingValue, Settings, State, StateError,
@@ -48,7 +48,7 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
-    io::{self, Write},
+    io::{self, Read, Write},
     ops::Range,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
@@ -151,6 +151,7 @@ mod tool_server;
 mod verdict;
 mod waiter;
 mod waiting;
+mod worktree_path;
 mod worktrees;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

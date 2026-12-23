@@ -5,15 +5,18 @@ pub(crate) struct Quote {
   before: bool,
   lines: Vec<QuotedLine>,
   pub(crate) path: String,
-  scope: Scope,
+  scope: Option<Scope>,
 }
 
 impl Quote {
-  pub(crate) fn diff(&self) -> String {
+  pub(crate) fn excerpt(&self) -> String {
     self
       .lines
       .iter()
-      .map(ToString::to_string)
+      .map(|line| match self.scope {
+        Some(_) => line.to_string(),
+        None => line.text().to_owned(),
+      })
       .collect::<Vec<String>>()
       .join("\n")
   }
@@ -46,14 +49,7 @@ impl Quote {
   }
 
   pub(crate) fn label(&self) -> String {
-    let mut numbers = self
-      .lines
-      .iter()
-      .filter_map(|line| line.number(self.side()));
-
-    let first = numbers.next().unwrap_or_default();
-
-    let last = numbers.next_back().unwrap_or(first);
+    let (first, last) = self.span();
 
     let lines = if first == last {
       format!("L{first}")
@@ -68,6 +64,17 @@ impl Quote {
     }
   }
 
+  pub(crate) fn language(&self) -> &str {
+    match self.scope {
+      Some(_) => "diff",
+      None => Utf8Path::new(&self.path).extension().unwrap_or("text"),
+    }
+  }
+
+  pub(crate) fn line(&self) -> u32 {
+    self.span().0
+  }
+
   pub(crate) fn name(&self) -> &str {
     Utf8Path::new(&self.path).file_name().unwrap_or(&self.path)
   }
@@ -76,7 +83,7 @@ impl Quote {
     file: &diff::FileDiff,
     range: LineRange,
     mode: DiffMode,
-    scope: Scope,
+    scope: Option<Scope>,
   ) -> Option<Self> {
     let LineRange { end, start, .. } = range;
 
@@ -114,7 +121,7 @@ impl Quote {
   pub(crate) fn place(
     &mut self,
     files: &[diff::FileDiff],
-    scope: Scope,
+    scope: Option<Scope>,
   ) -> Option<LineRange> {
     if self.scope != scope {
       return None;
@@ -137,7 +144,7 @@ impl Quote {
     })
   }
 
-  pub(crate) fn scope(&self) -> Scope {
+  pub(crate) fn scope(&self) -> Option<Scope> {
     self.scope
   }
 
@@ -147,6 +154,17 @@ impl Quote {
     } else {
       diff::Side::New
     }
+  }
+
+  fn span(&self) -> (u32, u32) {
+    let mut numbers = self
+      .lines
+      .iter()
+      .filter_map(|line| line.number(self.side()));
+
+    let first = numbers.next().unwrap_or_default();
+
+    (first, numbers.next_back().unwrap_or(first))
   }
 }
 
@@ -185,7 +203,7 @@ mod tests {
       start: LineRef::new(start.0, start.1),
     };
 
-    Quote::new(&files(PATCH)[0], range, mode, Scope::Changes).unwrap()
+    Quote::new(&files(PATCH)[0], range, mode, Some(Scope::Changes)).unwrap()
   }
 
   #[test]
@@ -201,7 +219,7 @@ mod tests {
       let quote = quote(mode, start, end);
 
       assert_eq!(
-        (quote.label().as_str(), quote.diff().as_str()),
+        (quote.label().as_str(), quote.excerpt().as_str()),
         (label, diff)
       );
     }
@@ -242,7 +260,7 @@ mod tests {
     fn case(quote: &Quote, patch: &str, expected: Option<(&str, LineRange)>) {
       let mut placed = quote.clone();
 
-      let range = placed.place(&files(patch), Scope::Changes);
+      let range = placed.place(&files(patch), Some(Scope::Changes));
 
       assert_eq!(range.map(|range| (placed.label(), range)), {
         expected.map(|(label, range)| (label.to_owned(), range))
