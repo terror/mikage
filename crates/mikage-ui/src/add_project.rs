@@ -4,7 +4,6 @@ use super::*;
 pub(crate) struct AddProject {
   base: String,
   derived: String,
-  pub(crate) error: Option<String>,
   pub(crate) kind: AddKind,
   pub(crate) location: TextEdit,
   pub(crate) phase: FormPhase,
@@ -70,7 +69,6 @@ impl AddProject {
     Self {
       base: base.into(),
       derived: base.into(),
-      error: None,
       kind,
       location: TextEdit::new(base),
       phase: FormPhase::Editing,

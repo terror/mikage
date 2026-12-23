@@ -2268,7 +2268,8 @@ mod tests {
       .press("commit-changes-push")
       .requests([Request::Command(reviewed(Publish::Push))])
       .reply(reviewed(Publish::Push), Err("bob".into()))
-      .error("bob")
+      .shown("commit-changes-error")
+      .says("bob")
       .press("commit-changes-commit")
       .requests([Request::Command(reviewed(Publish::Commit))])
       .reply(reviewed(Publish::Commit), Ok(Response::Done))
@@ -2781,8 +2782,8 @@ mod tests {
 
   #[test]
   fn mcp_servers() {
-    let changes = |changes: &[(&str, Option<SettingValue>)]| {
-      [Request::Command(Command::ConfigureSettings {
+    let command =
+      |changes: &[(&str, Option<SettingValue>)]| Command::ConfigureSettings {
         changes: changes
           .iter()
           .map(|(key, value)| mikage_protocol::Change {
@@ -2791,8 +2792,13 @@ mod tests {
             value: value.clone(),
           })
           .collect(),
-      })]
+      };
+
+    let changes = |changes: &[(&str, Option<SettingValue>)]| {
+      [Request::Command(command(changes))]
     };
+
+    let add = [("mcp.foo.url", Some(SettingValue::from("https://foo")))];
 
     let mut app = TestApp::scene(scene::mcp_servers);
 
@@ -2822,7 +2828,13 @@ mod tests {
       .requests([])
       .update(|s, _| s.mcp_form_mut().name = TextEdit::new("foo"))
       .press("mcp-form-save")
-      .requests(changes(&[("mcp.foo.url", Some("https://foo".into()))]))
+      .requests(changes(&add))
+      .reply(command(&add), Err("bar".into()))
+      .shown("mcp-form-error")
+      .says("bar")
+      .press("mcp-form-save")
+      .requests(changes(&add))
+      .reply(command(&add), Ok(Response::Done))
       .absent("mcp-form-dialog")
       .press("mcp-files/edit")
       .says("Edit files")

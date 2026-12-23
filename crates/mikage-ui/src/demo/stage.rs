@@ -911,7 +911,10 @@ impl Stage {
         thread,
         value,
       } => self.configure(option, thread, value, now),
-      Command::ConfigureSettings { changes } => self.settings(changes, now),
+      Command::ConfigureSettings { changes } => {
+        self.settings(changes, now);
+        self.reply(command, Response::Done);
+      }
       Command::CreateBranch { branch, thread }
       | Command::SwitchBranch { branch, thread } => {
         self.switch(branch, thread, now);

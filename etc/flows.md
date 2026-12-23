@@ -226,7 +226,7 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `linked-draft`, `linked-prompt`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
-`about`, `about-command`, `mcp-server-add`, `mcp-server-edit`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
+`about`, `about-command`, `mcp-server-add`, `mcp-server-edit`, `mcp-server-refused`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `setup`, `setup-failed`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
@@ -6796,8 +6796,10 @@ Behaviour:
   the same dialog as `Edit NAME`, without the name and the choice; a stored
   secret shows `Stored on the server` and is kept unless a new value is typed.
 - `mcp-form-save` (`Add server` or `Save`) sends the changed keys in one
-  `configure-settings` (`settings.configure`) and closes, or shows
-  `mcp-form-error`: `Start the name with a lowercase letter, then use
+  `configure-settings` (`settings.configure`) and closes when the server
+  accepts them; when it refuses, the dialog stays as typed and
+  `mcp-form-error` shows the refusal. Before sending, `mcp-form-error`
+  shows what is wrong with the form: `Start the name with a lowercase letter, then use
   lowercase letters, digits, - and _.`, `` `mikage` is the name of mikage's
   own server. ``, `` `NAME` already exists. ``, `Enter the executable to
   run.`, `Enter an http:// or https:// URL.`, `` `NAME` is not a variable
@@ -6811,15 +6813,16 @@ Behaviour:
 - The dialogs close if the server they show is removed elsewhere.
 
 Verify: `--scene mcp-servers` (a URL, a command, one turned off), `--scene
-mcp-server-add`, `--scene mcp-server-edit`, `--scene mcp-servers-empty`; in
+mcp-server-add`, `--scene mcp-server-edit`, `--scene mcp-server-refused` (a
+refusal from the server), `--scene mcp-servers-empty`; in
 the app, add a server and `mikage config list` shows its keys.
 
 Coverage:
 
 - `crates/mikage-ui/src/mcp_form.rs::changes`
 - `crates/mikage-ui/src/mcp_form.rs::errors`
-- `crates/mikage-ui/src/view.rs::mcp_servers` (the switch, removing, adding
-  and an unchanged edit)
+- `crates/mikage-ui/src/view.rs::mcp_servers` (the switch, removing, adding,
+  a refusal and an unchanged edit)
 
 **`app.settings.worktrees`** Choose how worktrees start, their cleanup rules, and run cleanup.
 
@@ -7649,7 +7652,8 @@ the `+N −N` of the chosen files, with `(N of M)` once some are left out.
 blank, and `files` only when some are left out; ⌘↩ in the message commits.
 They are dimmed until the files are listed, while none is chosen and while a
 git action runs. The dialog closes when the server accepts the commit; when it
-refuses, the error shows and the dialog keeps its files and message. Cancel,
+refuses, `commit-changes-error` shows the refusal under the message and the
+dialog keeps its files and message. Cancel,
 Escape, a click outside, selecting another thread or the worktree changing
 branch closes it.
 

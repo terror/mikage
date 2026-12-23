@@ -200,6 +200,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("machine", |s| detached(s, machine)),
   ("mcp-server-add", |s| detached(s, mcp_server_add)),
   ("mcp-server-edit", |s| detached(s, mcp_server_edit)),
+  ("mcp-server-refused", |s| detached(s, mcp_server_refused)),
   ("mcp-servers", |s| detached(s, mcp_servers)),
   ("mcp-servers-empty", |s| detached(s, mcp_servers_empty)),
   ("minimap", |s| detached(s, minimap)),
@@ -1492,6 +1493,16 @@ pub(crate) fn mcp_server_edit(s: &mut State) {
   mcp_servers(s);
 
   s.edit_mcp_server(&"docs".parse().unwrap());
+}
+
+pub(crate) fn mcp_server_refused(s: &mut State) {
+  mcp_server_add(s);
+
+  s.mcp_form_mut().phase = FormPhase::Refused(
+    "setting `mcp.github.command` cannot be set while `mcp.github.url` is: \
+     an MCP server has a command or a URL, not both"
+      .into(),
+  );
 }
 
 pub(crate) fn mcp_servers(s: &mut State) {

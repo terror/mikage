@@ -68,7 +68,7 @@ pub(crate) fn project_form(
         })
         .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
           if let Some(Dialog::AddProject(form)) = &mut s.dialog {
-            form.error = None;
+            form.phase.dismiss();
             form.retarget();
           }
         }))
@@ -76,8 +76,8 @@ pub(crate) fn project_form(
     )
   };
 
-  let note = match (&form.error, form.kind, form.target()) {
-    (Some(error), ..) => Some((error.clone(), p.danger)),
+  let note = match (form.phase.refusal(), form.kind, form.target()) {
+    (Some(refusal), ..) => Some((refusal.to_owned(), p.danger)),
     (None, AddKind::New, Some(target)) => {
       Some((format!("Creates {target}"), p.ink_tertiary))
     }
@@ -132,8 +132,8 @@ pub(crate) fn project_form(
       Button::new(
         "add-project-confirm",
         match form.phase {
-          FormPhase::Editing => action,
-          FormPhase::Sent => sending,
+          FormPhase::Editing | FormPhase::Refused(_) => action,
+          FormPhase::Sent(_) => sending,
         },
       )
       .variant(ButtonVariant::Primary)

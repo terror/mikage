@@ -101,8 +101,8 @@ pub(crate) fn form(
     ],
   };
 
-  let error = form.instance.error.clone().map(|error| {
-    text(error)
+  let error = form.phase.refusal().map(|refusal| {
+    text(refusal.to_owned())
       .key("mcp-form-error")
       .font(typography::CAPTION)
       .color(p.danger)

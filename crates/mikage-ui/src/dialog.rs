@@ -12,6 +12,26 @@ pub(crate) enum Dialog {
 }
 
 impl Dialog {
+  pub(crate) fn phase_mut(&mut self) -> Option<&mut FormPhase> {
+    match self {
+      Self::AddProject(form) => Some(&mut form.phase),
+      Self::AddProvider(_) | Self::Confirm(_) | Self::Rewind(_) => None,
+      Self::Commit(dialog) => Some(&mut dialog.phase),
+      Self::McpServer(form) => Some(&mut form.phase),
+      Self::Snooze(form) => Some(&mut form.phase),
+    }
+  }
+
+  pub(crate) fn settle(
+    &mut self,
+    command: &Command,
+    refusal: Option<&str>,
+  ) -> Settled {
+    self
+      .phase_mut()
+      .map_or(Settled::NotMine, |phase| phase.settle(command, refusal))
+  }
+
   pub(crate) fn stands(&self, s: &State) -> bool {
     match self {
       Self::AddProject(_)

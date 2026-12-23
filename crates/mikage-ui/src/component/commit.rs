@@ -76,9 +76,10 @@ pub(crate) fn commit(
     .key(CommitDialog::FIELD)
     .label("Commit message")
     .placeholder("Leave empty to auto-generate", p.ink_tertiary)
-    .color(match dialog.phase {
-      FormPhase::Editing => p.ink,
-      FormPhase::Sent => p.ink_tertiary,
+    .color(if dialog.phase.editable() {
+      p.ink
+    } else {
+      p.ink_tertiary
     })
     .w_full()
     .wrap_anywhere()
@@ -115,7 +116,15 @@ pub(crate) fn commit(
         .gap(space::SPACE_1_5)
         .child(label(theme, "Commit message (optional)"))
         .child(message),
-    );
+    )
+    .children(dialog.phase.refusal().map(|refusal| {
+      text(refusal.to_owned())
+        .key("commit-changes-error")
+        .font(typography::CAPTION)
+        .color(p.danger)
+        .wrap()
+        .w_full()
+    }));
 
   let action = |key: &str, name: &str, variant, publish: Publish| {
     let button = Button::new(key, name).variant(variant).build(theme);
