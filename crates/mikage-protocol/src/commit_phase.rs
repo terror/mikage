@@ -7,6 +7,7 @@ pub enum CommitPhase {
   Describing,
   Generating,
   Opening,
+  Pulling,
   Pushing,
   Queued,
 }

@@ -90,7 +90,8 @@ impl Owed {
           if *id == cleanup && effect.thread() == thread
       ),
       Self::Commit { thread } => {
-        matches!(effect, Effect::Commit { .. }) && effect.thread() == thread
+        matches!(effect, Effect::Commit { .. } | Effect::Sync { .. })
+          && effect.thread() == thread
       }
       Self::Turn { thread } => {
         matches!(effect, Effect::StartTurn { .. }) && effect.thread() == thread

@@ -445,7 +445,9 @@ impl Orchestrator {
 
     let made = match &thread.commit {
       Some(CommitState::Committing { phase }) => match phase {
-        CommitPhase::Generating | CommitPhase::Queued => false,
+        CommitPhase::Generating
+        | CommitPhase::Pulling
+        | CommitPhase::Queued => false,
         CommitPhase::Committing
         | CommitPhase::Describing
         | CommitPhase::Opening
@@ -1062,6 +1064,14 @@ impl Orchestrator {
         self.0.harnesses.reprobe(harness.as_ref())?;
         Ok(Response::Done)
       }
+      Command::Pull { thread } => {
+        self.sync_changes(command, thread, None, SyncKind::Pull)?;
+        Ok(Response::Done)
+      }
+      Command::Push { branch, thread } => {
+        self.sync_changes(command, thread, branch, SyncKind::Push)?;
+        Ok(Response::Done)
+      }
       Command::Refresh { thread } => {
         self.0.worktrees.refresh(thread).await?;
         self.sync_pull_request(thread).await;
@@ -1247,7 +1257,7 @@ impl Orchestrator {
         publish,
         ..
       } => {
-        self
+        let events = self
           .commit_worktree(
             id,
             &thread,
@@ -1255,6 +1265,15 @@ impl Orchestrator {
             message.as_deref(),
             *publish,
           )
+          .await?;
+
+        self.0.worktrees.refresh(id).await?;
+
+        Ok(events)
+      }
+      Effect::Sync { branch, sync, .. } => {
+        self
+          .sync_worktree(id, &thread.worktree, branch.as_deref(), *sync)
           .await
       }
       Effect::RemoveWorktree { .. } => {
@@ -2334,6 +2353,70 @@ impl Orchestrator {
         changed.then_some(Event::PullRequestChanged { status, thread: id }),
       ))
     })
+  }
+
+  async fn pull_worktree(&self, id: ThreadId, worktree: &Utf8Path) -> Result {
+    ensure!(!self.log().read().active(id), error::PullRunning { id });
+
+    let lease = self.0.worktrees.lease(id).await?;
+
+    ensure!(!Repository::dirty(worktree).await?, error::PullUncommitted);
+
+    Repository::tracking(worktree)
+      .await?
+      .context(error::NoUpstream)?;
+
+    self.phase(id, CommitPhase::Pulling)?;
+
+    self
+      .0
+      .worktrees
+      .fetch(&Repository::open(worktree).await?, "HEAD")
+      .await?;
+
+    let upstream = Repository::tracking(worktree)
+      .await?
+      .context(error::NoUpstream)?;
+
+    ensure!(!upstream.diverged(), error::PullDiverged);
+
+    if upstream.behind > 0 {
+      Repository::fast_forward(worktree).await?;
+    }
+
+    drop(lease);
+
+    Ok(())
+  }
+
+  async fn push_worktree(
+    &self,
+    id: ThreadId,
+    worktree: &Utf8Path,
+    agreed: Option<&str>,
+  ) -> Result {
+    let checkout = self.log().read().in_checkout(id);
+
+    let branch =
+      Self::landing(worktree, checkout, agreed, Publish::Push).await?;
+
+    let landing = branch.as_deref().filter(|_| checkout);
+
+    let repository = Repository::open(worktree).await?;
+
+    let remote = match landing {
+      Some(branch) => repository.remote_of(branch).await?,
+      None => repository.remote().await?,
+    }
+    .context(error::NoRemote { id })?;
+
+    self.phase(id, CommitPhase::Pushing)?;
+
+    Repository::push(worktree, &remote, landing, self.0.timing.network).await?;
+
+    self.sync_pull_request(id).await;
+
+    Ok(())
   }
 
   fn queue(
@@ -3919,6 +4002,42 @@ impl Orchestrator {
     }
   }
 
+  fn sync_changes(
+    &self,
+    command: CommandId,
+    thread: ThreadId,
+    branch: Option<String>,
+    sync: SyncKind,
+  ) -> Result {
+    self.log().commit(|state| {
+      let current = state.thread(thread)?;
+
+      match sync {
+        SyncKind::Pull => ensure! {
+          !state.active(thread) && !state.worktree_busy(thread),
+          error::PullRunning { id: thread },
+        },
+        SyncKind::Push => ensure! {
+          current.remote.is_some(),
+          error::NoRemote { id: thread },
+        },
+      }
+
+      let effect = Effect::Sync {
+        branch,
+        sync,
+        thread,
+      };
+
+      Ok(
+        Commit::new()
+          .effect(effect.enqueue(command))
+          .event(Event::WorktreeSyncing { sync, thread })
+          .receipt(command, &Response::Done),
+      )
+    })
+  }
+
   async fn sync_pull_request(&self, id: ThreadId) {
     match self.pull_request_status(id).await {
       Ok(())
@@ -3963,6 +4082,33 @@ impl Orchestrator {
         self.sync_pull_request(thread).await;
       }
     }
+  }
+
+  async fn sync_worktree(
+    &self,
+    id: ThreadId,
+    worktree: &Utf8Path,
+    agreed: Option<&str>,
+    sync: SyncKind,
+  ) -> Result<Vec<Event>> {
+    let synced = match sync {
+      SyncKind::Pull => self.pull_worktree(id, worktree).await,
+      SyncKind::Push => self.push_worktree(id, worktree, agreed).await,
+    };
+
+    self.0.worktrees.refresh(id).await?;
+
+    synced?;
+
+    let pushed = Repository::tracking(worktree)
+      .await?
+      .is_some_and(|upstream| upstream.ahead == 0);
+
+    Ok(vec![Event::WorktreeSynced {
+      commit: Repository::head(worktree).await?,
+      pushed,
+      thread: id,
+    }])
   }
 
   fn thread_created(
@@ -12850,6 +12996,159 @@ mod tests {
       .await;
 
     assert_eq!(status(first), Some(merged));
+  }
+
+  #[tokio::test]
+  async fn sync() {
+    let fixture = Fixture::default();
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let remote = fixture.repository.with_file_name("remote");
+
+    repository.git(&["init", "-q", "--bare", remote.as_str()]);
+
+    repository.git(&["remote", "add", "origin", remote.as_str()]);
+
+    let (thread, checkout) = open(&fixture, "foo").await;
+
+    let sync = async |command: Command| {
+      fixture.orchestrator.execute(None, command).await.unwrap();
+
+      fixture
+        .wait(|state| {
+          !matches!(
+            state.threads()[&thread.id].commit,
+            Some(CommitState::Committing { .. })
+          )
+        })
+        .await;
+
+      thread.thread()
+    };
+
+    let pull = || sync(Command::Pull { thread: thread.id });
+
+    let push = || {
+      sync(Command::Push {
+        branch: None,
+        thread: thread.id,
+      })
+    };
+
+    let failed = |message: &str| {
+      Some(CommitState::Failed {
+        message: message.into(),
+      })
+    };
+
+    let synced = || {
+      Some(CommitState::Committed {
+        commit: checkout.git(&["rev-parse", "HEAD"]),
+        pushed: true,
+      })
+    };
+
+    checkout.write("foo", "bar\n").commit("foo");
+
+    let pulled = pull().await;
+
+    assert_eq!(
+      pulled.commit,
+      failed(
+        "Current branch has no upstream configured. Push with upstream first.",
+      ),
+    );
+
+    assert_eq!(pulled.upstream, None);
+
+    checkout.write("bar", "baz\n");
+
+    let pushed = push().await;
+
+    assert_eq!(pushed.commit, synced());
+
+    assert!(pushed.uncommitted);
+
+    assert_eq!(
+      pushed.upstream,
+      Some(Upstream {
+        ahead: 0,
+        behind: 0,
+      }),
+    );
+
+    assert_eq!(checkout.git(&["status", "--porcelain"]), "?? bar");
+
+    assert_eq!(
+      pull().await.commit,
+      failed("Commit or discard your changes before pulling."),
+    );
+
+    let branch = checkout.git(&["branch", "--show-current"]);
+
+    let other = Checkout::new(&fixture.repository.with_file_name("other"));
+
+    repository.git(&[
+      "clone",
+      "-q",
+      "--branch",
+      &branch,
+      remote.as_str(),
+      other.path().as_str(),
+    ]);
+
+    other.write("baz", "qux\n").commit("baz");
+
+    other.git(&["push", "-q"]);
+
+    checkout.commit("bar");
+
+    let pulled = pull().await;
+
+    assert_eq!(
+      pulled.commit,
+      failed("Branch has diverged from upstream. Rebase/merge first."),
+    );
+
+    assert_eq!(
+      pulled.upstream,
+      Some(Upstream {
+        ahead: 1,
+        behind: 1,
+      }),
+    );
+
+    checkout.git(&["reset", "-q", "--hard", "HEAD~1"]);
+
+    let pulled = pull().await;
+
+    assert_eq!(pulled.commit, synced());
+
+    assert_eq!(
+      pulled.upstream,
+      Some(Upstream {
+        ahead: 0,
+        behind: 0,
+      }),
+    );
+
+    assert_eq!(
+      checkout.git(&["rev-parse", "HEAD"]),
+      other.git(&["rev-parse", "HEAD"]),
+    );
+
+    thread.send("wait").await.starts().await;
+
+    assert_eq!(
+      fixture
+        .orchestrator
+        .execute(None, Command::Pull { thread: thread.id })
+        .await
+        .unwrap_err()
+        .to_string(),
+      "A run is queued or running in this worktree. Pull when it finishes.",
+    );
   }
 
   #[tokio::test]

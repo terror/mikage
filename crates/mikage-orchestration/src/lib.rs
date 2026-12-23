@@ -28,9 +28,9 @@ use {
     PullRequestState, PullRequestStatus, Record, Response, ResumeWhen,
     ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
     SessionState, SettingKey, SettingValue, Settings, State, StateError,
-    StopReason, Tail, Task, TaskId, TaskOutcome, TaskState, Thread, ThreadId,
-    Timestamp, ToolContent, ToolDetail, ToolKind, Transcript, Update,
-    UsageLimit, Workspace, WorktreeState,
+    StopReason, SyncKind, Tail, Task, TaskId, TaskOutcome, TaskState, Thread,
+    ThreadId, Timestamp, ToolContent, ToolDetail, ToolKind, Transcript, Update,
+    Upstream, UsageLimit, Workspace, WorktreeState,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,

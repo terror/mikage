@@ -15,7 +15,10 @@ impl Dialog {
         s.thread() == Some(*thread)
           && s.drawer().and_then(|drawer| drawer.terminal(*id)).is_some()
       }
-      Self::Confirm(Confirm::Commit { branch, thread, .. }) => {
+      Self::Confirm(
+        Confirm::Commit { branch, thread, .. }
+        | Confirm::Push { branch, thread },
+      ) => {
         s.thread() == Some(*thread)
           && s
             .model

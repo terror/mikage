@@ -840,6 +840,8 @@ impl Stage {
       }
       Command::PinThread { pinned, thread } => self.pin(pinned, thread, now),
       Command::Probe { harness } => self.probe(harness.as_ref(), now),
+      Command::Pull { thread } => self.sync(SyncKind::Pull, thread, now),
+      Command::Push { thread, .. } => self.sync(SyncKind::Push, thread, now),
       Command::Refresh { thread } => self.refresh(thread, now),
       Command::RemoveProject { project, .. } => self.remove(project, now),
       Command::RenameThread { thread, title } => {
@@ -1354,6 +1356,32 @@ impl Stage {
         now,
       );
     }
+  }
+
+  fn sync(&mut self, sync: SyncKind, thread: ThreadId, now: i64) {
+    if !self.emit(Event::WorktreeSyncing { sync, thread }, now) {
+      return;
+    }
+
+    self.emit(
+      Event::UpstreamChanged {
+        thread,
+        upstream: Some(Upstream {
+          ahead: 0,
+          behind: 0,
+        }),
+      },
+      now,
+    );
+
+    self.emit(
+      Event::WorktreeSynced {
+        commit: script::COMMIT.into(),
+        pushed: true,
+        thread,
+      },
+      now,
+    );
   }
 
   pub(crate) fn tail(&mut self, run: RunId, events: Vec<AgentEvent>) {

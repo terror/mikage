@@ -203,6 +203,8 @@ impl Gate {
       | Command::OpenScratch
       | Command::PinThread { .. }
       | Command::Probe { .. }
+      | Command::Pull { .. }
+      | Command::Push { .. }
       | Command::Refresh { .. }
       | Command::RenameThread { .. }
       | Command::ReopenThread { .. }

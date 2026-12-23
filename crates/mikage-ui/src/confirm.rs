@@ -17,5 +17,9 @@ pub(crate) enum Confirm {
     action: ProviderAction,
     harness: HarnessName,
   },
+  Push {
+    branch: String,
+    thread: ThreadId,
+  },
   RemoveProject(ProjectId),
 }

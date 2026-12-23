@@ -64,22 +64,113 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
     None => ("Commit", None),
   };
 
-  let menu = PopupMenu::new()
-    .item(PopupItem::new("commit", "Commit…").enabled(uncommitted));
-
-  let menu = if !push {
-    menu
-  } else if thread.uncommitted {
-    menu.item(PopupItem::new("compose", "Commit & push…").enabled(uncommitted))
+  let clean = if checkout {
+    "Checkout is clean. Make changes before committing."
   } else {
-    menu.item(PopupItem::new("push", "Push").enabled(idle))
+    "Worktree is clean. Make changes before committing."
   };
 
-  let menu = if pr {
-    menu.item(PopupItem::new("pr", "Create PR").enabled(idle))
-  } else {
-    menu
+  let busy = phase.map(|_| "Git action in progress.");
+
+  let unavailable = busy.or(blocked);
+
+  let committable = match unavailable {
+    Some(reason) => Err(reason),
+    None if thread.uncommitted => Ok(()),
+    None => Err(clean),
   };
+
+  let pushable = match (busy, &thread.branch, thread.upstream) {
+    (Some(reason), ..) => Err(reason),
+    (None, None, _) => Err("Detached HEAD: check out a branch before pushing."),
+    (None, Some(_), Some(upstream)) if upstream.behind > 0 => {
+      Err("Branch is behind upstream. Pull/rebase before pushing.")
+    }
+    (None, Some(_), Some(Upstream { ahead: 0, .. })) => {
+      Err("No local commits to push.")
+    }
+    (None, Some(_), Some(_) | None) => Ok(()),
+  };
+
+  let pullable = match (busy, &thread.branch, thread.upstream) {
+    (Some(reason), ..) => Err(reason),
+    (None, None, _) => Err("Detached HEAD: check out a branch before pulling."),
+    (None, Some(_), None) => Err(
+      "Current branch has no upstream configured. Push with upstream first.",
+    ),
+    (None, Some(_), Some(_)) if thread.uncommitted => {
+      Err("Commit or discard your changes before pulling.")
+    }
+    (None, Some(_), Some(upstream)) if upstream.diverged() => {
+      Err("Branch has diverged from upstream. Rebase/merge first.")
+    }
+    (None, Some(_), Some(_))
+      if s.model.active(id) || s.model.worktree_busy(id) =>
+    {
+      Err("A run is queued or running in this worktree. Pull when it finishes.")
+    }
+    (None, Some(_), Some(_)) => Ok(()),
+  };
+
+  let compose = |publish: Publish| -> fn(&mut State, &mut Tx) {
+    match publish {
+      Publish::Commit | Publish::PullRequest => |s, tx| {
+        s.compose_commit(Publish::Commit);
+        tx.focus_when_shown("commit-message", false);
+      },
+      Publish::Push => |s, tx| {
+        s.compose_commit(Publish::Push);
+        tx.focus_when_shown("commit-message", false);
+      },
+    }
+  };
+
+  let options = [
+    Some(option(
+      theme,
+      "git-commit",
+      "Commit…",
+      committable.map(|()| compose(Publish::Commit)),
+    )),
+    push.then(|| {
+      option(
+        theme,
+        "git-commit-push",
+        "Commit & push…",
+        committable.map(|()| compose(Publish::Push)),
+      )
+    }),
+    push.then(|| {
+      option(
+        theme,
+        "git-push",
+        "Push",
+        pushable.map(|()| -> fn(&mut State, &mut Tx) { |s, _| s.push() }),
+      )
+    }),
+    push.then(|| {
+      option(
+        theme,
+        "git-pull",
+        "Pull",
+        pullable.map(|()| -> fn(&mut State, &mut Tx) { |s, _| s.pull() }),
+      )
+    }),
+    pr.then(|| {
+      option(
+        theme,
+        "git-pr",
+        "Create PR",
+        unavailable
+          .map_or(Ok(()), Err)
+          .map(|()| -> fn(&mut State, &mut Tx) {
+            |s, _| s.commit(None, Publish::PullRequest)
+          }),
+      )
+    }),
+  ];
+
+  let open = matches!(s.popover, Some(Popover::Git));
 
   let action = item(
     theme,
@@ -111,14 +202,10 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
       }
     }
     (None, Some(_)) => action.help("Git action in progress."),
-    (None, None) => action.help(blocked.unwrap_or(if checkout {
-      "Checkout is clean. Make changes before committing."
-    } else {
-      "Worktree is clean. Make changes before committing."
-    })),
+    (None, None) => action.help(blocked.unwrap_or(clean)),
   };
 
-  let options = el()
+  let trigger = el()
     .key("details-commit-options")
     .size(32.0, 32.0)
     .center()
@@ -132,31 +219,39 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
         .color(p.ink_tertiary)
         .rotate(FRAC_PI_2),
     )
-    .on_press(move |_: &mut State, tx: &mut Tx| {
-      tx.popup_menu(
-        menu.clone(),
-        "details-commit-options",
-        |s: &mut State, picked, tx: &mut Tx| {
-          let publish = match picked.map(ToString::to_string).as_deref() {
-            Some("commit") => Publish::Commit,
-            Some("compose") => Publish::Push,
-            Some("push") => {
-              s.commit(None, Publish::Push);
-              return;
-            }
-            Some("pr") => {
-              s.commit(None, Publish::PullRequest);
-              return;
-            }
-            _ => return,
-          };
-
-          s.compose_commit(publish);
-
-          tx.focus_when_shown("commit-message", false);
-        },
-      );
+    .fill(if open {
+      p.fill_hover
+    } else {
+      Color::TRANSPARENT
+    })
+    .on_press(move |s: &mut State| {
+      s.popover = (!open).then_some(Popover::Git);
     });
+
+  let options = if open {
+    let scrim = el()
+      .key("git-scrim")
+      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+      .cursor(Cursor::Default)
+      .on_press(|s: &mut State| s.popover = None);
+
+    let menu = col()
+      .key("git-menu")
+      .w(WIDTH - space::SPACE_2 * 2.0)
+      .padding(space::SPACE_1)
+      .gap(space::SPACE_0_5)
+      .radius(radius::LG)
+      .fill(p.surface_float)
+      .elevate(&shadow::pop(theme.palette))
+      .anchored("details-commit-options", Side::Bottom, Align::End, 6.0)
+      .cursor(Cursor::Default)
+      .on_press(|_: &mut State| {})
+      .children(options.into_iter().flatten());
+
+    trigger.portal("overlay", scrim).portal("overlay", menu)
+  } else {
+    trigger
+  };
 
   let field = s.commit_form().map(|form| {
     field::field(theme).w_full().child(
@@ -335,10 +430,23 @@ pub(crate) fn details(
       theme,
       "details-branch",
       &glyph::BRANCH,
-      text(branch.clone())
-        .font(typography::UI_STRONG)
-        .color(strong)
-        .truncate_middle(),
+      row()
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .child(
+          text(branch.clone())
+            .font(typography::UI_STRONG)
+            .color(strong)
+            .truncate_middle()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0),
+        )
+        .children(
+          thread
+            .upstream
+            .and_then(|upstream| self::upstream(theme, upstream)),
+        ),
     )
     .w_full()
     .help("Copy branch name")
@@ -564,12 +672,52 @@ fn meter(
     .child(limits::bar(theme, percent, None, tone, 3.0))
 }
 
+fn option(
+  theme: &Theme,
+  key: &str,
+  name: &str,
+  action: Result<fn(&mut State, &mut Tx), &'static str>,
+) -> El {
+  let p = theme.palette;
+
+  let label =
+    |color: Color| text(name.to_owned()).font(typography::UI).color(color);
+
+  let item = col()
+    .key(key)
+    .w_full()
+    .px(space::SPACE_2)
+    .py(space::SPACE_1_5)
+    .gap(space::SPACE_0_5)
+    .radius(radius::MD)
+    .label(name);
+
+  match action {
+    Ok(action) => item
+      .hover_fill(p.fill_hover)
+      .press_fill(p.fill_press)
+      .child(label(p.ink))
+      .on_press(move |s: &mut State, tx: &mut Tx| {
+        s.popover = None;
+        action(s, tx);
+      }),
+    Err(reason) => item.child(label(p.ink_tertiary)).child(
+      text(reason)
+        .font(typography::CAPTION)
+        .color(p.ink_secondary)
+        .wrap()
+        .w_full(),
+    ),
+  }
+}
+
 fn phase_label(phase: CommitPhase) -> &'static str {
   match phase {
     CommitPhase::Committing | CommitPhase::Queued => "Committing…",
     CommitPhase::Describing => "Generating PR content…",
     CommitPhase::Generating => "Generating commit message…",
     CommitPhase::Opening => "Creating pull request…",
+    CommitPhase::Pulling => "Pulling…",
     CommitPhase::Pushing => "Pushing…",
   }
 }
@@ -720,5 +868,51 @@ fn section(theme: &Theme, label: &str) -> El {
     text(label.to_owned())
       .font(typography::LABEL)
       .color(theme.palette.ink_tertiary),
+  )
+}
+
+fn upstream(theme: &Theme, upstream: Upstream) -> Option<El> {
+  let p = theme.palette;
+
+  let count = |key: &str, glyph: &'static Icon, count: u64, help: String| {
+    (count > 0).then(|| {
+      row()
+        .key(key)
+        .center_y()
+        .help(help)
+        .child(icon(glyph, 12.0).color(p.ink_secondary))
+        .child(
+          text(count.to_string())
+            .font(typography::UI_STRONG)
+            .color(p.ink_secondary),
+        )
+    })
+  };
+
+  let Upstream { ahead, behind } = upstream;
+
+  let ahead = count(
+    "details-ahead",
+    &glyph::ARROW_UP,
+    ahead,
+    format!("{ahead} ahead of upstream"),
+  );
+
+  let behind = count(
+    "details-behind",
+    &glyph::ARROW_DOWN,
+    behind,
+    format!("{behind} behind upstream"),
+  );
+
+  ahead.as_ref().or(behind.as_ref())?;
+
+  Some(
+    row()
+      .key("details-upstream")
+      .gap(space::SPACE_1_5)
+      .center_y()
+      .children(ahead)
+      .children(behind),
   )
 }

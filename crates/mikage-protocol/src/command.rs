@@ -102,6 +102,13 @@ pub enum Command {
   Probe {
     harness: Option<HarnessName>,
   },
+  Pull {
+    thread: ThreadId,
+  },
+  Push {
+    branch: Option<String>,
+    thread: ThreadId,
+  },
   Refresh {
     thread: ThreadId,
   },

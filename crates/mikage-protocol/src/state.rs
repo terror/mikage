@@ -325,6 +325,9 @@ impl State {
       Event::QuotaUpdated { at, quota, session } => {
         self.quota_updated(*at, quota, *session)?;
       }
+      Event::UpstreamChanged { thread, upstream } => {
+        self.open_thread(*thread)?.upstream = *upstream;
+      }
       Event::UsageRecorded { at, run, usage } => {
         self.usage_recorded(*at, *run, usage)?;
       }
@@ -378,7 +381,8 @@ impl State {
         pushed,
         thread,
       } => self.worktree_committed(commit, *pushed, *thread)?,
-      Event::WorktreeCommitting { thread, .. } => {
+      Event::WorktreeCommitting { thread, .. }
+      | Event::WorktreeSyncing { thread, .. } => {
         self.worktree_committing(*thread)?;
       }
       Event::WorktreeFailed { message, thread } => {
@@ -390,6 +394,16 @@ impl State {
         self.adding_worktree(*thread)?.worktree_state = WorktreeState::Setup {
           command: Some(command.clone()),
         };
+      }
+      Event::WorktreeSynced {
+        commit,
+        pushed,
+        thread,
+      } => {
+        self.committing(*thread)?.commit = Some(CommitState::Committed {
+          commit: commit.clone(),
+          pushed: *pushed,
+        });
       }
     }
 
@@ -1898,6 +1912,7 @@ impl State {
         state: ThreadState::Open(Open::default()),
         title: title.into(),
         uncommitted: false,
+        upstream: None,
         viewed: None,
         worktree: worktree.into(),
         worktree_state: if pending {

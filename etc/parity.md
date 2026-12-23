@@ -33,18 +33,18 @@ Summary
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
-| [Git](#git) | 13 | 50 | 136 | 1 | 4 | 204 |
+| [Git](#git) | 13 | 52 | 134 | 1 | 4 | 204 |
 | [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 132 | 301 | 466 | 26 | 35 | 960 |
+| **Total** | 132 | 303 | 464 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 190 | 117 | 9 | 3 | 390 |
-| common | 47 | 102 | 228 | 9 | 10 | 396 |
+| core | 71 | 191 | 116 | 9 | 3 | 390 |
+| common | 47 | 103 | 227 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
@@ -609,19 +609,19 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 ### Git actions: commit, push, pull, publish and PR creation
 
 - `partial` **Git actions row (split button in thread details)** (core). `details-commit` split button with the `details-commit-options` chevron ("Git action options"), shown once the worktree is ready (details.rs, `app.details`, `worktree.commit`). Missing: "Initialize Git", refresh on open/hover/wake.
-- `partial` **Quick action resolution (primary button)** (core). Primary reads `Commit, push & PR` (uncommitted, remote, no PR), `Commit & push`, `Commit`, or `Create PR` on a clean committed branch without a PR, shows the phase while busy, and is dimmed with "Worktree is clean. Make changes before committing." (details.rs). Missing: detached HEAD, behind → Pull, ahead → Push, Sync ref and up-to-date hints (no ahead/behind tracking).
-- `partial` **Git action options menu** (core). Menu offers `Commit…`, and with a remote `Commit & push…` and, without a PR, `Create PR` (details.rs). Missing: standalone Push, "Publish repository...", disabled items with reasons, detached/behind warnings.
+- `partial` **Quick action resolution (primary button)** (core). Primary reads `Commit, push & PR` (uncommitted, remote, no PR), `Commit & push`, `Commit`, or `Create PR` on a clean committed branch without a PR, shows the phase while busy, and is dimmed with "Worktree is clean. Make changes before committing." (details.rs). Missing: detached HEAD, behind → Pull, ahead → Push, Sync ref and up-to-date hints (the counts of `worktree.sync` do not drive the primary yet).
+- `partial` **Git action options menu** (core). `git-menu` offers `Commit…`, and with a remote `Commit & push…`, `Push` and `Pull`, and, without a PR, `Create PR`; an item that cannot run is dimmed with its reason under its name, in the reference's words where it has them (details.rs; flows `app.details`, `worktree.sync`). Differences: the reasons are always shown instead of in a hover popover, and Pull is in the menu. Missing: "Publish repository...", the detached and behind warning rows.
 - `partial` **Commit dialog** (core). An inline field `commit-message` ("Leave empty to auto-generate") commits on Enter (details.rs). Missing: "Commit changes" dialog with Folder/Branch summary, file list with +N/-N, Edit/include checkboxes (partial commit), "Commit on new branch", inline retry.
 - `done` **AI-generated commit message** (core). A blank message is generated from the branch, staged stat and a capped staged patch by the text harness, as a JSON subject and body; a failed generation falls back to the thread title (commit_prompt.rs, orchestrator.rs; `worktree.commit`). Differences: smaller caps; no repository convention sampling.
 - `missing` **Commit on new branch / feature branch** (common). No branch creation.
 - `partial` **Default-branch confirmation dialog** (core). Committing or pushing on the default branch asks `Commit to BRANCH?` first, also for a plain commit, and the server refuses it unless the branch is named (component/dialog.rs; flows `app.details`, `worktree.commit`). No pull request is offered there. Missing: moving the changes to a new branch from the dialog.
 - `missing` **Expected-branch guard** (common). Commit sends no expected branch.
-- `partial` **Push** (core). Push exists only after a commit: `commit {push: true}` runs `git push --quiet --set-upstream REMOTE HEAD` with prompts disabled, recording `worktree-commit-failed` on error (repository.rs, orchestrator.rs). Missing: push without committing, up-to-date skip, mapped error messages (raw stderr is shown), recorded merge base.
+- `partial` **Push** (core). `push {thread}` pushes the branch without committing, and `commit {push: true}` commits first; both run `git push --quiet --set-upstream REMOTE HEAD` with prompts disabled, recording `worktree-commit-failed` on error (repository.rs, orchestrator.rs; flow `worktree.sync`). `Push` is dimmed with "No local commits to push." when the branch is not ahead. Missing: mapped error messages (raw stderr is shown), recorded merge base.
 - `partial` **Create PR / Commit, push & create PR** (core). `commit {pr: true}` commits (generated message), pushes, reuses an open PR or runs `gh pr create` with a generated title and body (`--fill` if generation fails), and records the PR on the thread; no `gh`, a non-GitHub remote, no auth, no remote and detached HEAD fail with their messages (github.rs, orchestrator.rs; `worktree.pull-request`). Missing: repository PR templates, base branch choice (uses the repository's default branch), draft PRs, a generated branch name.
-- `partial` **Progress display and Cancel** (core). Primary shows the phase while `CommitState::Committing`: `Generating commit message…`, `Committing…`, `Pushing…`, `Generating PR content…`, `Creating pull request…` (details.rs). Missing: elapsed timer, hook output line, Cancel for push.
+- `partial` **Progress display and Cancel** (core). Primary shows the phase while `CommitState::Committing`: `Generating commit message…`, `Committing…`, `Pushing…`, `Pulling…`, `Generating PR content…`, `Creating pull request…` (details.rs). Missing: elapsed timer, hook output line, Cancel for push.
 - `partial` **Success and error feedback** (core). Failures show under the row as `details-commit-failure` (details.rs); success flips Changes to `Committed`. Missing: inline "Committed abc1234"/"Pushed … to …"/"Created PR #N" for 10 s, follow-up CTA, error toasts.
-- `missing` **Pull (fast-forward only)** (core). No pull.
-- `missing` **Behind/ahead counts and upstream tracking** (common). Only `uncommitted` (porcelain non-empty) and diff totals are tracked (`diff.changes`).
+- `partial` **Pull (fast-forward only)** (core). `Pull` in the Git options menu fetches the branch's upstream and fast-forwards to it, and refuses with a reason on uncommitted changes, a diverged branch, no upstream, or a queued or running run in the worktree (orchestrator.rs; flow `worktree.sync`). Missing: Pull as the primary action when the branch is behind, the inline "Pulled" and "Already up to date" results.
+- `partial` **Behind/ahead counts and upstream tracking** (common). A thread's `upstream {ahead, behind}` is read with its changes and shown on the branch row as `↑N ↓N` (worktrees.rs, details.rs; flow `worktree.sync`). Missing: the background fetch every 30 s (counts are against the upstream as last fetched), the count ahead of the default branch, the status stream.
 - `missing` **Multi-repo Git actions (Repositories block)** (common). Single-repo projects only.
 - `missing` **"Git actions" visibility preference** (core). The commit row is always shown once the worktree is ready; thread details has no item toggles (details.rs).
 - `missing` **Automatically pull default branch** (common). No background pull.
@@ -829,10 +829,10 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Checkout / worktree row** (core). `details-worktree` shows the worktree folder name and reveals it in Finder (crates/mikage-ui/src/component/details.rs). A thread in the project's checkout reads "Current checkout" beside it (flow `thread.checkout`); the choice is made on the hero and fixed after. Missing: a label for a worktree, "Previous worktree", full-path tooltip, ⇧⌘X.
 - `partial` **Open in editor row** (core). split row `details-editor` "Open in NAME" plus `details-editors` chooser that only sets the preference (details.rs; flow `app.details`). Missing: editor icons, ⌘O hint, "No installed editors found" (the row disappears instead), "Opened in NAME" announcement.
 - `missing` **Project scripts row** (core). no project scripts (only `mikage.toml` setup commands, flow `worktree.setup`).
-- `partial` **Branch row** (core). `details-branch` shows the branch the thread is on, or `Detached HEAD` in the project's checkout, and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
+- `partial` **Branch row** (core). `details-branch` shows the branch the thread is on with its commits ahead of and behind its upstream (`↑2 ↓1`), or `Detached HEAD` in the project's checkout, and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
 - `missing` **Linked pull request rows** (core). no git-host integration.
 - `missing` **Linked issue rows** (common). no issue trackers (issue trackers come after GitHub, see the [roadmap](roadmap.md#deliberately-last)).
-- `partial` **Git actions row** (common). `details-commit` split control: "Commit, push & PR" / "Commit & push" / "Commit" / "Create PR" / the phase, chevron "Commit…", "Commit & push…" and "Create PR", failure line (details.rs; flows `worktree.commit`, `worktree.pull-request`). Missing: Push alone, Cancel, "Initialize Git", off-by-default visibility.
+- `partial` **Git actions row** (common). `details-commit` split control: "Commit, push & PR" / "Commit & push" / "Commit" / "Create PR" / the phase, chevron "Commit…", "Commit & push…", "Push", "Pull" and "Create PR", failure line (details.rs; flows `worktree.commit`, `worktree.sync`, `worktree.pull-request`). Missing: Cancel, "Initialize Git", off-by-default visibility.
 - `done` **Changes row** (core). `details-changes`: file icon, "Changes", "Uncommitted"/"Committed", +N in `diff.add` and −N, toggles the diff panel (details.rs; flows `app.details`, `diff.changes`). Differences: shows "Committed" instead of "vs BASE", no breakdown tooltip.
 - `missing` **Repositories section** (common). threads are single-repository.
 - `missing` **Servers section** (common). no port discovery.

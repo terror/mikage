@@ -49,7 +49,17 @@ impl Worktrees {
     }
 
     let fetched = match fetch {
-      Some(name) => self.fetch(repository, name).await,
+      Some(name) => {
+        self.fetch(repository, name).await.unwrap_or_else(|error| {
+          eprintln!(
+            "starting from the local `{name}` of `{}`: {}",
+            repository.root(),
+            ErrorChain(&error),
+          );
+
+          None
+        })
+      }
       None => None,
     };
 
@@ -554,10 +564,14 @@ impl Worktrees {
     }
   }
 
-  async fn fetch(&self, repository: &Repository, name: &str) -> Option<String> {
+  pub(crate) async fn fetch(
+    &self,
+    repository: &Repository,
+    name: &str,
+  ) -> Result<Option<String>> {
     let timeout = self.timing.fetch;
 
-    let fetched = tokio::time::timeout(timeout, async {
+    tokio::time::timeout(timeout, async {
       let _fetching = self.fetching.lock().await;
 
       repository.fetch(name).await
@@ -567,20 +581,7 @@ impl Worktrees {
     .context(error::Timeout {
       command: "git fetch",
       timeout,
-    });
-
-    match fetched {
-      Ok(Ok(fetched)) => fetched,
-      Ok(Err(error)) | Err(error) => {
-        eprintln!(
-          "starting from the local `{name}` of `{}`: {}",
-          repository.root(),
-          ErrorChain(&error),
-        );
-
-        None
-      }
-    }
+    })?
   }
 
   pub(crate) async fn follow(
@@ -880,6 +881,8 @@ impl Worktrees {
 
     let snapshot = Repository::snapshot(&worktree, &base).await?;
 
+    let upstream = Repository::tracking(&worktree).await?;
+
     self.log.commit(|state| {
       let events = state
         .threads()
@@ -907,7 +910,13 @@ impl Worktrees {
               uncommitted: snapshot.dirty,
             });
 
-          branched.into_iter().chain(changed)
+          let tracked =
+            (thread.upstream != upstream).then_some(Event::UpstreamChanged {
+              thread: *id,
+              upstream,
+            });
+
+          branched.into_iter().chain(tracked).chain(changed)
         });
 
       Ok(Commit::new().events(events))

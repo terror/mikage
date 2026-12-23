@@ -342,6 +342,30 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       message: "bar".into(),
       thread,
     },
+    Event::UpstreamChanged {
+      thread,
+      upstream: Some(Upstream {
+        ahead: 1,
+        behind: 2,
+      }),
+    },
+    Event::WorktreeSyncing {
+      sync: SyncKind::Pull,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
+      phase: CommitPhase::Pulling,
+      thread,
+    },
+    Event::WorktreeSynced {
+      commit: "foo".into(),
+      pushed: true,
+      thread,
+    },
+    Event::UpstreamChanged {
+      thread,
+      upstream: None,
+    },
     Event::SessionStarted {
       capabilities: [
         Capability::AudioPrompts,
@@ -1068,6 +1092,16 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
     Effect::Suggest { run: id(1), thread },
     Effect::Summarize { run: id(1), thread },
+    Effect::Sync {
+      branch: Some("foo".into()),
+      sync: SyncKind::Push,
+      thread,
+    },
+    Effect::Sync {
+      branch: None,
+      sync: SyncKind::Pull,
+      thread,
+    },
     Effect::Title {
       harness: "foo".parse().unwrap(),
       run: id(1),
