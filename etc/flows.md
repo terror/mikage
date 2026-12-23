@@ -224,7 +224,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
-`find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
+`find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
@@ -4273,9 +4273,11 @@ Behaviour:
   thread's prompts, and answers a JSON `title` and Markdown `body`; `gh pr
   create --title TITLE --body BODY` opens the pull request (phase `opening`),
   or `gh pr create --fill` if generation failed. The pull request is read back
-  with `gh pr view --json number,state,title,url` and recorded as
-  `pull-request-opened {pull_request: {number, title, url}}` on the thread,
-  before `worktree-committed`.
+  with `gh pr view --json
+  isDraft,number,reviewDecision,state,statusCheckRollup,title,url` and recorded
+  as `pull-request-opened {pull_request: {number, status, title, url}}` on the
+  thread, before `worktree-committed`; `status` is the one
+  `worktree.pull-request-status` tracks.
 - A failed `gh` command fails the commit with ```gh COMMAND` failed:
   STDERR``, and one that takes more than 10 minutes is stopped and fails it
   with `` `gh COMMAND` did not finish within 600s ``. Only `gh pr view`
@@ -4294,11 +4296,56 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `tests/thread.rs::commit`
 
+**`worktree.pull-request-status`** Track a pull request's state, checks and review.
+
+Behaviour:
+
+- A thread's pull request has a `status {checks: {failing, passing, pending},
+  review?, state}`, read with `gh pr view URL --json
+  isDraft,number,reviewDecision,state,statusCheckRollup,title,url` in the
+  thread's worktree and stopped after 15 seconds. `state` is `open`, `draft`
+  (open and a draft), `merged` or `closed`. `review` is `approved`,
+  `changes-requested` or `required`, and absent when GitHub reports no
+  decision. Each check run and commit status counts once: `pending` while it
+  is queued, running, expected or waiting for an action; `failing` for a
+  failure, an error, a timeout, a startup failure or a cancellation; `passing`
+  for a success. Skipped and neutral ones are not counted.
+- It is read when the pull request is opened or reused
+  (`worktree.pull-request`), after a push that opens none, on `refresh
+  {thread}` (which the app sends for a thread with a pull request when it is
+  selected, its window gets the focus or its details are shown), and, when
+  `serve` starts and every 2 minutes, for every open thread whose pull request
+  is not known to be merged or closed.
+- `pull-request-changed {status, thread}` is recorded only when the status
+  differs from the stored one.
+- Without `gh`, signed out, offline, or when the read fails or times out,
+  nothing is recorded and no error is shown: the thread keeps its pull request
+  and its last status.
+- `merged` is GitHub's state of the pull request and is used for nothing else.
+  The cleanup rule `worktree.delete-merged` asks git whether the branch's
+  commits are in the default branch (`worktree.cleanup`) and does not read it.
+
+Verify: `--scene pull-request`, `--scene pull-request-draft` and `--scene
+pull-request-merged`; with `gh` authenticated, `t pr $THREAD`, then `t list
+--json` shows `pull_request.status`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::pull_request_status` (no
+  `gh`, offline, an unchanged status, the interval, a merged pull request is
+  left alone)
+- `crates/mikage-orchestration/src/orchestrator.rs::pull_request` (after a
+  push)
+- `crates/mikage-orchestration/src/github/view.rs::status`
+- `crates/mikage-protocol/src/checks.rs::rollup`
+- `crates/mikage-protocol/src/state/tests.rs::commit`
+- `crates/mikage-ui/src/view.rs::details`
 
 **`diff.changes`** Track each thread's changes.
 
 Behaviour: after every run ends, and on `refresh {thread}`, which the app sends
-when a thread in a project's checkout is selected or its window gets the focus,
+when a thread in a project's checkout, or one with a pull request while its
+details are shown, is selected or its window gets the focus,
 the server diffs the thread's worktree against
 the thread's base (or the base of a thread sharing the worktree, else `HEAD`),
 counting committed, staged, unstaged and untracked (not ignored) changes. If the
@@ -6477,6 +6524,15 @@ thread is selected. Once sent it stays, dimmed, until the server accepts the
 commit; while the app is offline or when the server refuses, it keeps its
 message, also if another thread was selected meanwhile. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
+Once its status is known (`worktree.pull-request-status`),
+`details-pull-request-state` at the end of the row reads `Open`, `Draft`,
+`Merged` or `Closed`, and while it is open or a draft
+`details-pull-request-status` under it reads its checks
+(`details-pull-request-checks`: `N failing` in the danger colour, else `N
+pending`, else `N passing`, with every count in its help) and its review
+(`details-pull-request-review`: `Approved`, `Changes requested` or `Review
+required`). Selecting the thread, focusing the window and showing the details
+read the status again.
 A failed commit shows its message under the row (`details-commit-failure`).
 At the bottom, `details-machine` names the machine the server runs on and shows
 `details-cpu` (`N% of N cores`), `details-memory` and `details-disk` (`USED of
@@ -6487,17 +6543,21 @@ the request fails or the connection drops.
 Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
 `inspector`. `--scene demo` shows the branch and `Commit, push & PR` rows,
 `--scene commit-generating` shows `Generating commit message…`, `--scene
-pull-request` shows `#128 Add a sidebar shortcut`, `--scene checkout`,
+pull-request` shows `#128 Add a sidebar shortcut`, `Open`, `3 passing` and
+`Approved` (`--scene pull-request-draft` a draft with `2 failing` and `Changes
+requested`, `--scene pull-request-merged` only `Merged`), `--scene checkout`,
 `checkout-commit` and `checkout-shared` show a thread in the project's checkout, `--scene push-failed` shows
 the error under `Push` and `--scene machine` shows a full memory and disk; clicking `details-commit`
 in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into `Committed` and
-shows the pull request.
+shows the pull request with `3 pending`, which become `3 passing` when the
+details are hidden and shown again.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::commit`
 - `crates/mikage-ui/src/view.rs::commit_in_checkout`
-- `crates/mikage-ui/src/view.rs::details` (hidden when too narrow)
+- `crates/mikage-ui/src/view.rs::details` (hidden when too narrow; showing it
+  reads a pull request's status again)
 - `crates/mikage-ui/src/state.rs::sample`
 - `crates/mikage-ui/src/demo/stage.rs::script`
 

@@ -2079,6 +2079,16 @@ mod tests {
     case(Visibility::Hidden, true);
 
     case(Visibility::Shown, false);
+
+    let mut app = TestApp::scene(scene::pull_request);
+
+    let thread = app.state().thread().unwrap();
+
+    app
+      .press("toggle-details")
+      .requests([])
+      .press("toggle-details")
+      .requests([Request::Command(Command::Refresh { thread })]);
   }
 
   fn page(state: &State) -> Option<Page> {

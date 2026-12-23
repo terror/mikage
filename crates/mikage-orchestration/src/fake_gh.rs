@@ -12,7 +12,7 @@ pub struct FakeGh {
   pub(crate) log: Vec<String>,
   #[serde(skip)]
   pub(crate) offline: bool,
-  view: Option<View>,
+  pub(crate) view: Option<View>,
 }
 
 impl FakeGh {
@@ -48,6 +48,17 @@ impl FakeGh {
         ensure!(!self.offline, error::Offline);
 
         let view = self.view.as_ref().context(error::NoPullRequest)?;
+
+        Ok(serde_json::to_string(view).unwrap())
+      }
+      ["pr", "view", url, "--json", GitHub::FIELDS] => {
+        ensure!(!self.offline, error::Offline);
+
+        let view = self
+          .view
+          .as_ref()
+          .filter(|view| view.url == *url)
+          .context(error::NoPullRequest)?;
 
         Ok(serde_json::to_string(view).unwrap())
       }

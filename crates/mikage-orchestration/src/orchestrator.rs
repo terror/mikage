@@ -501,6 +501,8 @@ impl Orchestrator {
           .await
           .map(Some)
       } else {
+        self.sync_pull_request(id).await;
+
         Ok(None)
       }
     }
@@ -1062,6 +1064,7 @@ impl Orchestrator {
       }
       Command::Refresh { thread } => {
         self.0.worktrees.refresh(thread).await?;
+        self.sync_pull_request(thread).await;
         Ok(Response::Done)
       }
       Command::RemoveProject { force, project } => {
@@ -2292,6 +2295,47 @@ impl Orchestrator {
     github.create(content).await
   }
 
+  async fn pull_request_status(&self, id: ThreadId) -> Result {
+    let Thread {
+      pull_request,
+      worktree,
+      ..
+    } = self.log().thread(id)?;
+
+    let Some(pull_request) = pull_request else {
+      return Ok(());
+    };
+
+    if !worktree.exists() {
+      return Ok(());
+    }
+
+    let gh = self.0.gh.lock().unwrap().clone();
+
+    let github = GitHub {
+      gh: &gh,
+      timeout: self.0.timing.fetch,
+      worktree: &worktree,
+    };
+
+    let status = github.status(&pull_request.url).await?;
+
+    self.log().commit(|state| {
+      let changed =
+        state
+          .thread(id)?
+          .pull_request
+          .as_ref()
+          .is_some_and(|current| {
+            current.url == pull_request.url && current.status != Some(status)
+          });
+
+      Ok(Commit::new().events(
+        changed.then_some(Event::PullRequestChanged { status, thread: id }),
+      ))
+    })
+  }
+
   fn queue(
     &self,
     command: CommandId,
@@ -2955,6 +2999,8 @@ impl Orchestrator {
     self.keep(self.clone().schedule());
 
     self.keep(self.clone().sweep());
+
+    self.keep(self.clone().sync_pull_requests());
   }
 
   fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
@@ -3869,6 +3915,52 @@ impl Orchestrator {
           "error: failed to clean up worktrees: {}",
           ErrorChain(&error)
         );
+      }
+    }
+  }
+
+  async fn sync_pull_request(&self, id: ThreadId) {
+    match self.pull_request_status(id).await {
+      Ok(())
+      | Err(
+        Error::CommandStatus { .. }
+        | Error::GitHubMissing { .. }
+        | Error::Timeout { .. },
+      ) => {}
+      Err(error) => {
+        eprintln!(
+          "error: failed to read the pull request of thread `{id}`: {}",
+          ErrorChain(&error)
+        );
+      }
+    }
+  }
+
+  async fn sync_pull_requests(self) {
+    let mut interval = tokio::time::interval(self.0.timing.pull_requests);
+
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    loop {
+      interval.tick().await;
+
+      let threads = self
+        .log()
+        .read()
+        .threads()
+        .iter()
+        .filter(|(_, thread)| {
+          thread.is_open()
+            && thread
+              .pull_request
+              .as_ref()
+              .is_some_and(PullRequest::watched)
+        })
+        .map(|(id, _)| *id)
+        .collect::<Vec<ThreadId>>();
+
+      for thread in threads {
+        self.sync_pull_request(thread).await;
       }
     }
   }
@@ -12587,6 +12679,11 @@ mod tests {
         .pull_request,
       Some(PullRequest {
         number: 1,
+        status: Some(PullRequestStatus {
+          checks: Checks::default(),
+          review: None,
+          state: PullRequestState::Open,
+        }),
         title: "Foo bar".into(),
         url: "https://github.com/foo/bar/pull/1".into(),
       }),
@@ -12604,6 +12701,155 @@ mod tests {
     assert!(!worktree.exists());
 
     assert_eq!(repository.git(&["branch", "--list", &branch]), "");
+  }
+
+  #[tokio::test]
+  async fn pull_request_status() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let gh = Arc::new(Mutex::new(FakeGh::default()));
+
+    orchestrator.use_gh(FakeGh::gh(gh.clone()));
+
+    gh.lock()
+      .unwrap()
+      .run(&["pr", "create", "--title", "foo", "--body", "bar"])
+      .unwrap();
+
+    let opened = |thread| Event::PullRequestOpened {
+      pull_request: PullRequest {
+        number: 1,
+        status: None,
+        title: "foo".into(),
+        url: "https://github.com/foo/bar/pull/1".into(),
+      },
+      thread,
+    };
+
+    let status = |thread: ThreadId| {
+      fixture.state().threads()[&thread]
+        .pull_request
+        .as_ref()
+        .unwrap()
+        .status
+    };
+
+    let refresh = |thread| async move {
+      assert_eq!(
+        orchestrator
+          .execute(None, Command::Refresh { thread })
+          .await
+          .unwrap(),
+        Response::Done,
+      );
+    };
+
+    let changes = || {
+      orchestrator
+        .subscribe(0)
+        .unwrap()
+        .records
+        .into_iter()
+        .filter(|record| {
+          matches!(record.event, Event::PullRequestChanged { .. })
+        })
+        .count()
+    };
+
+    let open = PullRequestStatus {
+      checks: Checks::default(),
+      review: None,
+      state: PullRequestState::Open,
+    };
+
+    let [first, second] = [fixture.thread().await, fixture.thread().await];
+
+    for thread in [first, second] {
+      fixture.handle(thread).becomes(WorktreeState::Ready).await;
+    }
+
+    orchestrator.log().append(opened(first)).unwrap();
+
+    orchestrator.use_gh(Gh::program("/foo"));
+
+    refresh(first).await;
+
+    gh.lock().unwrap().offline = true;
+
+    orchestrator.use_gh(FakeGh::gh(gh.clone()));
+
+    refresh(first).await;
+
+    assert_eq!(status(first), None);
+
+    gh.lock().unwrap().offline = false;
+
+    for _ in 0..2 {
+      refresh(first).await;
+
+      assert_eq!(status(first), Some(open));
+    }
+
+    assert_eq!(changes(), 1);
+
+    tokio::time::pause();
+
+    let interval = Timing::default().pull_requests;
+
+    let draft = PullRequestStatus {
+      checks: Checks {
+        failing: 0,
+        passing: 1,
+        pending: 0,
+      },
+      review: Some(ReviewDecision::Approved),
+      state: PullRequestState::Draft,
+    };
+
+    {
+      let mut gh = gh.lock().unwrap();
+
+      let view = gh.view.as_mut().unwrap();
+
+      view.is_draft = true;
+      view.review_decision = "APPROVED".into();
+      view.status_check_rollup = vec![serde_json::json!({"state": "SUCCESS"})];
+    }
+
+    tokio::time::advance(interval).await;
+
+    fixture.wait(|_| status(first) == Some(draft)).await;
+
+    gh.lock().unwrap().view.as_mut().unwrap().state = "MERGED".into();
+
+    tokio::time::advance(interval).await;
+
+    let merged = PullRequestStatus {
+      state: PullRequestState::Merged,
+      ..draft
+    };
+
+    fixture.wait(|_| status(first) == Some(merged)).await;
+
+    orchestrator.log().append(opened(second)).unwrap();
+
+    gh.lock().unwrap().view.as_mut().unwrap().state = "CLOSED".into();
+
+    tokio::time::advance(interval).await;
+
+    fixture
+      .wait(|_| {
+        status(second)
+          == Some(PullRequestStatus {
+            state: PullRequestState::Closed,
+            ..draft
+          })
+      })
+      .await;
+
+    assert_eq!(status(first), Some(merged));
   }
 
   #[tokio::test]
@@ -12665,6 +12911,11 @@ mod tests {
 
     let pull_request = PullRequest {
       number: 1,
+      status: Some(PullRequestStatus {
+        checks: Checks::default(),
+        review: None,
+        state: PullRequestState::Open,
+      }),
       title: "Foo bar".into(),
       url: "https://github.com/foo/bar/pull/1".into(),
     };
@@ -12697,15 +12948,15 @@ mod tests {
       gh.lock().unwrap().log.join("\n"),
       indoc::indoc! {"
         auth status --hostname github.com
-        pr view --json number,state,title,url
+        pr view --json isDraft,number,reviewDecision,state,statusCheckRollup,title,url
         repo view --json defaultBranchRef --jq .defaultBranchRef.name
         pr create --title Foo bar --body ## Summary
         - USER: baz
         -  1 file changed, 1 insertion(+)
         - +bar
-        pr view --json number,state,title,url
+        pr view --json isDraft,number,reviewDecision,state,statusCheckRollup,title,url
         auth status --hostname github.com
-        pr view --json number,state,title,url"},
+        pr view --json isDraft,number,reviewDecision,state,statusCheckRollup,title,url"},
     );
 
     assert_eq!(
@@ -12720,13 +12971,31 @@ mod tests {
       ],
     );
 
+    gh.lock().unwrap().view.as_mut().unwrap().review_decision =
+      "APPROVED".into();
+
+    assert_eq!(
+      settled(&fixture, thread, None, Publish::Push)
+        .await
+        .pull_request,
+      Some(PullRequest {
+        status: Some(PullRequestStatus {
+          checks: Checks::default(),
+          review: Some(ReviewDecision::Approved),
+          state: PullRequestState::Open,
+        }),
+        ..pull_request
+      }),
+    );
+
     gh.lock().unwrap().offline = true;
 
     assert_eq!(
       publish().await.commit,
       Some(CommitState::Failed {
-        message: "`gh pr view --json number,state,title,url` failed: error \
-                  connecting to api.github.com"
+        message: "`gh pr view --json \
+                  isDraft,number,reviewDecision,state,statusCheckRollup,title,\
+                  url` failed: error connecting to api.github.com"
           .into(),
       }),
     );

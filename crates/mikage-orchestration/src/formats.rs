@@ -281,6 +281,32 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::PullRequestOpened {
       pull_request: PullRequest {
         number: 1,
+        status: None,
+        title: "foo".into(),
+        url: "bar".into(),
+      },
+      thread,
+    },
+    Event::PullRequestChanged {
+      status: PullRequestStatus {
+        checks: Checks {
+          failing: 1,
+          passing: 2,
+          pending: 3,
+        },
+        review: Some(ReviewDecision::ChangesRequested),
+        state: PullRequestState::Draft,
+      },
+      thread,
+    },
+    Event::PullRequestOpened {
+      pull_request: PullRequest {
+        number: 1,
+        status: Some(PullRequestStatus {
+          checks: Checks::default(),
+          review: None,
+          state: PullRequestState::Open,
+        }),
         title: "foo".into(),
         url: "bar".into(),
       },

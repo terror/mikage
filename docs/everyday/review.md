@@ -22,7 +22,9 @@ A thread in your current checkout commits every changed file there, yours too, t
 the branch you're on. If that's your main branch, mikage asks first.
 
 Pull requests go through GitHub's [`gh`](https://cli.github.com) tool, so
-install it and sign in first.
+install it and sign in first. Once one is open, the thread's details show
+whether it is open, a draft, merged or closed, how its checks are doing and
+where its review stands.
 
 ## Say what's next
 

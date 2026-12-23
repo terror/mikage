@@ -2406,9 +2406,27 @@ fn commit() {
 
   let pull_request = PullRequest {
     number: 1,
+    status: None,
     title: "foo".into(),
     url: "bar".into(),
   };
+
+  let status = PullRequestStatus {
+    checks: Checks {
+      failing: 1,
+      passing: 2,
+      pending: 3,
+    },
+    review: Some(ReviewDecision::Approved),
+    state: PullRequestState::Merged,
+  };
+
+  let checked = Event::PullRequestChanged { status, thread };
+
+  history.rejects(
+    |_| checked.clone(),
+    &format!("thread `{thread}` has no pull request"),
+  );
 
   let history = history.events([
     Event::WorktreeCommitted {
@@ -2421,6 +2439,22 @@ fn commit() {
       thread,
     },
   ]);
+
+  assert!(pull_request.watched());
+
+  assert_eq!(
+    history.state().threads()[&thread].pull_request,
+    Some(pull_request.clone()),
+  );
+
+  let history = history.event(|_| checked.clone());
+
+  let pull_request = PullRequest {
+    status: Some(status),
+    ..pull_request
+  };
+
+  assert!(!pull_request.watched());
 
   assert_eq!(
     history.state().threads()[&thread].pull_request,

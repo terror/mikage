@@ -8,6 +8,7 @@ pub struct Timing {
   pub flush: Duration,
   pub network: Duration,
   pub poll: Duration,
+  pub pull_requests: Duration,
   pub stop: Duration,
 }
 
@@ -28,6 +29,7 @@ impl Default for Timing {
       flush: Duration::from_secs(2),
       network: Duration::from_mins(10),
       poll: Duration::from_secs(1),
+      pull_requests: Duration::from_mins(2),
       stop: Duration::from_secs(10),
     }
   }

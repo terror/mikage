@@ -19,6 +19,8 @@
 {"type":"worktree-committing","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-committed","commit":"foo","pushed":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"pull-request-opened","pull_request":{"number":1,"title":"foo","url":"bar"},"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"pull-request-changed","status":{"checks":{"failing":1,"passing":2,"pending":3},"review":"changes-requested","state":"draft"},"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"pull-request-opened","pull_request":{"number":1,"status":{"checks":{"failing":0,"passing":0,"pending":0},"state":"open"},"title":"foo","url":"bar"},"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-committing","pr":true,"push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-phase","phase":"generating","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-phase","phase":"committing","thread":"00000000-0000-0000-0000-000000000001"}

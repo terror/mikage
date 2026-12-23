@@ -3726,10 +3726,18 @@ impl State {
   }
 
   fn revisit(&mut self) {
+    let followed = |thread: &ThreadId| {
+      self.model.in_checkout(*thread)
+        || (self.preferences.details == Visibility::Shown
+          && self
+            .model
+            .threads()
+            .get(thread)
+            .is_some_and(|thread| thread.pull_request.is_some()))
+    };
+
     if self.connection.remote().is_some()
-      && let Some(thread) = self
-        .thread()
-        .filter(|thread| self.model.in_checkout(*thread))
+      && let Some(thread) = self.thread().filter(followed)
     {
       self.run(Command::Refresh { thread });
     }
@@ -4733,6 +4741,12 @@ impl State {
     if !self.expanded.remove(key) {
       self.expanded.insert(key.to_owned());
     }
+  }
+
+  pub(crate) fn toggle_details(&mut self) {
+    self.preferences.details = self.preferences.details.toggle();
+
+    self.revisit();
   }
 
   pub(crate) fn toggle_enabled(&mut self, harness: &HarnessName) {

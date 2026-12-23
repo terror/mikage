@@ -7,17 +7,11 @@ pub(crate) const WIDTH: f32 = 280.0;
 fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
   let p = theme.palette;
 
-  row()
+  line(theme, glyph, label)
     .key(key)
-    .h(32.0)
-    .px(space::SPACE_2_5)
-    .gap(space::SPACE_2_5)
-    .center_y()
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .child(icon(glyph, 16.0).color(p.ink_secondary))
-    .child(label.grow(1.0).shrink().min_w(0.0))
 }
 
 fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
@@ -198,35 +192,10 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
     | None => None,
   };
 
-  let pull_request = thread.pull_request.clone().map(|pull_request| {
-    item(
-      theme,
-      "details-pull-request",
-      &glyph::PULL_REQUEST,
-      row()
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .child(
-          text(format!("#{}", pull_request.number))
-            .font(typography::UI_STRONG)
-            .color(p.ink.alpha(0.8)),
-        )
-        .child(
-          text(pull_request.title)
-            .font(typography::UI)
-            .color(p.ink_secondary)
-            .truncate_fade()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
-        ),
-    )
-    .w_full()
-    .help("Open pull request")
-    .on_press(move |_: &mut State, tx: &mut Tx| {
-      tx.open_url(&pull_request.url).ok();
-    })
-  });
+  let pull_request = thread
+    .pull_request
+    .clone()
+    .map(|pull_request| self::pull_request(theme, pull_request));
 
   [
     pull_request,
@@ -474,6 +443,16 @@ fn gibibytes(bytes: u64) -> String {
   format!("{:.1} GB", bytes as f64 / f64::from(1 << 30))
 }
 
+fn line(theme: &Theme, glyph: &'static Icon, label: El) -> El {
+  row()
+    .h(32.0)
+    .px(space::SPACE_2_5)
+    .gap(space::SPACE_2_5)
+    .center_y()
+    .child(icon(glyph, 16.0).color(theme.palette.ink_secondary))
+    .child(label.grow(1.0).shrink().min_w(0.0))
+}
+
 fn machine(theme: &Theme, machine: &Machine) -> El {
   let p = theme.palette;
 
@@ -593,6 +572,147 @@ fn phase_label(phase: CommitPhase) -> &'static str {
     CommitPhase::Opening => "Creating pull request…",
     CommitPhase::Pushing => "Pushing…",
   }
+}
+
+fn pull_request(theme: &Theme, pull_request: PullRequest) -> El {
+  let p = theme.palette;
+
+  let PullRequest {
+    number,
+    status,
+    title,
+    url,
+  } = pull_request;
+
+  let state = status.map(|status| {
+    let label = match status.state {
+      PullRequestState::Closed => "Closed",
+      PullRequestState::Draft => "Draft",
+      PullRequestState::Merged => "Merged",
+      PullRequestState::Open => "Open",
+    };
+
+    text(label)
+      .key("details-pull-request-state")
+      .font(typography::UI_STRONG)
+      .color(p.ink_secondary)
+      .pl(space::SPACE_1)
+  });
+
+  let label = row()
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .child(
+      text(format!("#{number}"))
+        .font(typography::UI_STRONG)
+        .color(p.ink.alpha(0.8)),
+    )
+    .child(
+      text(title)
+        .font(typography::UI)
+        .color(p.ink_secondary)
+        .truncate_fade()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0),
+    )
+    .children(state);
+
+  col()
+    .key("details-pull-request")
+    .w_full()
+    .radius(radius::MD)
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .help("Open pull request")
+    .child(line(theme, &glyph::PULL_REQUEST, label).w_full())
+    .children(status.and_then(|status| pull_request_status(theme, status)))
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      tx.open_url(&url).ok();
+    })
+}
+
+fn pull_request_status(theme: &Theme, status: PullRequestStatus) -> Option<El> {
+  let p = theme.palette;
+
+  let PullRequestStatus {
+    checks,
+    review,
+    state,
+  } = status;
+
+  if !state.open() {
+    return None;
+  }
+
+  let word = |label: String, color: Color| {
+    text(label).font(typography::CAPTION).color(color)
+  };
+
+  let rollup = checks.rollup().map(|(check, count)| {
+    let (glyph, label, color) = match check {
+      CheckState::Failing => (&glyph::CROSS, "failing", p.danger),
+      CheckState::Passing => (&glyph::CHECK, "passing", p.ink_secondary),
+      CheckState::Pending => {
+        (&glyph::CIRCLE_DASHED, "pending", p.ink_secondary)
+      }
+    };
+
+    let breakdown = [
+      (checks.failing, "failing"),
+      (checks.pending, "pending"),
+      (checks.passing, "passing"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, label)| format!("{count} {label}"))
+    .collect::<Vec<String>>()
+    .join(", ");
+
+    row()
+      .key("details-pull-request-checks")
+      .gap(space::SPACE_1)
+      .center_y()
+      .help(format!("Checks: {breakdown}"))
+      .child(icon(glyph, 12.0).color(color))
+      .child(word(format!("{count} {label}"), color))
+  });
+
+  let review = review.map(|review| {
+    let label = match review {
+      ReviewDecision::Approved => "Approved",
+      ReviewDecision::ChangesRequested => "Changes requested",
+      ReviewDecision::Required => "Review required",
+    };
+
+    word(label.into(), p.ink_secondary)
+      .key("details-pull-request-review")
+      .truncate_fade()
+      .shrink()
+      .min_w(0.0)
+  });
+
+  let dot = rollup
+    .as_ref()
+    .and(review.as_ref())
+    .map(|_| word("·".into(), p.ink_tertiary));
+
+  rollup.as_ref().or(review.as_ref())?;
+
+  Some(
+    row()
+      .key("details-pull-request-status")
+      .w_full()
+      .h(20.0)
+      .mb(space::SPACE_1_5)
+      .pl(space::SPACE_2_5 * 2.0 + 16.0)
+      .pr(space::SPACE_2_5)
+      .gap(space::SPACE_1_5)
+      .center_y()
+      .children(rollup)
+      .children(dot)
+      .children(review),
+  )
 }
 
 fn section(theme: &Theme, label: &str) -> El {
