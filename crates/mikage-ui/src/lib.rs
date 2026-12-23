@@ -91,6 +91,7 @@ use {
     model_usage::ModelUsage,
     models::Models,
     new_thread::NewThread,
+    notification_mode::NotificationMode,
     outbox::Outbox,
     outcome::Outcome,
     page::Page,
@@ -137,6 +138,7 @@ use {
     snippet::Snippet,
     snooze_choice::SnoozeChoice,
     snooze_form::SnoozeForm,
+    sound::Sound,
     source::Source,
     spent::Spent,
     split::Split,
@@ -386,6 +388,7 @@ mod mode;
 mod model_usage;
 mod models;
 mod new_thread;
+mod notification_mode;
 mod observer;
 mod outbox;
 mod outcome;
@@ -444,6 +447,7 @@ mod snooze_choice;
 mod snooze_form;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
+mod sound;
 mod source;
 mod spent;
 mod split;

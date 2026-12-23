@@ -15,6 +15,7 @@ pub(crate) struct Preferences {
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
   pub(crate) light_theme: String,
+  pub(crate) notifications: NotificationMode,
   pub(crate) project_scope: Option<ProjectId>,
   pub(crate) scope: Scope,
   pub(crate) scopes: BTreeMap<ThreadId, Scope>,
@@ -48,6 +49,7 @@ impl Default for Preferences {
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
       light_theme: Gallery::INK.into(),
+      notifications: NotificationMode::Off,
       project_scope: None,
       scope: Scope::default(),
       scopes: BTreeMap::new(),
@@ -130,6 +132,7 @@ mod tests {
       inspector: Visibility::Shown,
       inspector_width: 400.0,
       light_theme: "bar.json".into(),
+      notifications: NotificationMode::NotificationsAndSound,
       project_scope: Some(
         "00000000-0000-0000-0000-000000000003".parse().unwrap(),
       ),
@@ -169,6 +172,7 @@ mod tests {
           "inspector": "shown",
           "inspector-width": 400.0,
           "light-theme": "bar.json",
+          "notifications": "notifications-and-sound",
           "project-scope": "00000000-0000-0000-0000-000000000003",
           "scope": "latest",
           "scopes": {

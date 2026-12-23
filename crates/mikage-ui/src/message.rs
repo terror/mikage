@@ -15,6 +15,10 @@ pub(crate) enum Message {
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Mismatch(Skew),
   Notification(Notification),
+  Permission {
+    mode: NotificationMode,
+    permission: rune_notify::Permission,
+  },
   Reply {
     command: Command,
     result: Result<Response, String>,

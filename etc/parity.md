@@ -29,21 +29,21 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 19 | 37 | 19 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 20 | 36 | 19 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 13 | 50 | 19 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
-| [Settings](#settings) | 8 | 31 | 73 | 8 | 0 | 120 |
+| [Settings](#settings) | 9 | 30 | 73 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 23 | 48 | 10 | 15 | 106 |
-| **Total** | 148 | 320 | 431 | 26 | 35 | 960 |
+| **Total** | 150 | 318 | 431 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 77 | 197 | 104 | 9 | 3 | 390 |
+| core | 79 | 195 | 104 | 9 | 3 | 390 |
 | common | 55 | 114 | 208 | 9 | 10 | 396 |
 | niche | 16 | 9 | 119 | 8 | 22 | 174 |
 
@@ -149,8 +149,8 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 ### Notifications and badges
 
-- `partial` **Thread notification mode** (core). Notifications are always on while the window is unfocused (state.rs; flows `app.notify`). There is no setting, no Off, and no sound modes.
-- `done` **OS notifications** (core). While the window is blurred, approvals, completed root runs (not cancelled) and failed root runs post a notification titled with the thread (`Needs approval: TITLE`, the first line of the answer, `Failed: MESSAGE`); clicking one selects the thread (alert.rs, lib.rs; flows `app.notify`). Differences: no separate "Input needed" title for questions, no "Open thread" action button, no 5 s grace period, and no sound (see **Thread notification mode**).
+- `done` **Thread notification mode** (core). `Thread notifications` in Settings picks Off (the default), Notifications only, Sound only or Notifications with sound, per device (`crates/mikage-ui/src/notification_mode.rs`, state.rs; flows `app.notify`). Sounds are the system's (`crates/mikage-ui/src/sound.rs`), one for a finished run and one for the rest, rather than the reference's own two.
+- `done` **OS notifications** (core). While the window is blurred, approvals, completed root runs (not cancelled) and failed root runs post a notification titled with the thread (`Needs approval: TITLE`, the first line of the answer, `Failed: MESSAGE`); clicking one selects the thread (alert.rs, lib.rs; flows `app.notify`), and a question posts `Input needed: TITLE`. Differences: the thread is the title and the kind leads the body, no "Open thread" action button, and no 5 s grace period.
 - `missing` **In-app notifications** (common). No toasts exist (see **Toasts region**). Design §9.17 specifies "Needs you elsewhere" and "Failed elsewhere" toasts, but they are not built.
 - `done` **Dock badge and favicon badge** (common). The dock badge shows the number of threads with a pending approval and clears at zero (state.rs; flows `app.notify`). It counts needs-you rather than unseen notifications, per design §2 principle 4 ("dock badge … weighs by that order"). A favicon does not apply to the desktop app.
 - `missing` **Toasts region** (common). Errors go to the single banner (flows `app.errors`). Copy confirmations are inline checks. There is no toast stack, although design §9.17 specifies `ToastStack`.
@@ -369,7 +369,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `missing` **Push hooks approval** (niche). `worktree.commit` pushes without asking about hooks; no app-originated approvals exist (approvals come only from harnesses, `approval.request`).
 - `done` **Stale approval** (niche). Approvals expire when their turn or session ends, and after a restart (`approval.expire`, AGENTS.md invariants 5 and 6), so a card for a dead process never lingers; resolving one with no live request fails with "approval `ID` has no live permission request" (`approval.resolve`).
 - `done` **Resolved approval rows** (common). A settled approval is a speech-bubble row among the run's steps, where it was asked: `Allowed once`, `Always allowed`, `Declined`, `Always declined` or `Expired`, then the command or the agent's title; it opens to the whole request (`receipt.rs`, `part.rs`, `work.rs`; `app.approval`, `--scene receipts`). Difference: the row also says how the approval was answered.
-- `done` **Approval signals outside the transcript** (common). The sidebar row and the Inbox show the ringed "Waiting for you" status (design §8), ⇧⌘A goes to it (`app.approval`), and background windows notify (`app.notify`). No status window title.
+- `done` **Approval signals outside the transcript** (common). The sidebar row and the Inbox show the ringed "Waiting for you" status (design §8), ⇧⌘A goes to it (`app.approval`), and background windows notify when Thread notifications is on (`app.notify`). No status window title.
 
 ### Questions (user input requests)
 
@@ -1033,7 +1033,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### General
 
-- `partial` **Thread notifications** (core). While the window is unfocused, system notifications fire for approvals, finished and failed root runs, and the dock badge counts waiting threads (`app.notify`; `crates/mikage-ui/src/alert.rs`). Missing: the Off / Notifications only / Sound only / Notifications with sound choice (it is always on, never with sound), the copy, and the permission-denied hints.
+- `done` **Thread notifications** (core). General has the menu with Off (the default), Notifications only, Sound only and Notifications with sound, the reference's copy, and its hints when the system refuses or cannot post notifications (`app.notify`, `app.settings`; `crates/mikage-ui/src/component/settings.rs`, `crates/mikage-ui/src/alert.rs`). Notifications post while the window is unfocused; sounds play either way.
 - `missing` **In-app notifications** (common). No toasts; nothing is shown for another thread while the window has focus.
 - `partial` **Navigation entries** (common). The sidebar footer has settings, usage (`app.usage`) and the connection dot; pull requests and issues do not exist.
 - `missing` **Project grouping** (common). There is one environment per app, so projects never need combining across environments.
@@ -1308,7 +1308,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `missing` **Update track (Stable/Nightly)** (common). None.
 - `n/a` **Custom frontend** (niche). The frontend is a native Rune binary, not web code a dev server could replace.
 - `partial` **Startup recovery window** (common). When the spawned server exits the banner shows `mikage server stopped: ` and the last `error:` from `DATA/serve.log`, including the schema-version refusal; other failures name `serve.log` (`app.connect`, backend.rs). Missing: the full server output, Copy details, a releases link and an update check.
-- `partial` **System notifications** (core). While unfocused, approvals post "Needs approval: TITLE", root runs post the answer's first line or "Failed: MESSAGE" or "Usage limit reached: MESSAGE", clicks select the thread (crates/mikage-ui/src/alert.rs; state.rs; `app.notify`). Missing: a Settings toggle (and per-kind choice), a distinct "Input needed" for questions (they post "Needs approval"), and copy for denied notification permission.
+- `partial` **System notifications** (core). While unfocused, approvals post "Needs approval: TITLE", root runs post the answer's first line or "Failed: MESSAGE" or "Usage limit reached: MESSAGE", clicks select the thread (crates/mikage-ui/src/alert.rs; state.rs; `app.notify`). Questions post "Input needed: TITLE", Settings picks the mode, with sound or without, and says when permission is denied. Missing: the choice to alert only when a thread needs you.
 - `different` **Desktop UI languages** (niche). Out of scope: the copy is one voice in English (etc/design/README.md §3, [roadmap](roadmap.md#out-of-scope)).
 - `n/a` **macOS permissions helper** (niche). Serves screen recording and accessibility for browser and device automation, both deferred or out of scope ([roadmap](roadmap.md#out-of-scope)).
 

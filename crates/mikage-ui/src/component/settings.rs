@@ -154,6 +154,39 @@ fn general(s: &State, theme: &Theme) -> El {
       .on_press(move |s: &mut State| s.preferences.follow_up = mode)
     });
 
+  let mode = s.preferences.notifications;
+
+  let notifications = threads::select(
+    theme,
+    "notifications",
+    mode.name(),
+    None,
+    NotificationMode::ALL
+      .into_iter()
+      .map(|item| (item.key().into(), item.name().into(), item == mode))
+      .collect(),
+    |s: &mut State, picked| {
+      if let Some(mode) = NotificationMode::ALL
+        .into_iter()
+        .find(|mode| Some(mode.key()) == picked.as_deref())
+      {
+        s.notify_by(mode);
+      }
+    },
+  );
+
+  let alerts = match s.permission {
+    Some(rune_notify::Permission::Unavailable) => {
+      "Notifications are unavailable on this system. Sound only is still available."
+    }
+    Some(_) => {
+      "Allow notifications in your system settings, then choose this option again. Sound only is still available."
+    }
+    None => {
+      "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while mikage is open."
+    }
+  };
+
   col()
     .w_full()
     .gap(space::SPACE_3)
@@ -166,6 +199,11 @@ fn general(s: &State, theme: &Theme) -> El {
         "Thread details and file links open the worktree here.",
         row().gap(space::SPACE_1).children(editors).children(empty),
       )],
+    ))
+    .child(heading(theme, "Notifications").pt(space::SPACE_4))
+    .child(group(
+      theme,
+      [setting(theme, "Thread notifications", alerts, notifications)],
     ))
     .child(heading(theme, "Composer").pt(space::SPACE_4))
     .child(group(

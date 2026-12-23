@@ -6226,7 +6226,8 @@ Behaviour:
   dialogs hold the keyboard while open, and closing one gives it back to the
   field that had it. A click inside one that misses its controls does nothing.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
-  that thread details and the `Open in` action use. `Send shortcut`, under
+  that thread details and the `Open in` action use. `Thread notifications`,
+  under Notifications, is the menu `notifications` (`app.notify`). `Send shortcut`, under
   Composer, picks the key that sends a prompt: `send-key-0` (Enter; ⇧Enter
   is a newline, the default) or `send-key-1` (⌘Enter; Enter is a newline)
   (`app.composer.submit`). `Follow-up behavior`, beside it, picks
@@ -6293,7 +6294,7 @@ Behaviour:
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
   them at launch: the color scheme, the theme for each mode (`light-theme` and
-  `dark-theme`), the editor (by name), the send shortcut, the follow-up behavior,
+  `dark-theme`), the editor (by name), the notification mode, the send shortcut, the follow-up behavior,
   the sidebar grouping and its collapsed projects, whether the sidebar, thread
   details and diff panel are shown, the sidebar's
   and diff panel's widths (once a drag ends), and the diff panel's split, wrap
@@ -7666,23 +7667,43 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::unread` (the server side,
   `thread.view`)
 
-**`app.notify`** Notify when the window is in the background.
+**`app.notify`** Notify when a thread finishes, fails or needs you.
 
 Behaviour:
 
-- While the window is not focused, live events post a system notification titled
-  with the thread's title: `Needs approval: TITLE` for an approval in any
-  thread; the first non-blank line of the answer (up to 140 characters, or
-  `Finished`) when the run of a root thread or a side chat completes, but not
-  when it was cancelled; `Failed: MESSAGE` when such a run fails and `Usage limit reached:
-  MESSAGE` when it hits a usage limit. Clicking a notification
+- `Thread notifications` in Settings, under General (`notifications`), picks
+  Off (the default), Notifications only, Sound only or Notifications with sound,
+  for this device (`app.settings`). Picking one with notifications first asks
+  the system for permission. When that is refused the choice stays as it was and
+  the row reads `Allow notifications in your system settings, then choose this
+  option again. Sound only is still available.`, or `Notifications are
+  unavailable on this system. Sound only is still available.` where the app
+  cannot post any (outside an app bundle on macOS, without a notification server
+  on Linux). The next pick clears it.
+- Live events alert: an approval in any thread (`Needs approval: TITLE`, or
+  `Input needed: TITLE` for a question); the first non-blank line of the answer
+  (up to 140 characters, or `Finished`) when the run of a root thread or a side
+  chat completes, but not when it was cancelled; `Failed: MESSAGE` when such a
+  run fails and `Usage limit reached: MESSAGE` when it hits a usage limit.
+- With notifications, an alert that arrives while the window is not focused
+  posts a silent system notification titled with the thread's title. Clicking it
   selects its thread.
+- With sound, every alert plays a system sound, focused or not: one for a
+  completed run and another for the rest (Glass and Ping from
+  `/System/Library/Sounds` on macOS; `complete` and `message-new-instant` from
+  the freedesktop sound theme elsewhere). A sound that is still playing is not
+  started again. Scenes, headless runs and the web demo play nothing.
 - The dock badge shows the number of threads with a pending approval, and clears
-  at zero.
+  at zero, whatever the mode.
 
-Verify: unit; badge and notifications need a real window.
+Verify: unit; UI script: ⌘,, tap `notifications`, `menu-pick` `sound`, and
+`settings.json` reads `"notifications": "sound"`. The badge, notifications and
+sounds need a real window.
 
 Coverage:
 
 - `crates/mikage-ui/src/alert.rs::new`
+- `crates/mikage-ui/src/state.rs::alerts` (each mode, focused and not; a
+  refused and a granted permission)
+- `crates/mikage-ui/src/view.rs::settings` (picking a mode)
 - `crates/mikage-ui/src/state.rs::threads` (attention count)
