@@ -175,6 +175,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("jobs", |s| detached(s, jobs)),
   ("keybindings", |s| detached(s, keybindings)),
   ("launcher", |s| detached(s, launcher)),
+  ("limited", |s| detached(s, limited)),
   ("loading", |s| detached(s, loading)),
   ("machine", |s| detached(s, machine)),
   ("minimap", |s| detached(s, minimap)),
@@ -456,8 +457,14 @@ impl<'a> Turn<'a> {
         message,
         transcript,
       },
+      RunState::Limited { message, resets } => Event::RunLimited {
+        id,
+        message,
+        resets,
+        transcript,
+      },
       RunState::Cancelled | RunState::Queued | RunState::Running => {
-        unreachable!("a played turn completes or fails")
+        unreachable!("a played turn completes, fails or hits a limit")
       }
     };
 
@@ -858,6 +865,48 @@ pub(crate) fn launcher(s: &mut State) {
   inspector(s);
 
   s.diff.tab = Visibility::Hidden;
+}
+
+pub(crate) fn limited(s: &mut State) {
+  let demo = populate(s);
+
+  let now = unix_ms();
+
+  let thread = demo.failed;
+
+  Turn::new(
+    session(s, thread),
+    "Move the og renderer to its own crate.",
+    6 * MINUTE,
+  )
+  .ended(
+    2 * MINUTE,
+    RunState::Limited {
+      message: "You've hit your session limit".into(),
+      resets: Some(Timestamp::from(now + 134 * MINUTE + 30 * SECOND)),
+    },
+    vec![
+      tool(ToolCallStatus::Completed, "Read crates/site/src/og.rs"),
+      message("The renderer only needs the title and the theme. Moving it."),
+    ],
+  )
+  .play(s, now);
+
+  apply(
+    s,
+    &Event::RunQueued {
+      attachments: Vec::new(),
+      id: RunId::generate(),
+      origin: Origin::User,
+      prompt: "Then add a test for long titles".into(),
+      steer: false,
+      thread,
+    },
+  );
+
+  apply(s, &Event::QueuePaused { thread });
+
+  s.select(Selection::Thread(thread));
 }
 
 pub(crate) fn loading(s: &mut State) {

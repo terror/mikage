@@ -11,7 +11,8 @@ use {
   },
 };
 
-pub use self::template::Template;
+pub use self::{continuation::Continuation, template::Template};
 
+mod continuation;
 mod excerpt;
 mod template;

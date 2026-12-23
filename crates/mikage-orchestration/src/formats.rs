@@ -696,6 +696,25 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::TaskAcknowledged { id: id(1) },
     Event::QueuePaused { thread },
     Event::QueueResumed { thread },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: id(13),
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: false,
+      thread,
+    },
+    Event::RunLimited {
+      id: id(13),
+      message: "foo".into(),
+      resets: Some(Timestamp::from(1)),
+      transcript: transcript(),
+    },
+    Event::QueueResuming {
+      at: Timestamp::from(1),
+      thread,
+    },
+    Event::QueueResumed { thread },
     Event::ThreadConfigured {
       id: thread,
       option: "foo".into(),

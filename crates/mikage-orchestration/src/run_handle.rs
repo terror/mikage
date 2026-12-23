@@ -77,6 +77,18 @@ impl<'a> RunHandle<'a> {
     assert_eq!(run.state, *expected, "run `{}`", run.prompt);
   }
 
+  #[track_caller]
+  pub fn limits(
+    self,
+    message: &str,
+    resets: Option<Timestamp>,
+  ) -> impl Future<Output = Run> + use<'a> {
+    self.ends(RunState::Limited {
+      message: message.into(),
+      resets,
+    })
+  }
+
   pub(crate) fn new(fixture: &'a Fixture, id: RunId) -> Self {
     Self { fixture, id }
   }

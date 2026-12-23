@@ -211,7 +211,7 @@ One primary button per surface. The send button counts as the composer's primary
 | `find.match` / `find.current` | #f0c45433 / #f0c45480 | #f0c45466 / #f0c454e6 | a match of find in thread | behind matched text in the transcript; the current match is the stronger one |
 | `logo.cheek` | #ff8fa3 | #ff8fa3 | the logo | logo cheeks only |
 | `signal.connected` | #5cc98a | #1a8a4a | connected to the server | the sidebar footer dot |
-| `signal.connecting` | #f0c454 | #b07d0a | connecting | the sidebar footer dot, breathing; `danger` when offline or not connected; the context ring from 80% |
+| `signal.connecting` | #f0c454 | #b07d0a | connecting, at a usage limit, or context filling up | the sidebar footer dot, breathing; `danger` when offline or not connected; the `Limited` clock and, at 10%, the usage limit block; the context ring from 80% |
 
 - Blush never marks "working", "selected", "focused", "new" or "success".
 - Success has no colour. A finished run is just a finished run. The one exception is the
@@ -472,6 +472,7 @@ strip. A 14×14 slot, glyph centred.
 | `NeedsYou` | ringed dot | 6 solid `blush` dot inside an 11 ring, 1pt `blush` | none; `motion.arrive` scale once when it appears | Waiting for you | an approval in the thread with `response: None` |
 | `Working` | arc | 10 circle, 1.5pt `ink` stroke, 90° gap | turns, 0.9s per turn | Working | a run in `RunState::Running` and no pending approval |
 | `Failed` | cross | 8 ×, 1.5pt `danger` stroke | none | Failed | last run `RunState::Failed`, not yet seen |
+| `Limited` | clock | 10 circle and hands, 1.5pt `signal.connecting` stroke | none | Limited | last started run `RunState::Limited`, also once seen |
 | `Unread` | dot | 6 solid `ink.secondary` dot | none | New answer | last run finished after the thread was last viewed |
 | `Stopped` | dash | 8 × 1.5 `ink.tertiary` bar | none | Stopped | last run completed with `StopReason::Cancelled`, not yet seen |
 | `Idle` | nothing | | | | everything else |
@@ -479,7 +480,7 @@ strip. A 14×14 slot, glyph centred.
 
 Rules:
 
-- Priority when several apply: `NeedsYou` > `Working` > `Failed` > `Unread` > `Stopped` > `Idle`.
+- Priority when several apply: `NeedsYou` > `Working` > `Failed` > `Limited` > `Unread` > `Stopped` > `Idle`.
 - "Seen" is client-side state (the thread was on screen after the run ended); it needs no
   protocol change.
 - Use `RowStatus::Busy` only if its spinner matches the arc; otherwise, and for every other
@@ -558,7 +559,7 @@ extra inset. The title is 14/400 `ink.secondary` at rest, 14/500 `ink` while the
 something unseen (waiting, failed, stopped, new answer) and 14/500 `ink.strong` when selected,
 truncated with an ellipsis. On the right, where the reference app puts its status, sits the
 section 8 glyph (none when idle) and the time: the live clock while working, the time waited in
-`ink.strong` while it needs you, else the relative age. The glyph carries the status word as
+`ink.strong` while it needs you, the reset time while `Limited`, else the relative age. The glyph carries the status word as
 its tooltip; the row shows no harness mark. Hover, selection, `Settle` and the secondary-click
 menu are the thread card's.
 
@@ -601,7 +602,7 @@ in its project with "Change the automation “TITLE” " in the composer. There 
 |---|---|
 | Line 1 | project chip, then the time in `caption` `ink.secondary`: live clock while working (time waited, in `ink.strong`, when it needs you), else relative age; a 12 pin after the chip when pinned, which unpins on click |
 | Line 2 | title, 14/500 `ink` (`ink.strong` when selected), truncated with an ellipsis; double-click renames inline |
-| Line 3 | the status word from section 8: `Waiting for you`, `Working`, `Failed`, `New answer`, `Stopped`, `Offline`; idle threads show their harness, or `New` before the first session |
+| Line 3 | the status word from section 8: `Waiting for you`, `Working`, `Failed`, `Limited`, `New answer`, `Stopped`, `Offline`; idle threads show their harness, or `New` before the first session |
 | Hover | `fill.hover`; the time fades out and two 20 icon buttons take its place: a 12 clock (`Snooze thread`) and a 14 check (`Settle thread`), labelled by their tooltips |
 | Selected | `fill.selected`; no accent bar |
 | Secondary click | the thread menu (pin, settle, rename, copy other: thread ID, branch, path) |
@@ -804,7 +805,23 @@ Replaces the run footer when `RunState::Failed { message }`.
   selectable.
 - Actions: "Retry" outline sm with keycap `⌘R` (re-sends the prompt as a new run), "Copy error"
   ghost sm.
-- This is the only block in the transcript with colour.
+- This and the usage limit block are the only blocks in the transcript with colour.
+
+**Usage limit block.** Replaces it when `RunState::Limited`.
+
+```
+◷ Usage limit reached
+Resets 7:00 PM, in 2h 14m
+Queued messages are paused.
+( Resume at reset ) ( Snooze until reset ) ( Try now )
+```
+
+- Block: `signal.connecting` at 10%, otherwise as above.
+- First line: 14 clock in `signal.connecting` + the title in `ui-strong` `ink`. The lines under
+  it are `ui` `ink.secondary`, 4 apart.
+- Actions, sm: "Resume at reset" primary, the others outline. Once pressed the line reads
+  "Resumes 7:00 PM" and "Cancel" (outline) is the only action. Without a reset time, or past it,
+  "Try now" is.
 
 ### 9.9 Status strip
 
@@ -1608,7 +1625,7 @@ an order that matters is a method, never a derived `Ord`.
 | `Meta` | `Age(String)`, `Elapsed(LiveText)`, `Waited(LiveText)` |
 | `Placement` | `Composer`, `Inbox`: where an approval face is drawn |
 | `SendState` | `Empty`, `Queue`, `Send`, `Stop`, `Stopping` |
-| `Status` | `Failed`, `Idle`, `NeedsYou`, `Stopped`, `Unknown`, `Unread`, `Working`; `of_thread`, `rank` (section 8's priority), `word` |
+| `Status` | `Failed`, `Idle`, `Limited`, `NeedsYou`, `Stopped`, `Unknown`, `Unread`, `Working`; `of_thread`, `rank` (section 8's priority), `word` |
 | `Tally` | calls per `WorkKind` in first-seen order for a work-log group row; `Display` → "Changed 1 file and ran 1 command" |
 | `ThreadRow` | `id`, `meta`, `selected`, `status`, `title` |
 | `WorkKind` | `Edit`, `Fetch`, `Other`, `Read`, `Run`, `Search`; `infer(title)` |
@@ -1626,7 +1643,7 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 - `theme::tests::contrast` checks every text token on every surface at 4.5:1 (section 13).
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
-  `question-answered`, `failed`,
+  `question-answered`, `failed`, `limited`,
   `offline`, `inbox`, `automations`, `automations-picker`, `loading`, `no-projects`, `palette`, `inspector`, `launcher`, `worklog`,
   `picker`, `picker-setup`,
   `sidebar` (grouped, one project collapsed) and `sidebar-flat`.

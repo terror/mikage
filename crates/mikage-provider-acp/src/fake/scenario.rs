@@ -11,6 +11,7 @@ pub(crate) enum Scenario {
   Flood(usize),
   Hang(Utf8PathBuf),
   Hold(OnCancel),
+  Limit(Option<String>),
   Link,
   Mcp(String),
   Mode(String),
@@ -32,7 +33,9 @@ impl FromStr for Scenario {
       .map_or((prompt, None), |(word, argument)| (word, Some(argument)));
 
     let scenario = match (word, argument) {
-      ("<task_result", _) | ("bar" | "baz" | "foo", None) => Some(Self::Reply),
+      ("<task_result", _)
+      | ("Continue", Some("where you left off."))
+      | ("bar" | "baz" | "foo", None) => Some(Self::Reply),
       ("ask", text) => Some(Self::Ask(text.map(Into::into))),
       ("commands", None) => Some(Self::Commands),
       ("config", None) => Some(Self::Config),
@@ -43,6 +46,7 @@ impl FromStr for Scenario {
       ("flood", Some(count)) => count.parse().ok().map(Self::Flood),
       ("hang", Some(path)) => Some(Self::Hang(path.into())),
       ("late", None) => Some(Self::Hold(OnCancel::Ask)),
+      ("limit", resets) => Some(Self::Limit(resets.map(Into::into))),
       ("link", _) => Some(Self::Link),
       ("mcp", Some(tool)) => Some(Self::Mcp(tool.into())),
       ("mode", Some(mode)) => Some(Self::Mode(mode.into())),

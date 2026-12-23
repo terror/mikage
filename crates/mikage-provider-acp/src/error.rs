@@ -92,6 +92,28 @@ pub enum Error {
 }
 
 impl Error {
+  pub(crate) fn limited(&self) -> Option<TurnOutcome> {
+    let Self::Remote { source, .. } = self else {
+      return None;
+    };
+
+    if source.code != v1::ErrorCode::QuotaExceeded {
+      return None;
+    }
+
+    let resets = source
+      .data
+      .as_ref()
+      .and_then(|data| v1::QuotaExceededErrorData::deserialize(data).ok())
+      .and_then(|data| data.resets_at)
+      .and_then(|resets| resets.parse::<Timestamp>().ok());
+
+    Some(TurnOutcome::Limited {
+      message: source.message.clone(),
+      resets,
+    })
+  }
+
   pub fn missing(&self) -> bool {
     matches!(
       self,

@@ -45,6 +45,23 @@ impl Elapsed {
     }
   }
 
+  pub(crate) fn rough(self) -> String {
+    let Self(seconds) = self;
+
+    let (days, hours, minutes) =
+      (seconds / 86_400, seconds / 3_600 % 24, seconds / 60 % 60);
+
+    if days > 0 {
+      format!("{days}d {hours}h")
+    } else if hours > 0 {
+      format!("{hours}h {minutes}m")
+    } else if minutes > 0 {
+      format!("{minutes}m")
+    } else {
+      "<1m".into()
+    }
+  }
+
   pub(crate) fn since(self) -> String {
     match self.0 {
       0..60 => "just now".into(),

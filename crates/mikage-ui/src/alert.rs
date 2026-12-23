@@ -48,6 +48,10 @@ impl Alert {
       Event::RunFailed { id, message, .. } => {
         (Self::root(model, *id)?, format!("Failed: {message}"))
       }
+      Event::RunLimited { id, message, .. } => (
+        Self::root(model, *id)?,
+        format!("Usage limit reached: {message}"),
+      ),
       _ => return None,
     };
 

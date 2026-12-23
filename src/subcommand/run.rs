@@ -137,7 +137,9 @@ impl Run {
       RunState::Completed { stop_reason } => {
         Ok(format!("{stop_reason:?}: {worktree}"))
       }
-      RunState::Failed { message } => error::RunFailed { message }.fail(),
+      RunState::Failed { message } | RunState::Limited { message, .. } => {
+        error::RunFailed { message }.fail()
+      }
       RunState::Queued | RunState::Running => {
         unreachable!("follow returns once the run settles")
       }

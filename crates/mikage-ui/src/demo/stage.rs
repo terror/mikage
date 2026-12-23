@@ -640,6 +640,43 @@ impl Stage {
     self.promote(thread, now)
   }
 
+  fn resume_limited(
+    &mut self,
+    thread: ThreadId,
+    when: ResumeWhen,
+    now: i64,
+  ) -> Option<Wake> {
+    let (_, limit) = self.model.limit(thread)?;
+
+    match when {
+      ResumeWhen::AtReset => {
+        let at = limit.at()?;
+
+        self.emit(Event::QueueResuming { at, thread }, now);
+
+        None
+      }
+      ResumeWhen::Never if self.model.queue(thread).is_empty() => {
+        self.resume(thread, now)
+      }
+      ResumeWhen::Never => {
+        self.emit(Event::QueuePaused { thread }, now);
+
+        None
+      }
+      ResumeWhen::Now => {
+        let harness = self.model.threads().get(&thread)?.harness.clone()?;
+
+        let prompt = Prompt {
+          attachments: Vec::new(),
+          text: Continuation.render(),
+        };
+
+        self.send(harness, true, prompt, thread, now)
+      }
+    }
+  }
+
   fn rewind(&mut self, files: bool, run: RunId, now: i64) {
     let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
       return;
@@ -761,6 +798,9 @@ impl Stage {
         return self.resolve(approval, response, now);
       }
       Command::Resume { thread } => return self.resume(thread, now),
+      Command::ResumeLimited { thread, when } => {
+        return self.resume_limited(thread, when, now);
+      }
       Command::Rewind { files, run } => self.rewind(files, run, now),
       Command::RunAutomation { automation } => {
         return self.trigger(automation, now);

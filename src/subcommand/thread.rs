@@ -8,6 +8,7 @@ mod fork;
 mod list;
 mod new;
 mod pr;
+mod resume;
 mod rewind;
 mod send;
 mod show;
@@ -62,6 +63,10 @@ enum Action {
   Rename { thread: ThreadId, title: String },
   #[command(about = "Reopen <THREAD> and restore its worktree")]
   Reopen { thread: ThreadId },
+  #[command(
+    about = "Continue <THREAD> after a usage limit, now or when it resets"
+  )]
+  Resume(resume::Resume),
   #[command(about = "Rewind <THREAD> to before <RUN> and print <RUN>'s prompt")]
   Rewind(rewind::Rewind),
   #[command(about = "Send a prompt to <THREAD>")]
@@ -113,6 +118,7 @@ impl Threads {
         (thread, Command::RenameThread { thread, title })
       }
       Action::Reopen { thread } => (thread, Command::ReopenThread { thread }),
+      Action::Resume(resume) => return resume.run(remote).await,
       Action::Rewind(rewind) => return rewind.run(remote).await,
       Action::Send(send) => return send.run(remote).await,
       Action::Show(show) => return show.run(remote).await,

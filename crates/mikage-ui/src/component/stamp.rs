@@ -63,8 +63,14 @@ impl Display for Stamp {
       day, month, year, ..
     } = self.then;
 
+    let weekday = usize::try_from((Self::day(self.then) + 3).rem_euclid(7))
+      .unwrap_or_default();
+
     match self.days {
-      ..=0 => write!(f, "{}", self.clock()),
+      -6..=-1 => {
+        write!(f, "{} {}", &clock::WEEKDAYS[weekday][..3], self.clock())
+      }
+      0 => write!(f, "{}", self.clock()),
       1 => write!(f, "yesterday at {}", self.clock()),
       _ if self.year => write!(f, "{month}/{day} {}", self.clock()),
       _ => write!(f, "{month}/{day}/{year} {}", self.clock()),
@@ -106,6 +112,13 @@ mod tests {
       "yesterday at 12:00 PM",
       "12:00 PM, 1st January 1970",
     );
+    case(
+      9 * HOUR + 4 * DAY,
+      12 * HOUR,
+      "Mon 9:00 AM",
+      "9:00 AM, 5th January 1970",
+    );
+    case(8 * DAY, 0, "1/9 12:00 AM", "12:00 AM, 9th January 1970");
     case(
       DAY + 23 * HOUR,
       2 * DAY + HOUR,

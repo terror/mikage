@@ -154,6 +154,16 @@ impl History {
     })
   }
 
+  #[track_caller]
+  pub fn limits(self, resets: Option<Timestamp>) -> Self {
+    self.event(|history| Event::RunLimited {
+      id: history.run,
+      message: "foo".into(),
+      resets,
+      transcript: Transcript::default(),
+    })
+  }
+
   pub fn on(self, thread: ThreadId) -> Self {
     Self { thread, ..self }
   }

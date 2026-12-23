@@ -308,6 +308,15 @@ impl Agent {
           .await;
       }
       Scenario::Flood(count) => vec![say("bar"); count],
+      Scenario::Limit(resets) => {
+        let data = v1::QuotaExceededErrorData::new().resets_at(resets);
+
+        return self
+          .reply(Err::<(), _>(
+            v1::Error::new(-32003, "foo").data(serde_json::to_value(data)?),
+          ))
+          .await;
+      }
       Scenario::Hang(path) => {
         Self::hang(path).await?;
         Vec::new()

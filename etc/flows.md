@@ -88,7 +88,7 @@ last text of the prompt picks what it does:
 
 | Prompt | Agent does |
 | --- | --- |
-| `foo`, `bar`, `baz`, `<task_result ...` | message `bar`, `end_turn` |
+| `foo`, `bar`, `baz`, `<task_result ...`, `Continue where you left off.` | message `bar`, `end_turn` |
 | anything else | answers the prompt with the JSON-RPC error `` unknown scenario `PROMPT` `` |
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
 | `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: background command `baz` in the list of running work from the prompt until then, a late update for tool call `bar`, a notice without a message id, finished work named `baz` if the session asked for it, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
@@ -107,6 +107,7 @@ last text of the prompt picks what it does:
 | `link [TEXT]` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
 | `crash` | message `bar`, then exits |
 | `fail` | answers the prompt with the JSON-RPC error `foo` |
+| `limit [TIME]` | answers the prompt with the JSON-RPC error `-32003` (quota exceeded) and message `foo`, resetting at TIME |
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
 | `quota` | pushes the same `quota/status_update` twice (pool `foo`, meter `bar` 1% used of a five-hour window), then 2% used, then message `bar` and `end_turn` |
@@ -217,7 +218,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
+`find`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
@@ -820,7 +821,8 @@ Behaviour:
 - Prints one line per thread in id order: `ID  STATUS  TITLE`, where STATUS is
   padded to 7 columns. It is `waiting` when an approval or question is pending
   and `running` when the last run is queued or running; else `archived`,
-  `closed` or `snoozed`; else `paused` when the queue is paused, `failed` when
+  `closed` or `snoozed`; else `limited` when the thread is at a usage limit
+  (`run.limit`), `paused` when the queue is paused, `failed` when
   the worktree or the last run failed, `stopped` when the last run was cancelled
   and `idle` for the rest.
 - `--json` prints an array of thread objects with `id`, `running` and the thread
@@ -835,6 +837,7 @@ Coverage:
 
 - `tests/thread.rs::lifecycle` (`idle`, `closed`)
 - `tests/thread.rs::cancel` (`running`, `stopped`)
+- `tests/thread.rs::limit` (`limited`)
 - `crates/mikage-tools/src/status.rs::of` (`paused`, `failed`, `waiting`)
 - `tests/thread.rs::triage` (`--json` `pinned`; other fields have none)
 
@@ -847,7 +850,9 @@ Behaviour:
   conversation (a fork's inherited runs first, `thread.fork`) a blank line, `> PROMPT`, a `+ PATH` line per attachment, the run's assistant
   messages, and its state: `[EndTurn]` (or
   another stop reason in this spelling: `Cancelled`, `MaxTokens`,
-  `MaxTurnRequests`, `Other`, `Refusal`), `[failed: MESSAGE]`, `[cancelled]`,
+  `MaxTurnRequests`, `Other`, `Refusal`), `[failed: MESSAGE]`,
+  `[limited: MESSAGE]`, with `, resets TIME` or `, resumes TIME` when the time is
+  known (`run.limit`), `[cancelled]`,
   `[queued]` or `[running]`.
 - Then one line per pending approval of the thread's sessions: `? TITLE:
   OPTION, OPTION`, listing option ids.
@@ -864,6 +869,7 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `tests/thread.rs::cancel`
 - `tests/thread.rs::attach` (`+ PATH`)
+- `tests/thread.rs::limit` (`[limited: ...]`)
 - `tests/restart.rs::restart`
 - `tests/restart.rs::restart_mid_approval` (`[failed: ...]`)
 - `tests/approval.rs::approve` (the approval line)
@@ -1039,6 +1045,19 @@ nothing.
 Coverage:
 
 - `tests/thread.rs::triage`
+
+**`cli.thread-resume`** `mikage thread resume [--at-reset | --cancel] THREAD`
+
+Behaviour: continues a thread that is at a usage limit (`run.limit-resume`):
+now, with `--at-reset` when the limit resets, and `--cancel` calls that off.
+
+Verify: `t send $THREAD 'limit 2100-01-01T00:00:00Z'`, then `t resume
+--at-reset $THREAD`; `t show` ends with `[limited: foo, resumes
+2100-01-01T00:00:00Z]`.
+
+Coverage:
+
+- `tests/thread.rs::limit`
 
 **`cli.thread-rewind`** `mikage thread rewind [--files] THREAD RUN`
 
@@ -1640,7 +1659,7 @@ Coverage:
 
 Behaviour:
 
-- A thread is unread when its newest finished run (completed, failed or
+- A thread is unread when its newest finished run (completed, failed, limited or
   cancelled) is later than the last run recorded by `view-thread {thread, run}`.
   Viewing an older run than the recorded one, or the same run twice, records
   nothing.
@@ -1896,7 +1915,7 @@ Coverage:
 
 Behaviour: when the agent finishes a turn the run becomes `completed` with a
 stop reason (`end-turn`, `cancelled`, `max-tokens`, `max-turn-requests`,
-`refusal` or `other`) or `failed` with a message. If the session is closed
+`refusal` or `other`), `failed` with a message or `limited` (`run.limit`). If the session is closed
 mid-turn the run fails with `session ended`. Pending approvals of the session
 expire (`approval.expire`), and the thread's diff is refreshed (`diff.changes`).
 
@@ -1954,7 +1973,7 @@ Behaviour:
   across a restart (`server.recover`). A running run is not affected.
 - `resume {thread}` records `queue-resumed` and starts the queued runs in
   `run.queue` order. It fails with ``thread `ID` queue is not paused``.
-- Closing a thread (`thread.close`) ends the pause.
+- Closing, archiving or rewinding a thread (`thread.close`) ends the pause.
 - A user `send` to a paused thread resumes it in the same commit: the queued
   runs go first, then the new prompt. `message` from an agent does not.
 - Force stop: when the harness ignores a stop, `end-session` fails the run with
@@ -1977,12 +1996,65 @@ Coverage:
 - `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo pauses and
   resumes)
 
+**`run.limit`** Stop at a provider's usage limit.
+
+Behaviour:
+
+- A prompt that an ACP agent refuses with the error code `-32003` (quota
+  exceeded), as Claude Code and Codex do, ends its run as `limited`
+  (`run-limited`) with the agent's message and, when it gives one, the reset
+  time. The text of a message is never matched. Pi has no such code, so its
+  runs just fail.
+- The same commit pauses the thread's queue (`queue-paused`) when runs are
+  queued behind it, so they do not run into the limit one after another.
+- The thread is at its limit while that run is the last one that started and
+  nothing queued is about to start. A finished task whose run was limited is
+  `failed` with the message (`task.wake`).
+
+Verify: `t send $THREAD limit`; `t list` shows `limited`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::limit`
+- `crates/mikage-protocol/src/state/tests.rs::limit`
+- `tests/thread.rs::limit`
+
+**`run.limit-resume`** Continue after a usage limit.
+
+Behaviour:
+
+- `resume-limited {thread, when}` with `now` sends `Continue where you left
+  off.` as the person, ahead of the queued runs, and resumes the queue.
+- `at-reset` does so when the limit resets: it records `queue-resuming` with
+  the time, which holds the queue until then. `serve` sends the message from
+  the same timer as `thread.snooze`, also after a restart and when the time
+  passed while it was down.
+- `never` calls it off. The queue stays paused, or flows again when nothing
+  is queued.
+- A `send` from a person, `resume` (`run.resume`), closing, archiving and
+  rewinding call it off too. If the provider refuses again, the thread is at a
+  new limit and nothing is scheduled.
+- Errors: ``thread `ID` is not at a usage limit``, ``usage limit of thread
+  `ID` has no reset time`` and ``thread `ID` is not set to resume at a
+  reset``. A failed resume logs `` error: failed to resume thread `ID`: CAUSE
+  ``.
+
+Verify: `cli.thread-resume`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::limit` (at the time, not
+  before; now; called off, also by a person's message; when the time passed
+  while `serve` was down)
+- `crates/mikage-protocol/src/state/tests.rs::limit` (what calls it off)
+- `tests/thread.rs::limit` (across a restart)
+
 **`run.handoff`** Carry context into a session that could not resume.
 
 Behaviour: when a thread starts a new session that did not resume the agent's
 previous one, the first prompt that reaches the agent is prefixed with `This
 conversation continues from an earlier session that could not be resumed. The
-conversation so far:` followed by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run
+conversation so far:` followed by `User: PROMPT` and `Assistant: MESSAGES` for every completed, failed or limited run
 of the thread's conversation (a fork's inherited runs first, `thread.fork`)
 that is not rewound (`thread.rewind`), and `Continue from here.`. A thread with
 no finished runs gets no prefix.
@@ -3110,8 +3182,8 @@ Coverage:
 Behaviour: arguments `scope` (`project`, default, or `children` of the caller),
 `state` (`open`, default, `closed`, `archived` or `any`) and `limit` (1 to 100, default 25).
 Lists newest first, each with `thread_id`, `title`, `status` (`working`,
-`waiting` for a person's answer, `paused`, `stopped`, `idle`, `failed` or
-`closed`), `harness`, and when present `parent_thread_id`, `task_id`
+`waiting` for a person's answer, `limited`, `paused`, `stopped`, `idle`,
+`failed` or `closed`), `harness`, and when present `parent_thread_id`, `task_id`
 and `last_message` (cut to 500 characters). Rewound runs count for neither
 `status` nor `last_message`. Other projects' threads are never listed.
 
@@ -3943,14 +4015,16 @@ Behaviour:
   sidebar threads` in the palette) the list is flat.
 - Grouped, each row (`thread-ID`) is one line: the title, truncated with an
   ellipsis, then the status glyph (tooltip: `Waiting for you`, `Working`,
-  `Failed`, `New answer`, `Stopped` or `Offline`; none when idle) and
-  the time since the last activity (a live clock while working or waiting).
+  `Failed`, `Limited`, `New answer`, `Stopped` or `Offline`; none when idle) and
+  the time since the last activity (a live clock while working or waiting; the
+  reset time at a usage limit, `app.limit`).
   Pinned rows, above the groups, start with the project chip, which becomes
   `unpin-ID` on hover; children follow their parent with the same row.
 - Flat, each row is a card: project chip and time, the title, then the
   status glyph and word (idle threads show their harness, or `New` before
   the first session); children are indented.
-- Status precedence: a pending approval is `Waiting for you`; else a queued or
+- Status precedence: a pending approval is `Waiting for you`; else a thread at a
+  usage limit is `Limited`, also once it was read; else a queued or
   running last run is `Working` (`Offline` when disconnected), or `Stopped`
   when it is queued behind a paused queue (`run.resume`); else an unread
   last run is `Stopped` (cancelled), `New answer` (completed) or `Failed`; else
@@ -5171,6 +5245,32 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::retry`
 - `crates/mikage-ui/src/view.rs::queue` (retrying a stopped run)
 
+**`app.limit`** Get past a usage limit.
+
+Behaviour:
+
+- A run that hit a usage limit (`run.limit`) ends in `run-ID/limited`, a yellow
+  card: `Usage limit reached`, then `Resets 7:00 PM, in 2h 14m` (`Resets Mon
+  9:00 AM, in 4d 3h` on another day), or the agent's message without a time,
+  and `Queued messages are paused.` when there are any.
+- `run-ID/resume-at-reset` (`Resume at reset`) turns the card into `Resumes 7:00
+  PM` with `run-ID/cancel-resume` (`Cancel`, `run.limit-resume`).
+  `run-ID/snooze` (`Snooze until reset`) snoozes the thread (`thread.snooze`),
+  unless it already sleeps until then. `run-ID/try-now` (`Try now`) continues
+  at once.
+- Without a reset time, or once it has passed (`Reset 7:00 PM`), only `Try now`
+  is left. The card of an earlier limit has no buttons.
+- The sidebar row shows a yellow clock and the reset time (`app.sidebar`).
+
+Verify: `--scene limited`; UI script against a fake agent: send `limit TIME`,
+click `run-ID/resume-at-reset`, then `run-ID/cancel-resume`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::limit` (each button; no reset time)
+- `crates/mikage-ui/src/component/status.rs::of_thread`
+- `crates/mikage-ui/src/component/stamp.rs::display`
+
 **`app.transcript`** Show a thread's runs.
 
 Behaviour:
@@ -5647,7 +5747,8 @@ Behaviour:
   with the thread's title: `Needs approval: TITLE` for an approval in any
   thread; the first non-blank line of the answer (up to 140 characters, or
   `Finished`) when a root thread's run completes, but not when it was cancelled;
-  `Failed: MESSAGE` when a root thread's run fails. Clicking a notification
+  `Failed: MESSAGE` when a root thread's run fails and `Usage limit reached:
+  MESSAGE` when it hits a usage limit. Clicking a notification
   selects its thread.
 - The dock badge shows the number of threads with a pending approval, and clears
   at zero.

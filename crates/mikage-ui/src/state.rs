@@ -2552,7 +2552,9 @@ impl State {
   fn record(&mut self, record: &Record, now: i64) {
     let event = &record.event;
 
-    if let Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } = event
+    if let Event::RunCompleted { id, .. }
+    | Event::RunFailed { id, .. }
+    | Event::RunLimited { id, .. } = event
     {
       self.stopping.remove(id);
       self.streams.remove(id);
@@ -2569,7 +2571,9 @@ impl State {
 
     if let Some(at) = at {
       match event {
-        Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } => {
+        Event::RunCompleted { id, .. }
+        | Event::RunFailed { id, .. }
+        | Event::RunLimited { id, .. } => {
           if let Some(timing) = self.timings.get_mut(id) {
             timing.ended = Some(at);
           }
@@ -2755,6 +2759,7 @@ impl State {
       | Command::ReopenThread { .. }
       | Command::Resolve { .. }
       | Command::Resume { .. }
+      | Command::ResumeLimited { .. }
       | Command::Rewind { .. }
       | Command::RunAutomation { .. }
       | Command::SignIn { .. }
@@ -2908,6 +2913,12 @@ impl State {
     remote.request(request, self.outbox());
 
     true
+  }
+
+  pub(crate) fn resets(&self, thread: ThreadId) -> Option<i64> {
+    let (_, limit) = self.model.limit(thread)?;
+
+    limit.at().map(i64::from)
   }
 
   pub(crate) fn resize_inspector(&mut self, width: f32, window: f32) {
@@ -3751,6 +3762,15 @@ impl State {
           .filter_map(|job| job.started.map(i64::from)),
       )
       .map(|start| now + 1000 - (now - start).rem_euclid(1000))
+      .chain(
+        self
+          .model
+          .threads()
+          .keys()
+          .filter_map(|thread| self.resets(*thread))
+          .filter(|at| *at > now)
+          .map(|at| at - (at - now).div_euclid(60_000) * 60_000 + 1),
+      )
       .min()
   }
 

@@ -2494,6 +2494,73 @@ mod tests {
   }
 
   #[test]
+  fn limit() {
+    let mut app = TestApp::scene(scene::limited);
+
+    let thread = app.state().thread().unwrap();
+
+    let (run, limit) = app.state().model.limit(thread).unwrap();
+
+    let at = limit.at().unwrap();
+
+    let resume =
+      |when| [Request::Command(Command::ResumeLimited { thread, when })];
+
+    app
+      .event(Event::ThreadViewed { run, thread })
+      .says("Queued messages are paused.")
+      .press(format!("run-{run}/resume-at-reset"))
+      .requests(resume(ResumeWhen::AtReset))
+      .press(format!("run-{run}/snooze"))
+      .requests([Request::Command(Command::SnoozeThread {
+        thread,
+        until: Some(at),
+      })])
+      .press(format!("run-{run}/try-now"))
+      .requests(resume(ResumeWhen::Now))
+      .event(Event::QueueResuming { at, thread })
+      .absent(&format!("run-{run}/try-now"))
+      .press(format!("run-{run}/cancel-resume"))
+      .requests(resume(ResumeWhen::Never));
+
+    let app = TestApp::scene(|s| {
+      scene::limited(s);
+
+      let thread = s.thread().unwrap();
+
+      let queued = s.queued(thread)[0].0;
+
+      let session = s.model.live_sessions(thread).next().unwrap().0;
+
+      for event in [
+        Event::QueueResumed { thread },
+        Event::RunStarted {
+          id: queued,
+          prompt: "foo".into(),
+          session,
+        },
+        Event::RunLimited {
+          id: queued,
+          message: "bar".into(),
+          resets: None,
+          transcript: Transcript::default(),
+        },
+      ] {
+        s.model.apply(&event).unwrap();
+      }
+    });
+
+    let thread = app.state().thread().unwrap();
+
+    let (run, _) = app.state().model.limit(thread).unwrap();
+
+    assert_eq!(
+      app.texts(&format!("run-{run}%2Flimited")),
+      ["Usage limit reached", "bar", "Try now"],
+    );
+  }
+
+  #[test]
   fn queue() {
     #[track_caller]
     fn case(
