@@ -1019,12 +1019,11 @@ All text buttons are pills (`radius-full`) with `ui-strong` labels, `motion.hove
 |---|---|---|---|---|
 | sm | 24 | 10 | `label` | 12 |
 | md | 28 | 12 | `ui-strong` | 14 |
-| lg | 36 | 18 | `ui-strong` | 16 |
 
 - Keycaps inside buttons sit 6 after the label (`Button::shortcut` **[ok]**); on a primary
   button they use `on-primary` at 60% on `on-primary` at 12%.
 - Disabled: 40% opacity, handlers dropped.
-- One primary per surface. lg only on empty states.
+- One primary per surface.
 
 **Icon buttons.** Squares of 20, 24 or 28 with `radius-sm`, glyph 12, 14 or 16 in
 `ink.tertiary` (hover `ink.secondary` on `fill.hover`). Always `.label(..)` and `.help(..)`,
@@ -1170,7 +1169,7 @@ action, one keyboard hint. No illustrations, no starter-prompt grids.
 
 | Where | Logo | Headline | Line | Action |
 |---|---|---|---|---|
-| No projects | 72, awake, blinking | Point me at a folder. | mikage runs coding agents in your projects. Each thread gets its own worktree. | Add project  ⌘O (lg primary), which opens the sources (9.20) |
+| No projects | 48, awake | Point me at a folder. | mikage runs coding agents in your projects. Each thread gets its own worktree. | the welcome page (10.1): the sources (9.20) as rows, and Start without a project  ⌥⌘N |
 | Inbox, nothing going on | 40, asleep | All quiet. | Nothing running, nothing waiting. | New thread  ⌘N |
 | New thread / nothing selected | none | the hero (10.2) | | the composer |
 | Inspector, no changes | none | No changes yet | The diff appears when an agent edits a file. | |
@@ -1191,7 +1190,8 @@ the name.
 | 18 | sidebar footer, next to "mikage" | blinks every 5 to 7s while any run is working (the heartbeat); asleep (closed arcs) when offline |
 | 40 | Inbox, all quiet | asleep: closed arcs, shadow at 20% |
 | 64 | launch (10.9) | awake, still; fades in after 400 ms |
-| 72 | no projects, fatal | awake, one blink on appear, then every 5 to 7s; press squashes to (1.06, 0.94) on `motion.pop` |
+| 48 | welcome (10.1) | awake, still |
+| 72 | fatal | awake, one blink on appear, then every 5 to 7s; press squashes to (1.06, 0.94) on `motion.pop` |
 | app icon | dock | white ghost and blush cheeks on a black squircle, the same in both themes |
 
 - Colours: body `ink.strong`, eyes = the ground it sits on, cheeks `logo.cheek`. Never
@@ -1222,8 +1222,28 @@ the rules they follow.
 
 ### 10.1 No projects
 
-Sidebar shows the title bar, the nav rows and the footer. Main pane: the "No projects"
-empty state (9.22). "Add project" opens the palette's Sources (9.20). Dropping a folder on the
+Sidebar shows the title bar, the nav rows and the footer. Main pane: the welcome page, a
+left-aligned column 560 wide that scrolls when the window is short. It is shown whenever
+there is no project, and nothing stores that it was seen.
+
+- Logo 48, then "Point me at a folder." in `display` `ink.strong`, the one wink, and under it
+  the summary in `body`: "You're set." in `ink` and "2 agents ready." in `ink.secondary`
+  ("Set up your agents. Install one or sign in." when none is ready, "Looking for your
+  agents…" while the first checks run).
+- Sections sit 32 apart under a `label` `ink.tertiary` heading: **Agents**, with a ghost
+  "Refresh" on the right, and **Projects**.
+- Rows are 40 tall with 12 padding and 12 gaps: an 18 mark, the name in `row-strong`, a
+  `caption` `ink.secondary` detail that fades when it runs out of room, and the trailing
+  state or action. Agents: a check and "Ready"; "Not signed in" with an outline sm "Sign in";
+  a failed check with "Details"; "Checking…". Agents that are not installed fold under
+  a 32 tall "N not installed" row and say which program is missing from PATH. The page never shows
+  an install command that mikage's own documentation does not give.
+- Projects: the line "mikage runs coding agents in your projects. Each thread gets its own
+  worktree." in `caption`, then the three sources (9.20) as rows with their glyph, name,
+  detail and a chevron, hovering on `fill.hover`; then a quiet "Start without a project"
+  with its keycaps.
+
+Dropping a folder on the
 window (`El::on_drop_files` **[ok]**) adds it; the 2pt dashed `ink.tertiary` outline inset 8
 while dragging is not built.
 
@@ -1658,7 +1678,7 @@ an order that matters is a method, never a derived `Ord`.
 |---|---|
 | `Activity` | counts per `WorkKind` for a summary row; `label()` → "Ran 3 commands · 2 reads" |
 | `Button<'a>` | builder: `new(key, label)`, `disabled`, `keys`, `size`, `variant`, then `build(&Theme)` |
-| `ButtonSize` | `Lg`, `Md`, `Sm` |
+| `ButtonSize` | `Md`, `Sm` |
 | `ButtonVariant` | `Danger`, `Ghost`, `Outline`, `Primary`, `Quiet` |
 | `ComposerFace` | `Approval(ApprovalId)`, `Editor`: what the composer's surface shows |
 | `ComposerMode` | `Docked`, `Hero` |

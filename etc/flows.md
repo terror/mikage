@@ -227,7 +227,7 @@ server: `add-project`, `approval`, `clone-project`, `clones`, `commit`, `commit-
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
-`side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
+`side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
 still takes its mode from `--theme dark` or `--theme light`.
 
@@ -4652,13 +4652,56 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::window_title`
 
+**`app.welcome`** Welcome a new user with their agents and a first project.
+
+Behaviour:
+
+- With no projects and nothing else selected, the main area shows `empty`:
+  the logo, `Point me at a folder.` and `agents-summary`, which reads
+  `You're set. N agents ready.` (`1 agent ready.`), `Set up your agents.
+  Install one or sign in.` when none is ready, or `Looking for your agents…`
+  while none is ready and a check is still out. The page is derived from the
+  projects in `State`: nothing records that it was seen, and the hero takes
+  its place once a project exists (`app.hero`).
+- `agents` lists every enabled harness as `agent-NAME`: ready ones first,
+  then signed out, needing attention and being checked. A ready one shows its
+  account and `Ready`. A signed-out one shows `Not signed in` with
+  `agent-NAME-sign-in` (`Sign in`, which sends `sign-in` with the agent's
+  own method, `harness.unauthenticated`), or, when it only signs in from a
+  terminal, `` Run `COMMAND` in a terminal ``. One that failed its checks, or
+  runs a known broken or unsupported version, shows the reason with
+  `agent-NAME-details` (`Details`), which opens Settings → Providers
+  (`app.settings.providers`). One without a result yet shows `Checking…`.
+- Harnesses that are not installed fold under `agents-more` (`N not
+  installed`), which is open, and no longer a button, when no other agent is
+  listed. Each says what is missing, `` `PROGRAM` is not on your PATH ``, and
+  nothing else: the page shows no install command, because mikage's own
+  documentation gives none.
+- `agents-refresh` (`Refresh`) checks every harness again
+  (`harness.probe`).
+- Under `Projects`, `welcome-source-0` to `welcome-source-2` are `New
+  project`, `Open folder…` and `Clone from URL`, and open what the same
+  sources open from the palette (`app.project.open`). `start-scratch`
+  (`Start without a project`, ⌥⌘N) opens the scratch project.
+- The page scrolls when the window is too short for it.
+
+Verify: `--scene welcome` (an agent in each state) and `--scene empty` (none
+installed); UI script on `--scene welcome`: tap `agents-more`, then
+`welcome-source-0`, and the tree shows the `add-project` dialog.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::welcome` (the summary, the fold, sign-in, a
+  source, and the page going once a project exists)
+- `crates/mikage-ui/src/readiness.rs::of` (what each probe counts as)
+
 **`app.project.open`** Add a project.
 
 Behaviour:
 
-- With no projects the main area shows `empty` with `Point me at a folder.` and
-  `add-project` (⌘O).
-- ⌘O, that button, the `Add project` palette action, and `Add project…` in
+- With no projects the main area shows the welcome page (`app.welcome`), whose
+  `Projects` rows open the sources below directly.
+- ⌘O, the `Add project` palette action, and `Add project…` in
   the hero's and the sidebar's project menus open the palette's `Sources`
   page (`app.palette`): `New project`, `Open folder…` and `Clone from URL`.
 - `Open folder…` opens a native folder dialog. Choosing a folder opens the
@@ -4691,7 +4734,7 @@ Behaviour:
   drops.
 - The browser demo creates and clones in memory: a clone takes about two
   seconds and only the transport is checked.
-- `start-scratch` on the empty screen, `or start without a project` under the
+- `start-scratch` on the welcome page, `or start without a project` under the
   hero, ⌥⌘N and the `New thread without a project` palette action open the
   scratch project (`project.scratch`) and select it, focusing its composer
   even when the server creates the project a moment later. Its hero reads

@@ -61,7 +61,7 @@ fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
 
   match s.hero() {
     Some(project) => empty_state::hero(s, theme, project, now),
-    None => empty_state::no_projects(s, theme),
+    None => component::welcome::welcome(s, theme),
   }
 }
 
@@ -5092,5 +5092,34 @@ mod tests {
     app.key(Key::Escape);
 
     assert_eq!(app.state().modal, None);
+  }
+
+  #[test]
+  fn welcome() {
+    let mut app = TestApp::sized((1100.0, 900.0), scene::welcome);
+
+    assert_eq!(
+      app.texts("agents-summary"),
+      ["You're set.", " 2 agents ready."],
+    );
+
+    app
+      .says("Point me at a folder.")
+      .absent("agent-pi")
+      .press("agents-more")
+      .says("`pi` is not on your PATH")
+      .press("agent-codex-sign-in")
+      .requests([Request::Command(Command::SignIn {
+        harness: "codex".parse().unwrap(),
+        method: "browser".into(),
+      })])
+      .press("welcome-source-2")
+      .shown("add-project-confirm")
+      .event(Event::ProjectCreated {
+        id: ProjectId::generate(),
+        name: "foo".into(),
+        root: "/foo".into(),
+      })
+      .absent("agents");
   }
 }

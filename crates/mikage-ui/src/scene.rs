@@ -256,6 +256,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("usage-limits", |s| detached(s, usage_limits)),
   ("video", |s| detached(s, video)),
   ("video-viewer", |s| detached(s, video_viewer)),
+  ("welcome", |s| detached(s, welcome)),
   ("woken", |s| detached(s, woken)),
   ("worklog", |s| detached(s, worklog)),
   ("worktrees", |s| detached(s, worktrees)),
@@ -1051,7 +1052,19 @@ pub(crate) fn drafts(s: &mut State) {
   }
 }
 
-pub(crate) fn empty(_: &mut State) {}
+pub(crate) fn empty(s: &mut State) {
+  builtins(s);
+
+  for info in s.harnesses.clone() {
+    apply(
+      s,
+      &Event::HarnessProbed {
+        harness: info.name,
+        probe: Probe::new(ProbeStatus::Missing),
+      },
+    );
+  }
+}
 
 pub(crate) fn failed(s: &mut State) {
   let demo = populate(s);
@@ -3448,6 +3461,40 @@ fn apply(s: &mut State, event: &Event) {
   s.model.apply(event).unwrap();
 }
 
+fn builtins(s: &mut State) {
+  s.builtins = [
+    ("antigravity", "Antigravity", "agy", &["acp"][..]),
+    (
+      "claude-code",
+      "Claude",
+      "npx",
+      &["-y", "@agentclientprotocol/claude-agent-acp"][..],
+    ),
+    (
+      "codex",
+      "Codex",
+      "npx",
+      &["-y", "@agentclientprotocol/codex-acp"][..],
+    ),
+    ("cursor", "Cursor", "cursor-agent", &["acp"][..]),
+    ("fx", "fx", "fx", &["acp"][..]),
+    ("kiro", "Kiro", "kiro-cli", &["acp"][..]),
+    ("opencode", "OpenCode", "opencode", &["acp"][..]),
+    ("pi", "Pi", "pi", &["--mode", "rpc"][..]),
+  ]
+  .into_iter()
+  .map(|(name, label, program, args)| HarnessInfo {
+    args: args.iter().map(ToString::to_string).collect(),
+    builtin: true,
+    label: label.into(),
+    program: program.into(),
+    ..HarnessInfo::local(name.parse().unwrap())
+  })
+  .collect();
+
+  s.list_harnesses();
+}
+
 fn id_at(at: i64) -> RunId {
   RunId::generate_at(at.unsigned_abs())
 }
@@ -3522,37 +3569,7 @@ fn populate(s: &mut State) -> Demo {
 
   s.machine = Some(demo::script::machine());
 
-  s.builtins = [
-    ("antigravity", "Antigravity", "agy", &["acp"][..]),
-    (
-      "claude-code",
-      "Claude",
-      "npx",
-      &["-y", "@agentclientprotocol/claude-agent-acp"][..],
-    ),
-    (
-      "codex",
-      "Codex",
-      "npx",
-      &["-y", "@agentclientprotocol/codex-acp"][..],
-    ),
-    ("cursor", "Cursor", "cursor-agent", &["acp"][..]),
-    ("fx", "fx", "fx", &["acp"][..]),
-    ("kiro", "Kiro", "kiro-cli", &["acp"][..]),
-    ("opencode", "OpenCode", "opencode", &["acp"][..]),
-    ("pi", "Pi", "pi", &["--mode", "rpc"][..]),
-  ]
-  .into_iter()
-  .map(|(name, label, program, args)| HarnessInfo {
-    args: args.iter().map(ToString::to_string).collect(),
-    builtin: true,
-    label: label.into(),
-    program: program.into(),
-    ..HarnessInfo::local(name.parse().unwrap())
-  })
-  .collect();
-
-  s.list_harnesses();
+  builtins(s);
 
   probed(s);
 
@@ -4317,6 +4334,12 @@ pub(crate) fn video_viewer(s: &mut State) {
   let items = s.composed_mut().attachments.clone();
 
   s.open_viewer(items, 1);
+}
+
+pub(crate) fn welcome(s: &mut State) {
+  builtins(s);
+
+  probes(s);
 }
 
 pub(crate) fn woken(s: &mut State) {
