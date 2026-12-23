@@ -186,6 +186,11 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     return true;
   }
 
+  if let Some((run, _)) = s.suggestion() {
+    s.skipped.insert(run);
+    return true;
+  }
+
   let Some(run) = s.thread().and_then(|thread| s.running(thread)) else {
     return false;
   };
@@ -411,6 +416,15 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     && tx.focus_within("composer")
     && matches!(event.key, Key::Down | Key::Up)
     && s.recall(event.key == Key::Up)
+  {
+    tx.focus("composer", false);
+    return true;
+  }
+
+  if !mods.cmd
+    && tx.focus_within("composer")
+    && matches!(event.key, Key::Right | Key::Tab)
+    && s.accept_suggestion()
   {
     tx.focus("composer", false);
     return true;
@@ -3011,6 +3025,72 @@ mod tests {
       .ignores(Key::Up, Mods::default());
 
     assert_eq!(composed(&app), "Then write up the numbers.foo");
+  }
+
+  #[test]
+  fn suggestion() {
+    const PROMPT: &str = "Now test a log that ends mid-record.";
+
+    fn composed(app: &TestApp) -> &str {
+      &app.state().composed().text.text
+    }
+
+    for key in [Key::Right, Key::Tab] {
+      let mut app = TestApp::scene(scene::suggestion);
+
+      app
+        .ignores(key.clone(), Mods::default())
+        .press("composer")
+        .key(key)
+        .types(Key::Text("foo".into()), Mods::default())
+        .absent("suggestion");
+
+      assert_eq!(composed(&app), format!("{PROMPT}foo"));
+    }
+
+    let mut app = TestApp::scene(scene::suggestion);
+
+    app
+      .press("suggestion")
+      .types(Key::Text("foo".into()), Mods::default());
+
+    assert_eq!(composed(&app), format!("{PROMPT}foo"));
+
+    let mut app = TestApp::scene(scene::suggestion);
+
+    app
+      .press("composer")
+      .key(Key::Up)
+      .absent("suggestion")
+      .key(Key::Down)
+      .shown("suggestion")
+      .update(|s, _| s.composed_mut().fresh = true)
+      .absent("suggestion")
+      .key(Key::Escape)
+      .shown("suggestion")
+      .key(Key::Escape)
+      .absent("suggestion")
+      .ignores(Key::Escape, Mods::default())
+      .ignores(Key::Tab, Mods::default());
+
+    assert_eq!(composed(&app), "");
+
+    let mut app = TestApp::scene(scene::suggestion);
+
+    let thread = app.state().thread().unwrap();
+
+    app
+      .press("composer")
+      .types(Key::Text("foo".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .absent("suggestion")
+      .requests([Request::Command(Command::Send {
+        attachments: Vec::new(),
+        harness: Some(HarnessName::default_harness()),
+        mode: SendMode::Queue,
+        text: "foo".parse().unwrap(),
+        thread,
+      })]);
   }
 
   #[test]

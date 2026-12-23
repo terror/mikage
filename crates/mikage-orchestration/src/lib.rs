@@ -9,9 +9,10 @@ use {
     repository::Repository, secrets::Secrets, sessions::Sessions,
     setup_command::SetupCommand, snapshot::Snapshot, start::Start,
     step_group::StepGroup, stream::Stream, streams::Streams,
-    summaries::Summaries, summarizing::Summarizing,
-    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
-    waiter::Waiter, waiting::Waiting, worktrees::Worktrees,
+    suggestion_prompt::SuggestionPrompt, summaries::Summaries,
+    summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    title_prompt::TitlePrompt, verdict::Verdict, waiter::Waiter,
+    waiting::Waiting, worktrees::Worktrees,
   },
   camino::{Utf8Component, Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -133,6 +134,7 @@ mod step_group;
 mod stream;
 mod streams;
 mod subscription;
+mod suggestion_prompt;
 mod summaries;
 mod summarizing;
 mod summary_prompt;

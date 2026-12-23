@@ -14,12 +14,15 @@ pub struct Run {
   pub session: Option<SessionId>,
   pub state: RunState,
   pub steer: bool,
+  pub suggestion: Option<String>,
   pub summaries: BTreeMap<usize, String>,
   pub thread: ThreadId,
   pub transcript: Transcript,
 }
 
 impl Run {
+  pub const SUGGESTION_LEN: usize = 120;
+
   pub const SUMMARY_LEN: usize = 60;
 
   #[must_use]
@@ -72,6 +75,7 @@ impl Run {
       session: None,
       state: RunState::Queued,
       steer: false,
+      suggestion: None,
       summaries: BTreeMap::new(),
       thread,
       transcript: Transcript::default(),

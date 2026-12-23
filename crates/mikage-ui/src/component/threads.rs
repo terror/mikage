@@ -129,6 +129,51 @@ fn settling(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
   )
 }
 
+fn suggestions(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
+  let key = SettingKey::Suggestions;
+
+  let layer = mikage_protocol::Scope::from(project);
+
+  let settings = s.model.settings();
+
+  let overridden = settings.get(layer, &key).is_some();
+
+  let on = settings.suggestions(project);
+
+  let definition = key.definition();
+
+  let inherit = reset(project, overridden && project.is_some()).map(|label| {
+    Button::new("suggestions-reset", label)
+      .size(ButtonSize::Sm)
+      .variant(ButtonVariant::Quiet)
+      .build(theme)
+      .on_press(move |s: &mut State| {
+        worktrees::set(s, layer, SettingKey::Suggestions, None);
+      })
+  });
+
+  settings::setting(
+    theme,
+    definition.label,
+    &origin(project, overridden, definition.description),
+    row()
+      .gap(space::SPACE_3)
+      .center_y()
+      .children(inherit)
+      .child(
+        switch::switch(theme, definition.key.into(), on, definition.label)
+          .on_press(move |s: &mut State| {
+            worktrees::set(
+              s,
+              layer,
+              SettingKey::Suggestions,
+              Some(SettingValue::Bool(!on)),
+            );
+          }),
+      ),
+  )
+}
+
 pub(crate) fn threads(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -254,4 +299,6 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
     .children(empty)
     .child(settings::heading(theme, "Settling").pt(space::SPACE_4))
     .child(settings::group(theme, [settling(s, theme, project)]))
+    .child(settings::heading(theme, "Text generation").pt(space::SPACE_4))
+    .child(settings::group(theme, [suggestions(s, theme, project)]))
 }

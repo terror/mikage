@@ -476,6 +476,10 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       message: "foo".into(),
       transcript: transcript(),
     },
+    Event::PromptSuggested {
+      prompt: "foo".into(),
+      run: id(3),
+    },
     Event::StepsSummarized {
       first: 2,
       run: id(3),
@@ -796,6 +800,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
   events.extend(
     [
       (SettingKey::KeepAwake, SettingValue::Bool(false)),
+      (SettingKey::Suggestions, SettingValue::Bool(false)),
       (SettingKey::Summaries, SettingValue::Bool(true)),
       (SettingKey::TextHarness, "foo".into()),
       (
@@ -974,6 +979,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       run: id(1),
       thread,
     },
+    Effect::Suggest { run: id(1), thread },
     Effect::Summarize { run: id(1), thread },
     Effect::Title {
       harness: "foo".parse().unwrap(),

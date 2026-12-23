@@ -111,6 +111,20 @@ impl Reply<'_> {
   }
 
   #[must_use]
+  pub fn suggestion(&self) -> Option<String> {
+    let prompt = self
+      .object()?
+      .get("prompt")?
+      .as_str()?
+      .split_whitespace()
+      .collect::<Vec<&str>>()
+      .join(" ");
+
+    (!prompt.is_empty() && prompt.chars().count() <= Run::SUGGESTION_LEN)
+      .then_some(prompt)
+  }
+
+  #[must_use]
   pub fn summaries(&self, count: usize) -> Option<Vec<String>> {
     let summaries = match self.object() {
       Some(object) => object
@@ -184,6 +198,24 @@ mod tests {
       &format!(r#"{{"title":"{}"}}"#, "a".repeat(257)),
       Some((&"a".repeat(256), "")),
     );
+  }
+
+  #[test]
+  fn suggestion() {
+    #[track_caller]
+    fn case(reply: &str, expected: Option<&str>) {
+      assert_eq!(Reply(reply).suggestion(), expected.map(str::to_owned));
+    }
+
+    case(r#"{"prompt":" Foo\n bar? "}"#, Some("Foo bar?"));
+    case(r#"{"prompt":" "}"#, None);
+    case(r#"{"prompt":1}"#, None);
+    case("Foo", None);
+
+    let longest = "é".repeat(Run::SUGGESTION_LEN);
+
+    case(&format!(r#"{{"prompt":"{longest}"}}"#), Some(&longest));
+    case(&format!(r#"{{"prompt":"{longest}é"}}"#), None);
   }
 
   #[test]

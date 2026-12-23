@@ -36,6 +36,8 @@ impl Orchestrator {
 
   const SCRATCH: &str = "scratch";
 
+  const SUGGESTION_TIMEOUT: Duration = Duration::from_secs(30);
+
   const SUMMARY_CALLS: usize = 3;
 
   const SUMMARY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -112,21 +114,18 @@ impl Orchestrator {
     (thread, commit)
   }
 
-  fn answer(run: &Run) -> String {
+  fn answer(run: &Run) -> Option<&str> {
     run
       .transcript
       .items()
       .iter()
       .rev()
       .find_map(|item| match item {
-        Item::Message { text } => {
-          Some(text.chars().take(Self::ANSWER).collect::<String>())
-        }
+        Item::Message { text } => Some(text.as_str()),
         Item::Plan { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
           None
         }
       })
-      .unwrap_or_default()
   }
 
   fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
@@ -1238,6 +1237,7 @@ impl Orchestrator {
       Effect::StartTurn { harness, .. } => {
         Ok(self.start_turn(id, harness).await)
       }
+      Effect::Suggest { run, .. } => self.suggest(*run).await,
       Effect::Summarize { run, .. } => {
         self.summarize(*run).await.inspect_err(|error| {
           eprintln!(
@@ -1454,7 +1454,11 @@ impl Orchestrator {
         stop_reason: StopReason::Cancelled,
       } => TaskOutcome::Cancelled,
       RunState::Completed { .. } => TaskOutcome::Completed {
-        result: Self::answer(run),
+        result: Self::answer(run)
+          .unwrap_or_default()
+          .chars()
+          .take(Self::ANSWER)
+          .collect(),
       },
       RunState::Failed { message } | RunState::Limited { message, .. } => {
         TaskOutcome::Failed {
@@ -2251,6 +2255,27 @@ impl Orchestrator {
     })
   }
 
+  fn queue_suggestion(&self, id: RunId) {
+    let result = self.log().commit(|state| {
+      let suggest = state.suggestible(id).then(|| {
+        Effect::Suggest {
+          run: id,
+          thread: state.runs()[&id].thread,
+        }
+        .enqueue(CommandId::generate())
+      });
+
+      Ok(Commit::new().effects(suggest))
+    });
+
+    if let Err(error) = result {
+      eprintln!(
+        "error: failed to queue a suggestion after run `{id}`: {}",
+        ErrorChain(&error)
+      );
+    }
+  }
+
   fn queue_summaries(&self, id: RunId) {
     let thread = {
       let state = self.log().read();
@@ -2351,6 +2376,7 @@ impl Orchestrator {
 
     for (run, _) in &runs {
       self.queue_summaries(*run);
+      self.queue_suggestion(*run);
     }
 
     let threads = runs
@@ -3326,6 +3352,58 @@ impl Orchestrator {
 
   pub fn subscribe(&self, after: u64) -> Result<Subscription> {
     self.0.streams.subscribe(after)
+  }
+
+  async fn suggest(&self, id: RunId) -> Result<Vec<Event>> {
+    let (harness, project, prompt) = {
+      let state = self.log().read();
+
+      if !state.suggestible(id) {
+        return Ok(Vec::new());
+      }
+
+      let run = &state.runs()[&id];
+
+      let thread = state.thread(run.thread)?;
+
+      let Some(answer) = Self::answer(run) else {
+        return Ok(Vec::new());
+      };
+
+      let Some(harness) = self.0.harnesses.generator(state.settings(), thread)
+      else {
+        return Ok(Vec::new());
+      };
+
+      let prompt = SuggestionPrompt {
+        answer,
+        message: &run.message(),
+        prompt_len: Run::SUGGESTION_LEN,
+      }
+      .render();
+
+      (harness, thread.project, prompt)
+    };
+
+    let reply = self
+      .0
+      .harnesses
+      .generate(&harness, project, prompt, Self::SUGGESTION_TIMEOUT)
+      .await?;
+
+    let Some(prompt) = Reply(&reply).suggestion() else {
+      return Ok(Vec::new());
+    };
+
+    self.log().commit(|state| {
+      let suggested = state
+        .suggestible(id)
+        .then_some(Event::PromptSuggested { prompt, run: id });
+
+      Ok(Commit::new().events(suggested))
+    })?;
+
+    Ok(Vec::new())
   }
 
   fn summarizable(state: &State, id: RunId) -> Vec<Range<usize>> {
@@ -5191,6 +5269,10 @@ mod tests {
 
     assert_eq!(orchestrator.subscribe(0).unwrap().tails, []);
 
+    fixture
+      .wait(|state| state.suggestion(thread.id) == Some((run.id, "baz")))
+      .await;
+
     orchestrator.end_session(session).await.unwrap();
 
     assert_eq!(
@@ -5261,6 +5343,7 @@ mod tests {
           stop_reason: StopReason::EndTurn,
         },
         steer: false,
+        suggestion: Some("baz".into()),
         summaries: BTreeMap::new(),
         thread: thread.id,
         transcript,
@@ -12070,6 +12153,51 @@ mod tests {
     .clone();
 
     assert_eq!(state.runs()[&run].summaries, [(0, "Foo 1".into())].into());
+  }
+
+  #[tokio::test]
+  async fn suggest() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let run = thread.send("foo").await;
+
+    fixture
+      .wait(|state| state.suggestion(thread.id) == Some((run.id, "baz")))
+      .await;
+
+    let cancelled = thread.send("wait").await;
+
+    cancelled.says("wait").await;
+
+    assert_eq!(fixture.state().suggestion(thread.id), None);
+
+    cancelled.cancel().await;
+
+    cancelled.cancelled().await;
+
+    orchestrator
+      .0
+      .harnesses
+      .configure(vec![Change {
+        key: SettingKey::Suggestions,
+        scope: Scope::Global,
+        value: Some(SettingValue::Bool(false)),
+      }])
+      .unwrap();
+
+    let off = thread.send("foo").await;
+
+    off.completes().await;
+
+    for ended in [cancelled, off] {
+      orchestrator.suggest(ended.id).await.unwrap();
+
+      assert_eq!(ended.run().suggestion, None);
+    }
   }
 
   #[tokio::test]

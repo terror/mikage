@@ -215,6 +215,19 @@ pub enum StateError {
     first: usize,
     run: RunId,
   },
+  #[snafu(display(
+    "suggestion after run `{run}` must have 1 to {max} characters"
+  ))]
+  SuggestionLength {
+    backtrace: Option<Backtrace>,
+    max: usize,
+    run: RunId,
+  },
+  #[snafu(display("run `{run}` takes no suggestion"))]
+  SuggestionRefused {
+    backtrace: Option<Backtrace>,
+    run: RunId,
+  },
   #[snafu(display("summary of run `{run}` must have 1 to {max} characters"))]
   SummaryLength {
     backtrace: Option<Backtrace>,

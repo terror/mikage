@@ -30,22 +30,22 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 32 | 27 | 1 | 6 | 82 |
-| [Composer](#composer) | 16 | 31 | 31 | 1 | 3 | 82 |
+| [Composer](#composer) | 17 | 31 | 30 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
-| [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
+| [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
-| [Settings](#settings) | 5 | 31 | 76 | 8 | 0 | 120 |
+| [Settings](#settings) | 6 | 31 | 75 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 123 | 295 | 481 | 26 | 35 | 960 |
+| **Total** | 126 | 295 | 478 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 186 | 121 | 9 | 3 | 390 |
-| common | 40 | 100 | 237 | 9 | 10 | 396 |
-| niche | 12 | 9 | 123 | 8 | 22 | 174 |
+| common | 41 | 100 | 236 | 9 | 10 | 396 |
+| niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -266,7 +266,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 ### Recall, suggestions and stash
 
 - `done` **Prompt history recall** (common). In an empty composer Up brings back the last prompt sent in the thread and Up again older ones; Down walks forward and past the newest empties the composer. An edited recall is a draft, and the arrows move the caret again (`State::recall`, crates/mikage-ui/src/view.rs; flow `app.composer.recall`).
-- `missing` **Suggested next prompt** (common). Adapters surface no next-prompt prediction (ACP has none).
+- `done` **Suggested next prompt** (common). After a turn the user started ends, the text harness predicts the next message, because ACP carries no prediction. It shows as the empty composer's placeholder with a `⇥ Tab` button; Tab or Right accepts it and Escape dismisses it for that run (`State::suggestion`, crates/mikage-ui/src/component/composer.rs; flows `run.suggestion`, `app.composer.suggestion`).
 - `missing` **Prompt stash** (common). No stash.
 
 ### Voice input
@@ -481,7 +481,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Default and fallback model for new threads** (core). Hero picker choices apply to the next thread (`app.picker`), not persisted across launches; no settings row, project override, fallback model or default permissions.
 - `partial` **Text generation model** (common). `text.harness` with `harness.NAME.text-model` writes thread titles (`thread.title`), commit messages (`worktree.commit`) and pull request titles and bodies (`worktree.pull-request`). Missing: a model picker for it in the app.
 - `missing` **Text generators (direct model APIs)** (common). None.
-- `missing` **Prompt suggestions** (niche). None.
+- `done` **Prompt suggestions** (niche). On by default (`text.suggestions`). Each is one extra request to `text.harness`, else the thread's harness, made apart from the thread's session and without tools (`run.suggestion`, `harness.text`).
 
 ### Session lifecycle
 
@@ -1101,7 +1101,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Usage limits** (common). Reported limits are recorded and shown (`run.quota`), and a thread can resume or sleep until the reset (`app.limit`), but there are no settings for them.
 - `partial` **Auto-settle** (core). Settings → Threads › Settling has `Settle inactive threads`, on at 7 days, per project too (`thread.settle-inactive`, `app.settings`). Missing: the merged-thread and keep-with-a-PR settings.
 - `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); no generated text.
-- `missing` **Suggest next prompt** (niche). No prompt suggestions.
+- `done` **Suggest next prompt** (niche). The switch in Settings → Threads › Text generation, on by default, per project too (`text.suggestions`, `app.settings`).
 - `missing` **Thread title instructions and response streaming** (niche). Titles are not generated; output always streams live (`run.stream`).
 - `missing` **Compact idle threads** (niche). No compaction control; harnesses compact on their own.
 

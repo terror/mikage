@@ -83,6 +83,10 @@ pub enum Event {
   ProjectRemoved {
     id: ProjectId,
   },
+  PromptSuggested {
+    prompt: String,
+    run: RunId,
+  },
   PullRequestOpened {
     pull_request: PullRequest,
     thread: ThreadId,

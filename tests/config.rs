@@ -32,6 +32,7 @@ fn config() {
       harness.codex.option.model\tfoo\tglobal
       harness.reprobe\t10\tglobal
       thread.settle-inactive\t7\tdefault
+      text.suggestions\ttrue\tdefault
       text.summaries\ttrue\tdefault
       text.titles\tfalse\tglobal
     "})
@@ -112,9 +113,10 @@ fn config() {
       harness.reprobe\tminutes\t5\tglobal\tfree\tHow often serve checks every enabled harness again.
       harness.{harness}.secret.{variable}\tsecret\t-\tglobal\towner\tAn environment variable the harness starts with, whose value serve keeps in DATA/secrets.json instead of the event log.
       thread.settle-inactive\tdays\t7\tglobal,project\tfree\tMove threads to Settled after this many days without activity. Sending a message brings one back.
+      text.suggestions\tbool\ttrue\tglobal,project\tfree\tShow a predicted next message in the empty composer after a turn. Tab uses it. Each one is an extra request to the harness that writes titles.
       text.summaries\tbool\ttrue\tglobal,project\tfree\tWhether a small model labels each finished group of agent steps with a short summary.
-      text.harness\tharness\t-\tglobal,project\tfree\tThe harness that writes titles and summaries. Unset, each thread's own harness does. Another vendor's harness sees the first prompt and the titles of tool calls.
-      harness.{harness}.text-model\ttext\t-\tglobal,project\tfree\tThe model the harness writes titles and summaries with. Unset, the harness's default text model applies.
+      text.harness\tharness\t-\tglobal,project\tfree\tThe harness that writes titles, summaries and suggested prompts. Unset, each thread's own harness does. Another vendor's harness sees your prompts, the agent's answers and the titles of tool calls.
+      harness.{harness}.text-model\ttext\t-\tglobal,project\tfree\tThe model the harness writes titles, summaries and suggested prompts with. Unset, the harness's default text model applies.
       text.titles\tbool\ttrue\tglobal,project\tfree\tWhether a small model titles new threads from their first prompt.
     "})
     .success();
