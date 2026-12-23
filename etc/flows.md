@@ -5118,6 +5118,10 @@ Behaviour:
   details and their toggle are hidden.
 - Sheets slide in and out on `GLIDE`, opaque, while their scrim fades; the
   page under them keeps its layout.
+- On macOS nothing sits under the traffic lights: the header and the sidebar
+  sheet start after them, the inspector opens the window less their width
+  wide when that is more than 48, and Settings and Usage start below the
+  title bar's 52 points.
 - The composer dock keeps 12 a side, the hero headline wraps, the palette
   keeps 12 from each edge, and settings fill the window with an icon-only
   rail. The shell is inset by the browser's safe-area insets.
@@ -6090,9 +6094,10 @@ Behaviour:
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Mark unread` (`app.unread`), `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
-  settings), `Add project` (⌘O), `Open inbox` (⌘0), `Open scheduled tasks`, `Open
+  settings), `Add project` (⌘O), `Open inbox` (⌘I), `Open scheduled tasks`, `Open
   usage` (⌘U), `Open settings` (⌘,), `Open documentation`, `Open keyboard
-  shortcuts`, `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Toggle thread
+  shortcuts`, `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Actual size`
+  (⌘0), `Zoom in` (⌘=, also ⇧⌘=) and `Zoom out` (⌘-) (`app.zoom`), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
 - The keycaps beside an action are its shortcut in the keymap
@@ -6175,8 +6180,9 @@ Behaviour:
   sidebar threads`; `Toggle thread details`, `Toggle diff panel` (⌘D),
   `Toggle terminal` (⌘J); `Search` (⌘K); `Go back` (⌘[), `Go forward` (⌘]),
   `Previous thread` (⇧⌘[), `Next thread` (⇧⌘]); `Go to what needs you` (⇧⌘A),
-  `Open inbox` (⌘0), `Open scheduled tasks`, `Open usage` (⌘U); `Change
-  appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A). mikage adds no full screen item:
+  `Open inbox` (⌘I), `Open scheduled tasks`, `Open usage` (⌘U); `Change
+  appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A); `Actual size` (⌘0), `Zoom in`
+  (⌘=), `Zoom out` (⌘-) (`app.zoom`). mikage adds no full screen item:
   AppKit puts its own Enter Full Screen, and its tab bar items, in a menu
   titled View, and an item of mikage's would be a second one.
 - `Thread`: what the palette offers for the open thread. `Retry failed run`
@@ -6241,7 +6247,8 @@ Behaviour:
   `delete-old` and, when on, the field `delete-old-days` (1 to 3650, 30 at
   first): `logs.delete-old` for all projects (`server.logs`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
-  `appearance-dark` with previews; System follows macOS. `Themes`, under it, has a
+  `appearance-dark` with previews; System follows macOS. `Text size`, under
+  Text, is the menu `text-size` (`app.zoom`). `Themes`, under it, has a
   card per theme, `theme-ID`, with a preview and a swatch for each mode the theme
   supports: Ink (`ink`, the default), Mist, Moss, Clay, Paper (light only), Dusk
   (dark only), then your own. `theme-ID-light` and `theme-ID-dark` on the card pick
@@ -6294,7 +6301,7 @@ Behaviour:
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
   them at launch: the color scheme, the theme for each mode (`light-theme` and
-  `dark-theme`), the editor (by name), the notification mode, the send shortcut, the follow-up behavior,
+  `dark-theme`), the text size, the editor (by name), the notification mode, the send shortcut, the follow-up behavior,
   the sidebar grouping and its collapsed projects, whether the sidebar, thread
   details and diff panel are shown, the sidebar's
   and diff panel's widths (once a drag ends), and the diff panel's split, wrap
@@ -6312,7 +6319,8 @@ Verify: `--scene settings`, `--scene themes`, `--scene keybindings`, `--scene th
 Coverage:
 
 - `tests/ui.rs::settings`
-- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`, a theme per mode)
+- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`, a theme per mode,
+  the text size)
 - `crates/mikage-ui/src/view.rs::focus` (keyboard)
 - `crates/mikage-ui/src/view.rs::inside` (clicks that miss a control)
 - `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
@@ -6323,6 +6331,39 @@ Coverage:
 - `crates/mikage-ui/src/theme.rs::contrast` (every built-in theme)
 - `crates/mikage-ui/src/theme/gallery.rs::files` (adding, loading and refusing
   theme files)
+
+**`app.zoom`** Make everything in the window larger or smaller.
+
+Behaviour:
+
+- `Text size` in Settings → Appearance is the menu `text-size`: 80%, 90%,
+  100% (the default), 110%, 125% and 150%. `Zoom in` (⌘=, also ⇧⌘=) and
+  `Zoom out` (⌘-) step through the same sizes and `Actual size` (⌘0) returns
+  to 100%, from the palette, the View menu (`app.menu`) and their shortcuts
+  (`app.keybindings`), also while Settings or Usage is open. `Zoom in` at
+  150%, `Zoom out` at 80% and `Actual size` at 100% are unavailable.
+- The size is Rune's UI zoom: the whole interface scales at once, text, icons,
+  spacing, the diff and the terminal, whose columns and rows follow. The
+  layout is the one a window that much smaller or larger would have, so a
+  1100 point window at 150% is narrow (`app.narrow`). Native menus keep the
+  system's size.
+- On macOS the traffic lights stay centred in the title bar as it grows and
+  shrinks.
+- The size is saved per device in `settings.json` as `text-size`
+  (`app.settings`).
+
+Verify: UI script on the demo: ⌘= three times, then ⌘, and tap
+`settings-appearance`; `text-size` reads `150%` and `settings.json` reads
+`"text-size": "largest"`. `--chrome` draws the traffic lights.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::zoom` (the shortcuts, and the layout
+  following the size)
+- `crates/mikage-ui/src/view.rs::settings` (the menu)
+- `crates/mikage-ui/src/menu_bar.rs::model`
+- `crates/mikage-ui/src/preferences.rs::load`
+- `crates/mikage-ui/src/state.rs::persist`
 
 **`app.keybindings`** Change keyboard shortcuts.
 
@@ -7619,7 +7660,7 @@ Coverage:
 
 Behaviour:
 
-- ⌘0 and the sidebar's `inbox` row open `inbox` with lanes `inbox-lane-0`
+- ⌘I and the sidebar's `inbox` row open `inbox` with lanes `inbox-lane-0`
   (Needs you), `inbox-lane-1` (Working) and `inbox-lane-2` (Recent, threads
   finished in the last 24 hours), rows `inbox-ID`, and the hint `inbox-hint`: `j k move · ↩ allow once · ⌘↩ always ·
   ⌘⌫ reject · o open`. With nothing to show it reads `All quiet.` with
@@ -7632,7 +7673,7 @@ Behaviour:
   older one, else the oldest, when its thread stops waiting.
 - The header shows `Inbox` and `inbox-summary` (`N working · N waiting`).
 
-Verify: `--scene inbox`; UI script: ⌘0, j, Enter.
+Verify: `--scene inbox`; UI script: ⌘I, j, Enter.
 
 Coverage:
 

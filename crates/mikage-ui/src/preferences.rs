@@ -24,6 +24,7 @@ pub(crate) struct Preferences {
   pub(crate) sidebar_width: f32,
   pub(crate) split: bool,
   pub(crate) test_files: Visibility,
+  pub(crate) text_size: TextSize,
   pub(crate) wrap: bool,
 }
 
@@ -58,6 +59,7 @@ impl Default for Preferences {
       sidebar_width: sidebar::WIDTH,
       split: false,
       test_files: Visibility::Shown,
+      text_size: TextSize::Medium,
       wrap: true,
     }
   }
@@ -149,6 +151,7 @@ mod tests {
       sidebar_width: 300.0,
       split: true,
       test_files: Visibility::Hidden,
+      text_size: TextSize::Larger,
       wrap: false,
     };
 
@@ -187,6 +190,7 @@ mod tests {
           "sidebar-width": 300.0,
           "split": true,
           "test-files": "hidden",
+          "text-size": "larger",
           "wrap": false
         }
       "#},

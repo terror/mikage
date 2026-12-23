@@ -585,6 +585,12 @@ fn main(
 fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
   let [top, right, bottom, left] = cx.safe_area();
 
+  let band = if cx.titlebar_inset() > 0.0 {
+    header::HEIGHT
+  } else {
+    0.0
+  };
+
   let root = el()
     .w_full()
     .h_full()
@@ -604,6 +610,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       theme,
       cx.window_width(),
       cx.window_height(),
+      band,
       cx.unix_ms(),
     ))
     .children(usage::usage(
@@ -611,6 +618,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       theme,
       cx.window_width(),
       cx.window_height(),
+      band,
     ))
     .children(component::viewer::viewer(
       s,
@@ -698,6 +706,10 @@ fn typed(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
+  cx.zoom(s.preferences.text_size.zoom());
+
+  cx.set_titlebar(s.preferences.text_size.titlebar());
+
   let theme = Theme::from_cx(cx, s);
 
   cx.press_cursor(Cursor::Pointer);
@@ -731,7 +743,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   let width = s.fit_sidebar(window);
 
   let panel = if narrow {
-    (window - inspector::PEEK).max(0.0)
+    (window - inspector::PEEK.max(inset + space::SPACE_2)).max(0.0)
   } else {
     s.fit_inspector(window)
   };
@@ -869,7 +881,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       }))
       .children(
         (s.frame.sheet() == Visibility::Shown)
-          .then(|| sidebar::sheet(s, &theme, now, window))
+          .then(|| sidebar::sheet(s, &theme, inset, now, window))
           .into_iter()
           .flatten(),
       )
@@ -1951,7 +1963,7 @@ mod tests {
 
     let mut app = TestApp::scene(scene::demo);
 
-    app.command('0');
+    app.command('i');
 
     assert_eq!(app.state().selection, Selection::Inbox);
 
@@ -1971,7 +1983,7 @@ mod tests {
       Selection::Project(app.state().project().unwrap()),
     );
 
-    app.command('0').key(Key::Text("o".into()));
+    app.command('i').key(Key::Text("o".into()));
 
     let thread = app.state().thread();
 
@@ -1982,7 +1994,7 @@ mod tests {
         id: thread.unwrap(),
         until: Timestamp::from(unix_ms() + 60_000),
       })
-      .command('0');
+      .command('i');
 
     assert_eq!(app.state().attended(), None);
 
@@ -2639,7 +2651,7 @@ mod tests {
 
   #[test]
   fn settings() {
-    let mut app = TestApp::scene(|s| {
+    let mut app = TestApp::sized((1100.0, 900.0), |s| {
       scene::demo(s);
 
       s.editors = [Editor::Zed, Editor::Cursor].into();
@@ -2660,6 +2672,8 @@ mod tests {
       .press("appearance-dark")
       .press("theme-dusk")
       .press("theme-moss-light")
+      .press("text-size")
+      .pick("125%")
       .press("settings-close");
 
     assert_eq!(app.state().modal, None);
@@ -2670,6 +2684,7 @@ mod tests {
         app.state().preferences.editor.as_deref(),
         app.state().preferences.grouping,
         app.state().preferences.notifications,
+        app.state().preferences.text_size,
         app.state().theme(Tone::Dark).name.as_str(),
         app.state().theme(Tone::Light).name.as_str(),
       ),
@@ -2678,6 +2693,7 @@ mod tests {
         Some("Cursor"),
         Grouping::Flat,
         NotificationMode::Sound,
+        TextSize::Larger,
         "Dusk",
         "Moss",
       ),
@@ -5799,5 +5815,27 @@ mod tests {
         root: "/foo".into(),
       })
       .absent("agents");
+  }
+
+  #[test]
+  fn zoom() {
+    let mut app = TestApp::scene(scene::demo);
+
+    app
+      .shown("sidebar")
+      .command('=')
+      .command('=')
+      .command('=')
+      .absent("sidebar");
+
+    assert_eq!(app.state().preferences.text_size, TextSize::Largest);
+
+    app.command('-');
+
+    assert_eq!(app.state().preferences.text_size, TextSize::Larger);
+
+    app.command('0').shown("sidebar");
+
+    assert_eq!(app.state().preferences.text_size, TextSize::Medium);
   }
 }

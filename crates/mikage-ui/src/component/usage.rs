@@ -1103,6 +1103,7 @@ pub(crate) fn usage(
   theme: &Theme,
   width: f32,
   height: f32,
+  band: f32,
 ) -> Option<El> {
   let Some(Modal::Usage(view)) = &s.modal else {
     return None;
@@ -1138,6 +1139,7 @@ pub(crate) fn usage(
     theme,
     "usage",
     [width, height],
+    band,
     col()
       .child(header(s, view, theme))
       .child(hairline(p.line))

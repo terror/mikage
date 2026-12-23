@@ -35,16 +35,16 @@ Summary
 | [Providers](#providers) | 13 | 50 | 19 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
-| [Settings](#settings) | 9 | 30 | 73 | 8 | 0 | 120 |
+| [Settings](#settings) | 9 | 31 | 72 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 23 | 48 | 10 | 15 | 106 |
-| **Total** | 150 | 318 | 431 | 26 | 35 | 960 |
+| **Total** | 150 | 319 | 430 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 79 | 195 | 104 | 9 | 3 | 390 |
-| common | 55 | 114 | 208 | 9 | 10 | 396 |
+| common | 55 | 115 | 207 | 9 | 10 | 396 |
 | niche | 16 | 9 | 119 | 8 | 22 | 174 |
 
 Navigation
@@ -59,7 +59,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `partial` **Sidebar footer** (core). The footer has the `Settings  ⌘,` and `Usage  ⌘U` buttons, a connection indicator (Connected, Connecting…, Offline, Not connected), and, between them, the triage undo notice (`Snoozed,`/`Archived,`/`Unpinned,` then an undo arrow and `⌘Z to undo`) for 5 seconds (sidebar.rs, component/triage.rs; flows `app.connect`, `app.offline`, `app.sidebar.triage`). Missing: an update pill and an MCP-failure warning dot on Settings. Pull requests and Issues have no mikage feature behind them. Host pressure does not apply to a local server. Measured: a 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart. mikage matches the settings button and puts a connection dot at the right.
 - `done` **Collapse and resize the sidebar** (core). ⌘B, `hide-sidebar` and `show-sidebar` toggle it (view.rs, header.rs). Dragging `sidebar-resize` resizes from 208 to the window less 640, double-click resets, and a drag below 52 hides it (view.rs, state.rs). Visibility and width persist in `settings.json` (flows `app.sidebar`, `app.settings`). Measured: 256 wide, dragged from 208 to the window less 640 on a 16-wide rail with a 2px line on hover; double-click resets. mikage matches with a 9-wide handle.
 - `partial` **Window title** (common). `Project / Thread` for an open thread, `No project / Thread` outside a project, and the page's name elsewhere (`State::title`; flows `app.title`). Missing: the screen-reader status prefix and its setting.
-- `partial` **Desktop application menu** (common). The menus are generated from the action table (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`): `Settings…` (⌘,) in the app menu beside Rune's About, Services, Hide, Hide Others, Show All and Quit; File; Rune's Edit and Window (Minimize ⌘M, Zoom, Close ⌘W, Bring All to Front); View, where AppKit adds its own Enter Full Screen; Thread; Help. Missing: Check for Updates, Paste as Text, Delete, Speech, and Actual Size, Zoom In and Zoom Out. Reload, Developer Tools and Custom Frontend are Electron-only.
+- `partial` **Desktop application menu** (common). The menus are generated from the action table (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`): `Settings…` (⌘,) in the app menu beside Rune's About, Services, Hide, Hide Others, Show All and Quit; File; Rune's Edit and Window (Minimize ⌘M, Zoom, Close ⌘W, Bring All to Front); View, with `Actual size` (⌘0), `Zoom in` (⌘=) and `Zoom out` (⌘-) (flow `app.zoom`), where AppKit adds its own Enter Full Screen; Thread; Help. Missing: Check for Updates, Paste as Text, Delete and Speech. Reload, Developer Tools and Custom Frontend are Electron-only.
 - `missing` **Quit confirmation** (niche). Cmd+Q quits at once through the default menu.
 - `partial` **History navigation** (common). `Go back` (⌘[) and `Go forward` (⌘]) move through the threads and pages that were open (`History`, crates/mikage-ui/src/history.rs: the last 50, with a cursor, forgetting deleted threads and removed projects; flow `app.keyboard`), from the keyboard, the palette and the View menu, and both can be rebound. Missing: the back and forward buttons in the sidebar header.
 - `missing` **Focus cycling between areas** (niche). No F6 handling in view.rs.
@@ -68,7 +68,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 ### Thread list (sidebar inbox)
 
 - `partial` **Inbox sections** (core). Open root threads list pinned first, then grouped by project (or one flat list with grouping off), with child threads indented under their parent, and `Snoozed N` (soonest to wake first) and `Settled N` shelf headers at the foot of the list that open in place into dimmed one-line rows; archived threads are left out (state.rs, sidebar.rs, shelf.rs; flows `app.sidebar`, `app.sidebar.triage`). Missing: a Working shelf, a `Pinned` boundary while dragging, and empty headers with count 0.
-- `different` **Working shelf** (common). mikage has no Working shelf. Its `Inbox` row and view (⌘0) list everything waiting, working or recently finished across projects, by design (etc/design/README.md §1 "an **Inbox** view that lists everything working or waiting", §9.19; flows `app.inbox`).
+- `different` **Working shelf** (common). mikage has no Working shelf. Its `Inbox` row and view (⌘I) list everything waiting, working or recently finished across projects, by design (etc/design/README.md §1 "an **Inbox** view that lists everything working or waiting", §9.19; flows `app.inbox`).
 - `partial` **Sort order** (core). Open roots sort pinned first, then by latest activity (newest run or creation id) (state.rs, `active_at` state.rs). Missing: manual drag order; a thread that starts needing you does not rise to the top, although design §2 principle 4 says "Every list (sidebar, …) sorts and weighs by that order" (the palette and `State::threads` do rank by status, state.rs and 1673-1682); settled threads sort by activity rather than settle time; no `updated_at`/`created_at` setting.
 - `n/a` **Settled paging** (common). The app holds the whole projected `State` (AGENTS.md invariant 3; flows `server.subscribe` replays the log), so there is nothing to page from the server. A long shelf would use `Sidebar::virtual_rows` (design §9.2).
 - `done` **Thread row layout** (core). Three lines in the flat list (sidebar.rs): project badge, pin, project name and the relative time or live clock; the title with an ellipsis; then the status glyph, word and harness mark. Grouped lists use one-line rows (see **Boring sidebar**). Hovering swaps the time for the snooze clock (`snooze-ID`, or `wake-ID` on a snoozed row) and `Settle` (`settle-ID`, sidebar.rs), and the selected row is filled; a snoozed row, one line on its shelf, shows a clock and the time left. Not present: terminal count, PR and issue badges, subagent count. Environment does not apply. Measured: 239×78 cards, radius 6, selected fill 11% white; project chip and time at 12px gray, title at 14/500. mikage matches.
@@ -141,7 +141,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 ### Keyboard shortcuts and keybinding config
 
-- `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, ⌥⌘A theme, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`); elsewhere ⌘W closes the window through Rune's Window menu (flows `app.menu`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. ⌘P goes to a file (flow `app.file`). Missing: ⌘[ ⌘], F6, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T.
+- `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, ⌥⌘A theme, Escape stop (flows `app.stop`), ⌘=, ⌘- and ⌘0 for the text size (flow `app.zoom`), plus mikage's own ⌘I Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`); elsewhere ⌘W closes the window through Rune's Window menu (flows `app.menu`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. ⌘P goes to a file (flow `app.file`). Missing: ⌘[ ⌘], F6, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T.
 - `partial` **keybindings.json** (core). `keybindings.json` beside `settings.json` holds the overrides of one `Keymap` (keymap.rs; flow `app.keybindings`): an object from command id to a shortcut or `null`, per device, read at launch and written on every change; what it cannot use falls back to the default with a notice in Settings → Keybindings (tests `keymap.rs::load`, `keymap.rs::ids`, `state.rs::persist_keymap`). Missing: `when` conditions, more than one shortcut for a command, shortcuts without ⌘, project script commands, and picking up edits to the file while the app runs.
 - `missing` **When-clause variables** (common). No contexts. Ad-hoc checks in view.rs (`tx.focus_within("terminal-drawer")`, `typing`, `s.picker`) stand in for them.
 - `partial` **Keybindings settings page** (core). Settings → Keybindings lists every palette action, grouped under Navigation, Threads and General, with its shortcut from the keymap, and each can be changed (settings.rs, `--scene keybindings`, flow `app.keybindings`). No search and no When column; ⌘1–9, ⌘G, ⌘Z and Escape are bound in view.rs outside `Action` and are not listed.
@@ -1062,7 +1062,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Panel animations** (niche). Motion tokens are fixed (`etc/design/README.md` §11).
 - `missing` **Environment identification** (niche). One environment; the footer connection dot shows only connection state.
 - `missing` **Composer context** (niche). The composer strip shows run status and harness problems only when relevant (`app.composer.strip`); no always-on context strip.
-- `missing` **Typography** (common). Type styles are fixed tokens (`crates/mikage-ui/src/theme/typography.rs`); the diff panel has a wrap toggle but there is no global word wrap setting.
+- `partial` **Typography** (common). Settings → Appearance has `Text size`, 80% to 150%, which scales the whole interface, code and the terminal included, per device (`text_size.rs`; flow `app.zoom`; tests `view.rs::zoom`, `view.rs::settings`). Missing: font families, a separate size for code, prompts and the terminal, font smoothing, and a global word wrap setting (the diff panel has its own wrap toggle).
 
 ### Chat
 
@@ -1294,7 +1294,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Desktop shell
 
-- `partial` **Application menu** (core). A native menu bar generated from the action table, so every action is in a menu or explicitly in none, with the palette's labels, shortcuts and availability (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`; tests `menu_bar.rs::model`, `tests/ui.rs::menu`). Missing: Check for Updates, Paste as Text, Speech, the zoom items, and hiding the bar on Windows and Linux until Alt is tapped (Rune decides how it shows there).
+- `partial` **Application menu** (core). A native menu bar generated from the action table, so every action is in a menu or explicitly in none, with the palette's labels, shortcuts and availability (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`; tests `menu_bar.rs::model`, `tests/ui.rs::menu`). Missing: Check for Updates, Paste as Text, Speech, and hiding the bar on Windows and Linux until Alt is tapped (Rune decides how it shows there).
 - `n/a` **Quit confirmation** (common). Quitting is harmless in mikage: the app starts `serve` in its own process group (backend.rs `process_group(0)`) and agents keep running without a client.
 - `done` **No tray icon; dock badge** (common). Badge = threads with a pending approval, cleared at zero (crates/mikage-ui/src/state.rs; `app.notify`). No tray icon, as in the reference.
 - `partial` **Single instance and window lifecycle** (core). Closing the window leaves the server and agents running (`app.connect`, which is better than the reference stopping its local server). Missing: a single-instance lock, so a second launch opens a second window and a second `Backend`; links are not forwarded to the first instance. Rune has `open_url::instance`.

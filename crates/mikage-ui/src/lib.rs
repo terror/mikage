@@ -149,6 +149,7 @@ use {
     target::Target,
     terminal::Terminal,
     terminal_link::TerminalLink,
+    text_size::TextSize,
     theme::{
       Theme,
       ansi::Ansi,
@@ -209,9 +210,10 @@ use {
     PlayerState, PointerEvent, PointerPress, PopupAnchor, PopupItem, PopupMenu,
     ScrollPos, ScrollSpec, SecretInput, SelectionChange, Shadow, Shape,
     Shortcut, Side, Span, SurfaceFit, TextDecoration, TextEdit, TextHighlight,
-    TextStyle, ThumbnailRequest, Transition, Tx, TxHandler, WakeKey, Waker,
-    WheelEvent, auto_grow, canvas, col, el, encode_png_rgba8, hairline, icon,
-    probe_media, rich, row, secret_input, taskbar::AppBadge, text, text_input,
+    TextStyle, ThumbnailRequest, Titlebar, Transition, Tx, TxHandler, WakeKey,
+    Waker, WheelEvent, auto_grow, canvas, col, el, encode_png_rgba8, hairline,
+    icon, probe_media, rich, row, secret_input, taskbar::AppBadge, text,
+    text_input,
   },
   rune_kit::{
     ControlSize, FileNode, FileTree, FindBar, FindBarAppearance, Kit, Markdown,
@@ -460,6 +462,7 @@ mod terminal;
 mod terminal_link;
 #[cfg(test)]
 mod test_app;
+mod text_size;
 mod theme;
 mod thumbnails;
 mod timing;
@@ -503,6 +506,9 @@ pub fn run() {
     full_size_content: true,
     traffic_lights: Some((20.0, 19.0)),
   });
+
+  #[cfg(target_os = "macos")]
+  let app = app.titlebar(TextSize::default().titlebar());
 
   #[cfg(not(target_arch = "wasm32"))]
   let app = {

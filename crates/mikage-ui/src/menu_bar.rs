@@ -128,12 +128,16 @@ mod tests {
           Next thread  ⇧⌘]
           -
           Go to what needs you  ⇧⌘A
-          Open inbox  ⌘0
+          Open inbox  ⌘I
           Open scheduled tasks
           Open usage  ⌘U
           -
           Change appearance  ⌥⇧⌘A
           Change theme  ⌥⌘A
+          -
+          (Actual size)  ⌘0
+          Zoom in  ⌘=
+          Zoom out  ⌘-
         Thread
           (Retry failed run)  ⌘R
           Fork from last response
@@ -199,12 +203,16 @@ mod tests {
           (Next thread)  ⇧⌘]
           -
           (Go to what needs you)  ⇧⌘A
-          (Open inbox)  ⌘0
+          (Open inbox)  ⌘I
           Open scheduled tasks
           Open usage  ⌘U
           -
           Change appearance  ⌥⇧⌘A
           Change theme  ⌥⌘A
+          -
+          (Actual size)  ⌘0
+          Zoom in  ⌘=
+          Zoom out  ⌘-
         Thread
           (Retry failed run)  ⌘R
           (Fork from last response)

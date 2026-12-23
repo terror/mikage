@@ -907,6 +907,7 @@ fn shelf(
 pub(crate) fn sheet(
   s: &State,
   theme: &Theme,
+  inset: f32,
   now: i64,
   window: f32,
 ) -> [El; 2] {
@@ -917,7 +918,7 @@ pub(crate) fn sheet(
       .fill(theme.palette.scrim)
       .cursor(Cursor::Default)
       .on_press(|s: &mut State| s.frame = s.frame.put_away()),
-    sidebar(s, theme, 0.0, now, window - PEEK)
+    sidebar(s, theme, inset, now, window - PEEK)
       .pin(Some(0.0), Some(0.0), None, Some(0.0))
       .elevate(&shadow::pop(theme.palette))
       .transition(

@@ -519,7 +519,7 @@ around the composer's text shows the text cursor.
 256 ────────────────────────────────
  52  ● ● ●  (o_o) mikage        ⌕ ▤    title bar: logo, name, search ⌘K, hide sidebar ⌘B
  32  ✎ New thread                      new thread ⌘N
- 32  ⊡ Inbox                     2     count = needs you; ⌘0
+ 32  ⊡ Inbox                     2     count = needs you; ⌘I
  32  ◷ Scheduled                       scheduled prompts
  16
  36  ▣ Fix flaky reconn…    ◉ 0:34    pinned row: chip, title, status and time
@@ -1088,7 +1088,7 @@ padding 0×14, glyph + one sentence in `caption` `ink.secondary` + ghost sm acti
 
 ### 9.19 Inbox view
 
-The operator's home: everything working or waiting, across projects. Opened with ⌘0 or the Inbox
+The operator's home: everything working or waiting, across projects. Opened with ⌘I or the Inbox
 row.
 
 - Header: "Inbox" in `title`, and on the right a live summary in `caption` with `mono-sm`
@@ -1392,7 +1392,7 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 |---|---|
 | Command palette | ⌘K |
 | Find in thread / next / previous match | ⌘F / ↩ or ⌘G / ⇧↩ or ⇧⌘G |
-| Inbox | ⌘0 |
+| Inbox | ⌘I |
 | Thread 1 to 9 in sidebar order | ⌘1 … ⌘9 |
 | Previous / next thread | ⇧⌘[ / ⇧⌘] (↑ / ↓ move the focus ring in the Sidebar) |
 | Back / forward | ⌘[ / ⌘] |
@@ -1411,6 +1411,7 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 | Retry failed run | ⌘R |
 | Close thread | ⌘W (undo toast for 5s) |
 | Toggle sidebar | ⌘B |
+| Zoom in / zoom out / actual size | ⌘= / ⌘- / ⌘0 |
 | Keyboard sheet | ? (outside text fields) |
 
 Shortcuts are always shown somewhere: on the button (keycap), in the menu (right column) or in

@@ -80,12 +80,13 @@ pub(crate) fn page(
   theme: &Theme,
   key: &str,
   [width, height]: [f32; 2],
+  band: f32,
   content: El,
 ) -> El {
-  let (inset, corner) = if width < sidebar::NARROW {
-    (0.0, 0.0)
+  let (inset, top, corner) = if width < sidebar::NARROW {
+    (0.0, band, 0.0)
   } else {
-    (INSET, radius::XL)
+    (INSET, INSET, radius::XL)
   };
 
   let card = (width - inset * 2.0).clamp(0.0, MAX_WIDTH);
@@ -100,11 +101,11 @@ pub(crate) fn page(
       .cursor(Cursor::Default)
       .on_press(|_: &mut State| {})
       .w(card)
-      .h((height - inset * 2.0).max(0.0))
+      .h((height - top - inset).max(0.0))
       .radius(corner)
       .fill(theme.palette.bg_page)
       .elevate(&shadow::overlay(theme.palette))
-      .pin(Some((width - card) / 2.0), Some(inset), None, None)
+      .pin(Some((width - card) / 2.0), Some(top), None, None)
       .child(content.w_full().h_full().clip_rounded(corner)),
   )
 }
