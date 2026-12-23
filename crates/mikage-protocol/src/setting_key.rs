@@ -54,6 +54,7 @@ pub enum SettingKey {
     harness: HarnessName,
     variable: String,
   },
+  SettleInactive,
   Summaries,
   TextHarness,
   TextModel {
@@ -92,6 +93,7 @@ impl SettingKey {
       | Self::Keep
       | Self::KeepAwake
       | Self::Reprobe
+      | Self::SettleInactive
       | Self::Summaries
       | Self::TextHarness
       | Self::Titles => None,
@@ -161,6 +163,7 @@ impl SettingKey {
       | SettingKind::Secret
       | SettingKind::TextModel => None,
       SettingKind::Reprobe => Some(Self::Reprobe),
+      SettingKind::SettleInactive => Some(Self::SettleInactive),
       SettingKind::Summaries => Some(Self::Summaries),
       SettingKind::TextHarness => Some(Self::TextHarness),
       SettingKind::Titles => Some(Self::Titles),
@@ -246,6 +249,7 @@ mod tests {
     case("worktree.keep", Some(SettingKey::Keep));
     case("agents.keep-awake", Some(SettingKey::KeepAwake));
     case("harness.reprobe", Some(SettingKey::Reprobe));
+    case("thread.settle-inactive", Some(SettingKey::SettleInactive));
     case(
       "harness.foo.option.bar.baz",
       Some(SettingKey::Option {

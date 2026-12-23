@@ -892,6 +892,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
         SettingValue::Bool(true),
       ),
       (Scope::Global, SettingKey::Keep, "any".into()),
+      (Scope::Global, SettingKey::SettleInactive, "off".into()),
     ]
     .map(|(scope, key, value)| Event::SettingChanged {
       key,

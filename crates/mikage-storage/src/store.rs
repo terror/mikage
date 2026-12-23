@@ -91,7 +91,7 @@ impl Store {
     let result = commit
       .events
       .iter()
-      .try_for_each(|event| self.state.apply(event))
+      .try_for_each(|event| self.state.apply_at(event, Some(at)))
       .map_err(Error::from)
       .and_then(|()| self.write(at, commit));
 
@@ -292,11 +292,13 @@ impl Store {
     let mut state = State::default();
 
     for Record {
-      sequence, event, ..
+      at,
+      event,
+      sequence,
     } in Self::query(database, 0)?
     {
       state
-        .apply(&event)
+        .apply_at(&event, at)
         .context(error::EventReplay { sequence })?;
     }
 

@@ -29,22 +29,22 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 16 | 30 | 29 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 16 | 31 | 28 | 1 | 6 | 82 |
 | [Composer](#composer) | 16 | 29 | 33 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 31 | 22 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 45 | 142 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
-| [Settings](#settings) | 4 | 29 | 79 | 8 | 0 | 120 |
+| [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 284 | 493 | 26 | 35 | 960 |
+| **Total** | 122 | 286 | 491 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 182 | 125 | 9 | 3 | 390 |
-| common | 39 | 94 | 244 | 9 | 10 | 396 |
+| core | 71 | 183 | 124 | 9 | 3 | 390 |
+| common | 39 | 95 | 243 | 9 | 10 | 396 |
 | niche | 12 | 8 | 124 | 8 | 22 | 174 |
 
 Navigation
@@ -88,7 +88,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 - `done` **Pin** (core). ⇧⌘P, `Pin thread`/`Unpin thread` in the palette, `Pin`/`Unpin` in the row menu and `Pin thread` in the header menu. Pinned rows sort first with a pin glyph after the project chip, and hovering shows pin-off so a click unpins (flows `thread.pin`, `app.sidebar.pin`; sidebar.rs, thread_menu.rs). Not present: the confirm-unpin setting (default off in the reference). Measured: a 12px pin at 65% gray after the project chip.
 - `partial` **Settle** (core). Hover `Settle`, ⇧⌘S, the row and header menus, and the palette `Settle thread` send `close-thread`, without a confirmation as in the reference; the server stops a running run (and force-ends it after 10 s) and kills its harness before the worktree goes; the thread moves to the Settled shelf (flows `app.sidebar.settle`, `thread.close`; state.rs). Un-settle is the hover undo button on settled rows, `Un-settle` in the row and header menus, ⇧⌘S and the palette's `Un-settle thread`; it sends `reopen-thread`, which restores the worktree from the kept `mikage/ID` branch (flows `thread.reopen`). Sending to a settled thread, or an agent's message to it, un-settles it too. Missing: the app does not navigate to the next thread.
-- `missing` **Auto-settle** (common). Threads never settle on their own. There are no PR integrations to settle on merge.
+- `partial` **Auto-settle** (common). Open threads settle after 7 days without activity (`thread.settle-inactive`); a reopened, unarchived or woken one waits for its next run. Missing: settling when the pull request merges or closes, keeping threads with a pull request, and `Never` for one thread (pinning does that).
 - `done` **Snooze menu** (core). The hover clock (`snooze-ID`), the row menu's `Snooze ▸`, the header's `Snooze thread ▸` and the palette's `Snooze thread` page offer the reference's presets: In 1 hour, In 3 hours, This evening (dropped once 6 PM has passed), Tomorrow, Next week (Monday 9 AM), each with its time, sorted and deduplicated, then Indefinitely (snooze_choice.rs, component/triage.rs; flows `app.sidebar.triage`, `thread.snooze`). The CLI (`t snooze`) and the `triage_thread` tool snooze too.
 - `missing` **Custom snooze** (common). No `Custom…` date and time dialog; the CLI's `--until` and the tool's `until` take any time.
 - `done` **Snoozed state and wake** (core). `ThreadSnoozed`/`ThreadWoke` events; snoozed threads leave the list for the `Snoozed N` shelf and wake back at their time from the server's schedule timer, on `Wake thread now`/`Wake`, or when a permission request arrives; settling clears the snooze (orchestrator.rs `tick`, state.rs; flows `thread.snooze`).
@@ -575,7 +575,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Custom worktree layout (worktreeLayout create/remove)** (niche). Not supported.
 - `missing` **Layout command approval dialog** (niche). Not supported.
 - `missing` **Project Worktree layout settings** (niche). Not supported.
-- `partial` **Worktree cleanup rules (Settings → Worktrees → Cleanup)** (common). Delete merged, inactive (days) and unchanged worktrees, with Inherit/Off/Custom per project, on Settings → Worktrees (`app.settings.worktrees`, `worktree.cleanup`). Missing: "Delete worktrees with deleted threads" and "Delete settled worktrees" (deleting or settling a thread already removes its worktree).
+- `partial` **Worktree cleanup rules (Settings → Worktrees → Cleanup)** (common). Delete merged, inactive (days) and unchanged worktrees, with Inherit/Off/Custom per project, on Settings → Worktrees (`app.settings.worktrees`, `worktree.cleanup`). Missing: "Delete worktrees with deleted threads" and "Delete settled worktrees" (deleting a thread or settling it by hand already removes its worktree).
 - `done` **Keep worktrees with local changes** (common). Settling keeps a worktree with uncommitted changes (`worktree.remove`); cleanup follows `worktree.keep`: uncommitted changes, edited tracked files or any local files except `node_modules` (`worktree.cleanup`).
 - `partial` **Cleanup engine behavior** (common). Cleanup runs at startup, hourly and on demand through the effect outbox, never touching shared worktrees, threads with a running session or pending work, or worktrees with local changes (`worktree.cleanup`). Different: orphan worktrees under `DATA/worktrees` are removed, not only listed. Missing: runs on settings changes and on deletes, the 60 s settle grace and the 200-entry cap.
 - `done` **Delete now / Last run** (common). Settings → Worktrees → Cleanup now (`app.settings.worktrees`), `cleanup` and `mikage cleanup` (`cli.cleanup`) run it and report `N removed, N kept[, N failed]` and the bytes recovered. Different: the button is on the Worktrees page, and Last run reports worktrees only.
@@ -1099,7 +1099,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `partial` **Default workspace** (core). Every user thread gets its own worktree (`thread.create`); only delegated tasks can share a checkout (`Workspace::Shared`, `crates/mikage-protocol/src/workspace.rs`). Missing: "Current checkout" for user threads and the setting.
 - `missing` **Snooze options** (common). The snooze presets are fixed (snooze_choice.rs); no settings for them.
 - `missing` **Usage limits** (common). Reported limits are recorded and shown (`run.quota`), and a thread can resume or sleep until the reset (`app.limit`), but there are no settings for them.
-- `missing` **Auto-settle** (core). Threads settle only by hand (`app.sidebar.settle`, `thread.close`).
+- `partial` **Auto-settle** (core). Settings → Threads › Settling has `Settle inactive threads`, on at 7 days, per project too (`thread.settle-inactive`, `app.settings`). Missing: the merged-thread and keep-with-a-PR settings.
 - `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); no generated text.
 - `missing` **Suggest next prompt** (niche). No prompt suggestions.
 - `missing` **Thread title instructions and response streaming** (niche). Titles are not generated; output always streams live (`run.stream`).
@@ -1136,7 +1136,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `partial` **Start new worktrees from remote** (common). A thread can start from any branch, tag or commit, including remote branches offered by the branch picker (`thread.create`, `app.composer.branch`). Missing: fetching and defaulting to the base branch's tracked remote, and the switch.
 - `missing` **Worktree submodules** (niche). `git worktree add` does not populate submodules.
 - `partial` **Worktree branch naming** (common). Every branch is `mikage/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`). Missing: a custom prefix, semantic names from the first message, and custom instructions.
-- `partial` **Worktree cleanup rules** (core). Settling a thread removes its worktree unless another open thread shares it or it has uncommitted changes, keeping the branch (`thread.close`, `worktree.remove`). Merged, inactive and unchanged rules with project overrides and a keep setting run hourly and on demand (`worktree.cleanup`), set on Settings → Worktrees (`app.settings.worktrees`). Missing: the deleted-threads and settled-after-N-days rules.
+- `partial` **Worktree cleanup rules** (core). Settling a thread by hand removes its worktree unless another open thread shares it or it has uncommitted changes, keeping the branch (`thread.close`, `worktree.remove`). Merged, inactive and unchanged rules with project overrides and a keep setting run hourly and on demand (`worktree.cleanup`), set on Settings → Worktrees (`app.settings.worktrees`). Missing: the deleted-threads and settled-after-N-days rules.
 - `missing` **Fast worktree checkout** (niche). Plain `git worktree add`.
 
 ### Scheduled tasks

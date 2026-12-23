@@ -37,3 +37,6 @@ install it and sign in first.
 
 <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> settles a thread and puts it away. Send it
 another message whenever you like and it comes right back.
+
+Threads you haven't used for 7 days settle by themselves. Change the number of
+days, or turn it off, in **Settings → Threads**.

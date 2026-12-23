@@ -58,7 +58,7 @@ impl Run {
         notification = notifications.recv() => {
           match notification.context(error::ConnectionClosed)? {
             Notification::Event(record) => {
-              state.apply(&record.event)?;
+              state.apply_at(&record.event, record.at)?;
 
               if state
                 .runs()

@@ -1411,6 +1411,50 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::reopen_shared`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is open`)
 
+**`thread.settle-inactive`** Settle threads nobody has used for a while.
+
+Behaviour:
+
+- When `serve` starts and every hour, before `worktree.cleanup`, it marks
+  `closed` each open thread without activity for `thread.settle-inactive` days
+  (default 7, 1 to 3650, or `off`; global, project; `settings.configure`).
+  Activity is the latest of the thread's creation, its newest run being queued
+  and a run ending.
+- It never settles a thread that is archived, pinned or snoozed, has a queued
+  (also behind a paused queue) or running run, will resume when a usage limit
+  resets, however far off that is (`run.limit-resume`), has a pending approval
+  or question, background jobs (`run.jobs`), a worktree being added or set up, a
+  commit in progress, an unread answer, failure or limit (`thread.view`), a
+  child thread, at any depth, with a queued or running run or such a resume, or
+  an automation that will run in it.
+- A thread at a usage limit that is not set to resume settles like one whose run
+  failed: once the person has seen it, counted from the end of the limited run.
+- A thread that was reopened, unarchived or woken from a snooze stays open
+  until its next run, and then for the full time again.
+- It ends the thread's idle session while holding its worktree, so no turn
+  starts in that session, then checks every rule again in the commit that
+  closes the thread. A message sent meanwhile keeps the thread open and runs in
+  a new session; a resume scheduled meanwhile keeps it open too.
+- Unlike `thread.close`, it leaves the worktree, ignored files included, and
+  the branch alone: only the cleanup rules remove them (`worktree.cleanup`).
+  Each thread is one commit and queues no effects.
+- A thread that cannot be settled logs `` error: failed to settle thread `ID`:
+  CAUSE `` and the rest go on.
+
+Verify: `mikage config get thread.settle-inactive` prints `7\tdefault`;
+`mikage config set thread.settle-inactive off` turns it off.
+
+Coverage:
+
+- `crates/mikage-protocol/src/state/tests.rs::settles` (each rule, the setting,
+  the end of the last run)
+- `crates/mikage-orchestration/src/orchestrator.rs::settle_inactive` (a live
+  session, ignored files kept, a reopened thread)
+- `crates/mikage-orchestration/src/orchestrator.rs::send_while_settling`
+- `crates/mikage-orchestration/src/orchestrator.rs::resume_while_settling`
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
+  (the periodic sweep)
+
 **`thread.rename`** Rename a thread.
 
 Behaviour:
@@ -2079,7 +2123,8 @@ Behaviour:
 - `at-reset` does so when the limit resets: it records `queue-resuming` with
   the time, which holds the queue until then. `serve` sends the message from
   the same timer as `thread.snooze`, also after a restart and when the time
-  passed while it was down.
+  passed while it was down. Such a thread is never settled for being inactive
+  (`thread.settle-inactive`).
 - `never` calls it off. The queue stays paused, or flows again when nothing
   is queued.
 - A `send` from a person, `resume` (`run.resume`), closing, archiving and
@@ -2558,13 +2603,14 @@ Behaviour:
   interval, in minutes), the harness configuration keys
   (`server.harness-config`) and `harness.NAME.favorites` and
   `harness.NAME.hidden`, the model picker's favourite and hidden models
-  (`app.picker`), the worktree cleanup rules (`worktree.cleanup`) and
+  (`app.picker`), the worktree cleanup rules (`worktree.cleanup`),
+  `thread.settle-inactive` (`thread.settle-inactive`) and
   `agents.keep-awake` (`server.keep-awake`).
   `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
 - A value resolves from the project's override, else all projects, else the
   key's default: `claude-code`, the agent's own current value, five
-  minutes. A harness's option defaults merge the same way, option by option.
+  minutes, seven days. A harness's option defaults merge the same way, option by option.
   Resolution reports the scope a value came from, or none for the default.
 - New threads use them: the hero (`app.picker`), `send`
   without a harness on a thread that has none (`cli.thread-send`, `cli.run`),
@@ -3670,7 +3716,7 @@ Behaviour:
   a `mikage/...` one, once merging the branch into the default branch would change nothing
   (its commits, or their squashed equivalent, are in it); an open thread's
   branch counts only when it has commits beyond the thread's base.
-  `worktree.delete-inactive` (1 to 3650 days) removes the worktree of a thread
+  `worktree.delete-inactive` (1 to 3650 days, or `off`) removes the worktree of a thread
   whose newest run, or its creation, is older than that. `worktree.delete-unchanged`
   removes the worktree of a settled or archived thread with no commits beyond
   the default branch. The last two keep the branch and the history.
@@ -4154,7 +4200,8 @@ Coverage:
 
 **`app.sidebar.settle`** Settle a thread.
 
-Behaviour: hovering a row reveals `settle-ID`, a check icon button with the
+Behaviour: threads nobody uses move to the shelf by themselves
+(`thread.settle-inactive`). Hovering a row reveals `settle-ID`, a check icon button with the
 tooltip `Settle thread`, after the snooze clock, in place of the row's time
 and status, in a slot as wide as the wider of the two, so the title truncates
 before it at rest and on hover; it, ⇧⌘S and the
@@ -5035,7 +5082,12 @@ Behaviour:
   `configure-settings` for that scope (`settings.configure`). Under a project
   each row reads `Overridden for this project.` or `Inherited from All
   projects.`, and an overridden menu starts with `Use All projects` (`Use the
-  built-in default` for All projects), which clears it.
+  built-in default` for All projects), which clears it. `Settle inactive
+  threads`, under Settling, is the switch `settle-inactive`: off it reads `Off`,
+  on it starts at 7 days, and `settle-inactive-days` takes another number like
+  `delete-inactive-days` (`app.settings.worktrees`,
+  `thread.settle-inactive`). `settle-inactive-reset` (`Use All projects`)
+  clears a project's override.
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
   them at launch: the color scheme, the editor (by name), the send shortcut, the follow-up behavior,
@@ -5060,7 +5112,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::focus` (keyboard)
 - `crates/mikage-ui/src/view.rs::inside` (clicks that miss a control)
 - `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
-  reset, Check every, Keep awake)
+  reset, Settle inactive threads, Check every, Keep awake)
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::persist`

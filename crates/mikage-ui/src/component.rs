@@ -18,6 +18,7 @@ pub(crate) mod comment;
 pub(crate) mod composer;
 pub(crate) mod context;
 pub(crate) mod count;
+pub(crate) mod days;
 pub(crate) mod detail;
 pub(crate) mod details;
 pub(crate) mod dialog;

@@ -19,6 +19,8 @@ pub enum Kind {
 impl Kind {
   pub const DAYS: u64 = 3650;
 
+  pub const OFF: &str = "off";
+
   #[must_use]
   pub fn accepts(self, value: &SettingValue) -> bool {
     match (self, value) {
@@ -28,6 +30,7 @@ impl Kind {
       (Self::Days, SettingValue::Integer(days)) => {
         (1..=Self::DAYS).contains(days)
       }
+      (Self::Days, SettingValue::Text(text)) => text == Self::OFF,
       (Self::Keep, SettingValue::Text(text)) => Keep::find(text).is_some(),
       (Self::Harness, SettingValue::Text(text)) => {
         text.parse::<HarnessName>().is_ok()
@@ -68,7 +71,7 @@ impl Display for Kind {
     match self {
       Self::Bool => write!(f, "true or false"),
       Self::Cleanup => write!(f, "`off` or `custom`"),
-      Self::Days => write!(f, "a whole number of days from 1 to 3650"),
+      Self::Days => write!(f, "`off` or a whole number of days from 1 to 3650"),
       Self::Harness => write!(f, "a harness name"),
       Self::Keep => write!(f, "`uncommitted`, `tracked` or `any`"),
       Self::List => write!(f, "a JSON array of strings"),
@@ -101,6 +104,8 @@ mod tests {
     case(Kind::Days, "3650", true);
     case(Kind::Days, "0", false);
     case(Kind::Days, "3651", false);
+    case(Kind::Days, "off", true);
+    case(Kind::Days, "foo", false);
     case(Kind::Harness, "foo", true);
     case(Kind::Harness, "Foo", false);
     case(Kind::Keep, "any", true);

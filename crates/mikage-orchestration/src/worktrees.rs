@@ -900,7 +900,7 @@ impl Worktrees {
       .sum()
   }
 
-  fn take(&self, worktree: &Utf8Path) -> Option<Lease> {
+  pub(crate) fn take(&self, worktree: &Utf8Path) -> Option<Lease> {
     Lease::new(&self.leases, worktree)
   }
 

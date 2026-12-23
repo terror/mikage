@@ -36,7 +36,7 @@ impl Remote {
           return error::ConnectionClosed.fail();
         }
         Feed::Notification(Notification::Event(record)) => {
-          state.apply(&record.event)?;
+          state.apply_at(&record.event, record.at)?;
 
           if matches!(record.event, Event::SettingChanged { .. }) {
             changes.push(record);
@@ -66,7 +66,7 @@ impl Remote {
         | Feed::Notification(Notification::Tail(_) | Notification::Update(_)) =>
           {}
         Feed::Notification(Notification::Event(record)) => {
-          self.state.apply(&record.event)?;
+          self.state.apply_at(&record.event, record.at)?;
 
           return Ok(record);
         }

@@ -477,7 +477,8 @@ Features:
   verbs land.
 - [Project scope filter](parity.md#search-and-filters), [Sidebar thread search](parity.md#search-and-filters) and
   [Unified search](parity.md#command-palette).
-- [Auto-settle](parity.md#threads) after reopen and settings storage.
+- [Auto-settle](parity.md#threads) when a pull request merges; inactive threads
+  settle already (`thread.settle-inactive`).
 
 Flows: change `thread.close`, `app.sidebar`, `app.sidebar.settle`,
 `app.thread-menu` and `app.palette`; add `thread.reopen`,

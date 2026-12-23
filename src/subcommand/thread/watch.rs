@@ -36,7 +36,7 @@ impl Watch {
         | Feed::Notification(Notification::Tail(_)) => {}
         Feed::Mismatch(_) => return error::ConnectionClosed.fail(),
         Feed::Notification(Notification::Event(record)) => {
-          remote.state.apply(&record.event)?;
+          remote.state.apply_at(&record.event, record.at)?;
 
           if self.json {
             json(&ServerMessage::Event(record));

@@ -204,6 +204,17 @@ impl SettingKind {
         risk: Risk::Owner,
         scopes: &[ScopeKind::Global],
       },
+      Self::SettleInactive => &Definition {
+        default: Some("7"),
+        description: "Move threads to Settled after this many days without \
+          activity. Sending a message brings one back.",
+        key: "thread.settle-inactive",
+        kind: Kind::Days,
+        label: "Settle inactive threads",
+        pane: Pane::Threads,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
       Self::Summaries => &Definition {
         default: Some("true"),
         description: "Whether a small model labels each finished group of \

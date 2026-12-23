@@ -177,6 +177,7 @@ impl Settings {
           | SettingKey::Option { .. }
           | SettingKey::Program { .. }
           | SettingKey::Reprobe
+          | SettingKey::SettleInactive
           | SettingKey::Summaries
           | SettingKey::TextHarness
           | SettingKey::TextModel { .. }
@@ -272,6 +273,14 @@ impl Settings {
     let rules = self.worktree_rules(scope);
 
     rules.any().then_some(rules)
+  }
+
+  #[must_use]
+  pub fn settle_inactive(&self, project: Option<ProjectId>) -> Option<u64> {
+    self
+      .resolve(project.into(), &SettingKey::SettleInactive)?
+      .value
+      .integer()
   }
 
   #[must_use]

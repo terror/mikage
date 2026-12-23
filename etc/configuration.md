@@ -21,6 +21,7 @@ readable before the log opens stays in a file or a flag.
 | Probe re-check interval | log | `harness.reprobe` (global) | C1, done |
 | Text generation: harness, model, titles, summaries | log | `text.harness`, `harness.NAME.text-model`, `text.titles`, `text.summaries` (global, project) | done |
 | Worktree cleanup rules | log | `worktree.delete-merged`, `worktree.delete-inactive`, `worktree.delete-unchanged`, `worktree.keep` (global, project), `worktree.cleanup` (project) | done |
+| Settle inactive threads | log | `thread.settle-inactive` (global, project) | done |
 | Keep awake while agents work | log | `agents.keep-awake` (global) | done |
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |
@@ -59,8 +60,8 @@ change (invariant 2) and the app, server and demo share it (invariant 3).
   pattern, `Kind`, default, allowed scopes, `Risk`, `Pane`, label and
   description. `Definition::ALL` is the schema the CLI prints, the MCP
   `settings` tool returns and generated panes render.
-- **`Kind`** checks values: `Bool`, `Harness`, `List`, `Minutes`,
-  `Secret` (only `true` in the log; the text goes to `DATA/secrets.json`),
+- **`Kind`** checks values: `Bool`, `Days` (or `off`), `Harness`, `List`,
+  `Minutes`, `Secret` (only `true` in the log; the text goes to `DATA/secrets.json`),
   `Text` and `Variable` (text that may be empty) today; `Enum`, `Color`
   and `Chords` arrive with the keys that need them. `SettingValue` is a
   boolean, an integer, text or a list of text in JSON.
@@ -121,7 +122,7 @@ never asked.
 
 | Risk | An agent may | Keys |
 | --- | --- | --- |
-| `Free` | change without asking | appearance, theme and colours, send key, diff options, editor, keybindings, re-check interval, keep awake, default harness, option defaults that do not widen a mode |
+| `Free` | change without asking | appearance, theme and colours, send key, diff options, editor, keybindings, re-check interval, keep awake, settling inactive threads, default harness, option defaults that do not widen a mode |
 | `Ask` | change once the owner approves | a mode default that widens (`Access::within`; narrowing is `Free`), `agents.max-mode` (the ceiling for agent-started work), `agents.configure` (whether `Free` keys need approval too), every `harness.NAME.*` but its label, delegation limits, startup keys, worktree rules that delete |
 | `Owner` | never; `` setting `KEY` can be changed only by a person `` | secret values (C7) |
 

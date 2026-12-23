@@ -31,7 +31,9 @@ impl Watcher {
     runtime.spawn(async move {
       while let Some(notification) = notifications.recv().await {
         if let Notification::Event(record) = notification {
-          sender.send_modify(|state| state.apply(&record.event).unwrap());
+          sender.send_modify(|state| {
+            state.apply_at(&record.event, record.at).unwrap();
+          });
         }
       }
     });

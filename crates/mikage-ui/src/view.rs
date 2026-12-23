@@ -2198,9 +2198,25 @@ mod tests {
       Some("gpt-6.2-sol"),
     );
 
+    app.press("settle-inactive");
+
+    settle(&mut app, global, SettingKey::SettleInactive, Some("off"));
+
+    app.press("settle-inactive");
+
+    settle(&mut app, global, SettingKey::SettleInactive, Some("7"));
+
     app.press("threads-scope").pick(project);
 
     assert_eq!(app.state().settings_project, Some(project));
+
+    app.press("settle-inactive");
+
+    settle(&mut app, scope, SettingKey::SettleInactive, Some("off"));
+
+    app.press("settle-inactive-reset");
+
+    settle(&mut app, scope, SettingKey::SettleInactive, None);
 
     app.press("default-harness").pick("claude-code");
 
@@ -2279,8 +2295,13 @@ mod tests {
     app
       .press("delete-inactive-days")
       .update(|s, _| {
-        s.cleanup_days
-          .set(mikage_protocol::Scope::Project(first), TextEdit::new("15"));
+        s.days.set(
+          (
+            mikage_protocol::Scope::Project(first),
+            SettingKey::DeleteInactive,
+          ),
+          TextEdit::new("15"),
+        );
       })
       .press("worktrees-scope")
       .pick(second)
