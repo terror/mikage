@@ -46,6 +46,14 @@ pub(crate) enum ToolError {
   #[snafu(display("task `{task}` was not started from this thread"))]
   TaskNotOwned { task: TaskId },
   #[snafu(display(
+    "thread `{id}` has mode `{mode}`, above this session's mode `{ceiling}`"
+  ))]
+  ThreadAboveSession {
+    ceiling: String,
+    id: ThreadId,
+    mode: String,
+  },
+  #[snafu(display(
     "{count} automations run in this thread: pass automation_id"
   ))]
   ThreadAutomations { count: usize },

@@ -21,8 +21,8 @@ use {
     Command, CommandId, CronError, Delivery, Exposure, HarnessInfo,
     HarnessName, Item, Kind, Progress, ProjectId, PromptText, Publish,
     Response, Risk, RunId, RunState, Schedule, Scope, ScopeKind, SessionId,
-    SettingKey, SettingKeyError, SettingValue, State, TaskId, TaskOutcome,
-    ThreadId, Timestamp, TimestampError,
+    SessionState, SettingKey, SettingKeyError, SettingValue, State, TaskId,
+    TaskOutcome, ThreadId, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,

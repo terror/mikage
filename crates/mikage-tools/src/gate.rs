@@ -146,6 +146,10 @@ impl Gate {
                 && descends(state, *thread, caller.thread))),
           tool_error::ThreadNotRelated { thread: *thread },
         }
+
+        if let Some(ceiling) = ceiling {
+          ceiling.thread(state, *thread)?;
+        }
       }
       Command::PauseAutomation {
         automation: id,

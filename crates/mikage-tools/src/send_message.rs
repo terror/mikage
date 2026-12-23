@@ -44,7 +44,8 @@ pub(crate) struct SendMessage(pub(crate) Gate);
 impl TypedTool for SendMessage {
   const DESCRIPTION: &'static str = "Send a message to a thread started from \
     this thread, such as a follow-up for a delegated task, or report back \
-    to this thread's parent. The message runs as a new turn in that thread.";
+    to this thread's parent. The message runs as a new turn in that thread. A \
+    thread with more access than this session cannot be messaged.";
 
   const NAME: &'static str = "send_message";
 
@@ -99,8 +100,107 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{ProjectId, Workspace},
+    mikage_protocol::{ProjectId, SendMode, Workspace},
   };
+
+  #[tokio::test]
+  async fn ceiling() {
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"plan","availableModes":[{"id":"plan","name":"Plan"},{"id":"default","name":"Default"},{"id":"bypassPermissions","name":"Bypass"}]}"#,
+      )],
+    )]);
+
+    let orchestrator = &fixture.orchestrator;
+
+    let caller = parent(&fixture).await;
+
+    let caller = Caller {
+      session: orchestrator
+        .start_session(caller.thread, &caller.harness)
+        .await
+        .unwrap(),
+      ..caller
+    };
+
+    let Response::Delegated { run, thread, .. } = orchestrator
+      .execute(
+        None,
+        Command::Delegate {
+          harness: caller.harness.clone(),
+          parent: caller.thread,
+          prompt: "bar".into(),
+          title: "bar".into(),
+          workspace: Workspace::Shared,
+        },
+      )
+      .await
+      .unwrap()
+    else {
+      unreachable!()
+    };
+
+    fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await;
+
+    let tool = SendMessage(Gate::new(orchestrator));
+
+    let send = || {
+      call(
+        &tool,
+        caller.clone(),
+        serde_json::json!({
+          "delivery": "interrupt",
+          "message": "baz",
+          "thread_id": thread.to_string(),
+        }),
+      )
+    };
+
+    let above = |mode: &str| {
+      format!(
+        "thread `{thread}` has mode `{mode}`, above this session's mode \
+         `plan`"
+      )
+    };
+
+    send().await.unwrap();
+
+    let raised = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        caller.harness.clone(),
+        "mode bypassPermissions".into(),
+        Vec::new(),
+        SendMode::Queue,
+      )
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| !state.runs()[&raised].state.is_active())
+      .await;
+
+    assert_eq!(send().await.unwrap_err(), above("bypassPermissions"));
+
+    orchestrator
+      .configure(thread, "mode".into(), "default".into())
+      .await
+      .unwrap();
+
+    assert_eq!(send().await.unwrap_err(), above("default"));
+
+    orchestrator
+      .configure(thread, "mode".into(), "plan".into())
+      .await
+      .unwrap();
+
+    send().await.unwrap();
+  }
 
   #[tokio::test]
   async fn send() {
