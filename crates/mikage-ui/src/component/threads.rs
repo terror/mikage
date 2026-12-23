@@ -67,7 +67,7 @@ pub(crate) fn inherit(
   )
 }
 
-fn origin(
+pub(crate) fn origin(
   project: Option<ProjectId>,
   overridden: bool,
   global: &str,

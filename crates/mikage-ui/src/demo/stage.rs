@@ -346,6 +346,8 @@ impl Stage {
 
     let title = format!("{} fork", source.title);
 
+    let branch = self.named(source.project, &title, id);
+
     for event in [
       Event::ThreadCreated {
         id,
@@ -358,7 +360,7 @@ impl Stage {
       Event::ThreadForked { id, run },
       Event::WorktreeAdded {
         base: source.base,
-        branch: Some(format!("mikage/{id}")),
+        branch: Some(branch),
         remote: source.remote,
         thread: id,
       },
@@ -416,6 +418,14 @@ impl Stage {
         None => current.push(diff),
       }
     }
+  }
+
+  fn named(&self, project: ProjectId, title: &str, thread: ThreadId) -> String {
+    self.model.settings().branch_prefix(Some(project)).name(
+      title,
+      thread,
+      |name| self.model.branch_taken(name),
+    )
   }
 
   pub(crate) fn new(outbox: Outbox) -> Self {
@@ -1362,7 +1372,7 @@ impl Stage {
       ),
       Placement::Worktree { base } => (
         base.unwrap_or_else(|| main.into()),
-        format!("mikage/{thread}"),
+        self.named(project, &title, thread),
         script::worktree(&title),
       ),
     };

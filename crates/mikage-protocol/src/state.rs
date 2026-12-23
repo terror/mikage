@@ -326,9 +326,11 @@ impl State {
         remote,
         thread,
       } => {
+        let named = self.naming(*thread, branch.as_deref());
         let thread = self.adding_worktree(*thread)?;
         thread.base.clone_from(base);
         thread.branch.clone_from(branch);
+        thread.named = named;
         thread.remote.clone_from(remote);
         thread.worktree_state = WorktreeState::Ready;
       }
@@ -340,8 +342,10 @@ impl State {
         remote,
         thread,
       } => {
+        let named = self.naming(*thread, branch.as_deref());
         let thread = self.open_thread(*thread)?;
         thread.branch.clone_from(branch);
+        thread.named = named;
         thread.remote.clone_from(remote);
       }
       Event::WorktreeChanged {
@@ -664,6 +668,16 @@ impl State {
       .map(|(id, automation)| (*id, automation))
   }
 
+  #[must_use]
+  pub fn branch_taken(&self, branch: &str) -> bool {
+    self.threads.values().any(|thread| {
+      [&thread.branch, &thread.named]
+        .into_iter()
+        .flatten()
+        .any(|taken| taken.eq_ignore_ascii_case(branch))
+    })
+  }
+
   pub fn check(&self) -> Result<(), StateError> {
     for (id, approval) in self.pending_approvals() {
       ensure! {
@@ -978,6 +992,20 @@ impl State {
         session.thread == thread && session.state == SessionState::Running
       })
       .map(|(id, session)| (*id, session))
+  }
+
+  fn naming(&self, id: ThreadId, branch: Option<&str>) -> Option<String> {
+    let thread = self.threads.get(&id)?;
+
+    let own = !self.in_checkout(id)
+      && !self.threads.iter().any(|(other, sharing)| {
+        *other != id && sharing.worktree == thread.worktree
+      });
+
+    thread
+      .named
+      .clone()
+      .or_else(|| branch.filter(|_| own).map(str::to_owned))
   }
 
   fn open(&mut self, id: ThreadId) -> Result<&mut Open, StateError> {
@@ -1846,6 +1874,7 @@ impl State {
         config: BTreeMap::new(),
         fork: None,
         harness: None,
+        named: None,
         parent,
         project,
         pull_request: None,

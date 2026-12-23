@@ -152,6 +152,7 @@
 {"type":"setting-changed","key":"worktree.delete-merged","scope":"global","value":true}
 {"type":"setting-changed","key":"worktree.delete-unchanged","scope":"global","value":true}
 {"type":"setting-changed","key":"worktree.keep","scope":"global","value":"any"}
+{"type":"setting-changed","key":"worktree.branch-prefix","scope":"global","value":"foo"}
 {"type":"setting-changed","key":"thread.settle-inactive","scope":"global","value":"off"}
 {"type":"setting-changed","key":"worktree.start-from-remote","scope":"global","value":false}
 {"type":"cleanup-started","entries":[{"outcome":{"type":"failed","message":"foo"},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"},{"outcome":{"type":"kept","reason":"bar"},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}],"id":"00000000-0000-0000-0000-000000000001","threads":["00000000-0000-0000-0000-000000000001"]}

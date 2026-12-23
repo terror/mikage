@@ -198,9 +198,7 @@ impl Repository {
 
     let branches = refs
       .lines()
-      .filter(|branch| {
-        !branch.starts_with("mikage/") && !branch.ends_with("/HEAD")
-      })
+      .filter(|branch| !branch.ends_with("/HEAD"))
       .map(str::to_owned)
       .collect();
 
@@ -1212,6 +1210,34 @@ impl Repository {
       Self::git(path, &["diff", "--stat", base, "HEAD"]).await?,
       Self::patch(path, &[base, "HEAD"], None).await?,
     ))
+  }
+
+  pub(crate) async fn taken(&self) -> Result<Vec<String>> {
+    let refs = Self::git(
+      &self.root,
+      &[
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/heads",
+        "refs/remotes",
+      ],
+    )
+    .await?;
+
+    Ok(
+      refs
+        .lines()
+        .filter_map(|name| {
+          name.strip_prefix("refs/heads/").or_else(|| {
+            let (_, branch) =
+              name.strip_prefix("refs/remotes/")?.split_once('/')?;
+
+            Some(branch)
+          })
+        })
+        .map(str::to_owned)
+        .collect(),
+    )
   }
 
   fn top(repository: &gix::Repository) -> Result<Self> {

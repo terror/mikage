@@ -10,6 +10,14 @@ impl Settings {
 
   pub const REPROBE: Duration = Duration::from_mins(5);
 
+  #[must_use]
+  pub fn branch_prefix(&self, project: Option<ProjectId>) -> BranchPrefix {
+    self
+      .resolve(project.into(), &SettingKey::BranchPrefix)
+      .and_then(|resolved| resolved.value.text()?.parse().ok())
+      .unwrap_or_default()
+  }
+
   pub(crate) fn change(
     &mut self,
     scope: Scope,
@@ -162,6 +170,7 @@ impl Settings {
         (
           SettingKey::Args { .. }
           | SettingKey::Base { .. }
+          | SettingKey::BranchPrefix
           | SettingKey::Cleanup
           | SettingKey::DeleteInactive
           | SettingKey::DeleteMerged

@@ -934,8 +934,19 @@ impl Orchestrator {
 
         let (branches, current) = repository.branches().await?;
 
+        let named = self
+          .log()
+          .read()
+          .threads()
+          .values()
+          .filter_map(|thread| thread.named.clone())
+          .collect::<BTreeSet<String>>();
+
         Ok(Response::Branches {
-          branches,
+          branches: branches
+            .into_iter()
+            .filter(|branch| !named.contains(branch))
+            .collect(),
           current,
           default: repository.trunk().await?,
         })
@@ -5246,6 +5257,114 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn branch_names() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
+
+    for branch in ["mikage/baz", "mikage/Qux/foo"] {
+      repository.git(&["branch", branch]);
+    }
+
+    let project = fixture.project().await;
+
+    let branch = async |thread: ThreadHandle<'_>| {
+      let branch = thread.checkout().await.git(&["branch", "--show-current"]);
+
+      assert_eq!(thread.thread().branch.as_deref(), Some(branch.as_str()));
+
+      branch
+    };
+
+    let (first, second) = tokio::join!(
+      fixture.create(project, "Foo bar"),
+      fixture.create(project, "Foo bar"),
+    );
+
+    let mut branches = [branch(first).await, branch(second).await];
+
+    branches.sort();
+
+    assert_eq!(branches, ["mikage/foo-bar", "mikage/foo-bar-2"]);
+
+    let case = async |title: &str, expected: &str| {
+      assert_eq!(branch(fixture.create(project, title).await).await, expected);
+    };
+
+    case("baz", "mikage/baz-2").await;
+
+    case("qux", "mikage/qux-2").await;
+
+    let Response::Branches { mut branches, .. } = orchestrator
+      .execute(None, Command::Branches { project })
+      .await
+      .unwrap()
+    else {
+      panic!("no branches");
+    };
+
+    branches.sort();
+
+    assert_eq!(
+      branches,
+      [
+        repository.git(&["branch", "--show-current"]),
+        "mikage/Qux/foo".into(),
+        "mikage/baz".into(),
+      ],
+    );
+
+    repository.git(&["update-ref", "refs/remotes/foo/mikage/garply", "HEAD"]);
+
+    case("garply", "mikage/garply-2").await;
+
+    orchestrator
+      .execute(
+        None,
+        Command::ConfigureSettings {
+          changes: vec![Change {
+            key: SettingKey::BranchPrefix,
+            scope: Scope::Project(project),
+            value: Some("".into()),
+          }],
+        },
+      )
+      .await
+      .unwrap();
+
+    case("Corge", "corge").await;
+
+    let thread = fixture.create(project, "搜索").await;
+
+    let id = thread.id.to_string();
+
+    assert_eq!(branch(thread).await, id[id.len() - 8..]);
+
+    let named = first.thread().branch;
+
+    orchestrator
+      .execute(
+        None,
+        Command::RenameThread {
+          thread: first.id,
+          title: "grault".into(),
+        },
+      )
+      .await
+      .unwrap();
+
+    first.close().await;
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), first.id)
+      .unwrap();
+
+    assert_eq!(first.becomes(WorktreeState::Ready).await.branch, named);
+  }
+
+  #[tokio::test]
   async fn fetch_timeout() {
     let fixture = Fixture::new(Timing {
       fetch: Duration::from_millis(100),
@@ -5939,10 +6058,7 @@ mod tests {
       (ThreadState::Open(Open::default()), WorktreeState::Ready),
     );
 
-    assert_eq!(
-      checkout.git(&["branch", "--show-current"]),
-      format!("mikage/{}", thread.id),
-    );
+    assert_eq!(checkout.git(&["branch", "--show-current"]), "mikage/foo",);
   }
 
   #[tokio::test]
@@ -6021,7 +6137,7 @@ mod tests {
 
     assert_eq!(
       child.becomes(WorktreeState::Ready).await.branch,
-      Some(Worktrees::branch(parent.id)),
+      parent.thread().branch,
     );
   }
 
@@ -6348,14 +6464,15 @@ mod tests {
 
       let checkout = thread.checkout().await;
 
+      let named = thread.thread().branch.unwrap();
+
       let thread = thread.id;
 
       prepare(thread, &checkout);
 
       let cleanup = cleaned(fixture, settings).await;
 
-      let branches =
-        repository.git(&["branch", "--list", &format!("mikage/{thread}")]);
+      let branches = repository.git(&["branch", "--list", &named]);
 
       let path = checkout.path();
 
@@ -6585,14 +6702,14 @@ mod tests {
         ),
         (
           &[(SettingKey::DeleteMerged, "true")],
-          &|thread, worktree| {
+          &|_, worktree| {
             committed(worktree);
 
             repository.git(&[
               "merge",
               "--quiet",
               "--ff-only",
-              &format!("mikage/{thread}"),
+              &worktree.git(&["branch", "--show-current"]),
             ]);
           },
           Some("removed"),
@@ -6709,18 +6826,15 @@ mod tests {
         (
           &[],
           &|thread, worktree| {
+            let named = worktree.git(&["branch", "--show-current"]);
+
             worktree.git(&[
               "switch",
               "--quiet",
               "-c",
               &format!("foo/{thread}"),
             ]);
-            repository.git(&[
-              "branch",
-              "--quiet",
-              "-D",
-              &format!("mikage/{thread}"),
-            ]);
+            repository.git(&["branch", "--quiet", "-D", &named]);
             closed(orchestrator, thread);
           },
           None,
@@ -7240,6 +7354,17 @@ mod tests {
         Some(repository.git(&["branch", "--show-current"])),
         WorktreeState::Ready,
       ),
+    );
+
+    assert!(
+      !fixture
+        .orchestrator
+        .log()
+        .store()
+        .records(0)
+        .unwrap()
+        .iter()
+        .any(|record| matches!(record.event, Event::WorktreeBranched { .. })),
     );
 
     let run = thread.send("baz").await;
@@ -8550,7 +8675,7 @@ mod tests {
 
     let (local, checkout) = open(&fixture, "bar").await;
 
-    assert_eq!(local.thread().branch, Some(format!("mikage/{}", local.id)),);
+    assert_eq!(local.thread().branch.as_deref(), Some("mikage/bar"));
 
     assert_eq!(
       orchestrator
@@ -8618,7 +8743,7 @@ mod tests {
 
     let (pushed, checkout) = open(&fixture, "qux").await;
 
-    let branch = format!("mikage/{}", pushed.id);
+    let branch = pushed.thread().branch.unwrap();
 
     assert_eq!(pushed.thread().remote.as_deref(), Some("origin"));
 
@@ -12288,6 +12413,121 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn legacy_branch() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let gh = Arc::new(Mutex::new(FakeGh::default()));
+
+    orchestrator.use_gh(FakeGh::gh(gh));
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
+
+    repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
+
+    repository.identify().git(&[
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/foo/bar.git",
+    ]);
+
+    repository.git(&[
+      "config",
+      "remote.origin.pushurl",
+      remote.path().as_str(),
+    ]);
+
+    let project = fixture.project().await;
+
+    let id = ThreadId::generate();
+
+    let branch = format!("mikage/{id}");
+
+    let worktree = fixture.data.join("worktrees").join(id.to_string());
+
+    repository.git(&[
+      "worktree",
+      "add",
+      "--quiet",
+      "-b",
+      &branch,
+      worktree.as_str(),
+    ]);
+
+    orchestrator
+      .log()
+      .commit(|_| {
+        Ok(
+          Commit::new()
+            .event(Event::ThreadCreated {
+              id,
+              parent: None,
+              pending: true,
+              project,
+              title: "foo".into(),
+              worktree: worktree.clone(),
+            })
+            .event(Event::WorktreeAdded {
+              base: Some(repository.git(&["rev-parse", "HEAD"])),
+              branch: Some(branch.clone()),
+              remote: Some("origin".into()),
+              thread: id,
+            }),
+        )
+      })
+      .unwrap();
+
+    let thread = fixture.handle(id);
+
+    thread.close().await;
+
+    fixture.wait(|_| !worktree.exists()).await;
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), id)
+      .unwrap();
+
+    assert_eq!(
+      thread.becomes(WorktreeState::Ready).await.branch,
+      Some(branch.clone()),
+    );
+
+    let checkout = thread.checkout().await;
+
+    assert_eq!(checkout.git(&["branch", "--show-current"]), branch);
+
+    checkout.write("foo", "bar\n");
+
+    assert_eq!(
+      settled(&fixture, thread, None, Publish::PullRequest)
+        .await
+        .pull_request,
+      Some(PullRequest {
+        number: 1,
+        title: "Foo bar".into(),
+        url: "https://github.com/foo/bar/pull/1".into(),
+      }),
+    );
+
+    assert_eq!(
+      remote.git(&["rev-parse", &branch]),
+      checkout.git(&["rev-parse", "HEAD"]),
+    );
+
+    repository.git(&["merge", "--quiet", "--ff-only", &branch]);
+
+    cleaned(&fixture, &[(SettingKey::DeleteMerged, "true")]).await;
+
+    assert!(!worktree.exists());
+
+    assert_eq!(repository.git(&["branch", "--list", &branch]), "");
+  }
+
+  #[tokio::test]
   async fn pull_request() {
     let fixture = Fixture::default();
 
@@ -12369,7 +12609,7 @@ mod tests {
         "log",
         "-1",
         "--format=%s",
-        &format!("mikage/{}", thread.id)
+        &thread.thread().branch.unwrap(),
       ]),
       "Foo bar",
     );
