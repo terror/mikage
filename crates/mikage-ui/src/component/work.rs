@@ -111,6 +111,51 @@ fn chevron(theme: &Theme, open: bool) -> El {
   if open { glyph.rotate(FRAC_PI_2) } else { glyph }
 }
 
+pub(crate) fn compaction(
+  theme: &Theme,
+  key: String,
+  state: &CompactionState,
+) -> El {
+  let p = theme.palette;
+
+  let (title, detail) = match state {
+    CompactionState::Completed { reduction } => (
+      "Context compacted",
+      reduction.map(|Reduction { after, before }| {
+        format!(
+          "{} → {} tokens",
+          usage::compact(before),
+          usage::compact(after),
+        )
+      }),
+    ),
+    CompactionState::Failed { message } => (
+      "Context compaction failed",
+      message.as_deref().map(line::flatten),
+    ),
+    CompactionState::Running if theme.reduced_motion => {
+      ("Compacting context", None)
+    }
+    CompactionState::Running => ("Compacting context…", None),
+    CompactionState::Stopped => ("Context compaction stopped", None),
+  };
+
+  let glyph = if matches!(state, CompactionState::Failed { .. }) {
+    lane(&glyph::CROSS, p.danger)
+  } else {
+    lane(&glyph::MINIMIZE, p.ink_tertiary)
+  };
+
+  status(
+    theme,
+    key,
+    glyph,
+    title,
+    detail,
+    *state == CompactionState::Running,
+  )
+}
+
 fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
   let p = theme.palette;
 
@@ -608,6 +653,56 @@ fn stack(rows: impl Iterator<Item = El>) -> El {
     .w_full()
     .growth(GrowthSpec::default())
     .children(rows.map(|row| row.fold_glide(motion::SETTLE)))
+}
+
+fn status(
+  theme: &Theme,
+  key: String,
+  glyph: El,
+  title: &str,
+  detail: Option<String>,
+  live: bool,
+) -> El {
+  let p = theme.palette;
+
+  let label = if live {
+    shimmer::shimmer(theme, "shimmer", title, typography::BODY)
+  } else {
+    text(title.to_owned())
+      .font(typography::BODY)
+      .color(p.ink_secondary)
+      .nowrap()
+  };
+
+  let help = match &detail {
+    Some(detail) => format!("{title}. {detail}"),
+    None => title.to_owned(),
+  };
+
+  row()
+    .key(key)
+    .w_full()
+    .h(ROW)
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .clip_y()
+    .help(help)
+    .child(glyph)
+    .child(
+      row()
+        .gap(space::SPACE_2)
+        .shrink()
+        .min_w(0.0)
+        .child(label)
+        .children(detail.map(|detail| {
+          text(detail)
+            .font(typography::BODY)
+            .color(p.ink_tertiary)
+            .truncate_fade()
+            .shrink()
+            .min_w(0.0)
+        })),
+    )
 }
 
 pub(crate) fn step(

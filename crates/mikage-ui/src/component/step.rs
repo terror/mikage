@@ -92,7 +92,7 @@ impl<'a> Step<'a> {
       }
 
       match item {
-        Item::Message { .. } | Item::Plan { .. } => {}
+        Item::Compaction { .. } | Item::Message { .. } | Item::Plan { .. } => {}
         Item::Thought { text } => {
           Self::flush(&mut steps, &mut pending);
           steps.push(Self::Thought {

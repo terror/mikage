@@ -42,7 +42,12 @@ impl<'a> Layout<'a> {
 
     let work = items
       .iter()
-      .filter(|item| !matches!(item, Item::Message { .. } | Item::Plan { .. }))
+      .filter(|item| {
+        !matches!(
+          item,
+          Item::Compaction { .. } | Item::Message { .. } | Item::Plan { .. }
+        )
+      })
       .count();
 
     Self {

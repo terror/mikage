@@ -10,6 +10,7 @@ pub(crate) struct Pump {
   pub(crate) images: bool,
   pub(crate) modes: Modes,
   pub(crate) preamble: Vec<String>,
+  pub(crate) reduction: Option<Reduction>,
   pub(crate) turns: Turns<Permission>,
   pub(crate) unprompted: bool,
   pub(crate) work: Work,
@@ -86,6 +87,29 @@ impl Pump {
 
     if usage != Usage::default() {
       turn.used(usage);
+    }
+  }
+
+  fn compaction(&mut self, update: v1::CompactionUpdate) {
+    let reduction = self.reduction.take();
+
+    let state = match update.status {
+      v1::CompactionStatus::Cancelled => CompactionState::Stopped,
+      v1::CompactionStatus::Completed => {
+        CompactionState::Completed { reduction }
+      }
+      v1::CompactionStatus::Failed => CompactionState::Failed {
+        message: update.error.take(),
+      },
+      v1::CompactionStatus::InProgress => CompactionState::Running,
+      _ => return,
+    };
+
+    if let Some(turn) = self.work.turn() {
+      turn.item(AgentEvent::Compaction {
+        id: update.compaction_id.0.to_string(),
+        state,
+      });
     }
   }
 
@@ -188,6 +212,9 @@ impl Pump {
         biased;
         incoming = self.agent.inbox.recv() => match incoming {
           Some(Incoming::Answer(result)) => self.answered(result),
+          Some(Incoming::Compacted(reduction)) => {
+            self.reduction = Some(reduction);
+          }
           Some(Incoming::Finished(summary)) => self.finished(summary),
           Some(Incoming::Jobs(jobs)) => {
             self.turns.jobs(jobs);
@@ -271,6 +298,7 @@ impl Pump {
       v1::SessionUpdate::AvailableCommandsUpdate(update) => {
         self.turns.commands(update.available_commands.normalize());
       }
+      v1::SessionUpdate::CompactionUpdate(update) => self.compaction(update),
       v1::SessionUpdate::ConfigOptionUpdate(update) => {
         self.turns.configured(update.config_options.normalize());
       }

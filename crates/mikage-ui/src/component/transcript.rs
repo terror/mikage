@@ -403,6 +403,10 @@ fn flow(
   )
   .into_iter()
   .map(|part| match part {
+    Part::Compaction { index, state } => (
+      Block::Row,
+      work::compaction(theme, format!("run-{id}/compaction-{index}"), state),
+    ),
     Part::Message { index, text } => {
       let answer = answer(
         s,
@@ -838,6 +842,21 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
     if open {
       work.extend(flow(s, theme, id, &inside, layout, now));
+    } else {
+      work.extend(inside.iter().rev().find_map(|(index, item)| match item {
+        Item::Compaction { state, .. } => Some((
+          Block::Row,
+          work::compaction(
+            theme,
+            format!("run-{id}/compaction-{index}"),
+            state,
+          ),
+        )),
+        Item::Message { .. }
+        | Item::Plan { .. }
+        | Item::Thought { .. }
+        | Item::ToolCall { .. } => None,
+      }));
     }
 
     blocks.push((
@@ -867,9 +886,10 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         Block::Row,
         plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
       )),
-      Item::Message { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
-        None
-      }
+      Item::Compaction { .. }
+      | Item::Message { .. }
+      | Item::Thought { .. }
+      | Item::ToolCall { .. } => None,
     }));
 
     if last.is_none() {
@@ -1339,7 +1359,7 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
           text,
           opens.clone(),
         )),
-        Part::Plan { .. } => {}
+        Part::Compaction { .. } | Part::Plan { .. } => {}
         Part::Steps { first, steps } => {
           let (steps, opens) = if layout.folds && Step::works(&steps) {
             (

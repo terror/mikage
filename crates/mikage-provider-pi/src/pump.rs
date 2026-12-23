@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Pump {
+  pub(crate) compactions: u64,
   pub(crate) controls: Controls,
   pub(crate) current: Option<Current>,
   pub(crate) history: Option<String>,
@@ -35,6 +36,13 @@ impl Pump {
     };
 
     self.end(outcome).await;
+  }
+
+  fn compaction(&self, state: CompactionState) {
+    self.item(AgentEvent::Compaction {
+      id: self.compactions.to_string(),
+      state,
+    });
   }
 
   fn decline(&self, dialogs: Vec<(String, Dialog)>) -> JoinHandle<()> {
@@ -245,6 +253,29 @@ impl Pump {
     match record {
       Record::AgentSettled { aborted } => self.settled(aborted).await,
       Record::AgentStart => self.wake(),
+      Record::CompactionEnd { aborted: true, .. } => {
+        self.compaction(CompactionState::Stopped);
+      }
+      Record::CompactionEnd {
+        aborted: false,
+        error,
+        result: None,
+      } => self.compaction(CompactionState::Failed { message: error }),
+      Record::CompactionEnd {
+        aborted: false,
+        result: Some(result),
+        ..
+      } => self.compaction(CompactionState::Completed {
+        reduction: result.estimated_tokens_after.map(|after| Reduction {
+          after,
+          before: result.tokens_before,
+        }),
+      }),
+      Record::CompactionStart => {
+        self.compactions += 1;
+
+        self.compaction(CompactionState::Running);
+      }
       Record::ExtensionUiRequest {
         id,
         message,

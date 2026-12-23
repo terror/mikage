@@ -31,20 +31,20 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 33 | 26 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 24 | 33 | 20 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 25 | 33 | 19 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
 | [Git](#git) | 13 | 50 | 136 | 1 | 4 | 204 |
 | [Panels](#panels) | 30 | 51 | 114 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 130 | 301 | 468 | 26 | 35 | 960 |
+| **Total** | 131 | 301 | 467 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 190 | 117 | 9 | 3 | 390 |
-| common | 45 | 102 | 230 | 9 | 10 | 396 |
+| common | 46 | 102 | 229 | 9 | 10 | 396 |
 | niche | 14 | 9 | 121 | 8 | 22 | 174 |
 
 Navigation
@@ -296,9 +296,9 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `missing` **Paged history** (common). The app replays and holds the whole log (`server.subscribe`), and the transcript draws every run; there is no "Load earlier turns".
 - `partial` **Turn fold ("Worked for")** (core). A completed run with work folds under `run-ID/fold` "Worked for {prose}" or "Worked", chevron rotates, opens to one group row per stretch of steps (sentence and time, see Work group with summary) and the text the agent wrote between them, in order; only plans and the last reply stay below the rule (`transcript.rs::flow`; `app.transcript`, `view.rs::fold`). Gaps: edits and failed calls stay visible under the rule (`step.rs`, design §9.6), which the spec does not do. Stopped and failed runs never fold, by design §9.6 ("the last rows stay so you can see where it stopped"), so "You stopped after" has no equivalent; "Continued for" needs steering; folds are not loaded on demand (everything is in memory). Measured: `Worked for 16s >` at 14px gray over a hairline.
 - `missing` **Attempt fold (cut off by a steer)** (niche). Steering exists (`run.steer`) and the steered run is marked `steer`, but the transcript draws the run it cut off like any other.
-- `done` **Live working indicator** (core). A running run opens with `run-ID/working` "Working for {prose}", ticking each second, over a rule, then a shimmering "Thinking" row until the first output and the live steps; "Stopping…" and "Not responding to stop" with Force stop take its place after a stop (`crates/mikage-ui/src/component/transcript.rs`, `app.transcript`, `app.stop`, design §10.4). The composer keeps its placeholder and only the send button turns into Stop. The worktree notice above the composer shows "Creating worktree" / "Setting up" / "Worktree setup failed" (`app.composer.strip`). No "Compacting" variant (see Context compaction row).
+- `done` **Live working indicator** (core). A running run opens with `run-ID/working` "Working for {prose}", ticking each second, over a rule, then a shimmering "Thinking" row until the first output and the live steps; "Stopping…" and "Not responding to stop" with Force stop take its place after a stop (`crates/mikage-ui/src/component/transcript.rs`, `app.transcript`, `app.stop`, design §10.4). The composer keeps its placeholder and only the send button turns into Stop. The worktree notice above the composer shows "Creating worktree" / "Setting up" / "Worktree setup failed" (`app.composer.strip`). A compaction has its own row instead of a "Compacting" variant (see Context compaction row).
 - `done` **Thinking row** (core). Live thought shows the blinking eyes and a "Thinking" shimmer with a 3-line tail; finished, it is a "Thought" disclosure that opens to the text on the rail (`crates/mikage-ui/src/component/work.rs`, `--scene thinking`). Consecutive thoughts are not merged into "Thought (×N)".
-- `missing` **Context compaction row** (common). No compaction event in `AgentEvent`/`Item` (`crates/mikage-protocol/src/item.rs`); `/compact` is only passed through as the harness's own slash command.
+- `done` **Context compaction row** (common). A compaction is a `compaction` item (`crates/mikage-protocol/src/item.rs`, flow `run.compaction`) shown as a row among the run's steps (`run-ID/compaction-N`, `crates/mikage-ui/src/component/work.rs`, `app.transcript`, `--scene compaction`): "Compacting context…" shimmering, then "Context compacted" with "150K → 32K tokens" after it (nothing without sizes), "Context compaction failed" with the message or "Context compaction stopped", in the reference app's words. As there, a folded run keeps its latest compaction visible and a compaction alone does not fold a run. Claude Code and Pi report the sizes; Codex reports none.
 - `partial` **Lifecycle rows** (common). Task rows under the run that delegated (`crates/mikage-ui/src/component/task.rs`) show "TITLE · Working / Waiting for you / Done / Failed / Cancelled" and open the child thread (`task.delegate`); cancelled and queued runs get a "Cancelled"/"Queued" note (`transcript.rs`). Stopped runs show "Run interrupted · Stopped by user" with Retry (`app.retry`). Forks show "Forked from conversation" with "Open source conversation" after the inherited turns, and the source shows "Conversation fork" with "Open fork" after the forked turn (`transcript.rs`, `app.fork`). A "New session" divider stands above a run that started a fresh session (`run.fresh`). Missing: a handoff row although `run.handoff` exists server-side; no "Show N more" for long groups.
 - `partial` **Parent thread link** (niche). A child thread's first run reads "From TITLE" above the bubble (`transcript.rs`), but it is plain text, not a link, and has no environment.
 
@@ -518,10 +518,10 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Compaction
 
-- `partial` **Manual and automatic compaction** (common). `/compact` works where the agent advertises it as an ACP command (claude-code; `--scene slash`); auto-compaction is the agent's own. No compaction timeline item with tokens before and after, no Claude threshold setting.
+- `partial` **Manual and automatic compaction** (common). `/compact` works where the agent advertises it as an ACP command (claude-code; `--scene slash`); auto-compaction is the agent's own. Either one is a transcript item with the tokens before and after (`run.compaction`). Missing: Pi's manual compaction (`/compact` goes to Pi as text, not as its `compact` command) and a Claude threshold setting.
 - `missing` **Idle compaction (Claude)** (common). None.
 - `missing` **Background compaction (Labs)** (niche). None.
-- `partial` **Context window meter** (common). Each ACP turn's last `usage_update` is the thread's context window (`run.usage`, `run.quota`), shown by a ring between the model and permission buttons that turns yellow at 80% and red at 90%, with the tokens used and left, the last turn and the thread's cost in a card on hover or focus (component/context.rs, flow `app.composer.context`). Missing: updates during a turn, the auto-compaction tick and Pi's context (it reports none per message).
+- `partial` **Context window meter** (common). Each ACP turn's last `usage_update` is the thread's context window (`run.usage`, `run.quota`), shown by a ring between the model and permission buttons that turns yellow at 80% and red at 90%, with the tokens used and left, the last turn and the thread's cost in a card on hover or focus (component/context.rs, flow `app.composer.context`). After a compaction it shows the smaller usage (`run.compaction`). Missing: updates during a turn, the auto-compaction tick and Pi's context (it reports none per message).
 
 ### Usage and rate limits
 
@@ -533,7 +533,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Native events to timeline
 
-- `partial` **Timeline item mapping** (core). `Item` has `message`, `thought`, `tool-call` (kind, input, content, diff, locations) and `plan` (`crates/mikage-protocol/src/item.rs`, `normalize.rs`); approvals, questions and tasks are separate rows. Missing: assistant phases, user-message intents (steer, queued), checkpoint and interrupt items, system notices, errors, compaction, handoff, subagent, dynamic tool, usage.
+- `partial` **Timeline item mapping** (core). `Item` has `message`, `thought`, `tool-call` (kind, input, content, diff, locations), `plan` and `compaction` (`crates/mikage-protocol/src/item.rs`, `normalize.rs`); approvals, questions and tasks are separate rows. Missing: assistant phases, user-message intents (steer, queued), checkpoint and interrupt items, system notices, errors, handoff, subagent, dynamic tool, usage.
 - `missing` **MCP startup failures** (common). None; an agent's MCP failures are visible only in its stderr log (`server.logs`).
 
 ### Per-provider quirks

@@ -456,6 +456,43 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn compaction() {
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
+
+    exchange.commands(&["foo", "baz"]).await;
+
+    let run = exchange.prompt("compact");
+
+    exchange
+      .expect([
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::Compaction {
+            id: "1".into(),
+            state: CompactionState::Running,
+          },
+          run,
+        },
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::Compaction {
+            id: "1".into(),
+            state: CompactionState::Completed {
+              reduction: Some(Reduction {
+                after: 8_000,
+                before: 53_000,
+              }),
+            },
+          },
+          run,
+        },
+        Exchange::says(run, "bar"),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange.close([]).await;
+  }
+
+  #[tokio::test]
   async fn conformance() {
     let commands = &["foo", "baz"];
 

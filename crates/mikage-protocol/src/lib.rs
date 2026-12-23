@@ -41,12 +41,12 @@ pub use self::{
   cleanup_entry::CleanupEntry, cleanup_id::CleanupId,
   cleanup_outcome::CleanupOutcome, client_message::ClientMessage,
   command::Command, command_id::CommandId, commit_phase::CommitPhase,
-  commit_state::CommitState, config_option::ConfigOption,
-  config_value::ConfigValue, context_window::ContextWindow, cost::Cost,
-  cron::Cron, cron_error::CronError, definition::Definition,
-  delivery::Delivery, diff_options::DiffOptions, diff_scope::DiffScope,
-  error_chain::ErrorChain, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, fork::Fork,
+  commit_state::CommitState, compaction_state::CompactionState,
+  config_option::ConfigOption, config_value::ConfigValue,
+  context_window::ContextWindow, cost::Cost, cron::Cron, cron_error::CronError,
+  definition::Definition, delivery::Delivery, diff_options::DiffOptions,
+  diff_scope::DiffScope, error_chain::ErrorChain, event::Event,
+  exposure::Exposure, file_change::FileChange, file_diff::FileDiff, fork::Fork,
   harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
@@ -57,8 +57,8 @@ pub use self::{
   prompt_text_error::PromptTextError, publish::Publish,
   pull_request::PullRequest, queue_state::QueueState, quota::Quota,
   quota_entry::QuotaEntry, quota_meter::QuotaMeter, quota_pool::QuotaPool,
-  quota_state::QuotaState, record::Record, resolved::Resolved,
-  response::Response, resume_when::ResumeWhen,
+  quota_state::QuotaState, record::Record, reduction::Reduction,
+  resolved::Resolved, response::Response, resume_when::ResumeWhen,
   review_comment_id::ReviewCommentId, risk::Risk, rules::Rules, run::Run,
   run_id::RunId, run_state::RunState, schedule::Schedule, scope::Scope,
   scope::ScopeKind, scope_error::ScopeError, send_mode::SendMode,
@@ -116,6 +116,7 @@ mod command;
 mod command_id;
 mod commit_phase;
 mod commit_state;
+mod compaction_state;
 mod config_option;
 mod config_value;
 mod context_window;
@@ -167,6 +168,7 @@ mod quota_meter;
 mod quota_pool;
 mod quota_state;
 mod record;
+mod reduction;
 mod resolved;
 mod response;
 mod resume_when;

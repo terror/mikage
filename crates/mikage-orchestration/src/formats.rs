@@ -1,11 +1,11 @@
 use {
   super::*,
   mikage_protocol::{
-    ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, ConfigOption,
-    ConfigValue, ContextWindow, Cost, Job, JobKind, PlanEntry, PlanStatus,
-    Quota, QuotaMeter, QuotaPool, QuotaState, Scope, SettingValue,
-    SlashCommand, StopReason, Support, Tokens, ToolCallStatus, ToolContent,
-    ToolDetail, ToolKind, Usage,
+    ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, CompactionState,
+    ConfigOption, ConfigValue, ContextWindow, Cost, Job, JobKind, PlanEntry,
+    PlanStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Reduction, Scope,
+    SettingValue, SlashCommand, StopReason, Support, Tokens, ToolCallStatus,
+    ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_storage::Receipt,
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
@@ -465,6 +465,32 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
         id: "foo".into(),
         status,
         title: "bar".into(),
+      },
+      run: id(3),
+    }),
+  );
+
+  events.extend(
+    [
+      CompactionState::Completed { reduction: None },
+      CompactionState::Completed {
+        reduction: Some(Reduction {
+          after: 1,
+          before: 2,
+        }),
+      },
+      CompactionState::Failed { message: None },
+      CompactionState::Failed {
+        message: Some("foo".into()),
+      },
+      CompactionState::Running,
+      CompactionState::Stopped,
+    ]
+    .map(|state| Event::ItemUpdated {
+      index: 0,
+      item: Item::Compaction {
+        id: "foo".into(),
+        state,
       },
       run: id(3),
     }),

@@ -3,6 +3,10 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Item {
+  Compaction {
+    id: String,
+    state: CompactionState,
+  },
   Message {
     text: String,
   },
@@ -19,4 +23,30 @@ pub enum Item {
     status: ToolCallStatus,
     title: String,
   },
+}
+
+impl Item {
+  pub(crate) fn settle(&mut self) {
+    match self {
+      Self::Compaction { state, .. } => {
+        if *state == CompactionState::Running {
+          *state = CompactionState::Stopped;
+        }
+      }
+      Self::Message { .. }
+      | Self::Plan { .. }
+      | Self::Thought { .. }
+      | Self::ToolCall { .. } => {}
+    }
+  }
+
+  pub(crate) fn settled(&self) -> bool {
+    match self {
+      Self::Compaction { state, .. } => *state != CompactionState::Running,
+      Self::Message { .. }
+      | Self::Plan { .. }
+      | Self::Thought { .. }
+      | Self::ToolCall { .. } => true,
+    }
+  }
 }

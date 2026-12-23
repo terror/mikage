@@ -111,6 +111,7 @@ last text of the prompt picks what it does:
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
 | `quota` | pushes the same `quota/status_update` twice (pool `foo`, meter `bar` 1% used of a five-hour window), then 2% used, then message `bar` and `end_turn` |
+| `compact` | when the client advertised `session.compaction`: context `53000` of `200000`, compaction `foo` in progress, the raw `compact_boundary` message (53000 tokens before, 8000 after) if the session asked for raw messages, the compaction completed, context `8000` of `200000`, message `bar`, `end_turn`; otherwise only `end_turn` |
 | `usage [COST]` | reports context `53000` of `200000` and, with COST, a running session cost of COST USD, message `bar`, then `end_turn` with usage of 2 input, 4 output, 8 cache read and 16 cache write tokens (30 in all) for model `foo` |
 
 Run with the first argument `text`, it is a one-shot text command instead: it
@@ -134,6 +135,7 @@ picks what it does, and all but `ask`, `late` and `wait` then settle:
 | anything else | rejects the prompt with `` unknown scenario `PROMPT` `` |
 | `/foo` | answers `handled` once a `steer` is queued |
 | `ask` | streams `ask`, opens a `confirm` dialog and settles when it is answered |
+| `compact` | starts a compaction and ends it with 53000 tokens before and an estimated 8000 after, then streams `bar` |
 | `echo` | streams the whole prompt |
 | `error`, `length` | ends the message with that stop reason, `error` with the message `bar` |
 | `late` | streams `late` and, once aborted, opens a dialog and settles when it is answered |
@@ -217,7 +219,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 `--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
+server: `approval`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `review`, `settings`, `side-chat`,
@@ -2081,11 +2083,12 @@ Coverage:
 Behaviour:
 
 - Agent output arrives as message chunks, thought chunks, tool calls, tool call
-  updates and plans. Each is broadcast at once as an `update` `{event, run,
-  session}` and merged into the run's transcript: consecutive chunks of one kind
-  join into one `message` or `thought` item, a tool call update merges into the
-  newest call with the same id (an update for an unknown id is dropped), and a
-  plan replaces the previous plan.
+  updates, plans and compactions (`run.compaction`). Each is broadcast at once
+  as an `update` `{event, run, session}` and merged into the run's transcript:
+  consecutive chunks of one kind join into one `message` or `thought` item, a
+  tool call update merges into the newest call with the same id (an update for
+  an unknown id is dropped), a plan replaces the previous plan, and a
+  compaction replaces the one with the same id.
 - Adapters map each tool call to a kind (read, edit, delete, move, search,
   execute, think, fetch or other). A call the agent leaves as other, or a Pi
   tool other than `bash`, is `execute` when its input has a string
@@ -2111,13 +2114,57 @@ Coverage:
 - `crates/mikage-provider-pi/src/normalize.rs::started`
 - `crates/mikage-ui/src/state.rs::receive` (client side)
 
+**`run.compaction`** Record when a session's context is compacted.
+
+Behaviour:
+
+- A compaction, started by the agent or by its `/compact` command, is a
+  `compaction` item in the run's transcript with the harness's id for it and a
+  state: `running`, `completed` (with the tokens before and after, as
+  `reduction`, when the harness reports both), `failed` (with the harness's
+  message, if it gave one) or `stopped`. A harness that does not say when a
+  compaction starts yields only the settled item.
+- ACP: mikage advertises the `session.compaction` client capability, so the
+  agent reports a `compaction_update`: `in_progress` is running, and
+  `completed`, `failed` (with its `error`) and `cancelled` are the three ends.
+  Any other status is ignored. The update has no sizes. Claude Code's raw
+  `compact_boundary` message, which mikage asks for with the session, has
+  them (`pre_tokens` and `post_tokens`) and comes just before the
+  `completed` update they belong to. Codex reports none. A compaction outside
+  a turn is not recorded.
+- Pi: `compaction_start` is running. `compaction_end` is stopped when
+  `aborted`, completed with its result's `tokensBefore` and
+  `estimatedTokensAfter`, and otherwise failed with `errorMessage`.
+- A compaction still running when its run ends, however it ends, becomes
+  `stopped` (`State::end_run`); `State::check` rejects an ended run that has
+  a running one.
+- The thread's context window is the smaller one the agent reports after the
+  compaction (`run.usage`, `app.composer.context`).
+- The app shows it as a row in the run's work (`app.transcript`).
+
+Verify: `--scene compaction`; `t send $THREAD compact`, then `t show --json
+$THREAD` has a `compaction` item `completed` with `reduction` `{"after":
+8000, "before": 53000}`.
+
+Coverage:
+
+- `crates/mikage-protocol/src/transcript.rs::push`
+- `crates/mikage-protocol/src/state/tests.rs::endings` (a running compaction
+  is stopped)
+- `crates/mikage-protocol/src/state/tests.rs::check`
+- `crates/mikage-provider-acp/src/acp.rs::compaction` (the sizes, and the
+  context window after it)
+- `crates/mikage-provider-pi/src/pi.rs::compaction`
+- `crates/mikage-orchestration/src/orchestrator.rs::compaction`
+
 **`run.complete`** End a run.
 
 Behaviour: when the agent finishes a turn the run becomes `completed` with a
 stop reason (`end-turn`, `cancelled`, `max-tokens`, `max-turn-requests`,
 `refusal` or `other`), `failed` with a message or `limited` (`run.limit`). If the session is closed
 mid-turn the run fails with `session ended`. Pending approvals of the session
-expire (`approval.expire`), and the thread's diff is refreshed (`diff.changes`).
+expire (`approval.expire`), a compaction still running is stopped
+(`run.compaction`), and the thread's diff is refreshed (`diff.changes`).
 
 Verify: a fake agent returning each ACP stop reason; `t show` prints the
 matching `[...]` tag.
@@ -2318,8 +2365,8 @@ Coverage:
 Behaviour:
 
 - A run's transcript splits into groups of steps: each stretch of thoughts
-  and tool calls between messages, with plans left out
-  (`Transcript::groups`). The server and the app split it the same way, so
+  and tool calls between messages or compactions (`run.compaction`), with
+  plans left out (`Transcript::groups`). The server and the app split it the same way, so
   a group's first item index names it on both sides. A group is finished when
   a message follows it or the run ends.
 - When a flush finishes a group, or a run ends, and `text.summaries` is on
@@ -2415,7 +2462,8 @@ Behaviour:
   usage: tokens by kind (uncached input, cache read, cache write, output, and
   the reasoning part of output), the model when known, the cost and its
   currency when reported, and the context window's used and total tokens.
-- ACP: the context comes from the last `usage_update` of the turn and the cost
+- ACP: the context comes from the last `usage_update` of the turn, so after a
+  compaction (`run.compaction`) it is the smaller window, and the cost
   from its `cost`, which agents report as the session's running total, so a
   run's cost is the increase since the previous turn, also in a session resumed
   after a restart (`State::spent`), or the whole amount when the total fell or
@@ -2835,6 +2883,8 @@ Behaviour:
   that request fails with `Parse error`, so a turn never waits for a reply that
   was lost.
 - An agent that answers a prompt and exits at once still completes the turn.
+- mikage advertises the `session.compaction` client capability, so agents
+  report a compaction as such instead of as a tool call (`run.compaction`).
 - Loading a session skips the history the agent replays but keeps the slash
   commands it reports. A session that cannot be loaded is logged, and a new one
   starts in its place.
@@ -5123,6 +5173,8 @@ Behaviour:
 - The card closes when the pointer or focus leaves, or another thread is
   selected. It takes no clicks, and pressing the ring does nothing: the
   composer keeps focus.
+- After a compaction the ring shows the smaller usage the agent reports, once
+  the turn ends (`run.compaction`).
 - There is no ring on the hero, for an agent that reports no window (Pi),
   in a fork before its first turn ends, or after a rewind until the next
   report (`thread.rewind`).
@@ -6001,6 +6053,12 @@ Behaviour:
 - `run-ID/new-session` (`New session`), a quiet divider, stands above a run
   that started a fresh session (`run.fresh`), unless it is the first. The runs
   above it stay readable.
+- `run-ID/compaction-N` is a row among a run's steps, where the agent
+  compacted its context (`run.compaction`): `Compacting context…` shimmering
+  while it runs, then `Context compacted` with `150K → 32K tokens` after it
+  (nothing after it when the harness gave no sizes), `Context compaction
+  failed` with a red cross and the harness's message, or `Context compaction
+  stopped`.
 - Clicking an image above the bubble (`run-ID/attachment-N`) opens it in a
   viewer (`viewer-dialog`) under its name, at its own size or as large as the
   window allows. When the message has several, the name is followed by
@@ -6013,8 +6071,9 @@ Behaviour:
   `run-ID/thinking` (`Thinking`) until the agent's first output, and its live
   steps and text. When it completes, the header gives way to `run-ID/fold`.
 - A finished run folds its steps, and the text the agent wrote between them,
-  under `run-ID/fold` (`Worked for DURATION`); plans and the last reply stay
-  below the rule, with no steps. While a run is live,
+  under `run-ID/fold` (`Worked for DURATION`); plans and the last
+  reply stay below the rule, with no steps. A closed fold keeps the run's
+  latest compaction under it; a compaction alone does not make a run fold. While a run is live,
   steps group into summaries such as `Ran N commands` and `Explored ...`,
   with tools (`run-ID/tool-N`), file changes with line counts
   (`run-ID/change-N`) and thoughts (`run-ID/thought-N`). An open fold shows
@@ -6100,7 +6159,8 @@ Behaviour:
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
 `--scene woken` (a run the agent started), `--scene jobs` (work still running),
 `--scene tasks` (a task in every state on claude-code and codex),
-`--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene shell` (a shell block to run), `--scene reading` (a folded prompt, a plan, a table, a code
+`--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene shell` (a shell block to run), `--scene compaction` (a compaction in a folded run, one on its own and one
+running), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
 pressing Home shows `scroll-end`; script on `--scene reply-image` dragging
 across a line of the reply shows `cite`; UI script against a fake agent that streams a tool call

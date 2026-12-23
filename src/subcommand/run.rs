@@ -110,7 +110,8 @@ impl Run {
         print!("{text}");
         io::stdout().flush().ok();
       }
-      AgentEvent::Plan { .. }
+      AgentEvent::Compaction { .. }
+      | AgentEvent::Plan { .. }
       | AgentEvent::ThoughtChunk { .. }
       | AgentEvent::ToolCallUpdate { .. } => {}
       AgentEvent::ToolCall { title, .. } => println!("\n→ {title}"),

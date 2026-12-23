@@ -414,6 +414,13 @@ fn endings() {
     );
   }
 
+  fn compaction(state: CompactionState) -> Item {
+    Item::Compaction {
+      id: "foo".into(),
+      state,
+    }
+  }
+
   let message = [Item::Message { text: "baz".into() }];
 
   case(
@@ -436,14 +443,14 @@ fn endings() {
 
   case(
     |history| {
-      history.event(|history| Event::SessionEnded {
-        id: history.session,
-      })
+      history
+        .event(updated(0, compaction(CompactionState::Running)))
+        .event(ended)
     },
     &RunState::Failed {
       message: "session ended".into(),
     },
-    &[],
+    &[compaction(CompactionState::Stopped)],
     "session ended",
   );
 }
@@ -2234,6 +2241,21 @@ fn check() {
       "thread `{}` has more than one running session",
       history.thread,
     )),
+  );
+
+  let ended = running.completes("foo");
+
+  let mut state = ended.state().clone();
+
+  state.runs.get_mut(ended.run).unwrap().transcript = vec![Item::Compaction {
+    id: "foo".into(),
+    state: CompactionState::Running,
+  }]
+  .into();
+
+  assert_eq!(
+    state.check().unwrap_err().to_string(),
+    format!("run `{}` ended with an unsettled item", ended.run),
   );
 }
 

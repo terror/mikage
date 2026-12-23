@@ -6,6 +6,10 @@ pub(crate) fn commands() -> SessionUpdate {
   ]))
 }
 
+pub(crate) fn compaction(status: CompactionStatus) -> SessionUpdate {
+  SessionUpdate::CompactionUpdate(CompactionUpdate::new("foo", status))
+}
+
 pub(crate) fn done(id: &'static str) -> SessionUpdate {
   let fields = ToolCallUpdateFields::new().status(ToolCallStatus::Completed);
 

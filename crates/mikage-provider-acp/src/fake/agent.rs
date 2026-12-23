@@ -1,11 +1,12 @@
 use {
   super::*,
-  update::{commands, done, edit, read, say, used},
+  update::{commands, compaction, done, edit, read, say, used},
 };
 
 pub(crate) struct Agent {
   asked: i64,
   asks: BTreeSet<RequestId>,
+  compaction: bool,
   current: String,
   cwd: Utf8PathBuf,
   mcp: Option<McpServerHttp>,
@@ -169,6 +170,7 @@ impl Agent {
     Self {
       asked: 0,
       asks: BTreeSet::new(),
+      compaction: false,
       current: "foo".into(),
       cwd: Utf8PathBuf::new(),
       mcp: None,
@@ -284,6 +286,25 @@ impl Agent {
         return Ok(());
       }
       Scenario::Commands => vec![commands()],
+      Scenario::Compact if !self.compaction => Vec::new(),
+      Scenario::Compact => {
+        self
+          .send([used(None, None), compaction(CompactionStatus::InProgress)])
+          .await?;
+
+        let compact_metadata =
+          json!({"post_tokens": 8000, "pre_tokens": 53000});
+
+        self
+          .notice(RawNotice::CompactBoundary { compact_metadata })
+          .await?;
+
+        vec![
+          compaction(CompactionStatus::Completed),
+          SessionUpdate::UsageUpdate(UsageUpdate::new(8_000, 200_000)),
+          say("bar"),
+        ]
+      }
       Scenario::Config => {
         self.current = "foo".into();
 
@@ -442,7 +463,12 @@ impl Agent {
         Ok(()) => Ok(json!(AuthenticateResponse::new())),
         Err(_) => Err(v1::Error::new(-32000, "foo")),
       },
-      ClientRequest::InitializeRequest(_) => {
+      ClientRequest::InitializeRequest(request) => {
+        self.compaction = request
+          .client_capabilities
+          .session
+          .is_some_and(|session| session.compaction.is_some());
+
         Ok(json!(match &self.settings.initialize {
           Some(response) => response.clone(),
           None => self.initialize(),
