@@ -283,6 +283,14 @@ impl State {
     self.cursor = waiting.get(next).copied().or(self.cursor);
   }
 
+  pub(crate) fn advertises(&self, name: &str) -> bool {
+    self
+      .commands()
+      .unwrap_or_default()
+      .iter()
+      .any(|command| command.name == name)
+  }
+
   fn after(&self, thread: ThreadId, leaving: &[ThreadId]) -> Selection {
     let threads = self.row_threads();
 
@@ -335,16 +343,6 @@ impl State {
       self.undo = Some((Undo::Archived(vec![thread]), unix_ms()));
       self.leave(&[thread]);
     }
-  }
-
-  fn aside(text: &str) -> Option<&str> {
-    let (command, question) =
-      text.split_once(char::is_whitespace).unwrap_or((text, ""));
-
-    ["/btw", "/side"]
-      .iter()
-      .any(|name| command.eq_ignore_ascii_case(name))
-      .then(|| question.trim())
   }
 
   fn asker(&self, approval: ApprovalId) -> DraftKey {
@@ -840,12 +838,12 @@ impl State {
     harness: HarnessName,
     option: String,
     value: String,
-  ) {
+  ) -> bool {
     if self.locked().is_none() && self.active() != harness {
       self.choices_mut().choose(harness);
     }
 
-    self.configure(option, value);
+    self.configure(option, value)
   }
 
   pub(crate) fn choose_theme(&mut self, id: &str, tone: Option<Tone>) {
@@ -860,7 +858,7 @@ impl State {
     }
   }
 
-  fn clearable(&self) -> bool {
+  pub(crate) fn clearable(&self) -> bool {
     let started = self
       .thread()
       .is_some_and(|thread| !self.model.conversation(thread).is_empty());
@@ -1065,22 +1063,21 @@ impl State {
     self.refresh();
   }
 
-  pub(crate) fn complete(&mut self, index: usize) -> bool {
+  pub(crate) fn complete(&mut self, index: usize, tx: &mut Tx) -> bool {
     let text = &self.composed().text.text;
 
     let completed = match self
       .completions()
       .and_then(|completions| completions.get(index).copied())
     {
-      Some(Completion::Clear) => {
-        self.freshen();
+      Some(Completion::Builtin(builtin)) if !builtin.waits() => {
+        tx.focus("composer", false);
+        builtin.run("", self, tx);
         return true;
       }
-      Some(
-        completion @ (Completion::Btw
-        | Completion::Command(_)
-        | Completion::Side),
-      ) => format!("/{} ", completion.name()),
+      Some(completion @ (Completion::Builtin(_) | Completion::Command(_))) => {
+        format!("/{} ", completion.name())
+      }
       Some(Completion::File(path)) => {
         let query = self.mention().map_or(0, str::len);
         format!("{}@{path} ", &text[..text.len() - query - 1])
@@ -1090,6 +1087,8 @@ impl State {
 
     self.composed_mut().text = TextEdit::new(completed);
     self.slash = Highlight::default();
+
+    tx.focus("composer", false);
 
     true
   }
@@ -1120,24 +1119,20 @@ impl State {
       return None;
     }
 
-    let builtins = if self.clearable() {
-      &[Completion::Side, Completion::Btw, Completion::Clear][..]
-    } else {
-      &[]
-    };
-
     let commands = self.commands().unwrap_or_default();
 
     let fold = rune_kit::search::Fold::default();
 
-    let mut completions = builtins
-      .iter()
-      .copied()
-      .chain(commands.iter().map(Completion::Command).filter(|command| {
-        builtins
+    let mut completions = Builtin::ALL
+      .into_iter()
+      .filter(|builtin| builtin.available(self))
+      .map(Completion::Builtin)
+      .chain(
+        commands
           .iter()
-          .all(|builtin| command.name() != builtin.name())
-      }))
+          .filter(|command| !Builtin::hides(command, self))
+          .map(Completion::Command),
+      )
       .filter(|completion| {
         completion.name().starts_with(query)
           || !fold.find(completion.name(), query).is_empty()
@@ -1184,18 +1179,18 @@ impl State {
     self.drafts.entry(self.draft_key()).or_default()
   }
 
-  pub(crate) fn configure(&mut self, option: String, value: String) {
+  pub(crate) fn configure(&mut self, option: String, value: String) -> bool {
     let Some(thread) = self.thread() else {
       let harness = self.active();
       self.choices_mut().configure(harness, option, value);
-      return;
+      return true;
     };
 
     self.run(Command::Configure {
       option,
       thread,
       value,
-    });
+    })
   }
 
   pub(crate) fn configure_settings(
@@ -1687,6 +1682,17 @@ impl State {
       .copied()
   }
 
+  pub(crate) fn empty_text(&mut self) {
+    let draft = self.composed_mut();
+
+    let focused = draft.text.focused;
+
+    draft.text = TextEdit::default();
+    draft.text.focused = focused;
+
+    self.slash = Highlight::default();
+  }
+
   pub(crate) fn end(&mut self, session: SessionId) {
     if self.run(Command::EndSession { session }) {
       self.ending.insert(session);
@@ -2100,8 +2106,8 @@ impl State {
     }
   }
 
-  pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) {
-    self.run(Command::ForkThread { run, thread });
+  pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) -> bool {
+    self.run(Command::ForkThread { run, thread })
   }
 
   pub(crate) fn fresh(&self) -> bool {
@@ -2112,16 +2118,10 @@ impl State {
     self.draft_in(thread).fresh && !self.model.conversation(thread).is_empty()
   }
 
-  fn freshen(&mut self) {
-    let draft = self.composed_mut();
+  pub(crate) fn freshen(&mut self) {
+    self.composed_mut().fresh = true;
 
-    let focused = draft.text.focused;
-
-    draft.fresh = true;
-    draft.text = TextEdit::default();
-    draft.text.focused = focused;
-
-    self.slash = Highlight::default();
+    self.empty_text();
   }
 
   pub(crate) fn front(&self) -> Layer {
@@ -3023,6 +3023,12 @@ impl State {
     });
 
     tx.focus_when_shown("palette-input", false);
+  }
+
+  fn open_picker(&mut self, picker: Picker, tx: &mut Tx) {
+    self.popover = Some(Popover::Picker(picker));
+
+    tx.focus_when_shown("model-search", false);
   }
 
   pub(crate) fn open_terminal(&mut self, split: Option<Split>) -> Option<u32> {
@@ -5549,7 +5555,7 @@ impl State {
     }
   }
 
-  fn start_side_chat(&mut self, question: &str) {
+  pub(crate) fn start_side_chat(&mut self, question: &str) {
     let Some(thread) = self.thread() else {
       return;
     };
@@ -5614,7 +5620,7 @@ impl State {
       .is_some_and(|at| now - at < STOP_TIMEOUT)
   }
 
-  pub(crate) fn submit(&mut self, alternate: bool) {
+  pub(crate) fn submit(&mut self, alternate: bool, tx: &mut Tx) {
     if !self.sendable() {
       return;
     }
@@ -5639,15 +5645,8 @@ impl State {
       return;
     }
 
-    if text.eq_ignore_ascii_case("/clear") && self.clearable() {
-      self.freshen();
-      return;
-    }
-
-    if self.thread().is_some()
-      && let Some(question) = Self::aside(&text)
-    {
-      self.start_side_chat(question);
+    if let Some((builtin, argument)) = Builtin::parse(&text, self) {
+      builtin.run(argument, self, tx);
       return;
     }
 
@@ -5828,6 +5827,47 @@ impl State {
     } else {
       None
     }
+  }
+
+  pub(crate) fn switch_model(&mut self, name: &str, tx: &mut Tx) -> bool {
+    let picker = Picker {
+      search: TextEdit::new(name),
+      ..Picker::default()
+    };
+
+    let models = self.models(&picker).shown;
+
+    let exact = models.iter().find(|(_, _, value)| {
+      value.name.eq_ignore_ascii_case(name)
+        || value.value.eq_ignore_ascii_case(name)
+    });
+
+    let chosen = match (exact, models.as_slice()) {
+      _ if name.is_empty() => None,
+      (Some(model), _) | (None, [model]) => Some(model),
+      (None, _) => None,
+    }
+    .map(|(harness, option, value)| {
+      ((*harness).clone(), option.id.clone(), value.value.clone())
+    });
+
+    let Some((harness, option, value)) = chosen else {
+      self.open_picker(picker, tx);
+      return true;
+    };
+
+    self.choose_model(harness, option, value)
+  }
+
+  pub(crate) fn switchable(&self) -> bool {
+    let pane = self
+      .thread()
+      .is_some_and(|thread| self.sides.values().any(|side| *side == thread));
+
+    self.selection != Selection::Automations
+      && self.answering().is_none()
+      && self.editing().is_none()
+      && !pane
   }
 
   fn switched(&mut self, branch: String, thread: ThreadId) {
@@ -6092,9 +6132,7 @@ impl State {
       return;
     }
 
-    self.popover = Some(Popover::Picker(Picker::default()));
-
-    tx.focus_when_shown("model-search", false);
+    self.open_picker(Picker::default(), tx);
   }
 
   pub(crate) fn toggle_sidebar(&mut self) {
@@ -6865,7 +6903,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("/re");
 
-    assert!(state.complete(1));
+    assert!(state.complete(1, &mut Tx::default()));
 
     assert_eq!(state.composed().text.text, "/release-notes ");
 
@@ -6898,11 +6936,11 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("see @ba");
 
-    assert!(state.complete(2));
+    assert!(state.complete(2, &mut Tx::default()));
 
     assert_eq!(state.composed().text.text, "see @bar/foo.rs ");
 
-    assert!(!state.complete(0));
+    assert!(!state.complete(0, &mut Tx::default()));
 
     let session = state
       .model
@@ -6914,11 +6952,14 @@ pub(crate) mod tests {
     state
       .model
       .apply(&Event::SessionCommands {
-        commands: vec![SlashCommand {
-          description: "foo".into(),
-          hint: None,
-          name: "clear".into(),
-        }],
+        commands: ["clear", "fork", "model"]
+          .into_iter()
+          .map(|name| SlashCommand {
+            description: "foo".into(),
+            hint: None,
+            name: name.into(),
+          })
+          .collect(),
         id: session,
       })
       .unwrap();
@@ -6929,14 +6970,24 @@ pub(crate) mod tests {
 
     assert_eq!(
       names(&state),
-      Some(vec!["side".into(), "btw".into(), "clear".into()]),
+      Some(vec![
+        "model".into(),
+        "side".into(),
+        "btw".into(),
+        "fork".into(),
+        "clear".into(),
+        "model".into(),
+      ]),
     );
 
     state.composed_mut().text = TextEdit::new("/cl");
 
-    assert_eq!(state.completions(), Some(vec![Completion::Clear]));
+    assert_eq!(
+      state.completions(),
+      Some(vec![Completion::Builtin(Builtin::Clear)]),
+    );
 
-    assert!(state.complete(0));
+    assert!(state.complete(0, &mut Tx::default()));
 
     assert!(state.fresh());
 
@@ -7101,7 +7152,7 @@ pub(crate) mod tests {
 
     state.select(Selection::Automations);
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     state.choose_model("foo".parse().unwrap(), "model".into(), "bar".into());
 
@@ -7109,7 +7160,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new(" foo ");
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert_eq!(state.composed().text.text, "");
 
@@ -7467,7 +7518,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::default();
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
 
@@ -7475,7 +7526,7 @@ pub(crate) mod tests {
 
     let attachments = state.composed().attachments.clone();
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     recording.requests([Request::Command(Command::EditRun {
       attachments,
@@ -7888,7 +7939,7 @@ pub(crate) mod tests {
 
     state.placement.set(project, placement.clone());
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     recording.requests([Request::Create(NewThread {
       config: BTreeMap::new(),
@@ -9004,7 +9055,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("foo");
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert_eq!(state.composed().text.text, "");
 
@@ -9029,7 +9080,7 @@ pub(crate) mod tests {
 
     state.receive(Message::Disconnected, 0);
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert_eq!(state.composed().text.text, "foo");
 
@@ -9347,7 +9398,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("foo");
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert_eq!(state.composed().text.text, "foo");
 
@@ -9371,7 +9422,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new(&long);
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert_eq!(state.composed().text.text.len(), long.len());
 
@@ -9389,7 +9440,7 @@ pub(crate) mod tests {
     ] {
       state.preferences.follow_up = follow_up;
       state.composed_mut().text = TextEdit::new(text);
-      state.submit(alternate);
+      state.submit(alternate, &mut Tx::default());
       assert_eq!(state.composed().text.text, "");
     }
 
@@ -9397,7 +9448,7 @@ pub(crate) mod tests {
 
     state.attach([attachment.clone()]);
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert_eq!(state.composed().attachments, []);
 
@@ -9405,7 +9456,7 @@ pub(crate) mod tests {
 
     state.attach([attachment.clone()]);
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert_eq!(
       state.composed().attachments,
@@ -9422,7 +9473,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new(" /Clear ");
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     assert!(state.fresh());
 
@@ -9430,7 +9481,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("bob");
 
-    state.submit(true);
+    state.submit(true, &mut Tx::default());
 
     assert!(!state.fresh());
 
@@ -9438,7 +9489,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("/clear");
 
-    state.submit(false);
+    state.submit(false, &mut Tx::default());
 
     state.dequeue(queued[0].0);
 

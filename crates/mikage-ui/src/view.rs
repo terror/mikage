@@ -342,7 +342,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     && tx.focus_within("composer")
     && s.thread().and_then(|thread| s.running(thread)).is_some()
   {
-    s.submit(true);
+    s.submit(true, tx);
     return true;
   }
 
@@ -471,8 +471,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
 
     match &event.key {
       Key::Enter | Key::Tab => {
-        if s.complete(chosen) {
-          tx.focus("composer", false);
+        if s.complete(chosen, tx) {
           return true;
         }
       }
@@ -3138,9 +3137,9 @@ mod tests {
       .press("placement-checkout")
       .absent("placement-menu")
       .absent("branch")
-      .update(|s, _| {
+      .update(|s, tx| {
         s.composed_mut().text = TextEdit::new("foo");
-        s.submit(false);
+        s.submit(false, tx);
       })
       .requests([Request::Create(NewThread {
         config: BTreeMap::new(),
@@ -3255,9 +3254,9 @@ mod tests {
         title: "bar".into(),
         worktree: "/bar".into(),
       })
-      .update(|s, _| {
+      .update(|s, tx| {
         s.composed_mut().text = TextEdit::new("baz");
-        s.submit(false);
+        s.submit(false, tx);
       })
       .requests([Request::Create(NewThread {
         config: BTreeMap::new(),
@@ -3526,6 +3525,75 @@ mod tests {
     case(Key::Enter);
 
     case(Key::Tab);
+  }
+
+  #[test]
+  fn builtins() {
+    let mut app = TestApp::scene(scene::slash);
+
+    let thread = app.state().thread().unwrap();
+
+    let ask = |app: &mut TestApp, text: &str| {
+      app
+        .update(|s, _| s.composed_mut().text = TextEdit::default())
+        .press("composer")
+        .types(Key::Text(text.into()), Mods::default())
+        .types(Key::Enter, Mods::default());
+    };
+
+    ask(&mut app, "/mo");
+
+    app
+      .shown("model-menu")
+      .types(Key::Text("son".into()), Mods::default());
+
+    assert_eq!(app.state().picker().unwrap().search.text, "son");
+
+    assert_eq!(app.state().composed().text.text, "");
+
+    app.key(Key::Escape).absent("model-menu");
+
+    ask(&mut app, "/model claude");
+
+    assert_eq!(app.state().picker().unwrap().search.text, "claude");
+
+    app.key(Key::Escape);
+
+    ask(&mut app, "/Model haiku");
+
+    ask(&mut app, "/fork");
+
+    let session = app.state().model.live_sessions(thread).next().unwrap().0;
+
+    let (run, _) = app.state().model.last_run(thread).unwrap();
+
+    app.absent("model-menu").event(Event::SessionCommands {
+      commands: vec![SlashCommand {
+        description: "foo".into(),
+        hint: None,
+        name: "model".into(),
+      }],
+      id: session,
+    });
+
+    ask(&mut app, "/model haiku");
+
+    app.requests([
+      Request::Command(Command::Configure {
+        option: "model".into(),
+        thread,
+        value: "haiku".into(),
+      }),
+      Request::Command(Command::ForkThread { run: None, thread }),
+      Request::Command(Command::ViewThread { run, thread }),
+      Request::Command(Command::Send {
+        attachments: Vec::new(),
+        harness: Some(HarnessName::default_harness()),
+        mode: SendMode::Queue,
+        text: "/model haiku".parse().unwrap(),
+        thread,
+      }),
+    ]);
   }
 
   #[test]

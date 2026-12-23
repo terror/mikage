@@ -204,7 +204,7 @@ pub(crate) fn side_chat(
 }
 
 fn submit(s: &mut State, thread: ThreadId, tx: &mut Tx) {
-  s.within(thread, |s| s.submit(false));
+  s.within(thread, |s| s.submit(false, tx));
 
   tx.scroll_to_bottom("side-transcript");
 }

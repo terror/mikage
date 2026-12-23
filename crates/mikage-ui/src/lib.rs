@@ -23,6 +23,8 @@ use {
     branches::Branches,
     breakdown::Breakdown,
     bucket::Bucket,
+    builtin::Builtin,
+    builtin_spec::BuiltinSpec,
     bulk::Bulk,
     card::Card,
     cell::Cell,
@@ -129,6 +131,7 @@ use {
     review::Review,
     review_comment::ReviewComment,
     review_prompt::ReviewPrompt,
+    rival::Rival,
     row::Row,
     said::Said,
     scope::Scope,
@@ -320,6 +323,8 @@ mod branch_picker;
 mod branches;
 mod breakdown;
 mod bucket;
+mod builtin;
+mod builtin_spec;
 mod bulk;
 mod card;
 mod cell;
@@ -441,6 +446,7 @@ mod request;
 mod review;
 mod review_comment;
 mod review_prompt;
+mod rival;
 mod row;
 mod said;
 mod scene;

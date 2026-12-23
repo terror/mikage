@@ -378,7 +378,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
       .variant(ButtonVariant::Primary)
       .size(ButtonSize::Sm)
       .build(theme)
-      .on_press(|s: &mut State| s.submit(false))
+      .on_press(|s: &mut State, tx: &mut Tx| s.submit(false, tx))
   });
 
   col()
@@ -502,14 +502,10 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
   let rows = completions.iter().enumerate().skip(start).take(ROWS).map(
     |(index, completion)| {
       let (glyph, name, detail) = match completion {
-        Completion::Btw => {
-          (None, "/btw".to_owned(), "Same as /side".to_owned())
+        Completion::Builtin(builtin) => {
+          let spec = builtin.spec();
+          (None, format!("/{}", spec.name), spec.description.to_owned())
         }
-        Completion::Clear => (
-          None,
-          "/clear".to_owned(),
-          "Start a fresh session; earlier messages stay visible".to_owned(),
-        ),
         Completion::Command(command) => (
           None,
           format!("/{}", command.name),
@@ -523,11 +519,6 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
             directory.to_owned(),
           )
         }
-        Completion::Side => (
-          None,
-          "/side".to_owned(),
-          "Ask a side question in a new side chat".to_owned(),
-        ),
       };
 
       selectable::selectable(
@@ -562,8 +553,7 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
           .help(detail),
       )
       .on_press(move |s: &mut State, tx: &mut Tx| {
-        s.complete(index);
-        tx.focus("composer", false);
+        s.complete(index, tx);
       })
     },
   );
@@ -1153,7 +1143,7 @@ fn submit(s: &mut State, tx: &mut Tx) {
     return;
   }
 
-  s.submit(false);
+  s.submit(false, tx);
 
   s.minimap.jumped = None;
 

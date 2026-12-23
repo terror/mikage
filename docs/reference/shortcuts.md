@@ -67,6 +67,26 @@ also in Settings, under Appearance, and mikage remembers it.
 
 On macOS every command is also in the menu bar, with its shortcut beside it.
 
+## In the message box
+
+Type `/` to see the commands you can send instead of a message. mikage's own
+come first, then the agent's.
+
+| Type | To |
+| --- | --- |
+| `/model NAME` | Switch response model for this thread |
+| `/side QUESTION` | Ask a side question in a new side chat |
+| `/btw QUESTION` | Same as /side |
+| `/fork` | Fork from the last response |
+| `/clear` | Start a fresh session; earlier messages stay visible |
+
+- `/model` alone opens the list of models. With a name it picks the model that
+  matches, and opens the list on that search when several do.
+- The others need a thread with a message in it, and `/fork` a reply that has
+  finished.
+- An agent that brings its own `/model` keeps it: the list shows both, and a
+  `/model` you send as a message goes to the agent.
+
 ## Make them yours
 
 These are the defaults. To change one, open Settings, choose Keybindings, click

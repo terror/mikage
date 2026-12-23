@@ -30,22 +30,22 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 20 | 36 | 19 | 1 | 6 | 82 |
-| [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
+| [Composer](#composer) | 20 | 31 | 27 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
-| [Providers](#providers) | 13 | 50 | 19 | 4 | 1 | 87 |
+| [Providers](#providers) | 13 | 51 | 18 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
 | [Settings](#settings) | 9 | 32 | 71 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 26 | 45 | 10 | 15 | 106 |
-| **Total** | 150 | 323 | 426 | 26 | 35 | 960 |
+| **Total** | 152 | 324 | 423 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 79 | 195 | 104 | 9 | 3 | 390 |
-| common | 55 | 119 | 203 | 9 | 10 | 396 |
-| niche | 16 | 9 | 119 | 8 | 22 | 174 |
+| common | 57 | 119 | 201 | 9 | 10 | 396 |
+| niche | 16 | 10 | 118 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -210,14 +210,14 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **@ model mentions** (common). `@` searches files only.
 - `n/a` **@ machine mentions** (niche). mikage has no linked machines: the app talks to one `mikage serve` (AGENTS.md, first paragraph).
 - `missing` **# pull requests** (common). No pull-request listing anywhere (`gh` is used only to create pull requests).
-- `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). The built-in `/side`, `/btw` (`app.side-chat`) and `/clear` (`app.composer.fresh`) replace the harness's own. Missing: built-in commands (/model, /fork), hiding provider fork when a built-in exists, skills in the menu, "Commands" group label; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
+- `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). The built-in `/model`, `/side`, `/btw`, `/fork` and `/clear` come first, in the reference's order and wording, from one table that the menu, the reading of a sent message and the documentation share (crates/mikage-ui/src/builtin.rs); as in the reference the harness's own `/fork` is hidden, its `/clear`, and here its `/side` and `/btw`, while ours is offered, and its `/model` is listed after ours. Missing: `/secret`, skills in the menu, "Commands" group label, ranking by description; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
 - `missing` **$ skills** (common). No skill discovery or `$` trigger.
 - `missing` **: skill expander** (niche). No skills.
-- `missing` **/model** (common). Typing `/model` sends it to the harness as text.
+- `done` **/model** (common). `/model`, chosen in the menu or sent, opens the model picker instead of sending; beyond the reference, `/model NAME` picks the model that matches, or opens the picker on that search (crates/mikage-ui/src/builtin.rs, crates/mikage-ui/src/state.rs `switch_model`; flows `app.composer.slash`, `app.picker`). Only at the start of the message (Trigger detection).
 - `missing` **/usage-limits** (niche). Codex's own `/usage-limits` passes through as a harness command; there is no panel above the composer, though limits are recorded (`run.quota`) and shown on the Usage page.
 - `missing` **/goal** (niche). No standing-goal concept; a harness that advertises `/goal` gets it as plain prompt text.
 - `done` **/side and /btw** (common). `/side [prompt]` or `/btw [prompt]` in a started thread opens a side chat beside it, forked from its conversation and answering while its run goes on; without a prompt the pane opens focused, and a failure reads `Could not start a side chat: ERROR` in the banner (crates/mikage-ui/src/component/side_chat.rs; flows `thread.side-chat`, `app.side-chat`, `--scene side-chat`).
-- `missing` **/fork** (common). No built-in slash commands; the same fork is `Fork from last response` in the thread menu and palette (`app.fork`).
+- `done` **/fork** (common). `/fork`, chosen in the menu or sent as the whole message, forks from the last response and opens the fork, as `Fork from last response` in the thread menu and palette does (crates/mikage-ui/src/builtin.rs; flows `app.composer.slash`, `app.fork`). Unlike the reference, attachments and review comments in the composer do not stop it; they stay in the source thread's draft.
 - `done` **/clear (fresh session)** (common). `/clear`, from the menu or typed, arms the composer: `Your next message starts a fresh session` with `Keep the current session` (crates/mikage-ui/src/component/composer.rs, `app.composer.fresh`). Staged attachments and review comments go with that message. Unlike the reference, it is kept with the draft over a restart, and `mikage thread send --fresh` does the same (`cli.thread-send`).
 
 ### Attachments and context
@@ -474,7 +474,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Permissions (runtime mode) menu** (core). The picker footer shows the agent's own `mode` option (`picker.rs`; claude-code's modes, Pi's `full-access`/`manual` per `harness.pi`); the composer's permission chip names them Supervised / Auto-accept edits / Auto / Full access (`app.composer.permissions`), but the picker footer does not yet. No default Full access for new threads, no unavailable-with-reason; `⇧⌘A` is taken by "go to what needs you" (`app.approval`).
 - `partial` **Plan (interaction) mode** (common). Plan is reachable as an agent mode value where offered (claude-code, opencode) and plan updates render as plan items (`Item::Plan`, `crates/mikage-ui/src/component/plan.rs`). No plan toggle, no "Proposed plan" card with copy, download or save.
 - `missing` **Multi-model send** (niche). None.
-- `missing` **@model mentions and /model** (niche). None; a `/model` the agent itself advertises passes through as a slash command.
+- `partial` **@model mentions and /model** (niche). `/model` opens the model picker and `/model NAME` picks a model (`app.composer.slash`); a `/model` the agent itself advertises is listed after it and still passes through when sent as a message. Missing: `@model` mentions.
 
 ### Defaults
 

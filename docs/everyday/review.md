@@ -53,7 +53,8 @@ Threads**.
 - **Edit from here**, on any message you sent, takes the thread back to that
   point. Your files can go back too.
 - **Fork from this response**, on any finished reply, starts a second thread from
-  there. The first stays as it was.
+  there. The first stays as it was. `/fork`, typed as a message, forks from the
+  last reply.
 - **`/side`**, followed by a question, opens a side chat next to the thread. It
   knows the conversation so far and answers while the agent keeps working, and
   nothing you ask there is added to the thread. `/btw` does the same.
