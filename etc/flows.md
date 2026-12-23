@@ -3397,15 +3397,20 @@ Coverage:
 Behaviour: arguments `thread_id`, `message`, `delivery` (`queue`, default, or
 `interrupt`) and `request_id`. The target must be the caller's parent or a
 thread started, directly or not, from the caller; otherwise ``thread `ID` is not
-a thread started from this thread or its parent``. Runs `task.message` and
-returns `run_id`, `thread_id` and `status` `queued` (the target was busy and
-delivery is `queue`) or `starting`.
+a thread started from this thread or its parent``. When the caller's session has
+a mode option, a target with more access fails with ``thread `ID` has mode
+`MODE`, above this session's mode `CEILING` ``: its chosen mode, or the one its
+running session has since switched to, ranks above the caller's
+(`task.delegate`). A message already queued still runs when a person gives the
+thread more access. Runs `task.message` and returns `run_id`, `thread_id` and
+`status` `queued` (the target was busy and delivery is `queue`) or `starting`.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t show --json` on the affected threads.
 
 Coverage:
 
+- `crates/mikage-tools/src/send_message.rs::ceiling` (a child with more access)
 - `crates/mikage-tools/src/send_message.rs::send`
 
 **`mcp.cancel_task`** Tool: cancel a delegated task.
@@ -3494,8 +3499,8 @@ thread: pass automation_id``), then any of `title`, `prompt`, `schedule`,
 `harness`, `options` (replaces them) and `paused`; fields left out keep
 their value. When the spec changes or the automation is resumed, it is capped at
 the caller's mode as in `mcp.create_automation`, and an automation whose thread has a mode ranked above
-the caller's fails with ``automation `ID` runs in a thread with mode `MODE`,
-above this session's mode `CEILING` ``; it can still be paused. It then runs `update-automation` (`automation.create`);
+the caller's (compared as in `mcp.send_message`) fails with ``automation `ID`
+runs in a thread with mode `MODE`, above this session's mode `CEILING` ``; it can still be paused. It then runs `update-automation` (`automation.create`);
 then `pause-automation` runs when `paused` changes, and
 returns the fields `mcp.create_automation` returns. An id that is unknown or
 belongs to another project fails with ``automation \`ID\` not found``; other

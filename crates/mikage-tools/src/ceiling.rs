@@ -6,6 +6,27 @@ pub(crate) struct Ceiling {
 }
 
 impl Ceiling {
+  fn above<'a>(&self, state: &'a State, thread: ThreadId) -> Option<&'a str> {
+    let session = state
+      .sessions()
+      .values()
+      .rfind(|session| session.thread == thread)?;
+
+    let option = Category::Mode.find(&session.options)?;
+
+    let chosen = option.chosen(&state.threads()[&thread].config);
+
+    let drifted = session.state == SessionState::Running
+      && option
+        .ceiling(chosen)
+        .is_some_and(|mode| mode != option.current);
+
+    [Some(chosen), drifted.then_some(option.current.as_str())]
+      .into_iter()
+      .flatten()
+      .find(|mode| !self.admits(mode))
+  }
+
   fn admits(&self, mode: &str) -> bool {
     mode == self.mode || Access::within(mode, &self.mode)
   }
@@ -16,33 +37,19 @@ impl Ceiling {
     id: AutomationId,
     automation: &Automation,
   ) -> Result<(), ToolError> {
-    let mode = automation.thread.and_then(|thread| {
-      let option = state
-        .sessions()
-        .values()
-        .rfind(|session| session.thread == thread)
-        .and_then(|session| Category::Mode.find(&session.options))?;
+    let mode = automation
+      .thread
+      .and_then(|thread| self.above(state, thread));
 
-      Some(
-        state.threads()[&thread]
-          .config
-          .get(&option.id)
-          .unwrap_or(&option.current),
-      )
-    });
-
-    if let Some(mode) = mode {
-      ensure! {
-        self.admits(mode),
-        tool_error::AutomationAboveSession {
-          ceiling: self.mode.clone(),
-          id,
-          mode: mode.clone(),
-        },
+    match mode {
+      Some(mode) => tool_error::AutomationAboveSession {
+        ceiling: self.mode.clone(),
+        id,
+        mode,
       }
+      .fail(),
+      None => Ok(()),
     }
-
-    Ok(())
   }
 
   pub(crate) fn config(
@@ -84,5 +91,21 @@ impl Ceiling {
         mode: option.current.clone(),
         option: option.id.clone(),
       })
+  }
+
+  pub(crate) fn thread(
+    &self,
+    state: &State,
+    id: ThreadId,
+  ) -> Result<(), ToolError> {
+    match self.above(state, id) {
+      Some(mode) => tool_error::ThreadAboveSession {
+        ceiling: self.mode.clone(),
+        id,
+        mode,
+      }
+      .fail(),
+      None => Ok(()),
+    }
   }
 }
