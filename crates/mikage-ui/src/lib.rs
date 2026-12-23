@@ -82,6 +82,8 @@ use {
     limit::Limit,
     listing::Listing,
     location::Location,
+    mcp_form::McpForm,
+    mcp_kind::McpKind,
     mention::Mention,
     message::Message,
     metric::Metric,
@@ -189,16 +191,17 @@ use {
     Command, CommitPhase, CommitState, CompactionState, ConfigOption,
     ConfigValue, ContextWindow, Cost, DiffOptions, DiffScope, Event,
     FileChange, FileContents, FileDiff, HarnessInfo, HarnessName, Item, Job,
-    JobKind, Keep, Machine, Notification, Origin, Placement, PlanEntry,
-    PlanStatus, Probe, ProbeStatus, Progress, Project, ProjectId, PromptText,
-    Publish, PullRequest, PullRequestState, PullRequestStatus, Quota,
-    QuotaMeter, QuotaPool, QuotaState, Record, Reduction, Response, ResumeWhen,
-    Retry, RetryState, ReviewCommentId, ReviewDecision, Run, RunId, RunState,
-    Schedule, SendMode, SessionId, SettingKey, SettingValue, SetupStage, Skew,
-    SlashCommand, StageKind, StageStatus, StopReason, Support, SyncKind, Tail,
-    Task, TaskId, TaskOutcome, Thread, ThreadId, ThreadState, Timestamp,
-    Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
-    Transport, Update, Upstream, Usage, UsageLimit, UsageTotal, WorktreeStage,
+    JobKind, Keep, Machine, McpName, McpServerInfo, McpTransport, Notification,
+    Origin, Placement, PlanEntry, PlanStatus, Probe, ProbeStatus, Progress,
+    Project, ProjectId, PromptText, Publish, PullRequest, PullRequestState,
+    PullRequestStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Record,
+    Reduction, Response, ResumeWhen, Retry, RetryState, ReviewCommentId,
+    ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
+    SettingKey, SettingValue, SetupStage, Skew, SlashCommand, StageKind,
+    StageStatus, StopReason, Support, SyncKind, Tail, Task, TaskId,
+    TaskOutcome, Thread, ThreadId, ThreadState, Timestamp, Tokens,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Transport,
+    Update, Upstream, Usage, UsageLimit, UsageTotal, WorktreeStage,
     WorktreeState,
   },
   rune::{
@@ -375,6 +378,8 @@ mod limit;
 mod listing;
 mod location;
 mod logo;
+mod mcp_form;
+mod mcp_kind;
 mod mention;
 #[cfg(not(target_arch = "wasm32"))]
 mod menu;

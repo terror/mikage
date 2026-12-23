@@ -3620,6 +3620,7 @@ impl Orchestrator {
       log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
       mcp: grant.as_ref().map(Grant::mcp),
       resume,
+      servers: self.0.harnesses.servers(self.log().read().settings()),
     });
 
     let opened = tokio::select! {
@@ -5390,6 +5391,87 @@ mod tests {
       std::fs::read_to_string(fixture.data.join("secrets.json")).unwrap(),
       "{}",
     );
+  }
+
+  #[tokio::test]
+  async fn mcp_servers() {
+    #[track_caller]
+    fn change(key: &str, value: Option<&str>) -> Change {
+      let key = key.parse::<SettingKey>().unwrap();
+
+      Change {
+        value: value.map(|value| key.value(value)),
+        key,
+        scope: Scope::Global,
+      }
+    }
+
+    let fixture = Fixture::default();
+
+    let configure = |changes: Vec<Change>| {
+      fixture
+        .orchestrator
+        .execute(None, Command::ConfigureSettings { changes })
+    };
+
+    configure(vec![
+      change("mcp.foo.command", Some("bar")),
+      change("mcp.foo.args", Some(r#"["baz"]"#)),
+      change("mcp.foo.env.QUX", Some("quux")),
+      change("mcp.foo.secret.BOB", Some("corge")),
+      change("mcp.bar.url", Some("https://bar")),
+      change("mcp.bar.header.Baz", Some("grault")),
+      change("mcp.baz.command", Some("baz")),
+      change("mcp.baz.enabled", Some("false")),
+    ])
+    .await
+    .unwrap();
+
+    let secrets = fixture.data.join("secrets.json");
+
+    assert_eq!(
+      std::fs::read_to_string(&secrets).unwrap(),
+      indoc! {r#"
+        {
+          "mcp.foo.env": {
+            "BOB": "corge"
+          },
+          "mcp.bar.header": {
+            "Baz": "grault"
+          }
+        }"#},
+    );
+
+    let database =
+      std::fs::read(fixture.data.join(Orchestrator::DATABASE)).unwrap();
+
+    for secret in [b"corge".as_slice(), b"grault"] {
+      assert!(
+        !database
+          .windows(secret.len())
+          .any(|window| window == secret),
+      );
+    }
+
+    fixture
+      .start()
+      .await
+      .send("servers")
+      .await
+      .says(
+        r#"[{"type":"http","name":"bar","url":"https://bar","headers":[{"name":"Baz","value":"grault"}]},{"name":"foo","command":"bar","args":["baz"],"env":[{"name":"BOB","value":"corge"},{"name":"QUX","value":"quux"}]}]"#,
+      )
+      .await;
+
+    configure(
+      ["mcp.foo.secret.BOB", "mcp.bar.header.Baz"]
+        .map(|key| change(key, None))
+        .to_vec(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(std::fs::read_to_string(&secrets).unwrap(), "{}");
   }
 
   #[tokio::test]

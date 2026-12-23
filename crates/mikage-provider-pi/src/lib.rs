@@ -28,7 +28,7 @@ use {
     Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
-    Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness,
+    Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness, McpServer,
     OpenSession, Opened, Pending, Process, Reader, Requests, Session, Spawner,
     Stderr, Turn, TurnInput, TurnOutcome, Turns, Worker, Writer, command_line,
   },

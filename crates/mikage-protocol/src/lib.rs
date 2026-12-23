@@ -53,6 +53,8 @@ pub use self::{
   fork::Fork, harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
+  mcp_name::McpName, mcp_name_error::McpNameError,
+  mcp_server_info::McpServerInfo, mcp_transport::McpTransport,
   notification::Notification, open::Open, origin::Origin, pane::Pane,
   placement::Placement, plan_entry::PlanEntry, plan_status::PlanStatus,
   probe::Probe, probe_status::ProbeStatus, progress::Progress,
@@ -162,6 +164,10 @@ mod job_kind;
 mod keep;
 mod kind;
 mod machine;
+mod mcp_name;
+mod mcp_name_error;
+mod mcp_server_info;
+mod mcp_transport;
 mod notification;
 mod open;
 mod origin;

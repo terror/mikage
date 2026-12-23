@@ -95,6 +95,21 @@ fn config() {
     .stdout("true\tglobal\n")
     .success();
 
+  config(&["set", "mcp.foo.command", "bar"]).success();
+
+  config(&["set", "mcp.foo.secret.BAZ", "qux"]).success();
+
+  config(&["get", "mcp.foo.secret.BAZ"])
+    .stdout("true\tglobal\n")
+    .success();
+
+  config(&["set", "mcp.foo.url", "https://foo"])
+    .stderr(
+      "error: server error: setting `mcp.foo.url` cannot be set while \
+      `mcp.foo.command` is: an MCP server has a command or a URL, not both\n",
+    )
+    .failure();
+
   config(&["schema"])
     .stdout(indoc! {"
       harness.{harness}.args\tlist\t-\tglobal\task\tThe arguments the harness's program starts with, as a JSON array. Unset, the built-in arguments apply.
@@ -113,6 +128,13 @@ fn config() {
       worktree.keep\tkeep\tuncommitted\tglobal,project\task\tWhich local changes keep a worktree from being removed: uncommitted changes, edited tracked files, or any local files except node_modules.
       agents.keep-awake\tbool\ttrue\tglobal\tfree\tStop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.
       harness.{harness}.label\ttext\t-\tglobal\tfree\tThe name the app shows for the harness.
+      mcp.{server}.args\tlist\t-\tglobal\towner\tThe arguments an MCP server's command starts with, as a JSON array.
+      mcp.{server}.command\ttext\t-\tglobal\towner\tThe executable that runs an MCP server over stdin and stdout, a name on PATH or a path. Every new agent session gets the server beside mikage's own.
+      mcp.{server}.enabled\tbool\t-\tglobal\towner\tWhether new agent sessions get the MCP server. Unset, they do.
+      mcp.{server}.env.{variable}\tvariable\t-\tglobal\towner\tAn environment variable an MCP server's command starts with.
+      mcp.{server}.header.{header}\tsecret\t-\tglobal\towner\tA header sent to an MCP server's URL, whose value serve keeps in DATA/secrets.json instead of the event log.
+      mcp.{server}.secret.{variable}\tsecret\t-\tglobal\towner\tAn environment variable an MCP server's command starts with, whose value serve keeps in DATA/secrets.json instead of the event log.
+      mcp.{server}.url\turl\t-\tglobal\towner\tThe address of an MCP server reached over streamable HTTP. Every new session of an agent that supports it gets the server beside mikage's own.
       harness.{harness}.option.{option}\ttext\t-\tglobal,project\tfree\tThe value new threads give one of the harness's options. Unset, the agent's own default applies.
       harness.{harness}.program\ttext\t-\tglobal\task\tThe executable the harness runs, a name on PATH or a path. Unset, the built-in program applies.
       harness.reprobe\tminutes\t5\tglobal\tfree\tHow often serve checks every enabled harness again.

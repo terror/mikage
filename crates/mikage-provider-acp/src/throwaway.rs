@@ -67,6 +67,7 @@ impl Throwaway<'_> {
         log: self.root.join("log"),
         mcp: None,
         resume: None,
+        servers: Vec::new(),
       })
       .await?;
 

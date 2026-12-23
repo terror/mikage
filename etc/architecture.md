@@ -88,6 +88,8 @@ token for the MCP listener, revoked when the session ends. The tools
 (`mikage-tools`) let an agent delegate a task to a new thread and cancel it,
 fork, message, list, read and triage threads, list and remove projects, commit
 changes and open a pull request, and create, list and update automations.
+The user's own MCP servers (`mcp.NAME.*` settings) go to every new session
+beside mikage's; only a person can add or change one.
 
 Recovery
 --------
@@ -132,7 +134,7 @@ The data directory
 | --- | --- |
 | `mikage.redb` | The event log, receipts and outbox, locked by the running server so only one server uses the directory |
 | `token` | The bearer token clients present, written only by the server |
-| `secrets.json` | Secret harness variables, mode 0600, kept out of the log |
+| `secrets.json` | Secret harness variables, and the secret variables and headers of the user's MCP servers, mode 0600, kept out of the log |
 | `serve.log`, `serve.log.1` | The server's own log, and the last 10 MiB it held before it was last emptied |
 | `logs/` | One stderr log per harness session, deleted some days after the session ends |
 | `worktrees/ID` | Each thread's worktree |

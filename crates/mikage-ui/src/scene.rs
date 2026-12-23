@@ -194,6 +194,10 @@ pub(crate) const SCENES: &[Scene] = &[
   ("limited", |s| detached(s, limited)),
   ("loading", |s| detached(s, loading)),
   ("machine", |s| detached(s, machine)),
+  ("mcp-server-add", |s| detached(s, mcp_server_add)),
+  ("mcp-server-edit", |s| detached(s, mcp_server_edit)),
+  ("mcp-servers", |s| detached(s, mcp_servers)),
+  ("mcp-servers-empty", |s| detached(s, mcp_servers_empty)),
   ("minimap", |s| detached(s, minimap)),
   ("multi-select", |s| detached(s, multi_select)),
   ("multiline", |s| detached(s, multiline)),
@@ -1417,6 +1421,76 @@ pub(crate) fn machine(s: &mut State) {
     },
     ..demo::script::machine()
   });
+}
+
+pub(crate) fn mcp_server_add(s: &mut State) {
+  mcp_servers(s);
+
+  s.add_mcp_server();
+
+  let form = s.mcp_form_mut();
+
+  form.name = TextEdit::new("github");
+
+  form.instance.program = TextEdit::new("npx");
+
+  form.instance.args = ["-y", "@modelcontextprotocol/server-github"]
+    .map(TextEdit::new)
+    .into();
+
+  form.instance.variables = vec![Variable {
+    hidden: SecretInput::new("foo"),
+    ..Variable::stored("GITHUB_TOKEN")
+  }];
+}
+
+pub(crate) fn mcp_server_edit(s: &mut State) {
+  mcp_servers(s);
+
+  s.edit_mcp_server(&"docs".parse().unwrap());
+}
+
+pub(crate) fn mcp_servers(s: &mut State) {
+  demo(s);
+
+  for (key, value) in [
+    (
+      "mcp.docs.url",
+      SettingValue::from("https://docs.foo.test/mcp"),
+    ),
+    ("mcp.docs.header.Authorization", SettingValue::Bool(true)),
+    ("mcp.files.command", "npx".into()),
+    (
+      "mcp.files.args",
+      vec![
+        "-y".to_owned(),
+        "@modelcontextprotocol/server-filesystem".to_owned(),
+        ".".to_owned(),
+      ]
+      .into(),
+    ),
+    ("mcp.postgres.command", "uvx".into()),
+    ("mcp.postgres.args", vec!["postgres-mcp".to_owned()].into()),
+    ("mcp.postgres.secret.DATABASE_URL", SettingValue::Bool(true)),
+    ("mcp.postgres.enabled", SettingValue::Bool(false)),
+  ] {
+    apply(
+      s,
+      &Event::SettingChanged {
+        key: key.parse().unwrap(),
+        scope: mikage_protocol::Scope::Global,
+        value: Some(value),
+      },
+    );
+  }
+
+  s.modal = Some(Modal::Settings(Pane::Tools));
+}
+
+pub(crate) fn mcp_servers_empty(s: &mut State) {
+  demo(s);
+
+  s.modal = Some(Modal::Settings(Pane::Tools));
 }
 
 pub(crate) fn minimap(s: &mut State) {

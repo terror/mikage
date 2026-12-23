@@ -632,7 +632,11 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       cx.window_width(),
       cx.window_height(),
     ))
-    .children(component::dialog::dialog(s, theme, cx.window_width()))
+    .children(component::dialog::dialog(
+      s,
+      theme,
+      [cx.window_width(), cx.window_height()],
+    ))
     .children(transcript::cite(s, theme, cx))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste_content(paste);
@@ -2628,6 +2632,7 @@ mod tests {
         Entry::Setting(Pane::Appearance),
         Entry::Setting(Pane::Keybindings),
         Entry::Setting(Pane::Providers),
+        Entry::Setting(Pane::Tools),
         Entry::Setting(Pane::Threads),
         Entry::Setting(Pane::Worktrees),
         Entry::Setting(Pane::Archive),
@@ -2698,6 +2703,59 @@ mod tests {
         "Moss",
       ),
     );
+  }
+
+  #[test]
+  fn mcp_servers() {
+    let changes = |changes: &[(&str, Option<SettingValue>)]| {
+      [Request::Command(Command::ConfigureSettings {
+        changes: changes
+          .iter()
+          .map(|(key, value)| mikage_protocol::Change {
+            key: key.parse().unwrap(),
+            scope: mikage_protocol::Scope::Global,
+            value: value.clone(),
+          })
+          .collect(),
+      })]
+    };
+
+    let mut app = TestApp::scene(scene::mcp_servers);
+
+    app
+      .press("mcp-postgres/enabled")
+      .requests(changes(&[("mcp.postgres.enabled", None)]))
+      .press("mcp-files/enabled")
+      .requests(changes(&[(
+        "mcp.files.enabled",
+        Some(SettingValue::Bool(false)),
+      )]))
+      .press("mcp-docs/remove")
+      .press("mcp-remove-confirm")
+      .requests(changes(&[
+        ("mcp.docs.header.Authorization", None),
+        ("mcp.docs.url", None),
+      ]))
+      .press("mcp-add")
+      .press("mcp-form/kind-url")
+      .update(|s, _| {
+        let form = s.mcp_form_mut();
+        form.name = TextEdit::new("docs");
+        form.url = TextEdit::new("https://foo");
+      })
+      .press("mcp-form-save")
+      .says("`docs` already exists.")
+      .requests([])
+      .update(|s, _| s.mcp_form_mut().name = TextEdit::new("foo"))
+      .press("mcp-form-save")
+      .requests(changes(&[("mcp.foo.url", Some("https://foo".into()))]))
+      .absent("mcp-form-dialog")
+      .press("mcp-files/edit")
+      .says("Edit files")
+      .absent("mcp-form/name")
+      .press("mcp-form-save")
+      .requests([])
+      .absent("mcp-form-dialog");
   }
 
   #[test]

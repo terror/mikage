@@ -113,38 +113,37 @@ impl Harnesses {
         }
       }
 
-      match (&change.key, &change.value) {
-        (SettingKey::Base { harness }, value) => {
+      if let SettingKey::Base { harness } = &change.key {
+        ensure! {
+          !self.builtin(&harness.to_string()),
+          error::HarnessBuiltIn { name: harness.clone() },
+        }
+
+        if let Some(base) = change.value.as_ref().and_then(SettingValue::text) {
           ensure! {
-            !self.builtin(&harness.to_string()),
-            error::HarnessBuiltIn { name: harness.clone() },
-          }
-
-          if let Some(base) = value.as_ref().and_then(SettingValue::text) {
-            ensure! {
-              self.builtin(base),
-              error::HarnessNotBuiltIn { name: base },
-            }
+            self.builtin(base),
+            error::HarnessNotBuiltIn { name: base },
           }
         }
-        (SettingKey::Secret { harness, variable }, value) => {
-          let value = value
-            .as_ref()
-            .map(|value| {
-              value
-                .text()
-                .map(str::to_owned)
-                .context(error::SettingSecret {
-                  key: change.key.clone(),
-                })
-            })
-            .transpose()?;
+      }
 
-          change.value = value.is_some().then_some(SettingValue::Bool(true));
+      if let Some((owner, name)) = SecretOwner::of(&change.key) {
+        let value = change
+          .value
+          .as_ref()
+          .map(|value| {
+            value
+              .text()
+              .map(str::to_owned)
+              .context(error::SettingSecret {
+                key: change.key.clone(),
+              })
+          })
+          .transpose()?;
 
-          secrets.push((harness.clone(), variable.clone(), value));
-        }
-        _ => {}
+        secrets.push((owner, name.to_owned(), value.clone()));
+
+        change.value = value.is_some().then_some(SettingValue::Bool(true));
       }
 
       events.push(Event::from(change));
@@ -257,8 +256,10 @@ impl Harnesses {
       secrets: variables,
     } = info;
 
+    let owner = SecretOwner::Harness(name.clone());
+
     env.extend(variables.into_iter().filter_map(|variable| {
-      let value = secrets.get(&name, &variable)?.to_owned();
+      let value = secrets.get(&owner, &variable)?.to_owned();
       Some((variable, value))
     }));
 
@@ -398,16 +399,64 @@ impl Harnesses {
     Ok(())
   }
 
+  pub(crate) fn servers(&self, settings: &Settings) -> Vec<McpServer> {
+    let secrets = self.secrets.lock().unwrap();
+
+    let stored = |owner: SecretOwner, names: BTreeSet<String>| {
+      names
+        .into_iter()
+        .filter_map(|name| {
+          let value = secrets.get(&owner, &name)?.to_owned();
+          Some((name, value))
+        })
+        .collect::<Vec<(String, String)>>()
+    };
+
+    settings
+      .mcp_servers()
+      .into_iter()
+      .filter(|server| server.enabled)
+      .map(
+        |McpServerInfo {
+           name, transport, ..
+         }| match transport {
+          McpTransport::Command {
+            args,
+            command,
+            mut env,
+            secrets: variables,
+          } => {
+            env.extend(stored(SecretOwner::McpEnv(name.clone()), variables));
+
+            McpServer::Stdio {
+              args,
+              command,
+              env,
+              name,
+            }
+          }
+          McpTransport::Url { headers, url } => McpServer::Http {
+            headers: stored(SecretOwner::McpHeader(name.clone()), headers)
+              .into_iter()
+              .collect(),
+            name,
+            url,
+          },
+        },
+      )
+      .collect()
+  }
+
   fn set_secrets(
     &self,
-    secrets: Vec<(HarnessName, String, Option<String>)>,
+    secrets: Vec<(SecretOwner, String, Option<String>)>,
   ) -> Result {
     let mut stored = self.secrets.lock().unwrap();
 
     let mut updated = stored.clone();
 
-    for (harness, variable, value) in secrets {
-      updated.set(&harness, &variable, value);
+    for (owner, name, value) in secrets {
+      updated.set(&owner, &name, value);
     }
 
     updated.save(&self.data)?;
@@ -546,7 +595,7 @@ mod tests {
     )
     .unwrap();
 
-    let foo = "foo".parse::<HarnessName>().unwrap();
+    let foo = SecretOwner::Harness("foo".parse().unwrap());
 
     let set = |value: &str| {
       harnesses.set_secrets(vec![(

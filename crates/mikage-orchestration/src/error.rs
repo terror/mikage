@@ -405,6 +405,11 @@ pub enum Error {
   },
   #[snafu(display("schedule has no run in the future"))]
   ScheduleExpired { backtrace: Option<Backtrace> },
+  #[snafu(display("invalid secret owner `{owner}`"))]
+  SecretOwner {
+    backtrace: Option<Backtrace>,
+    owner: String,
+  },
   #[snafu(display("failed to access secrets at `{path}`"))]
   SecretsIo {
     backtrace: Option<Backtrace>,

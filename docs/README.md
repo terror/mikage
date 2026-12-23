@@ -17,5 +17,5 @@ How to run a lot of agents and stay calm.
 
 ## Look it up
 
-- [Agents](reference/agents.md): Who mikage works with, and how to sign them in.
+- [Agents](reference/agents.md): Who mikage works with, how to sign them in, and how to give them your own tools.
 - [Shortcuts](reference/shortcuts.md): Every key worth knowing.

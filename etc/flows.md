@@ -113,6 +113,7 @@ last text of the prompt picks what it does:
 | `limit [TIME]` | answers the prompt with the JSON-RPC error `-32003` (quota exceeded) and message `foo`, resetting at TIME |
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
+| `servers` | one message of the other MCP servers it was given, as JSON, `end_turn` |
 | `quota` | pushes the same `quota/status_update` twice (pool `foo`, meter `bar` 1% used of a five-hour window), then 2% used, then message `bar` and `end_turn` |
 | `compact` | when the client advertised `session.compaction`: context `53000` of `200000`, compaction `foo` in progress, the raw `compact_boundary` message (53000 tokens before, 8000 after) if the session asked for raw messages, the compaction completed, context `8000` of `200000`, message `bar`, `end_turn`; otherwise only `end_turn` |
 | `usage [COST]` | reports context `53000` of `200000` and, with COST, a running session cost of COST USD, message `bar`, then `end_turn` with usage of 2 input, 4 output, 8 cache read and 16 cache write tokens (30 in all) for model `foo` |
@@ -225,7 +226,7 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
-`provider-add`, `provider-edit`, `providers`, `question-answered`,
+`mcp-server-add`, `mcp-server-edit`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `setup`, `setup-failed`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
@@ -677,6 +678,55 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::harnesses`
 - `crates/mikage-provider/src/version.rs::from_str`
 - `crates/mikage-provider/src/version_range.rs::contains`
+
+**`server.mcp-servers`** Give every agent the user's MCP servers.
+
+Behaviour:
+
+- A server is settings in the log (`settings.configure`), global only, under
+  `mcp.NAME`: `.command` with `.args` (a JSON array), `.env.VARIABLE` and
+  `.secret.VARIABLE`, or `.url` (`http://` or `https://`) with
+  `.header.HEADER`, and `.enabled` (on unless `false`). A name exists as a
+  server once it has a command or a URL; it cannot have both, which fails with
+  `` setting `KEY` cannot be set while `OTHER` is: an MCP server has a
+  command or a URL, not both ``. Arguments and variables apply to a command,
+  headers to a URL.
+- NAME starts with a lowercase letter and holds at most 48 lowercase letters,
+  digits, `-` and `_`; anything else fails with `` invalid MCP server name
+  `NAME` ``, and `mikage` with `` MCP server name `mikage` is reserved ``.
+  A header name is at most 128 letters, digits, `-` and `_`.
+- `secret` and `header` values go to `DIR/secrets.json` like a harness's
+  secrets (`server.harness-config`), under `mcp.NAME.env` and
+  `mcp.NAME.header`: the log records `true`, and clearing the key removes
+  the value from the file.
+- Every session opened afterwards gets the enabled servers beside mikage's own
+  (`harness.session`), secrets filled in: an ACP agent in `session/new` and
+  `session/load` (`harness.acp`), Pi through its extension (`harness.pi`).
+  Running sessions keep what they started with, and one-shot text generation
+  (`harness.text`) gets none.
+- Every `mcp.NAME.*` key has risk `owner`: only a person changes it, in
+  Settings → Tools (`app.settings.tools`) or with `mikage config`
+  (`cli.config`). The `configure_settings` tool refuses each one in every
+  permission mode (`mcp.configure_settings`), and no other tool sends
+  `configure-settings`, so an agent cannot give itself, or a later session, a
+  command to run.
+
+Verify: `mikage config set mcp.foo.command $SERVER`, then `t send $THREAD
+servers` on a new thread prints the server; `mikage config set
+mcp.foo.enabled false` and a new thread prints `[]`.
+
+Coverage:
+
+- `crates/mikage-protocol/src/state/tests.rs::mcp_servers` (the list, a
+  command and a URL together, names)
+- `crates/mikage-protocol/src/mcp_name.rs::from_str`
+- `crates/mikage-orchestration/src/orchestrator.rs::mcp_servers` (a session
+  gets a command and a URL server with their secrets and not one turned off;
+  the secrets file; no secret in the database)
+- `crates/mikage-orchestration/src/secret_owner.rs::from_str`
+- `crates/mikage-tools/src/configure_settings.rs::mcp_servers` (every key
+  refused, with and without a session, in every mode)
+- `tests/config.rs::config` (`mikage config set` and `schema`)
 - `crates/mikage-provider/src/version_range.rs::from_str_error`
 - `crates/mikage-provider/src/versions.rs::support`
 - `crates/mikage-protocol/src/harness_name.rs::from_str`
@@ -2912,6 +2962,8 @@ Behaviour:
   messages), otherwise it opens a new one and the first turn carries a handoff
   (`run.handoff`).
 - It issues MCP credentials for the session (`mcp.credentials`).
+- It passes the user's enabled MCP servers with their secrets
+  (`server.mcp-servers`).
 - Errors: ``thread `ID` not found``, ``worktree for thread `ID` failed:
   MESSAGE``, ``harness `NAME` not found``, `` thread `ID` uses harness `OTHER`
   ``, `` failed to open session with `NAME` `` (with the cause), `` `NAME` is
@@ -3093,6 +3145,10 @@ Behaviour:
   `Authorization: Bearer TOKEN` header when the agent advertises HTTP MCP,
   otherwise over stdio as `mikage mcp-bridge` with `MIKAGE_MCP_TOKEN` and
   `MIKAGE_MCP_URL` (`cli.mcp-bridge`).
+- The user's MCP servers (`server.mcp-servers`) follow it in `session/new`
+  and `session/load`: one with a command as a stdio server, which every ACP
+  agent accepts, and one with a URL as an `http` server with its headers,
+  only when the agent advertises HTTP MCP; otherwise it is left out.
 - With `instructions = "prompt"` (the default) the mikage instructions are sent
   as the first text block of the first turn of a new session; with `"server"`
   (built-in `claude-code`) they are only the MCP server's instructions.
@@ -3122,6 +3178,8 @@ lines.
 Coverage:
 
 - `crates/mikage-provider-acp/src/acp.rs::mcp`
+- `crates/mikage-provider-acp/src/acp.rs::server` (a command, a URL, a URL
+  without HTTP MCP)
 - `crates/mikage-provider-acp/src/acp.rs::instructions`
 - `crates/mikage-provider-acp/src/acp.rs::connect`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
@@ -3143,7 +3201,10 @@ Behaviour:
 
 - Pi starts with a generated extension that registers the mikage MCP server
   (`delegate_task` and `cancel_task` listed directly, the rest deferred) and
-  adds the mikage instructions to the system prompt.
+  adds the mikage instructions to the system prompt. It registers each of the
+  user's MCP servers (`server.mcp-servers`) the same way, read from
+  `MIKAGE_MCP_SERVERS`: `{NAME: {command, args, env}}` or `{NAME: {url,
+  headers}}`. One Pi refuses is logged and skipped.
 - Pi's `confirm` dialogs become approvals with options `Allow` and `Reject`,
   `select` dialogs become approvals whose options are the choices, and `input`
   and `editor` dialogs become questions (`approval.question`). Declining answers
@@ -3183,6 +3244,7 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::retry` (a retry that succeeds)
 - `crates/mikage-provider-pi/src/pi.rs::tool` (a tool call and its result)
 - `crates/mikage-provider-pi/src/pi.rs::damaged_response`
+- `crates/mikage-provider-pi/src/pi.rs::env` (the user's MCP servers)
 - `crates/mikage-provider-pi/src/prompt.rs::new`
 - manual mode: none
 
@@ -3978,9 +4040,10 @@ Behaviour: `changes`, each `{key, scope?, value?}`, sent as one
 `configure-settings` (`settings.configure`, `server.harness-config`).
 `scope` is `global` or `project` (the caller's project); left out, it is
 `project` for a key that allows it, else `global`. A missing or null
-`value` clears the key. A key whose risk is `owner` (`secret` keys) fails
+`value` clears the key. A key whose risk is `owner` (`secret` keys and every
+`mcp.NAME.*` key, `server.mcp-servers`) fails
 with `` setting `KEY` can be changed only by a person ``, so an agent cannot
-read or plant credentials. A key whose risk is `ask` (a harness's `program`, `base`,
+read or plant credentials, or add, change or turn on an MCP server. A key whose risk is `ask` (a harness's `program`, `base`,
 `args`, `env.VARIABLE` and `enabled`) fails with
 `` setting `KEY` needs a person's approval `` until approvals for settings
 exist (configuration C5), so an agent cannot point a harness at another
@@ -3998,6 +4061,7 @@ Settings → Providers does not list `foo`.
 Coverage:
 
 - `crates/mikage-tools/src/configure_settings.rs::configure`
+- `crates/mikage-tools/src/configure_settings.rs::mcp_servers`
 - `crates/mikage-tools/src/lib.rs::registry`
 
 Worktrees and diffs
@@ -6225,7 +6289,7 @@ Behaviour:
   `settings-dialog` over `settings-scrim`, 40 in from the top and bottom
   and at most 1280 wide, centred with at least 40 on each side: a nav
   (`settings-general`, `settings-appearance`, `settings-keybindings`,
-  `settings-providers`, `settings-threads`, `settings-worktrees`,
+  `settings-providers`, `settings-tools`, `settings-threads`, `settings-worktrees`,
   `settings-archive`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it; opening Usage replaces it. Settings, Usage, the palette and
@@ -6530,6 +6594,55 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::providers` (adding, the id check, the
   switch, reset and remove)
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
+
+**`app.settings.tools`** Add, edit, turn off and remove the MCP servers every
+agent gets.
+
+Behaviour:
+
+- `settings-tools` opens `MCP servers`: one row per server
+  (`server.mcp-servers`), `mcp-NAME`, with its name, its command and
+  arguments or its URL (`mcp-NAME/address`), a switch (`mcp-NAME/enabled`),
+  `mcp-NAME/edit` and `mcp-NAME/remove`; with none, `mcp-empty` reads `No
+  MCP servers`. The palette's `MCP servers` row opens the pane.
+- The switch sets `mcp.NAME.enabled` to `false`, or clears it to turn the
+  server on again.
+- `mcp-add` (`Add server`) opens `mcp-form-dialog`, `Add an MCP server`:
+  `Name` (`mcp-form/name`), `Connect with` (`mcp-form/kind-command` or
+  `mcp-form/kind-url`), then for a command `Command` (`mcp-form/command`),
+  `Launch arguments` (`mcp-form/arg-N`, `mcp-form/add-argument`) and
+  `Environment variables` (`mcp-form/variable-N/name`, `/value` or
+  `/secret`, `/toggle`, `/remove`, `mcp-form/add-variable`), and for a URL
+  `URL` (`mcp-form/url`) and `Headers` (`mcp-form/header-N/name`,
+  `/value`, `/remove`, `mcp-form/add-header`), whose values are always
+  secrets. The fields scroll when the window is short. `mcp-NAME/edit` opens
+  the same dialog as `Edit NAME`, without the name and the choice; a stored
+  secret shows `Stored on the server` and is kept unless a new value is typed.
+- `mcp-form-save` (`Add server` or `Save`) sends the changed keys in one
+  `configure-settings` (`settings.configure`) and closes, or shows
+  `mcp-form-error`: `Start the name with a lowercase letter, then use
+  lowercase letters, digits, - and _.`, `` `mikage` is the name of mikage's
+  own server. ``, `` `NAME` already exists. ``, `Enter the executable to
+  run.`, `Enter an http:// or https:// URL.`, `` `NAME` is not a variable
+  name: use letters, digits and _. ``, `` `NAME` is not a header name: use
+  letters, digits, - and _. ``, `` `NAME` is set twice. `` or `` Enter a
+  value for `NAME`. ``. `mcp-form-cancel`, Escape or the scrim close it
+  without saving.
+- `mcp-NAME/remove` asks first (`mcp-remove-dialog`, `mcp-remove-confirm`,
+  `mcp-remove-cancel`); Remove clears every key of the server, secrets
+  included.
+- The dialogs close if the server they show is removed elsewhere.
+
+Verify: `--scene mcp-servers` (a URL, a command, one turned off), `--scene
+mcp-server-add`, `--scene mcp-server-edit`, `--scene mcp-servers-empty`; in
+the app, add a server and `mikage config list` shows its keys.
+
+Coverage:
+
+- `crates/mikage-ui/src/mcp_form.rs::changes`
+- `crates/mikage-ui/src/mcp_form.rs::errors`
+- `crates/mikage-ui/src/view.rs::mcp_servers` (the switch, removing, adding
+  and an unchanged edit)
 
 **`app.settings.worktrees`** Choose how worktrees start, their cleanup rules, and run cleanup.
 

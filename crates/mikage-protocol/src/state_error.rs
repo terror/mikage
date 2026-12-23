@@ -121,6 +121,15 @@ pub enum StateError {
     index: usize,
     run: RunId,
   },
+  #[snafu(display(
+    "setting `{key}` cannot be set while `{other}` is: an MCP server has \
+     a command or a URL, not both"
+  ))]
+  McpTransport {
+    backtrace: Option<Backtrace>,
+    key: SettingKey,
+    other: SettingKey,
+  },
   #[snafu(display("project `{id}` already exists"))]
   ProjectExists {
     backtrace: Option<Backtrace>,

@@ -959,6 +959,51 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
         "bar".into(),
       ),
       (
+        SettingKey::McpArgs {
+          server: "foo".parse().unwrap(),
+        },
+        vec!["bar".to_owned()].into(),
+      ),
+      (
+        SettingKey::McpCommand {
+          server: "foo".parse().unwrap(),
+        },
+        "bar".into(),
+      ),
+      (
+        SettingKey::McpEnabled {
+          server: "foo".parse().unwrap(),
+        },
+        SettingValue::Bool(false),
+      ),
+      (
+        SettingKey::McpEnv {
+          server: "foo".parse().unwrap(),
+          variable: "BAR".into(),
+        },
+        "baz".into(),
+      ),
+      (
+        SettingKey::McpHeader {
+          header: "Bar".into(),
+          server: "bar".parse().unwrap(),
+        },
+        SettingValue::Bool(true),
+      ),
+      (
+        SettingKey::McpSecret {
+          server: "foo".parse().unwrap(),
+          variable: "BAZ".into(),
+        },
+        SettingValue::Bool(true),
+      ),
+      (
+        SettingKey::McpUrl {
+          server: "bar".parse().unwrap(),
+        },
+        "https://bar".into(),
+      ),
+      (
         SettingKey::Program {
           harness: "foo".parse().unwrap(),
         },

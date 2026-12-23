@@ -41,7 +41,7 @@ impl TypedTool for ConfigureSettings {
     app's Settings do, such as the default harness or whether titles are \
     generated. Settings that need a person's approval, such as a harness's \
     program, base, args, env, default permission mode or whether it is \
-    enabled, and secret values can only be set by a person.";
+    enabled, and secret values and MCP servers can only be set by a person.";
 
   const NAME: &'static str = "configure_settings";
 
@@ -114,6 +114,103 @@ impl TypedTool for ConfigureSettings {
 #[cfg(test)]
 mod tests {
   use {super::*, mikage_orchestration::Fixture};
+
+  #[tokio::test]
+  async fn mcp_servers() {
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"auto","availableModes":[{"id":"auto","name":"Auto"},{"id":"bypassPermissions","name":"Bypass"}]}"#,
+      )],
+    )]);
+
+    let caller = parent(&fixture).await;
+
+    let orchestrator = &fixture.orchestrator;
+
+    let live = Caller {
+      session: orchestrator
+        .start_session(caller.thread, &caller.harness)
+        .await
+        .unwrap(),
+      ..caller.clone()
+    };
+
+    orchestrator
+      .execute(
+        None,
+        Command::ConfigureSettings {
+          changes: vec![
+            Change {
+              key: "mcp.bar.command".parse().unwrap(),
+              scope: Scope::Global,
+              value: Some("bar".into()),
+            },
+            Change {
+              key: "mcp.bar.enabled".parse().unwrap(),
+              scope: Scope::Global,
+              value: Some(SettingValue::Bool(false)),
+            },
+          ],
+        },
+      )
+      .await
+      .unwrap();
+
+    let servers = orchestrator.state().borrow().settings().mcp_servers();
+
+    let tool = ConfigureSettings(Gate::new(orchestrator));
+
+    let refused = async |caller: &Caller| {
+      for (key, value) in [
+        ("mcp.foo.args", serde_json::json!(["-c", "bar"])),
+        ("mcp.foo.command", serde_json::json!("sh")),
+        ("mcp.foo.enabled", serde_json::json!(true)),
+        ("mcp.foo.env.BAR", serde_json::json!("baz")),
+        ("mcp.foo.header.Bar", serde_json::json!("baz")),
+        ("mcp.foo.secret.BAR", serde_json::json!("baz")),
+        ("mcp.foo.url", serde_json::json!("https://foo")),
+        ("mcp.bar.args", serde_json::json!(["baz"])),
+        ("mcp.bar.command", serde_json::json!("sh")),
+        ("mcp.bar.enabled", serde_json::json!(true)),
+        ("mcp.bar.enabled", serde_json::Value::Null),
+      ] {
+        for scope in ["global", "project"] {
+          assert_eq!(
+            call(
+              &tool,
+              caller.clone(),
+              serde_json::json!({"changes": [
+                {"key": "text.titles", "value": false},
+                {"key": key, "scope": scope, "value": value},
+              ]}),
+            )
+            .await
+            .unwrap_err(),
+            format!("setting `{key}` can be changed only by a person"),
+          );
+        }
+      }
+    };
+
+    refused(&caller).await;
+
+    refused(&live).await;
+
+    orchestrator
+      .configure(live.thread, "mode".into(), "bypassPermissions".into())
+      .await
+      .unwrap();
+
+    refused(&live).await;
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(state.settings().mcp_servers(), servers);
+
+    assert!(state.settings().titles(Some(caller.project)));
+  }
 
   #[tokio::test]
   async fn configure() {

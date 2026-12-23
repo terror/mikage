@@ -22,6 +22,23 @@ Open **Settings → Providers** to see which agents are ready. One that is signe
 out shows how to fix it: a button, or a command to run in your terminal. Then
 press Refresh.
 
+## Give them your tools
+
+Open **Settings → Tools** and press **Add server** to give every agent an MCP
+server of your own: a name, then either a command to run or a URL. New threads
+get it beside mikage's own tools; a thread that is already running keeps what
+it started with. Tokens you enter as a secret variable or a header stay on
+your machine, outside the history.
+
+Every agent gets servers that run a command. A server with a URL reaches the
+agents that connect to MCP servers over HTTP. Agents cannot add or change
+these servers themselves.
+
+```sh
+mikage config set mcp.docs.url https://example.com/mcp
+mikage config set mcp.docs.enabled false
+```
+
 ## Choose one
 
 The button by the message box picks the agent, its model and how hard it thinks.

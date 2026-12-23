@@ -180,6 +180,12 @@ impl State {
     self.model.active_at(thread).unwrap_or_default()
   }
 
+  pub(crate) fn add_mcp_server(&mut self) {
+    self.modal = Some(Modal::Settings(Pane::Tools));
+
+    self.dialog = Some(Dialog::McpServer(McpForm::default()));
+  }
+
   pub(crate) fn add_next(&mut self) {
     let Some(Dialog::AddProvider(adding)) = &mut self.dialog else {
       return;
@@ -1229,6 +1235,21 @@ impl State {
       Confirm::DeleteThreads(threads) => {
         self.bulk(Bulk::Delete, &threads, None);
       }
+      Confirm::McpServer(server) => {
+        let changes = self
+          .model
+          .settings()
+          .values(mikage_protocol::Scope::Global)
+          .filter(|(key, _)| key.server() == Some(&server))
+          .map(|(key, _)| mikage_protocol::Change {
+            key: key.clone(),
+            scope: mikage_protocol::Scope::Global,
+            value: None,
+          })
+          .collect();
+
+        self.configure_settings(changes);
+      }
       Confirm::Provider { action, harness } => {
         self.confirm_provider(action, &harness);
       }
@@ -1554,6 +1575,14 @@ impl State {
     self.edit_queued(run);
 
     true
+  }
+
+  pub(crate) fn edit_mcp_server(&mut self, server: &McpName) {
+    let servers = self.model.settings().mcp_servers();
+
+    if let Some(info) = servers.iter().find(|info| info.name == *server) {
+      self.dialog = Some(Dialog::McpServer(McpForm::edit(info)));
+    }
   }
 
   pub(crate) fn edit_queued(&mut self, run: RunId) {
@@ -2447,6 +2476,17 @@ impl State {
     self
       .find()
       .map_or_default(|find| find.marks(theme, site, text, window))
+  }
+
+  pub(crate) fn mcp_form_mut(&mut self) -> &mut McpForm {
+    if !matches!(self.dialog, Some(Dialog::McpServer(_))) {
+      self.dialog = Some(Dialog::McpServer(McpForm::default()));
+    }
+
+    match &mut self.dialog {
+      Some(Dialog::McpServer(form)) => form,
+      _ => unreachable!("the dialog was just set"),
+    }
   }
 
   pub(crate) fn measure_terminals(&mut self, cell: f32) {
@@ -4825,6 +4865,25 @@ impl State {
     }
   }
 
+  pub(crate) fn save_mcp_server(&mut self) {
+    let servers = self.model.settings().mcp_servers();
+
+    let Some(Dialog::McpServer(form)) = &mut self.dialog else {
+      return;
+    };
+
+    match form.changes(&servers) {
+      Ok(changes) => {
+        form.instance.error = None;
+
+        if changes.is_empty() || self.configure_settings(changes) {
+          self.dialog = None;
+        }
+      }
+      Err(error) => form.instance.error = Some(error),
+    }
+  }
+
   pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
     Some((self.project()?, self.thread()))
   }
@@ -5910,6 +5969,23 @@ impl State {
       key,
       scope: mikage_protocol::Scope::Global,
       value: (!list.is_empty()).then(|| list.into()),
+    }]);
+  }
+
+  pub(crate) fn toggle_mcp_server(&mut self, server: &McpName) {
+    let enabled = self
+      .model
+      .settings()
+      .mcp_servers()
+      .iter()
+      .any(|info| info.name == *server && info.enabled);
+
+    self.configure_settings(vec![mikage_protocol::Change {
+      key: SettingKey::McpEnabled {
+        server: server.clone(),
+      },
+      scope: mikage_protocol::Scope::Global,
+      value: enabled.then_some(SettingValue::Bool(false)),
     }]);
   }
 

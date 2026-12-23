@@ -6,6 +6,7 @@ pub(crate) enum Dialog {
   AddProvider(AddProvider),
   Commit(CommitDialog),
   Confirm(Confirm),
+  McpServer(McpForm),
   Rewind(RunId),
   Snooze(SnoozeForm),
 }
@@ -13,7 +14,9 @@ pub(crate) enum Dialog {
 impl Dialog {
   pub(crate) fn stands(&self, s: &State) -> bool {
     match self {
-      Self::AddProject(_) | Self::AddProvider(_) => true,
+      Self::AddProject(_)
+      | Self::AddProvider(_)
+      | Self::McpServer(McpForm { editing: None, .. }) => true,
       Self::Commit(CommitDialog { branch, thread, .. }) => {
         s.thread() == Some(*thread)
           && s
@@ -43,6 +46,16 @@ impl Dialog {
       Self::Confirm(Confirm::DeleteThreads(threads)) => threads
         .iter()
         .any(|thread| s.model.threads().contains_key(thread)),
+      Self::Confirm(Confirm::McpServer(server))
+      | Self::McpServer(McpForm {
+        editing: Some(server),
+        ..
+      }) => s
+        .model
+        .settings()
+        .mcp_servers()
+        .iter()
+        .any(|info| info.name == *server),
       Self::Confirm(Confirm::Provider { harness, .. }) => {
         s.harnesses.iter().any(|info| info.name == *harness)
       }

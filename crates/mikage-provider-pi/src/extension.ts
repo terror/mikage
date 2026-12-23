@@ -13,6 +13,18 @@ export default function (pi: any) {
     });
   }
 
+  const servers = process.env.MIKAGE_MCP_SERVERS;
+
+  if (servers) {
+    for (const [name, config] of Object.entries(JSON.parse(servers))) {
+      try {
+        pi.registerMcpServer(name, config);
+      } catch (error) {
+        console.error(`mikage: MCP server ${name} was not added: ${error}`);
+      }
+    }
+  }
+
   const instructions = process.env.MIKAGE_INSTRUCTIONS;
 
   if (instructions) {

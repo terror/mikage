@@ -167,6 +167,13 @@
 {"type":"setting-changed","key":"harness.foo.favorites","scope":"global","value":["bar"]}
 {"type":"setting-changed","key":"harness.foo.hidden","scope":"global","value":["bar"]}
 {"type":"setting-changed","key":"harness.foo.label","scope":"global","value":"bar"}
+{"type":"setting-changed","key":"mcp.foo.args","scope":"global","value":["bar"]}
+{"type":"setting-changed","key":"mcp.foo.command","scope":"global","value":"bar"}
+{"type":"setting-changed","key":"mcp.foo.enabled","scope":"global","value":false}
+{"type":"setting-changed","key":"mcp.foo.env.BAR","scope":"global","value":"baz"}
+{"type":"setting-changed","key":"mcp.bar.header.Bar","scope":"global","value":true}
+{"type":"setting-changed","key":"mcp.foo.secret.BAZ","scope":"global","value":true}
+{"type":"setting-changed","key":"mcp.bar.url","scope":"global","value":"https://bar"}
 {"type":"setting-changed","key":"harness.foo.program","scope":"global","value":"bar"}
 {"type":"setting-changed","key":"harness.foo.secret.BAR","scope":"global","value":true}
 {"type":"setting-changed","key":"worktree.cleanup","scope":"project:00000000-0000-0000-0000-000000000001","value":"custom"}

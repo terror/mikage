@@ -1232,7 +1232,7 @@ impl Stage {
     let mut harnesses = BTreeSet::new();
 
     for mut change in changes {
-      if let SettingKey::Secret { .. } = change.key
+      if change.key.definition().kind == mikage_protocol::Kind::Secret
         && change.value.is_some()
       {
         change.value = Some(SettingValue::Bool(true));

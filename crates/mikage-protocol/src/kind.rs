@@ -14,6 +14,7 @@ pub enum Kind {
   Minutes,
   Secret,
   Text,
+  Url,
   Variable,
 }
 
@@ -47,6 +48,13 @@ impl Kind {
         u32::try_from(*minutes).is_ok_and(|minutes| minutes > 0)
       }
       (Self::Text, SettingValue::Text(text)) => !text.is_empty(),
+      (Self::Url, SettingValue::Text(text)) => text
+        .strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))
+        .is_some_and(|rest| {
+          !rest.is_empty()
+            && !rest.chars().any(|c| c.is_whitespace() || c.is_control())
+        }),
       _ => false,
     }
   }
@@ -63,6 +71,7 @@ impl Kind {
       | Self::Keep
       | Self::Secret
       | Self::Text
+      | Self::Url
       | Self::Variable => raw.into(),
       Self::List => serde_json::from_str::<Vec<String>>(raw)
         .map_or_else(|_| raw.into(), SettingValue::List),
@@ -90,6 +99,7 @@ impl Display for Kind {
       Self::Minutes => write!(f, "a whole number of minutes from 1"),
       Self::Secret => write!(f, "a secret value, kept out of the event log"),
       Self::Text => write!(f, "text that is not empty"),
+      Self::Url => write!(f, "an `http://` or `https://` URL"),
       Self::Variable => write!(f, "text"),
     }
   }
@@ -137,6 +147,11 @@ mod tests {
     case(Kind::Minutes, "foo", false);
     case(Kind::Text, "foo", true);
     case(Kind::Text, "", false);
+    case(Kind::Url, "https://foo/bar", true);
+    case(Kind::Url, "http://foo", true);
+    case(Kind::Url, "https://", false);
+    case(Kind::Url, "https://foo bar", false);
+    case(Kind::Url, "foo://bar", false);
     case(Kind::Variable, "", true);
 
     assert!(Kind::Secret.accepts(&SettingValue::Bool(true)));

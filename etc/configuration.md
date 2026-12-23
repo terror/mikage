@@ -33,6 +33,7 @@ readable before the log opens stays in a file or a flag.
 | `editor` | app `settings.json` | log, **device** scope | C3 |
 | Keybindings | none yet | log, `keybindings` (command id to chord) | C6 |
 | Harnesses | log, `harness.NAME.*` over the built-ins; secret env values in `DATA/secrets.json` (0600) | log, global | C7, done |
+| The user's MCP servers | log, `mcp.NAME.*` (flow `server.mcp-servers`); secret env values and headers in `DATA/secrets.json` | log, global | done |
 | Model favourites and hidden models | log | `harness.NAME.favorites`, `harness.NAME.hidden` (global) | done |
 | `mikage.toml` clone paths and setup commands | repo file | stays a repo file, read as a layer below the project | later |
 | Sidebar and inspector widths and visibility, sidebar project scope (`project-scope`), per-thread diff scopes, drafts | app config dir | stay on the device | none |
@@ -65,7 +66,7 @@ change (invariant 2) and the app, server and demo share it (invariant 3).
   `settings` tool returns and generated panes render.
 - **`Kind`** checks values: `Bool`, `Days` (or `off`), `Harness`, `List`,
   `Minutes`, `Secret` (only `true` in the log; the text goes to `DATA/secrets.json`),
-  `Text` and `Variable` (text that may be empty) today; `Enum`, `Color`
+  `Text`, `Url` (`http://` or `https://`) and `Variable` (text that may be empty) today; `Enum`, `Color`
   and `Chords` arrive with the keys that need them. `SettingValue` is a
   boolean, an integer, text or a list of text in JSON.
 - **`Scope`** is `global` or `project:ID` today. `device:ID` arrives in
@@ -104,7 +105,7 @@ Three surfaces, one path
 
 - **App**: panes are generated from the schema (C6). `Kind` picks the
   control; a scope switcher shows override badges and Reset; `/` searches
-  labels and descriptions. Structured panes (Providers) stay hand-written but
+  labels and descriptions. Structured panes (Providers, Tools) stay hand-written but
   read and write the same keys.
 - **CLI**: `mikage config` `list`, `get`, `set`, `unset`, `schema` and
   `log` (C2, flow
@@ -127,7 +128,7 @@ never asked.
 | --- | --- | --- |
 | `Free` | change without asking | appearance, theme and colours, send key, diff options, editor, keybindings, re-check interval, keep awake, settling inactive threads, default harness, option defaults that do not widen a mode |
 | `Ask` | change once the owner approves | a mode default that widens (`Access::within`; narrowing is `Free`), `agents.max-mode` (the ceiling for agent-started work), `agents.configure` (whether `Free` keys need approval too), every `harness.NAME.*` but its label, delegation limits, startup keys, worktree rules that delete |
-| `Owner` | never; `` setting `KEY` can be changed only by a person `` | secret values (C7) |
+| `Owner` | never; `` setting `KEY` can be changed only by a person `` | secret values (C7), every `mcp.NAME.*` key: an MCP server is a command the agent would run outside its approvals |
 
 - **Approvals**: `configure` on an `Ask` key commits an approval on the
   calling session, shown in the transcript and the Inbox with the old and new

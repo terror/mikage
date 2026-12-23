@@ -577,6 +577,92 @@ fn harnesses() {
 }
 
 #[test]
+fn mcp_servers() {
+  let mut state = State::default();
+
+  let change = |key: &str, value: Option<&str>| {
+    let key = key.parse::<SettingKey>().unwrap();
+
+    Event::SettingChanged {
+      value: Some(
+        value.map_or(SettingValue::Bool(true), |value| key.value(value)),
+      ),
+      key,
+      scope: Scope::Global,
+    }
+  };
+
+  for (key, value) in [
+    ("mcp.foo.command", Some("bar")),
+    ("mcp.foo.args", Some(r#"["baz"]"#)),
+    ("mcp.foo.env.QUX", Some("quux")),
+    ("mcp.foo.env.BOB", Some("")),
+    ("mcp.foo.secret.BOB", None),
+    ("mcp.foo.header.Foo", None),
+    ("mcp.bar.url", Some("https://bar")),
+    ("mcp.bar.header.Foo", None),
+    ("mcp.bar.args", Some(r#"["baz"]"#)),
+    ("mcp.bar.enabled", Some("false")),
+    ("mcp.baz.env.FOO", Some("bar")),
+  ] {
+    state.apply(&change(key, value)).unwrap();
+  }
+
+  assert_eq!(
+    state.settings().mcp_servers(),
+    [
+      McpServerInfo {
+        enabled: false,
+        name: "bar".parse().unwrap(),
+        transport: McpTransport::Url {
+          headers: ["Foo".into()].into(),
+          url: "https://bar".into(),
+        },
+      },
+      McpServerInfo {
+        enabled: true,
+        name: "foo".parse().unwrap(),
+        transport: McpTransport::Command {
+          args: vec!["baz".into()],
+          command: "bar".into(),
+          env: [("QUX".into(), "quux".into())].into(),
+          secrets: ["BOB".into()].into(),
+        },
+      },
+    ],
+  );
+
+  for (key, value, expected) in [
+    (
+      "mcp.foo.url",
+      "https://foo",
+      "setting `mcp.foo.url` cannot be set while `mcp.foo.command` is: an \
+       MCP server has a command or a URL, not both",
+    ),
+    (
+      "mcp.bar.command",
+      "foo",
+      "setting `mcp.bar.command` cannot be set while `mcp.bar.url` is: an \
+       MCP server has a command or a URL, not both",
+    ),
+    (
+      "mcp.bar.url",
+      "foo",
+      "setting `mcp.bar.url` must be an `http://` or `https://` URL, not \
+       `foo`",
+    ),
+  ] {
+    assert_eq!(
+      state
+        .apply(&change(key, Some(value)))
+        .unwrap_err()
+        .to_string(),
+      expected,
+    );
+  }
+}
+
+#[test]
 fn jobs() {
   let jobs = [Job {
     id: "foo".into(),

@@ -14,6 +14,8 @@ impl Pi {
 
   const PROBE_TIMEOUT: Duration = Duration::from_mins(1);
 
+  const SERVERS: &'static str = "MIKAGE_MCP_SERVERS";
+
   const TEXT: [&'static str; 4] =
     ["--no-session", "--offline", "--no-extensions", "--no-tools"];
 
@@ -84,6 +86,40 @@ impl Pi {
   }
 
   #[must_use]
+  fn env(request: &OpenSession) -> BTreeMap<String, String> {
+    let servers = (!request.servers.is_empty()).then(|| {
+      let servers = request
+        .servers
+        .iter()
+        .map(|server| match server {
+          McpServer::Http { headers, name, url } => (
+            name.to_string(),
+            serde_json::json!({"headers": headers, "url": url}),
+          ),
+          McpServer::Stdio {
+            args,
+            command,
+            env,
+            name,
+          } => (
+            name.to_string(),
+            serde_json::json!({"args": args, "command": command, "env": env}),
+          ),
+        })
+        .collect::<serde_json::Map<String, Value>>();
+
+      (Self::SERVERS.to_owned(), Value::Object(servers).to_string())
+    });
+
+    request
+      .mcp
+      .as_ref()
+      .map_or_default(mikage_provider::Mcp::env)
+      .into_iter()
+      .chain(servers)
+      .collect()
+  }
+
   pub fn new(spawner: Spawner) -> Self {
     Self { spawner }
   }
@@ -267,10 +303,7 @@ impl Pi {
     let (rpc, records) = Rpc::spawn(Spawn {
       args,
       cwd: request.cwd.as_std_path(),
-      env: request
-        .mcp
-        .as_ref()
-        .map_or_default(mikage_provider::Mcp::env),
+      env: Self::env(&request),
       harness: &request.harness,
       spawner: &self.spawner,
       stderr: Stderr::File(log),
@@ -428,6 +461,7 @@ mod tests {
       log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
       mcp: None,
       resume: None,
+      servers: Vec::new(),
     }
   }
 
@@ -516,6 +550,38 @@ mod tests {
     case("", "");
     case("foo", "Foo");
     case("éa", "éa");
+  }
+
+  #[test]
+  fn env() {
+    let dir = TempDir::new().unwrap();
+
+    assert_eq!(Pi::env(&open(&dir, "foo")), BTreeMap::new());
+
+    assert_eq!(
+      Pi::env(&OpenSession {
+        servers: vec![
+          McpServer::Stdio {
+            args: vec!["bar".into()],
+            command: "baz".into(),
+            env: [("QUX".into(), "quux".into())].into(),
+            name: "foo".parse().unwrap(),
+          },
+          McpServer::Http {
+            headers: [("Bar".into(), "baz".into())].into(),
+            name: "bob".parse().unwrap(),
+            url: "https://qux".into(),
+          },
+        ],
+        ..open(&dir, "foo")
+      }),
+      [(
+        "MIKAGE_MCP_SERVERS".into(),
+        r#"{"foo":{"args":["bar"],"command":"baz","env":{"QUX":"quux"}},"bob":{"headers":{"Bar":"baz"},"url":"https://qux"}}"#
+          .into(),
+      )]
+      .into(),
+    );
   }
 
   #[tokio::test]
