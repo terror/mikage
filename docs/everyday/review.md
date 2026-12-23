@@ -13,6 +13,8 @@ Nothing an agent does reaches your own files until you say so.
    and press the check mark. <!-- until: close-thread -->
 5. Read, keep, settle. A tidy sidebar is a calm sidebar.
 
+The panel can do more than list files: [Read the code](code.md) has the rest.
+
 ## Keep it
 
 **Commit** saves the changes on the thread's own branch. If your project has a
@@ -71,3 +73,6 @@ sidebar and press the check mark in the bar that appears under the list.
 
 Threads you haven't used for 7 days settle by themselves. Change the number of
 days, or turn it off, in **Settings → Threads**.
+
+Not done, only not now? [Keep the sidebar calm](triage.md) has snooze, archive
+and the rest.
