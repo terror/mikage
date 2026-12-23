@@ -57,6 +57,7 @@ pub(crate) struct State {
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) history: History,
   pub(crate) hold: Hold,
+  pub(crate) install: Install,
   pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) keymap: Keymap,
   pub(crate) keymap_problems: Vec<String>,
@@ -2761,6 +2762,7 @@ impl State {
       frame: Frame::Wide,
       front: Surface::default(),
       gallery: Gallery::default(),
+      install: Install::default(),
       instance: Slot::default(),
       keymap: Keymap::default(),
       keymap_problems: Vec::new(),
@@ -5408,6 +5410,11 @@ impl State {
 
       match Folders::locate() {
         Ok(folders) => self.folders = Some(folders),
+        Err(error) => self.error = Some(error.to_string()),
+      }
+
+      match Install::locate() {
+        Ok(install) => self.install = install,
         Err(error) => self.error = Some(error.to_string()),
       }
 

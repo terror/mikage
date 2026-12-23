@@ -112,24 +112,11 @@ fn build(s: &State, theme: &Theme) -> El {
 
   let copy = format!("mikage {} ({build})", s.version);
 
-  let label = if s.copied(KEY, unix_ms()) {
-    "Copied"
-  } else {
-    "Copy"
-  };
-
   settings::setting(
     theme,
     "Build",
     &build,
-    button(theme, KEY.into(), label).on_press(
-      move |s: &mut State, tx: &mut Tx| {
-        let now = unix_ms();
-        tx.copy(copy.clone());
-        tx.wake_at_unix(now + State::COPIED);
-        s.copied = Some((KEY.into(), now));
-      },
-    ),
+    self::copy(s, theme, KEY, "Copy", ButtonVariant::Outline, copy),
   )
 }
 
@@ -140,6 +127,32 @@ fn button(theme: &Theme, key: String, label: &str) -> El {
     .build(theme)
 }
 
+fn copy(
+  s: &State,
+  theme: &Theme,
+  key: &'static str,
+  label: &str,
+  variant: ButtonVariant,
+  content: String,
+) -> El {
+  let label = if s.copied(key, unix_ms()) {
+    "Copied"
+  } else {
+    label
+  };
+
+  Button::new(key, label)
+    .size(ButtonSize::Sm)
+    .variant(variant)
+    .build(theme)
+    .on_press(move |s: &mut State, tx: &mut Tx| {
+      let now = unix_ms();
+      tx.copy(content.clone());
+      tx.wake_at_unix(now + State::COPIED);
+      s.copied = Some((key.into(), now));
+    })
+}
+
 fn version(s: &State, theme: &Theme) -> El {
   const KEY: &str = "about-update";
 
@@ -147,9 +160,14 @@ fn version(s: &State, theme: &Theme) -> El {
 
   let update = s.update();
 
-  let description = match update {
-    Some(version) => format!("Update {version} available."),
-    None => "Current version of the application.".into(),
+  let command = update.and_then(|version| s.install.command(version));
+
+  let description = match (update, &command) {
+    (Some(version), Some(command)) => {
+      format!("Update {version} available. Run this to install it:\n{command}")
+    }
+    (Some(version), None) => format!("Update {version} available."),
+    (None, _) => "Current version of the application.".into(),
   };
 
   let check = |label: &str| {
@@ -159,6 +177,14 @@ fn version(s: &State, theme: &Theme) -> El {
   };
 
   let control = match (update, s.updates) {
+    (Some(_), _) if let Some(command) = command => self::copy(
+      s,
+      theme,
+      KEY,
+      "Copy command",
+      ButtonVariant::Primary,
+      command,
+    ),
     (Some(version), _) => Button::new(KEY, "Download")
       .size(ButtonSize::Sm)
       .variant(ButtonVariant::Primary)

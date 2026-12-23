@@ -151,6 +151,7 @@ const READ_OUTPUT: &str = "\
 
 pub(crate) const SCENES: &[Scene] = &[
   ("about", |s| detached(s, about)),
+  ("about-command", |s| detached(s, about_command)),
   ("add-project", |s| detached(s, add_project)),
   ("approval", |s| detached(s, approval)),
   ("archive", |s| detached(s, archive)),
@@ -1062,6 +1063,14 @@ pub(crate) fn about(s: &mut State) {
   });
 
   s.modal = Some(Modal::Settings(Pane::About));
+}
+
+pub(crate) fn about_command(s: &mut State) {
+  about(s);
+
+  s.install = Install::Homebrew;
+
+  s.preferences.latest_release = Some(s.version.next());
 }
 
 pub(crate) fn add_project(s: &mut State) {
