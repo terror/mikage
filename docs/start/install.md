@@ -27,12 +27,14 @@ tar xzf mikage-*.tar.gz -C mikage
 
 ## With Homebrew
 
-This builds the app from source, so give it a few minutes:
+On a Mac, Homebrew installs the same app into Applications and puts the
+`mikage` command on your path:
 
 ```sh
 brew install terror/tap/mikage
-mikage-desktop
 ```
+
+macOS asks about the app the first time you open it, as above.
 
 ## Updates
 

@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a mikage release, from the version bump and changelog to the plain-language notes on the site's changelog page, the published tag and the Homebrew formula. Use when asked to release, ship or publish a version, prepare a release, or write or edit the site's changelog.
+description: Cut a mikage release, from the version bump and changelog to the plain-language notes on the site's changelog page, the published tag and the Homebrew cask. Use when asked to release, ship or publish a version, prepare a release, or write or edit the site's changelog.
 ---
 
 # Release
@@ -91,12 +91,12 @@ this for every release, once the tag exists.
 
 - Work in a fresh clone in a temporary directory, on a branch named
   `mikage-X.Y.Z`.
-- In `Formula/mikage.rb`, set `url` to
-  `https://github.com/terror/mikage/archive/refs/tags/X.Y.Z.tar.gz` and
-  `sha256` to what `curl -fsSL URL | shasum -a 256` prints.
-- Check that `install` still builds every binary and names the right crate
-  paths, and that new build dependencies are listed.
+- In `Casks/mikage.rb`, set `version`, and set each `sha256` to what
+  `curl -fsSL URL | shasum -a 256` prints for that architecture's `.dmg` in
+  the release.
+- Check that `app` and `binary` still name what `bin/package` puts in the
+  bundle, and that `depends_on macos` matches `LSMinimumSystemVersion`.
 - Update the version in the `README.md` table.
 - Open a pull request titled `` Update `mikage` to X.Y.Z `` with a one-sentence
-  body. Its CI audits, builds and tests the formula; fix what fails.
+  body. Its CI audits, installs and uninstalls the cask; fix what fails.
 - Merge only when you were asked to. Report the link.

@@ -36,6 +36,20 @@ Otherwise, see below for the complete package list:
       <td><a href=https://crates.io/crates/mikage>mikage</a></td>
       <td><code>cargo install mikage</code></td>
     </tr>
+  </tbody>
+</table>
+
+#### MacOS
+
+<table>
+  <thead>
+    <tr>
+      <th>Package Manager</th>
+      <th>Package</th>
+      <th>Command</th>
+    </tr>
+  </thead>
+  <tbody>
     <tr>
       <td><a href=https://brew.sh>Homebrew</a></td>
       <td><a href=https://github.com/terror/homebrew-tap>terror/tap/mikage</a></td>
