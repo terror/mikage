@@ -735,7 +735,7 @@ pub(crate) fn automations_empty(s: &mut State) {
 pub(crate) fn automations_picker(s: &mut State) {
   automations(s);
 
-  s.popover = Some(Popover::Picker(Picker::default()));
+  s.open_popover(Popover::Picker(Picker::default()));
 }
 
 pub(crate) fn branches(s: &mut State) {
@@ -756,7 +756,7 @@ pub(crate) fn branches(s: &mut State) {
 
   let current = s.model.threads()[&thread].branch.clone();
 
-  s.popover = Some(Popover::Branches(BranchPicker {
+  s.open_popover(Popover::Branches(BranchPicker {
     listing: Listing::Ready(Branches {
       current: current.clone(),
       default: Some("main".into()),
@@ -1334,7 +1334,7 @@ pub(crate) fn git_options(s: &mut State) {
     },
   );
 
-  s.popover = Some(Popover::Git);
+  s.open_popover(Popover::Git);
 }
 
 pub(crate) fn hero(s: &mut State) {
@@ -1807,7 +1807,7 @@ pub(crate) fn paused(s: &mut State) {
 
 pub(crate) fn permissions(s: &mut State) {
   hero(s);
-  s.popover = Some(Popover::Permissions);
+  s.open_popover(Popover::Permissions);
 }
 
 pub(crate) fn picker(s: &mut State) {
@@ -1864,13 +1864,13 @@ pub(crate) fn picker(s: &mut State) {
 
   s.select(Selection::Project(demo.project));
 
-  s.popover = Some(Popover::Picker(Picker::default()));
+  s.open_popover(Popover::Picker(Picker::default()));
 }
 
 pub(crate) fn placement(s: &mut State) {
   hero(s);
   list_branches(s, s.hero().unwrap());
-  s.popover = Some(Popover::Placement);
+  s.open_popover(Popover::Placement);
 }
 
 pub(crate) fn picker_setup(s: &mut State) {
@@ -1878,7 +1878,7 @@ pub(crate) fn picker_setup(s: &mut State) {
 
   probes(s);
 
-  s.popover = Some(Popover::Picker(Picker {
+  s.open_popover(Popover::Picker(Picker {
     rail: Rail::Harness("codex".parse().unwrap()),
     ..Picker::default()
   }));
@@ -2924,7 +2924,7 @@ pub(crate) fn sidebar_settled(s: &mut State) {
 pub(crate) fn threads(s: &mut State) {
   picker(s);
 
-  s.popover = None;
+  s.close_popover();
 
   let project = s.projects()[0];
 

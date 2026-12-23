@@ -28,6 +28,7 @@ pub(crate) struct State {
   pub(crate) cite: Option<String>,
   pub(crate) cloned: Vec<ProjectId>,
   pub(crate) connection: Connection,
+  pub(crate) consent: Consent,
   pub(crate) context_hint: TooltipState,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: Option<ThreadId>,
@@ -75,9 +76,8 @@ pub(crate) struct State {
   outcome: Option<Outcome>,
   pub(crate) palette: Option<CommandPalette>,
   pub(crate) pasted: Option<(String, i64)>,
-  pub(crate) permission: Option<rune_notify::Permission>,
   pub(crate) placement: Slot<ProjectId, Placement>,
-  pub(crate) popover: Option<Popover>,
+  popover: Option<Popover>,
   pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences_saved: Option<(Utf8PathBuf, Preferences)>,
@@ -519,7 +519,7 @@ impl State {
   }
 
   pub(crate) fn branch_picker(&self) -> Option<&BranchPicker> {
-    match &self.popover {
+    match self.popover() {
       Some(Popover::Branches(picker)) => Some(picker),
       Some(
         Popover::Git
@@ -532,7 +532,7 @@ impl State {
   }
 
   pub(crate) fn branch_picker_mut(&mut self) -> Option<&mut BranchPicker> {
-    match &mut self.popover {
+    match self.popover_mut() {
       Some(Popover::Branches(picker)) => Some(picker),
       Some(
         Popover::Git
@@ -914,6 +914,10 @@ impl State {
     }
   }
 
+  pub(crate) fn close_popover(&mut self) {
+    self.popover = None;
+  }
+
   pub(crate) fn close_side_chat(&mut self) -> bool {
     self
       .thread()
@@ -1251,9 +1255,7 @@ impl State {
         thread,
       } => self.send_commit(Some(branch), None, None, publish, thread),
       Confirm::DeleteThread(thread) => {
-        if self.run(Command::DeleteThread { thread }) {
-          self.leave(&[thread]);
-        }
+        self.bulk(Bulk::Delete, &[thread], None);
       }
       Confirm::DeleteThreads(threads) => {
         self.bulk(Bulk::Delete, &threads, None);
@@ -1438,6 +1440,35 @@ impl State {
       .composed_mut()
       .attachments
       .retain(|candidate| candidate != attachment);
+  }
+
+  pub(crate) fn detailed(&self, frame: Frame) -> bool {
+    let Frame::Wide { width } = frame else {
+      return false;
+    };
+
+    let shown = self
+      .thread()
+      .is_some_and(|thread| self.model.threads().contains_key(&thread))
+      && self.preferences.details == Visibility::Shown
+      && !self.maximized();
+
+    let sidebar = match self.preferences.sidebar {
+      Visibility::Hidden => 0.0,
+      Visibility::Shown => self.fit_sidebar(width) + 1.0,
+    };
+
+    let aside = if self.side_chat().is_some() || self.inspecting() {
+      self.fit_inspector(width) + 1.0
+    } else {
+      0.0
+    };
+
+    shown && width - sidebar - aside >= details::ROOM
+  }
+
+  pub(crate) fn details_shown(&self) -> bool {
+    self.detailed(self.frame)
   }
 
   pub(crate) fn diff_scope(&self, thread: ThreadId) -> Scope {
@@ -2178,7 +2209,7 @@ impl State {
       return Layer::Sheet;
     }
 
-    match self.popover {
+    match self.popover() {
       Some(Popover::Git | Popover::Permissions | Popover::Placement) => {
         return Layer::Popover;
       }
@@ -2282,6 +2313,19 @@ impl State {
       }
       (true, hold @ (Hold::Hinting | Hold::Pressed(_))) => hold,
     };
+  }
+
+  fn hosts(&self, host: Host) -> bool {
+    match host {
+      Host::Composer => match self.selection {
+        Selection::Automations | Selection::Project(_) => true,
+        Selection::Inbox => false,
+        Selection::None => self.hero().is_some(),
+        Selection::Thread(_) => !self.maximized(),
+      },
+      Host::Details => self.details_shown(),
+      Host::Hero => self.hero().is_some(),
+    }
   }
 
   pub(crate) fn hover_terminal(&mut self, id: u32, at: Option<[f32; 2]>) {
@@ -2567,6 +2611,10 @@ impl State {
       .map_or_default(|find| find.marks(theme, site, text, window))
   }
 
+  pub(crate) fn maximized(&self) -> bool {
+    self.inspecting() && self.diff.maximized
+  }
+
   pub(crate) fn mcp_form_mut(&mut self) -> &mut McpForm {
     if !matches!(self.dialog, Some(Dialog::McpServer(_))) {
       self.dialog = Some(Dialog::McpServer(McpForm::default()));
@@ -2737,6 +2785,7 @@ impl State {
       cite: None,
       cloned: Vec::new(),
       connection: Connection::Pending,
+      consent: Consent::Unasked,
       context_hint: TooltipState::tooltip().open_delay(0.5).interactive(false),
       copied: None,
       cursor: None,
@@ -2759,7 +2808,9 @@ impl State {
       files: HashMap::new(),
       find: None,
       folders: None,
-      frame: Frame::Wide,
+      frame: Frame::Wide {
+        width: f32::INFINITY,
+      },
       front: Surface::default(),
       gallery: Gallery::default(),
       install: Install::default(),
@@ -2783,7 +2834,6 @@ impl State {
       outcome: None,
       palette: None,
       pasted: None,
-      permission: None,
       placement: Slot::default(),
       popover: None,
       preferences: Preferences::default(),
@@ -2833,12 +2883,13 @@ impl State {
   }
 
   pub(crate) fn notify_by(&mut self, mode: NotificationMode) {
-    self.permission = None;
-
     if !mode.notifies() {
+      self.consent = Consent::Unasked;
       self.preferences.notifications = mode;
       return;
     }
+
+    self.consent = Consent::Asked(mode);
 
     let outbox = self.outbox();
 
@@ -3068,9 +3119,13 @@ impl State {
   }
 
   fn open_picker(&mut self, picker: Picker, tx: &mut Tx) {
-    self.popover = Some(Popover::Picker(picker));
+    self.open_popover(Popover::Picker(picker));
 
     tx.focus_when_shown("model-search", false);
+  }
+
+  pub(crate) fn open_popover(&mut self, popover: Popover) {
+    self.popover = Some(popover);
   }
 
   pub(crate) fn open_terminal(&mut self, split: Option<Split>) -> Option<u32> {
@@ -3372,7 +3427,7 @@ impl State {
   }
 
   pub(crate) fn picker(&self) -> Option<&Picker> {
-    match &self.popover {
+    match self.popover() {
       Some(Popover::Picker(picker)) => Some(picker),
       Some(
         Popover::Branches(_)
@@ -3385,7 +3440,7 @@ impl State {
   }
 
   pub(crate) fn picker_mut(&mut self) -> Option<&mut Picker> {
-    match &mut self.popover {
+    match self.popover_mut() {
       Some(Popover::Picker(picker)) => Some(picker),
       Some(
         Popover::Branches(_)
@@ -3439,6 +3494,8 @@ impl State {
     let mut changed = self.hint(TooltipEvent::Tick { now: clock }, tx);
 
     self.settle_find();
+
+    self.settle_popover();
 
     let hold = self.hold.tick(clock);
 
@@ -3616,6 +3673,19 @@ impl State {
     }
 
     changed
+  }
+
+  pub(crate) fn popover(&self) -> Option<&Popover> {
+    self
+      .popover
+      .as_ref()
+      .filter(|popover| self.hosts(popover.host()))
+  }
+
+  fn popover_mut(&mut self) -> Option<&mut Popover> {
+    let hosted = self.popover().is_some();
+
+    self.popover.as_mut().filter(|_| hosted)
   }
 
   fn prefill(&mut self, text: &str) {
@@ -4005,7 +4075,9 @@ impl State {
         if let Event::CloneFinished { project, .. } = record.event
           && self.connection.remote().is_some()
         {
-          if matches!(self.selection, Selection::None | Selection::Project(_)) {
+          if matches!(self.selection, Selection::None | Selection::Project(_))
+            && self.composed().is_empty()
+          {
             self.select(Selection::Project(project));
           } else {
             self.cloned.push(project);
@@ -4059,10 +4131,13 @@ impl State {
           .push(update.event);
       }
       Message::Permission { mode, permission } => {
-        if permission.is_allowed() {
-          self.preferences.notifications = mode;
-        } else {
-          self.permission = Some(permission);
+        if self.consent == Consent::Asked(mode) {
+          if permission.is_allowed() {
+            self.consent = Consent::Unasked;
+            self.preferences.notifications = mode;
+          } else {
+            self.consent = Consent::Refused(permission);
+          }
         }
       }
       Message::Reply { command, result } => self.reply(command, result),
@@ -4244,9 +4319,12 @@ impl State {
 
         self.error = Some(error);
       }
-      Command::CreateBranch { thread, .. }
-      | Command::SwitchBranch { thread, .. } => {
-        if let Some(picker) = self.branch_picker_of(thread) {
+      Command::CreateBranch { branch, thread }
+      | Command::SwitchBranch { branch, thread } => {
+        if let Some(picker) = self
+          .branch_picker_of(thread)
+          .filter(|picker| picker.awaits(&branch))
+        {
           picker.sent = None;
         }
 
@@ -5328,6 +5406,12 @@ impl State {
     }
   }
 
+  fn settle_popover(&mut self) {
+    if self.popover().is_none() {
+      self.popover = None;
+    }
+  }
+
   pub(crate) fn settle_review(&mut self) {
     let Some(thread) = self.thread() else {
       return;
@@ -5975,11 +6059,14 @@ impl State {
       self.branches.remove(&thread.project);
     }
 
-    let Some(picker) = self.branch_picker_of(thread) else {
+    let Some(picker) = self
+      .branch_picker_of(thread)
+      .filter(|picker| picker.awaits(&branch))
+    else {
       return;
     };
 
-    let commit = picker.intent == BranchIntent::Commit && picker.sent.is_some();
+    let commit = picker.intent == BranchIntent::Commit;
 
     self.popover = None;
 
@@ -6267,7 +6354,7 @@ impl State {
   pub(crate) fn toggle_sidebar(&mut self) {
     match &mut self.frame {
       Frame::Narrow { sheet } => *sheet = sheet.toggle(),
-      Frame::Wide => {
+      Frame::Wide { .. } => {
         self.preferences.sidebar = self.preferences.sidebar.toggle();
       }
     }
@@ -7217,6 +7304,8 @@ pub(crate) mod tests {
 
     let mut state = State::new();
 
+    state.consent = Consent::Asked(NotificationMode::Notifications);
+
     let message = |permission| Message::Permission {
       mode: NotificationMode::Notifications,
       permission,
@@ -7225,22 +7314,25 @@ pub(crate) mod tests {
     state.receive(message(rune_notify::Permission::Denied), 0);
 
     assert_eq!(
-      (state.preferences.notifications, state.permission),
-      (NotificationMode::Off, Some(rune_notify::Permission::Denied),),
+      (state.preferences.notifications, state.consent),
+      (
+        NotificationMode::Off,
+        Consent::Refused(rune_notify::Permission::Denied),
+      ),
     );
 
     state.notify_by(NotificationMode::Sound);
 
     assert_eq!(
-      (state.preferences.notifications, state.permission),
-      (NotificationMode::Sound, None),
+      (state.preferences.notifications, state.consent),
+      (NotificationMode::Sound, Consent::Unasked),
     );
 
     state.receive(message(rune_notify::Permission::Allowed), 0);
 
     assert_eq!(
-      (state.preferences.notifications, state.permission),
-      (NotificationMode::Notifications, None),
+      (state.preferences.notifications, state.consent),
+      (NotificationMode::Sound, Consent::Unasked),
     );
   }
 

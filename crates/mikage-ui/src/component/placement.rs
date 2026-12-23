@@ -85,7 +85,7 @@ fn menu(s: &State, theme: &Theme, project: ProjectId, checkout: bool) -> El {
           s.placement.clear();
         }
 
-        s.popover = None;
+        s.close_popover();
       }),
     )
     .child(
@@ -98,7 +98,7 @@ fn menu(s: &State, theme: &Theme, project: ProjectId, checkout: bool) -> El {
       )
       .on_press(move |s: &mut State| {
         s.placement.set(project, Placement::Checkout);
-        s.popover = None;
+        s.close_popover();
       }),
     )
 }
@@ -118,7 +118,7 @@ pub(crate) fn placement(s: &State, theme: &Theme) -> Option<El> {
     "New worktree"
   };
 
-  let open = matches!(s.popover, Some(Popover::Placement));
+  let open = matches!(s.popover(), Some(Popover::Placement));
 
   let trigger = chip::chip(
     theme,
@@ -136,7 +136,11 @@ pub(crate) fn placement(s: &State, theme: &Theme) -> Option<El> {
   .label(format!("Workspace: {label}"))
   .help("Where the thread works")
   .on_press(move |s: &mut State| {
-    s.popover = (!open).then_some(Popover::Placement);
+    if open {
+      s.close_popover();
+    } else {
+      s.open_popover(Popover::Placement);
+    }
   });
 
   let container = el().child(trigger);
@@ -149,7 +153,7 @@ pub(crate) fn placement(s: &State, theme: &Theme) -> Option<El> {
     .key("placement-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
     .cursor(Cursor::Default)
-    .on_press(|s: &mut State| s.popover = None);
+    .on_press(|s: &mut State| s.close_popover());
 
   Some(
     container

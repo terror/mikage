@@ -78,7 +78,7 @@ fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
     .variant(ButtonVariant::Quiet)
     .build(theme)
     .on_press(|s: &mut State| {
-      s.popover = None;
+      s.close_popover();
       s.modal = Some(Modal::Settings(Pane::Providers));
     });
 
@@ -548,7 +548,7 @@ fn rail(s: &State, theme: &Theme, picker: &Picker) -> El {
     .help("Add provider")
     .child(icon(&glyph::PLUS, 16.0).color(p.ink_secondary))
     .on_press(|s: &mut State| {
-      s.popover = None;
+      s.close_popover();
       s.add_provider();
     });
 
@@ -735,7 +735,7 @@ fn setup(s: &State, theme: &Theme, harness: &HarnessName, probe: &Probe) -> El {
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(|s: &mut State| {
-          s.popover = None;
+          s.close_popover();
           s.modal = Some(Modal::Settings(Pane::Providers));
         }),
     ),

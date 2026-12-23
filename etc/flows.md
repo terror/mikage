@@ -5035,8 +5035,9 @@ Behaviour:
 - Each clone has a row under the header (`clone-N`): `Cloning NAME · STAGE ·
   PERCENT%` with `Cancel`, or `Failed to clone NAME: MESSAGE` with
   `Dismiss`; both send `cancel-clone`. When a clone finishes its row goes.
-  If the main area shows a new thread page the project is selected;
-  otherwise a row `cloned-N` reads `Cloned NAME` with `Dismiss` and `Open
+  If the main area shows a new thread page with an empty composer the
+  project is selected; otherwise, on another page or with a draft being
+  written, a row `cloned-N` reads `Cloned NAME` with `Dismiss` and `Open
   project`, which selects it. The row is this window's own and goes when
   the project is selected or removed.
 - Dropping folders on the window, outside the composer, opens each as a
@@ -5063,8 +5064,8 @@ Coverage:
 
 - `tests/ui.rs::new_project` (the app creates a project on a real server)
 - `crates/mikage-ui/src/view.rs::add_project` (the sources, the clone dialog,
-  a refusal, the row and its `Cancel`, a finished clone on a new thread page
-  and elsewhere)
+  a refusal, the row and its `Cancel`, a finished clone on a new thread page,
+  elsewhere and under a draft)
 - `crates/mikage-ui/src/add_project.rs::command` (what each form sends or
   refuses)
 - `crates/mikage-ui/src/add_project.rs::retarget` (the destination follows
@@ -5320,8 +5321,9 @@ Behaviour:
 - Delete opens `delete-dialog`: `Delete thread "TITLE"?`, `This
   permanently clears conversation history for this thread.`,
   `delete-cancel` and `delete-confirm`; Escape or `delete-scrim` cancel.
-  Confirming opens the next thread (`app.sidebar.settle`), as archiving the
-  open thread does. When the open thread is deleted from elsewhere the app
+  Confirming sends nothing when a run was queued or started in the thread
+  meanwhile; otherwise it opens the next thread (`app.sidebar.settle`), as
+  archiving the open thread does. When the open thread is deleted from elsewhere the app
   opens the newest active thread in its project, else the project's hero.
 - Snoozing, archiving and unpinning fade `undo-notice` into the sidebar
   footer, between Settings and the connection dot, for 5 seconds:
@@ -5345,7 +5347,8 @@ Coverage:
 - `crates/mikage-ui/src/component/triage.rs::snooze`
 - `crates/mikage-ui/src/snooze_form.rs::until` (what the fields accept)
 - `crates/mikage-ui/src/view.rs::snooze` (`Custom…`, the error, Enter)
-- `crates/mikage-ui/src/view.rs::thread_menu`
+- `crates/mikage-ui/src/view.rs::thread_menu` (a delete confirmed after a run
+  was queued)
 
 **`app.sidebar.select`** Select several threads and act on them at once.
 
@@ -5391,7 +5394,7 @@ Behaviour:
   settled, archived or deleted with the others, the app opens the first row
   after it that stays, else the nearest before it (`app.sidebar.settle`).
   Refusals are reported together: `Could not archive 1 of 3 threads:`
-  and the first refusal's reason. Snooze, Archive and Unpin can be undone as
+  and the first refusal's reason; one thread's refusal is the reason alone. Snooze, Archive and Unpin can be undone as
   one (`app.sidebar.triage`).
 
 Verify: `--scene multi-select`; UI script: `{"hold": "cmd"}`, tap two
@@ -7543,7 +7546,9 @@ push.`; for Pull `Detached HEAD: check out a branch before pulling.`, `Current
 branch has no upstream configured. Push with upstream first.`, `Commit or
 discard your changes before pulling.`, `Branch has diverged from upstream.
 Rebase/merge first.` or `A run is queued or running in this worktree. Pull when
-it finishes.`. A click outside or Escape closes the menu. Push on the default
+it finishes.`. A click outside or Escape closes the menu, and so does anything
+that hides details (the toggle, a narrower window, a wider or maximized panel):
+a menu that is not drawn takes no keys. Push on the default
 branch asks `Push BRANCH?` first, as a commit there does. While a pull runs the
 row reads `Pulling…`. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
@@ -7604,11 +7609,13 @@ that no branch has, `branch-create` (`Create branch “NAME”`) sends
 spaces as one `-`; a name a branch already has reads `A branch named “NAME”
 already exists.` instead. `git-commit-branch` (`Commit on new branch…`) in the
 Git options menu opens the same field, where `branch-create` reads `Commit on
-“NAME”`: when the branch is made, the app sends `commit {branch: NAME, publish:
-commit}`, which commits only while the worktree is still on it
-(`worktree.commit`), unless the menu was closed meanwhile. While switching is
-refused (`worktree.switch`) the rows are dimmed and `branch-status` says why. A
-click outside or Escape closes the menu.
+“NAME”`: when the answer to that `create-branch` arrives, the app sends
+`commit {branch: NAME, publish: commit}`, which commits only while the worktree
+is still on it (`worktree.commit`), unless the menu was closed meanwhile; the
+answer to any other switch is ignored. While switching is refused
+(`worktree.switch`) the rows are dimmed and `branch-status` says why. A click
+outside or Escape closes the menu, and so does anything that hides details
+(`app.details`): a menu that is not drawn takes no keys.
 
 Verify: `--scene branches` shows the menu; in the web demo (`MIKAGE_DEMO=1`),
 select `Write release notes`, click `details-branch`, type `split` and press
@@ -7616,8 +7623,9 @@ Enter: the row reads `split-view`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::switch_branch` (a running run, the keys, a
-  refusal, and a commit on a new branch)
+- `crates/mikage-ui/src/view.rs::switch_branch` (a running run, hidden
+  details, the keys, a refusal, a commit on a new branch, and a late answer
+  to another switch)
 - `crates/mikage-ui/src/branch_picker.rs::choices` (order, filter, names)
 
 **`app.commit`** Review the files and the message before committing.
@@ -8059,7 +8067,8 @@ Behaviour:
   option again. Sound only is still available.`, or `Notifications are
   unavailable on this system. Sound only is still available.` where the app
   cannot post any (outside an app bundle on macOS, without a notification server
-  on Linux). The next pick clears it.
+  on Linux). The next pick clears it. An answer applies only to the pick that
+  asked: choosing another mode while the system asks keeps that choice.
 - Live events alert: an approval in any thread (`Needs approval: TITLE`, or
   `Input needed: TITLE` for a question); the first non-blank line of the answer
   (up to 140 characters, or `Finished`) when the run of a root thread or a side
@@ -8084,6 +8093,6 @@ Coverage:
 
 - `crates/mikage-ui/src/alert.rs::new`
 - `crates/mikage-ui/src/state.rs::alerts` (each mode, focused and not; a
-  refused and a granted permission)
+  refused permission, and a granted one that arrives after another pick)
 - `crates/mikage-ui/src/view.rs::settings` (picking a mode)
 - `crates/mikage-ui/src/state.rs::threads` (attention count)
