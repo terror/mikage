@@ -69,6 +69,20 @@ impl Find {
       .collect()
   }
 
+  pub(crate) fn mark(
+    theme: &Theme,
+    current: bool,
+    range: Range<usize>,
+  ) -> TextHighlight {
+    let p = theme.palette;
+
+    if current {
+      TextHighlight::new(range, p.find_current).key(Self::CURRENT)
+    } else {
+      TextHighlight::new(range, p.find_match)
+    }
+  }
+
   pub(crate) fn marks(
     &self,
     theme: &Theme,
@@ -76,26 +90,18 @@ impl Find {
     text: &str,
     window: &Range<usize>,
   ) -> Vec<TextHighlight> {
-    let p = theme.palette;
-
     self
-      .matches(text, false)
+      .ranges(site, text)
       .into_iter()
-      .enumerate()
-      .flat_map(|(index, ranges)| {
-        ranges.into_iter().map(move |range| (index, range))
-      })
       .filter(|(_, range)| {
         window.start <= range.start && range.end <= window.end
       })
-      .map(|(index, range)| {
-        let range = range.start - window.start..range.end - window.start;
-
-        if self.current(site, index) {
-          TextHighlight::new(range, p.find_current).key(Self::CURRENT)
-        } else {
-          TextHighlight::new(range, p.find_match)
-        }
+      .map(|(current, range)| {
+        Self::mark(
+          theme,
+          current,
+          range.start - window.start..range.end - window.start,
+        )
       })
       .collect()
   }
@@ -112,5 +118,22 @@ impl Find {
         .map(|range| vec![range])
         .collect()
     }
+  }
+
+  pub(crate) fn ranges(
+    &self,
+    site: &str,
+    text: &str,
+  ) -> Vec<(bool, Range<usize>)> {
+    self
+      .matches(text, false)
+      .into_iter()
+      .enumerate()
+      .flat_map(|(index, ranges)| {
+        let current = self.current(site, index);
+
+        ranges.into_iter().map(move |range| (current, range))
+      })
+      .collect()
   }
 }

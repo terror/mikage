@@ -111,7 +111,11 @@ impl Action {
         s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(thread?)));
       }
       Self::FindInThread => {
-        let searched = if s.diffing() && tx.focus_within(inspector::KEY) {
+        let searched = if let Some(drawer) = s.drawer()
+          && tx.focus_within(terminals::KEY)
+        {
+          Searched::Terminal(drawer.active)
+        } else if s.diffing() && tx.focus_within(inspector::KEY) {
           Searched::Diff
         } else {
           Searched::Thread

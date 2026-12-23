@@ -6658,15 +6658,26 @@ Behaviour:
   time: ⌘F in the other place moves it there with its query. Closing or
   hiding the diff panel, or covering it with a side chat, ends a find in the
   diff.
+- With the focus in a terminal, ⌘F opens the same bar at the top right of
+  that terminal instead, as `Find in terminal`, over the `terminal-toolbar`.
+  It searches the screen and the scrollback line by line (a match does not
+  span a wrapped line), starts at the newest match, nearest the prompt, and
+  scrolls a match outside the view to the middle of it. Output that arrives
+  is searched as it lands. Escape, or `Close find`, returns the focus to the
+  shell; closing that terminal or hiding the drawer ends the find.
 
 Verify: `--scene find`; UI script on a thread: ⌘F, type a word from a
 folded turn, Enter; the tree shows `find/status` reading `2 of N` and the
-fold open. On `--scene file-tree`: tap a diff line, ⌘F, type a word.
+fold open. On `--scene file-tree`: tap a diff line, ⌘F, type a word. On
+`--scene terminal-scrollback`: tap `terminal-1`, ⌘F, type `error`, Enter;
+`--scene terminal-find` shows the result.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::find`
 - `crates/mikage-ui/src/view.rs::diff_tools` (in the diff)
+- `crates/mikage-ui/src/view.rs::terminal_find` (in a terminal)
+- `crates/mikage-ui/src/terminal.rs::find` (the scrollback)
 - `crates/mikage-ui/src/component/work.rs::window`
 - `crates/mikage-ui/src/action.rs::available`
 
@@ -7101,7 +7112,7 @@ terminal queries; scenes show a canned session, and the web demo, which has no
 emulator, an empty one. The drawer is 280 tall, resizable by `terminal-resize`
 between 180 and 75% of the window. With the terminal focused, ⌘D splits side by
 side and ⇧⌘D stacked (at most 4 per group), ⌘N opens a terminal in a new group
-and ⌘W closes the active one; other keys and pastes go to the shell, and wait there without holding up the
+and ⌘W closes the active one, and ⌘F finds in it (`app.find`); other keys and pastes go to the shell, and wait there without holding up the
 app while a program is not reading. With one
 terminal the `terminal-toolbar` floats top right; with more, `terminal-list`
 lists groups (`Single`, `Side by side` or `Stacked`) and `terminal-tab-N` rows

@@ -242,6 +242,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("tasks", |s| detached(s, tasks)),
   ("terminal", |s| detached(s, terminal)),
   ("terminal-close", |s| detached(s, terminal_close)),
+  ("terminal-find", |s| detached(s, terminal_find)),
   ("terminal-scrollback", |s| detached(s, terminal_scrollback)),
   ("terminal-split", |s| detached(s, terminal_split)),
   ("themes", |s| detached(s, themes)),
@@ -3363,6 +3364,26 @@ pub(crate) fn terminal_close(s: &mut State) {
       thread,
     })
   });
+}
+
+pub(crate) fn terminal_find(s: &mut State) {
+  terminal_scrollback(s);
+
+  let id = s.drawer().unwrap().active;
+
+  s.find_text(Searched::Terminal(id), "error");
+
+  let hit = s.hits().into_iter().next().unwrap();
+
+  let terminal = s.terminal_mut(id).unwrap();
+
+  terminal.selection = None;
+
+  terminal.link = None;
+
+  terminal.seek(&hit);
+
+  s.find_mut().unwrap().current = Some(hit.spot);
 }
 
 pub(crate) fn terminal_scrollback(s: &mut State) {
