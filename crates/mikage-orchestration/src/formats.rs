@@ -903,6 +903,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   events.extend(
     [
+      (SettingKey::DeleteLogs, SettingValue::Integer(1)),
       (SettingKey::KeepAwake, SettingValue::Bool(false)),
       (SettingKey::Suggestions, SettingValue::Bool(false)),
       (SettingKey::Summaries, SettingValue::Bool(true)),

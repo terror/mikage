@@ -475,6 +475,12 @@ impl State {
       run.ended = at;
     }
 
+    if let Event::SessionEnded { id } = event
+      && let Some(session) = self.sessions.get_mut(id)
+    {
+      session.ended = at;
+    }
+
     if let Event::WorktreeAdded { thread, .. }
     | Event::WorktreeCancelled { thread }
     | Event::WorktreeFailed { thread, .. }
@@ -1712,6 +1718,7 @@ impl State {
       Session {
         capabilities: capabilities.clone(),
         commands: Vec::new(),
+        ended: None,
         harness: harness.clone(),
         jobs: Vec::new(),
         native: native.map(Into::into),

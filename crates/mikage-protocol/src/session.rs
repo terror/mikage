@@ -4,6 +4,7 @@ use super::*;
 pub struct Session {
   pub capabilities: Capabilities,
   pub commands: Vec<SlashCommand>,
+  pub ended: Option<Timestamp>,
   pub harness: HarnessName,
   pub jobs: Vec<Job>,
   pub native: Option<String>,

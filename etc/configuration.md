@@ -25,6 +25,7 @@ readable before the log opens stays in a file or a flag.
 | Start new worktrees from the remote | log | `worktree.start-from-remote` (global, project) | done |
 | Branch prefix of new worktrees | log | `worktree.branch-prefix` (global, project) | done |
 | Keep awake while agents work | log | `agents.keep-awake` (global) | done |
+| Delete old logs | log | `logs.delete-old` (global) | done |
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |
 | Theme and colours | app `settings.json` (`light-theme`, `dark-theme`) and theme files in `themes` beside it | log: `theme.light`, `theme.dark` and `theme.MODE.TOKEN` colour overrides | C10 |

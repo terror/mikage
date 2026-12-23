@@ -101,6 +101,8 @@ pub(crate) fn choice(
 fn general(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
+  let logs = SettingKey::DeleteLogs.definition();
+
   let chosen = s.editor();
 
   let editors = s.editors.iter().enumerate().map(|(index, &editor)| {
@@ -196,12 +198,26 @@ fn general(s: &State, theme: &Theme) -> El {
     .child(heading(theme, "Maintenance").pt(space::SPACE_4))
     .child(group(
       theme,
-      [worktrees::toggle(
-        theme,
-        mikage_protocol::Scope::Global,
-        SettingKey::KeepAwake,
-        s.model.settings().keep_awake(),
-      )],
+      [
+        worktrees::toggle(
+          theme,
+          mikage_protocol::Scope::Global,
+          SettingKey::KeepAwake,
+          s.model.settings().keep_awake(),
+        ),
+        setting(
+          theme,
+          logs.label,
+          logs.description,
+          days::days(
+            s,
+            theme,
+            mikage_protocol::Scope::Global,
+            SettingKey::DeleteLogs,
+            s.model.settings().delete_logs(),
+          ),
+        ),
+      ],
     ))
 }
 

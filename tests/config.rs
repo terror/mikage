@@ -25,6 +25,7 @@ fn config() {
   config(&["list"])
     .stdout(indoc! {"
       worktree.branch-prefix\tmikage\tdefault
+      logs.delete-old\t30\tdefault
       worktree.delete-merged\tfalse\tdefault
       worktree.delete-unchanged\tfalse\tdefault
       thread.harness\tcodex\tglobal
@@ -101,6 +102,7 @@ fn config() {
       worktree.branch-prefix\tbranch-prefix\tmikage\tglobal,project\tfree\tStarts the branch of each new worktree, before a name made from the thread's title. For example, mikage or mikage/ produces mikage/add-search. Leave empty for no prefix.
       worktree.cleanup\tcleanup\t-\tproject\task\tWhether this project's worktrees are cleaned up with the rules for all projects, never, or with its own rules. Unset, the rules for all projects apply.
       worktree.delete-inactive\tdays\t-\tglobal,project\task\tRemove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.
+      logs.delete-old\tdays\t30\tglobal\task\tDelete an agent session's logs this many days after it ends. Current logs are kept.
       worktree.delete-merged\tbool\tfalse\tglobal,project\task\tRemove worktrees and their branches once the branch's commits are included in the default branch.
       worktree.delete-unchanged\tbool\tfalse\tglobal,project\task\tRemove worktrees with no commits beyond the default branch. This applies only to settled or archived threads.
       harness.{harness}.enabled\tbool\t-\tglobal\task\tWhether the harness is probed and offered for new work. Unset, built-in harnesses follow their default and added ones are on.

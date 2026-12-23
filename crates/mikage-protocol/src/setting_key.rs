@@ -22,6 +22,7 @@ pub enum SettingKey {
   BranchPrefix,
   Cleanup,
   DeleteInactive,
+  DeleteLogs,
   DeleteMerged,
   DeleteUnchanged,
   Enabled {
@@ -91,6 +92,7 @@ impl SettingKey {
       Self::BranchPrefix
       | Self::Cleanup
       | Self::DeleteInactive
+      | Self::DeleteLogs
       | Self::DeleteMerged
       | Self::DeleteUnchanged
       | Self::Harness
@@ -153,6 +155,7 @@ impl SettingKey {
       SettingKind::BranchPrefix => Some(Self::BranchPrefix),
       SettingKind::Cleanup => Some(Self::Cleanup),
       SettingKind::DeleteInactive => Some(Self::DeleteInactive),
+      SettingKind::DeleteLogs => Some(Self::DeleteLogs),
       SettingKind::DeleteMerged => Some(Self::DeleteMerged),
       SettingKind::DeleteUnchanged => Some(Self::DeleteUnchanged),
       SettingKind::Harness => Some(Self::Harness),
@@ -251,6 +254,7 @@ mod tests {
     case("worktree.branch-prefix", Some(SettingKey::BranchPrefix));
     case("worktree.cleanup", Some(SettingKey::Cleanup));
     case("worktree.delete-inactive", Some(SettingKey::DeleteInactive));
+    case("logs.delete-old", Some(SettingKey::DeleteLogs));
     case("worktree.delete-merged", Some(SettingKey::DeleteMerged));
     case(
       "worktree.delete-unchanged",

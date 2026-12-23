@@ -681,19 +681,41 @@ Coverage:
 - `crates/mikage-provider/src/versions.rs::support`
 - `crates/mikage-protocol/src/harness_name.rs::from_str`
 
-**`server.logs`** Keep agent logs.
+**`server.logs`** Keep agent logs, and remove old ones.
 
-Behaviour: each session's agent writes its stderr to `DIR/logs/SESSION.log`. The
-Pi driver also writes its extension to `DIR/logs/SESSION.ts`. When the app
-starts the server, the server's own stderr is appended to `DIR/serve.log`.
+Behaviour:
+
+- Each session's agent writes its stderr to `DIR/logs/SESSION.log`. The Pi
+  driver also writes its extension to `DIR/logs/SESSION.ts`. When the app
+  starts the server, the server's own stderr is appended to `DIR/serve.log`.
+- When `serve` starts, and once a day after that (`Timing::logs`), it deletes
+  the `.log` and `.ts` files in `DIR/logs` of sessions that ended more than
+  `logs.delete-old` days ago (default 30, `off` for never, global only;
+  `settings.configure`). A running session's files are never deleted. A
+  session's age counts from the record that ended it; a file whose session the
+  log does not know, or whose end has no time, counts from when the file was
+  last written. Files not named after a session id are left alone. A file
+  that cannot be deleted is named in `serve.log` and tried again next time.
+- In the same pass, when `DIR/serve.log` is over 10 MiB its last 10 MiB are
+  copied to `DIR/serve.log.1`, replacing the last copy, and `serve.log` is
+  emptied.
+- `mikage cleanup --logs` lists what the next pass would delete (`cli.cleanup`).
 
 Verify: after a run with a fake agent that writes to stderr, read
-`$DATA/logs/*.log`.
+`$DATA/logs/*.log`. Then `touch -t 200001010000 $DATA/logs/$SESSION.log` for
+a session id the server does not know: `mikage cleanup --logs` lists the file,
+and it is gone after `serve` starts again.
 
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (asserts the log
   holds the agent's stderr)
+- `crates/mikage-orchestration/src/orchestrator.rs::logs` (a running session's
+  log stays, an ended session's `.log` and `.ts` and an unknown session's log
+  go after the set days and not before, `off` keeps everything, other files
+  stay; `serve.log` rotates only over the limit)
+- `tests/thread.rs::cleanup` (`--logs` lists an old log and leaves it; the next
+  `serve` removes it)
 
 Command line
 ------------
@@ -772,14 +794,21 @@ Coverage:
 - `tests/automation.rs::automation` (`--no-project` runs in a thread
   without a project)
 
-**`cli.cleanup`** `mikage cleanup [--server ADDRESS]`
+**`cli.cleanup`** `mikage cleanup [--logs] [--server ADDRESS]`
 
-Behaviour: runs worktree cleanup now (`worktree.cleanup`), waits for every
-removal it queued and prints `N removed, N kept` (with `, N failed` when any
-failed) and then `SIZE recovered`, for example `1 removed, 0 kept` and `139 B
-recovered`. A cleanup that is already running is waited for instead of starting
-another. With no rule on, it exits 1 with `no worktree cleanup rule is on: turn
-one on in Settings → Worktrees`.
+Behaviour:
+
+- Runs worktree cleanup now (`worktree.cleanup`), waits for every
+  removal it queued and prints `N removed, N kept` (with `, N failed` when any
+  failed) and then `SIZE recovered`, for example `1 removed, 0 kept` and `139 B
+  recovered`. A cleanup that is already running is waited for instead of starting
+  another. With no rule on, it exits 1 with `no worktree cleanup rule is on: turn
+  one on in Settings → Worktrees`.
+- `--logs` removes nothing and runs no worktree cleanup. It prints the logs in
+  the data directory that `serve` would delete on its next pass
+  (`server.logs`), one `PATH<tab>SIZE` line each in path order, then `N
+  removable, SIZE`, for example `0 removable, 0 B`. It reads the files of
+  `--data`, so it is for the machine the server runs on.
 
 Verify: `mikage config set worktree.delete-unchanged true`, archive a thread
 that has no session, then `mikage cleanup` prints `1 removed, 0 kept` and the
@@ -3002,13 +3031,14 @@ Behaviour:
   (`app.picker`), the worktree cleanup rules (`worktree.cleanup`),
   `thread.settle-inactive` (`thread.settle-inactive`),
   `worktree.start-from-remote` (`worktree.start-from-remote`),
-  `worktree.branch-prefix` (`worktree.branch-name`) and
-  `agents.keep-awake` (`server.keep-awake`).
+  `worktree.branch-prefix` (`worktree.branch-name`),
+  `agents.keep-awake` (`server.keep-awake`) and `logs.delete-old`
+  (`server.logs`).
   `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
 - A value resolves from the project's override, else all projects, else the
   key's default: `claude-code`, the agent's own current value, five
-  minutes, seven days. A harness's option defaults merge the same way, option by option.
+  minutes, seven days, thirty days. A harness's option defaults merge the same way, option by option.
   Resolution reports the scope a value came from, or none for the default.
 - New threads use them: the hero (`app.picker`), `send`
   without a harness on a thread that has none (`cli.thread-send`, `cli.run`),
@@ -6206,7 +6236,9 @@ Behaviour:
   `grouping-project` (By project, the default) or `grouping-flat` (None)
   (`app.sidebar`). `Keep awake while agents work`, under Maintenance, is the
   switch `agents.keep-awake`, which sends `configure-settings` for all projects
-  (`server.keep-awake`).
+  (`server.keep-awake`). `Delete old logs`, below it, is the switch
+  `delete-old` and, when on, the field `delete-old-days` (1 to 3650, 30 at
+  first): `logs.delete-old` for all projects (`server.logs`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
   `appearance-dark` with previews; System follows macOS. `Themes`, under it, has a
   card per theme, `theme-ID`, with a preview and a swatch for each mode the theme

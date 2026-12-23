@@ -133,8 +133,8 @@ The data directory
 | `mikage.redb` | The event log, receipts and outbox, locked by the running server so only one server uses the directory |
 | `token` | The bearer token clients present, written only by the server |
 | `secrets.json` | Secret harness variables, mode 0600, kept out of the log |
-| `serve.log` | The server's own log |
-| `logs/` | One stderr log per harness session |
+| `serve.log`, `serve.log.1` | The server's own log, and the last 10 MiB it held before it was last emptied |
+| `logs/` | One stderr log per harness session, deleted some days after the session ends |
 | `worktrees/ID` | Each thread's worktree |
 | `attachments/ID/` | Images, and text too long to keep inline, pasted into the composer. At launch the app deletes those over a day old that nothing uses |
 | `drafts.json` | The app's unsent prompts and review comments, which name threads in the log |

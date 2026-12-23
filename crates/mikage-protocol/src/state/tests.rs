@@ -258,6 +258,7 @@ fn apply() {
             hint: Some("bar".into()),
             name: "baz".into(),
           }],
+          ended: None,
           harness: "foo".parse().unwrap(),
           jobs: Vec::new(),
           native: Some("bar".into()),
@@ -3616,6 +3617,7 @@ fn settings() {
       (&unchanged, "false", None),
       (&keep, "uncommitted", None),
       (&SettingKey::KeepAwake, "true", None),
+      (&SettingKey::DeleteLogs, "30", None),
     ]),
   );
 
@@ -3680,6 +3682,7 @@ fn settings() {
       (&unchanged, "false", None),
       (&keep, "uncommitted", None),
       (&SettingKey::KeepAwake, "true", None),
+      (&SettingKey::DeleteLogs, "30", None),
     ]),
   );
 
@@ -3708,6 +3711,7 @@ fn settings() {
       (&unchanged, "false", None),
       (&keep, "uncommitted", None),
       (&SettingKey::KeepAwake, "true", None),
+      (&SettingKey::DeleteLogs, "30", None),
     ]),
   );
 
