@@ -8,6 +8,7 @@ pub(crate) enum Submission {
     threads: Vec<ThreadId>,
     until: Timestamp,
   },
+  Visit(Command),
 }
 
 impl From<Vec<mikage_protocol::Change>> for Submission {

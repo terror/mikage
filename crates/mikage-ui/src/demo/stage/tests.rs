@@ -147,7 +147,7 @@ fn replies() {
     "setting `harness.codex.enabled` must be true or false, not `foo`",
   );
 
-  case(|_| Command::OpenScratch, "not available in the demo");
+  case(|_| Command::Harnesses, "not available in the demo");
 
   case(|_| Command::Resume { thread }, &missing);
 

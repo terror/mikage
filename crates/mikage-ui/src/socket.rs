@@ -32,7 +32,7 @@ impl Socket {
 
     outbox.send(Message::Created { draft, thread });
 
-    let draft = DraftKey::Thread(thread);
+    let draft = draft.created(thread);
 
     for (option, value) in config {
       client
@@ -59,17 +59,20 @@ impl Socket {
     Ok(())
   }
 
-  async fn perform(
-    client: Client,
-    request: Request,
-    outbox: &Outbox,
-  ) -> Result<(), mikage_client::Error> {
+  async fn execute(
+    client: &Client,
+    command: &Command,
+  ) -> Result<Response, String> {
+    client
+      .execute(command.clone())
+      .await
+      .map_err(|error| error.to_string())
+  }
+
+  async fn perform(client: Client, request: Request, outbox: &Outbox) {
     match request {
       Request::Command(command) => {
-        let result = client
-          .execute(command.clone())
-          .await
-          .map_err(|error| error.to_string());
+        let result = Self::execute(&client, &command).await;
 
         outbox.send(Message::Reply { command, result });
       }
@@ -84,16 +87,16 @@ impl Socket {
           });
         }
       }
-      Request::Scratch { select } => {
-        let project = client.open_scratch().await?;
+      Request::Visit { command, from } => {
+        let result = Self::execute(&client, &command).await;
 
-        if select {
-          outbox.send(Message::Select(Selection::Project(project)));
-        }
+        outbox.send(Message::Visited {
+          command,
+          from,
+          result,
+        });
       }
     }
-
-    Ok(())
   }
 }
 
@@ -106,11 +109,7 @@ impl Remote for Socket {
     let client = self.client.clone();
 
     self.handle.spawn(async move {
-      if let Err(error) = Self::perform(client, request, &outbox).await {
-        outbox.sender.send(Message::Error(error.to_string())).ok();
-      }
-
-      outbox.wake();
+      Self::perform(client, request, &outbox).await;
     });
   }
 }

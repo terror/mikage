@@ -164,7 +164,7 @@ fn entry(
           s.run(Command::DeleteAutomation { automation: id });
         }
         Some("run") => {
-          s.run(Command::RunAutomation { automation: id });
+          s.visit(Command::RunAutomation { automation: id });
         }
         Some("toggle") => {
           s.run(Command::PauseAutomation {

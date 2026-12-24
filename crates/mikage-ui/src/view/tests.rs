@@ -2727,6 +2727,8 @@ fn new_thread() {
 
   case(
     |app, project| {
+      let from = app.state().selection;
+
       app
         .takes(
           Key::Command('n'),
@@ -2736,8 +2738,15 @@ fn new_thread() {
             ..Mods::default()
           },
         )
-        .requests([Request::Scratch { select: true }])
-        .message(Message::Select(Selection::Project(project)))
+        .requests([Request::Visit {
+          command: Command::OpenScratch,
+          from,
+        }])
+        .message(Message::Visited {
+          command: Command::OpenScratch,
+          from,
+          result: Ok(Response::ProjectOpened { project }),
+        })
         .requests([Request::Command(Command::Branches {
           project,
           thread: None,
@@ -2749,10 +2758,11 @@ fn new_thread() {
   case(
     |app, project| {
       app
-        .message(Message::Reply {
+        .message(Message::Visited {
           command: Command::OpenProject {
             root: "/foo".into(),
           },
+          from: app.state().selection,
           result: Ok(Response::ProjectOpened { project }),
         })
         .requests([Request::Command(Command::Branches {
@@ -3078,11 +3088,14 @@ fn builtins() {
       thread,
       value: "haiku".into(),
     }),
-    Request::Command(Command::ForkThread {
-      maker: None,
-      run: None,
-      thread,
-    }),
+    Request::Visit {
+      command: Command::ForkThread {
+        maker: None,
+        run: None,
+        thread,
+      },
+      from: Selection::Thread(thread),
+    },
     Request::Command(Command::ViewThread { run, thread }),
     Request::Command(Command::Send {
       attachments: Vec::new(),
@@ -4049,11 +4062,14 @@ fn fork() {
 
   app
     .press(format!("run-{run}/fork"))
-    .requests([Request::Command(Command::ForkThread {
-      maker: None,
-      run: Some(run),
-      thread,
-    })]);
+    .requests([Request::Visit {
+      command: Command::ForkThread {
+        maker: None,
+        run: Some(run),
+        thread,
+      },
+      from: Selection::Thread(thread),
+    }]);
 }
 
 #[test]
