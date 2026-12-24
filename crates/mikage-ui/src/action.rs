@@ -698,9 +698,7 @@ mod tests {
   fn available() {
     #[track_caller]
     fn case(action: Action, expected: bool) {
-      let mut state = State::new();
-
-      scene::hero(&mut state);
+      let state = State::staged(scene::hero);
 
       assert_eq!(action.available(state.thread(), &state), expected);
     }
@@ -720,9 +718,7 @@ mod tests {
       assert_eq!(action.clip(state.thread(), state).as_deref(), expected);
     }
 
-    let mut state = State::new();
-
-    scene::demo(&mut state);
+    let state = State::staged(scene::demo);
 
     let thread = state.thread().unwrap();
 
@@ -747,9 +743,7 @@ mod tests {
 
   #[test]
   fn name() {
-    let mut state = State::new();
-
-    scene::demo(&mut state);
+    let mut state = State::staged(scene::demo);
 
     state.editors = vec![Editor::Zed];
 

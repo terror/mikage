@@ -143,15 +143,80 @@ impl State {
       0,
     );
   }
+
+  pub(crate) fn staged(scene: impl FnOnce(&mut Self)) -> Self {
+    let mut state = Self::new();
+
+    scene(&mut state);
+
+    state
+  }
+}
+
+pub(crate) fn change(
+  key: &str,
+  value: Option<SettingValue>,
+) -> mikage_protocol::Change {
+  mikage_protocol::Change {
+    key: key.parse().unwrap(),
+    scope: mikage_protocol::Scope::Global,
+    value,
+  }
+}
+
+pub(crate) fn diffs(thread: ThreadId, scope: DiffScope) -> Request {
+  Request::Command(Command::Diff {
+    options: DiffOptions {
+      base: None,
+      ignore_whitespace: true,
+      scope,
+    },
+    thread,
+  })
+}
+
+fn seeded<const N: usize>(state: &mut State) -> (ProjectId, [ThreadId; N]) {
+  let project = ProjectId::generate();
+
+  let threads = [(); N].map(|()| ThreadId::generate());
+
+  let created = Event::ProjectCreated {
+    id: project,
+    name: "foo".into(),
+    root: "/foo".into(),
+  };
+
+  let opened = threads.map(|id| Event::ThreadCreated {
+    id,
+    parent: None,
+    pending: false,
+    project,
+    title: "bar".into(),
+    worktree: "/foo/bar".into(),
+  });
+
+  for event in iter::once(created).chain(opened) {
+    state.model.apply(&event).unwrap();
+  }
+
+  (project, threads)
+}
+
+pub(crate) fn sends(thread: ThreadId, mode: SendMode, text: &str) -> Request {
+  Request::Command(Command::Send {
+    attachments: Vec::new(),
+    harness: Some(HarnessName::default_harness()),
+    mode,
+    text: text.parse().unwrap(),
+    thread,
+  })
 }
 
 pub(crate) fn turned(
   state: &mut State,
   turns: &[&[&str]],
 ) -> (ThreadId, Vec<RunId>) {
-  let project = ProjectId::generate();
-
-  let thread = ThreadId::generate();
+  let (_, [thread]) = seeded(state);
 
   let session = SessionId::generate();
 
@@ -160,41 +225,17 @@ pub(crate) fn turned(
     .map(|_| RunId::generate())
     .collect::<Vec<RunId>>();
 
-  let events = [
-    Event::ProjectCreated {
-      id: project,
-      name: "foo".into(),
-      root: "/foo".into(),
-    },
-    Event::ThreadCreated {
-      id: thread,
-      parent: None,
-      pending: false,
-      project,
-      title: "bar".into(),
-      worktree: "/foo/bar".into(),
-    },
-    Event::SessionStarted {
-      capabilities: Capabilities::default(),
-      harness: "foo".parse().unwrap(),
-      id: session,
-      native: None,
-      since: None,
-      thread,
-    },
-  ]
-  .into_iter()
+  let events = iter::once(Event::SessionStarted {
+    capabilities: Capabilities::default(),
+    harness: "foo".parse().unwrap(),
+    id: session,
+    native: None,
+    since: None,
+    thread,
+  })
   .chain(runs.iter().zip(turns).flat_map(|(run, files)| {
     [
-      Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: *run,
-        origin: Origin::User,
-        prompt: "foo".into(),
-        steer: false,
-        thread,
-      },
+      scene::prompted(*run, thread, "foo"),
       Event::RunCheckpointed {
         checkpoint: "foo".into(),
         id: *run,
@@ -254,9 +295,7 @@ pub(crate) fn turned(
 
 #[test]
 fn cursor() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   state.select(Selection::Inbox);
 
@@ -311,16 +350,7 @@ fn diff_source() {
 
   state.diff.expanded.insert("bar".into());
 
-  let turn = |run| {
-    Request::Command(Command::Diff {
-      options: DiffOptions {
-        base: None,
-        ignore_whitespace: true,
-        scope: DiffScope::Turn { run },
-      },
-      thread,
-    })
-  };
+  let turn = |run| diffs(thread, DiffScope::Turn { run });
 
   state.open_diff(Scope::Latest, None);
 
@@ -377,15 +407,7 @@ fn diff_source() {
   let run = RunId::generate();
 
   for event in [
-    Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: run,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread,
-    },
+    scene::prompted(run, thread, "foo"),
     Event::RunCheckpointed {
       checkpoint: "foo".into(),
       id: run,
@@ -434,14 +456,7 @@ fn diff_source() {
     turn(runs[1]),
     turn(runs[1]),
     turn(runs[0]),
-    Request::Command(Command::Diff {
-      options: DiffOptions {
-        base: None,
-        ignore_whitespace: true,
-        scope: DiffScope::Changes,
-      },
-      thread,
-    }),
+    diffs(thread, DiffScope::Changes),
     turn(runs[1]),
     view(runs[1]),
     turn(run),
@@ -490,9 +505,7 @@ fn turn_of() {
 
 #[test]
 fn completions() {
-  let mut state = State::new();
-
-  scene::slash(&mut state);
+  let mut state = State::staged(scene::slash);
 
   state.preferences.details = Visibility::Hidden;
 
@@ -639,38 +652,14 @@ fn alerts() {
   fn case(mode: NotificationMode, focused: bool, posts: bool, sounds: bool) {
     let mut state = State::new();
 
-    let (project, thread, run) = (
-      ProjectId::generate(),
-      ThreadId::generate(),
-      RunId::generate(),
-    );
+    let (_, [thread]) = seeded(&mut state);
 
-    for event in [
-      Event::ProjectCreated {
-        id: project,
-        name: "foo".into(),
-        root: "/foo".into(),
-      },
-      Event::ThreadCreated {
-        id: thread,
-        parent: None,
-        pending: false,
-        project,
-        title: "bar".into(),
-        worktree: "/foo/bar".into(),
-      },
-      Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: run,
-        origin: Origin::User,
-        prompt: "foo".into(),
-        steer: false,
-        thread,
-      },
-    ] {
-      state.model.apply(&event).unwrap();
-    }
+    let run = RunId::generate();
+
+    state
+      .model
+      .apply(&scene::prompted(run, thread, "foo"))
+      .unwrap();
 
     state.receive(Message::Connected(Arc::new(Foo)), 0);
 
@@ -742,9 +731,7 @@ fn alerts() {
 
 #[test]
 fn automation() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let recording = Recording::new(&mut state);
 
@@ -914,9 +901,7 @@ fn boot() {
 
 #[test]
 fn branches() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   state.preferences.details = Visibility::Hidden;
 
@@ -940,9 +925,7 @@ fn branches() {
 
 #[test]
 fn compare() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let recording = Recording::new(&mut state);
 
@@ -1115,15 +1098,7 @@ fn paste() {
     );
   }
 
-  let command = Mods {
-    cmd: true,
-    ..Mods::default()
-  };
-
-  let inline = Mods {
-    shift: true,
-    ..command
-  };
+  let inline = Mods::CMD.union(Mods::SHIFT);
 
   let large = "a".repeat(PastedText::LARGE);
 
@@ -1152,7 +1127,7 @@ fn paste() {
     case(
       scene::demo,
       focused,
-      command,
+      Mods::CMD,
       &small.into(),
       &small.repeat(2),
       &[],
@@ -1161,7 +1136,7 @@ fn paste() {
     case(
       scene::demo,
       focused,
-      command,
+      Mods::CMD,
       &large.as_str().into(),
       "",
       &[("pasted-text.txt", large.as_bytes()); 2],
@@ -1179,7 +1154,7 @@ fn paste() {
     case(
       scene::demo,
       focused,
-      command,
+      Mods::CMD,
       &picture,
       "",
       &[("pasted-image.png", image.png()); 2],
@@ -1188,15 +1163,22 @@ fn paste() {
     case(
       scene::demo,
       focused,
-      command,
+      Mods::CMD,
       &wide,
       "",
       &[("pasted-image.png", shrunk.contents.as_slice()); 2],
     );
 
-    case(scene::demo, focused, command, &files, "", &[(name, b"foo")]);
+    case(
+      scene::demo,
+      focused,
+      Mods::CMD,
+      &files,
+      "",
+      &[(name, b"foo")],
+    );
 
-    case(scene::question_input, focused, command, &picture, "", &[]);
+    case(scene::question_input, focused, Mods::CMD, &picture, "", &[]);
   }
 }
 
@@ -1221,21 +1203,13 @@ fn paste_beside() {
 
   let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
 
-  let command = Mods {
-    cmd: true,
-    ..Mods::default()
-  };
-
-  let inline = Mods {
-    shift: true,
-    ..command
-  };
+  let inline = Mods::CMD.union(Mods::SHIFT);
 
   app.press("side-composer");
 
   for (content, modifiers) in [
-    (ClipboardContent::new("").with_image(image), command),
-    ("a".repeat(PastedText::LARGE).as_str().into(), command),
+    (ClipboardContent::new("").with_image(image), Mods::CMD),
+    ("a".repeat(PastedText::LARGE).as_str().into(), Mods::CMD),
     ("foo".into(), inline),
   ] {
     clipboard.set_content(content);
@@ -1296,23 +1270,13 @@ fn paste_editing() {
 
   let data = Utf8Path::from_path(dir.path()).unwrap();
 
-  let mut state = State::new();
-
-  scene::question_input(&mut state);
+  let mut state = State::staged(scene::question_input);
 
   let run = RunId::generate();
 
   state
     .model
-    .apply(&Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: run,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread: state.thread().unwrap(),
-    })
+    .apply(&scene::prompted(run, state.thread().unwrap(), "foo"))
     .unwrap();
 
   let recording = Recording::new(&mut state);
@@ -1381,9 +1345,7 @@ fn native_file_dialogs() {
 
 #[test]
 fn drafts() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let main = state.thread().unwrap();
 
@@ -1441,36 +1403,9 @@ fn drafts() {
 fn triage() {
   let mut state = State::new();
 
-  let project = ProjectId::generate();
-
-  let threads = [ThreadId::generate(), ThreadId::generate()];
-
-  state
-    .model
-    .apply(&Event::ProjectCreated {
-      id: project,
-      name: "foo".into(),
-      root: "/foo".into(),
-    })
-    .unwrap();
-
-  for id in threads {
-    state
-      .model
-      .apply(&Event::ThreadCreated {
-        id,
-        parent: None,
-        pending: false,
-        project,
-        title: "bar".into(),
-        worktree: "/foo/bar".into(),
-      })
-      .unwrap();
-  }
+  let (project, [first, second]) = seeded(&mut state);
 
   let recording = Recording::new(&mut state);
-
-  let [first, second] = threads;
 
   state.select(Selection::Thread(first));
 
@@ -1488,15 +1423,12 @@ fn triage() {
 
   assert!(!state.undo(Undo::DURATION));
 
-  state.receive(
-    Message::Reply {
-      command: Command::SnoozeThread {
-        thread: first,
-        until: Some(Timestamp::from(1)),
-      },
-      result: Err("foo".into()),
+  state.reply(
+    Command::SnoozeThread {
+      thread: first,
+      until: Some(Timestamp::from(1)),
     },
-    0,
+    Err("foo".into()),
   );
 
   assert_eq!(state.undo, None);
@@ -1576,30 +1508,7 @@ fn triage() {
 fn bulk() {
   let mut state = State::new();
 
-  let project = ProjectId::generate();
-
-  state
-    .model
-    .apply(&Event::ProjectCreated {
-      id: project,
-      name: "foo".into(),
-      root: "/foo".into(),
-    })
-    .unwrap();
-
-  for _ in 0..3 {
-    state
-      .model
-      .apply(&Event::ThreadCreated {
-        id: ThreadId::generate(),
-        parent: None,
-        pending: false,
-        project,
-        title: "bar".into(),
-        worktree: "/foo/bar".into(),
-      })
-      .unwrap();
-  }
+  let (project, [_, _, _]) = seeded(&mut state);
 
   let recording = Recording::new(&mut state);
 
@@ -1613,13 +1522,7 @@ fn bulk() {
   };
 
   let refuse = |state: &mut State, thread: ThreadId| {
-    state.receive(
-      Message::Reply {
-        command: archive(thread),
-        result: Err("foo".into()),
-      },
-      0,
-    );
+    state.reply(archive(thread), Err("foo".into()));
 
     state.error.take()
   };
@@ -1652,13 +1555,7 @@ fn bulk() {
 
   assert_eq!(notice(&state).as_deref(), Some("Archived 2,"));
 
-  state.receive(
-    Message::Reply {
-      command: archive(first),
-      result: Ok(Response::Done),
-    },
-    0,
-  );
+  state.reply(archive(first), Ok(Response::Done));
 
   assert_eq!(
     refuse(&mut state, third).as_deref(),
@@ -1729,9 +1626,7 @@ fn bulk() {
 fn visited() {
   #[track_caller]
   fn case(meanwhile: impl FnOnce(&mut State, ThreadId), stays: bool) {
-    let mut state = State::new();
-
-    scene::demo(&mut state);
+    let mut state = State::staged(scene::demo);
 
     let thread = state.thread().unwrap();
 
@@ -1781,9 +1676,7 @@ fn visited() {
 
 #[test]
 fn unsent() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let main = state.thread().unwrap();
 
@@ -1914,9 +1807,7 @@ fn unsent() {
 
 #[test]
 fn edit() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let thread = state.thread().unwrap();
 
@@ -1963,13 +1854,7 @@ fn edit() {
 
   recording.requests([Request::Command(command.clone())]);
 
-  state.receive(
-    Message::Reply {
-      command: command.clone(),
-      result: Err("baz".into()),
-    },
-    0,
-  );
+  state.reply(command.clone(), Err("baz".into()));
 
   assert_eq!(state.error.take().as_deref(), Some("baz"));
 
@@ -2068,9 +1953,7 @@ fn rewind_dialog_closes_with_its_turn() {
 
 #[test]
 fn sample() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   assert_eq!(state.sample(0), None);
 
@@ -2097,9 +1980,7 @@ fn sample() {
 #[test]
 fn scenes_stay_offline() {
   for (name, scene) in scene::SCENES.iter() {
-    let mut state = State::new();
-
-    scene(&mut state);
+    let state = State::staged(scene);
 
     assert_eq!(state.mode, Mode::Scene, "{name}");
 
@@ -2143,13 +2024,8 @@ fn listed() {
       .apply(&Event::HarnessProbed {
         harness: harness.parse().unwrap(),
         probe: Probe {
-          account: None,
-          auth: Vec::new(),
-          message: None,
           options,
-          status,
-          support: None,
-          version: None,
+          ..Probe::new(status)
         },
       })
       .unwrap();
@@ -2183,13 +2059,6 @@ fn providers() {
   let mut state = State::new();
 
   let recording = Recording::new(&mut state);
-
-  let change =
-    |key: &str, value: Option<SettingValue>| mikage_protocol::Change {
-      key: key.parse().unwrap(),
-      scope: mikage_protocol::Scope::Global,
-      value,
-    };
 
   state.builtins = vec![HarnessInfo {
     builtin: true,
@@ -2379,9 +2248,7 @@ fn locate() {
     );
   }
 
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let state = State::staged(scene::demo);
 
   let worktree = state.model.threads()[&state.thread().unwrap()]
     .worktree
@@ -2423,9 +2290,7 @@ fn locate() {
 
 #[test]
 fn markdown() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let state = State::staged(scene::demo);
 
   assert_eq!(
     state.markdown(state.thread().unwrap()),
@@ -3433,9 +3298,7 @@ fn sweep() {
   let [draft, run, saved, unused] =
     [(); 4].map(|()| attachments.save("foo", b"bar").unwrap());
 
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let id = RunId::generate();
 
@@ -3491,9 +3354,7 @@ fn sweep() {
 
 #[test]
 fn pin() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let recording = Recording::new(&mut state);
 
@@ -3524,9 +3385,7 @@ fn pin() {
 
 #[test]
 fn question() {
-  let mut state = State::new();
-
-  scene::question(&mut state);
+  let mut state = State::staged(scene::question);
 
   let recording = Recording::new(&mut state);
 
@@ -3547,9 +3406,7 @@ fn question() {
     },
   })]);
 
-  let mut state = State::new();
-
-  scene::question_input(&mut state);
+  let mut state = State::staged(scene::question_input);
 
   let recording = Recording::new(&mut state);
 
@@ -3574,13 +3431,7 @@ fn question() {
 
   recording.requests([Request::Command(answer.clone())]);
 
-  state.receive(
-    Message::Reply {
-      command: answer,
-      result: Err("bar".into()),
-    },
-    0,
-  );
+  state.reply(answer, Err("bar".into()));
 
   assert_eq!(state.composed().text.text, "foo");
 
@@ -3590,9 +3441,7 @@ fn question() {
 
   assert_eq!(state.composed().text.text, "foo");
 
-  let mut state = State::new();
-
-  scene::question_input(&mut state);
+  let mut state = State::staged(scene::question_input);
 
   let thread = state.thread();
 
@@ -3624,9 +3473,7 @@ fn question() {
 
   assert_eq!(state.composed().text.text, "foo");
 
-  let mut state = State::new();
-
-  scene::approval(&mut state);
+  let state = State::staged(scene::approval);
 
   assert_eq!(state.question(state.thread().unwrap()), None);
 
@@ -3658,9 +3505,7 @@ fn quote() {
 
 #[test]
 fn rename() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let recording = Recording::new(&mut state);
 
@@ -3769,9 +3614,7 @@ fn resize() {
 
 #[test]
 fn retry() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let thread = state.thread().unwrap();
 
@@ -3785,9 +3628,7 @@ fn retry() {
 
   assert_eq!(state.error, None);
 
-  let mut state = State::new();
-
-  scene::failed(&mut state);
+  let mut state = State::staged(scene::failed);
 
   let thread = state.thread().unwrap();
 
@@ -3822,20 +3663,12 @@ fn retry() {
 
   state.retry(thread, fresh);
 
-  recording.requests([Request::Command(Command::Send {
-    attachments: Vec::new(),
-    harness: Some(state.active(state.selection)),
-    mode: SendMode::Fresh,
-    text: "foo".parse().unwrap(),
-    thread,
-  })]);
+  recording.requests([sends(thread, SendMode::Fresh, "foo")]);
 }
 
 #[test]
 fn stopping() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let run = state.running(state.thread().unwrap()).unwrap();
 
@@ -3853,13 +3686,7 @@ fn stopping() {
 
   assert!(state.ignored(run, STOP_TIMEOUT));
 
-  state.receive(
-    Message::Reply {
-      command: Command::Stop { run },
-      result: Err("foo".into()),
-    },
-    0,
-  );
+  state.reply(Command::Stop { run }, Err("foo".into()));
 
   assert_eq!(state.stopping, HashMap::new());
 
@@ -3876,9 +3703,7 @@ fn stopping() {
 
 #[test]
 fn submit() {
-  let mut state = State::new();
-
-  scene::hero(&mut state);
+  let mut state = State::staged(scene::hero);
 
   state.composed_mut().text = TextEdit::new("foo");
 
@@ -3888,9 +3713,7 @@ fn submit() {
 
   assert_eq!(state.error.as_deref(), Some(OFFLINE));
 
-  let mut state = State::new();
-
-  scene::queued(&mut state);
+  let mut state = State::staged(scene::queued);
 
   let recording = Recording::new(&mut state);
 
@@ -4014,9 +3837,7 @@ fn submit() {
 
 #[test]
 fn threads() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let titles = state
     .projects()
@@ -4129,9 +3950,7 @@ fn rows() {
     );
   }
 
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   case(
     &state,
@@ -4293,13 +4112,8 @@ fn catalog() {
     .apply(&Event::HarnessProbed {
       harness: harness.clone(),
       probe: Probe {
-        account: None,
-        auth: Vec::new(),
-        message: None,
         options: vec![option("foo")],
-        status: ProbeStatus::Ready,
-        support: None,
-        version: None,
+        ..Probe::new(ProbeStatus::Ready)
       },
     })
     .unwrap();
@@ -4318,26 +4132,11 @@ fn catalog() {
     (harness.clone(), [option("foo")].as_slice(), BTreeMap::new()),
   );
 
-  let project = ProjectId::generate();
-
-  let thread = ThreadId::generate();
+  let (_, [thread]) = seeded(&mut state);
 
   let session = SessionId::generate();
 
   for event in [
-    Event::ProjectCreated {
-      id: project,
-      name: "foo".into(),
-      root: "/foo".into(),
-    },
-    Event::ThreadCreated {
-      id: thread,
-      parent: None,
-      pending: false,
-      project,
-      title: "foo".into(),
-      worktree: "/foo".into(),
-    },
     Event::SessionStarted {
       capabilities: Capabilities::default(),
       harness: harness.clone(),
@@ -4361,9 +4160,7 @@ fn catalog() {
 fn options() {
   let mut state = State::new();
 
-  let project = ProjectId::generate();
-
-  let thread = ThreadId::generate();
+  let (project, [thread]) = seeded(&mut state);
 
   let session = SessionId::generate();
 
@@ -4376,19 +4173,6 @@ fn options() {
   };
 
   for event in [
-    Event::ProjectCreated {
-      id: project,
-      name: "foo".into(),
-      root: "/foo".into(),
-    },
-    Event::ThreadCreated {
-      id: thread,
-      parent: None,
-      pending: false,
-      project,
-      title: "foo".into(),
-      worktree: "/foo".into(),
-    },
     Event::SessionStarted {
       capabilities: Capabilities::default(),
       harness: state.active(state.selection),
@@ -4454,14 +4238,10 @@ fn options() {
   assert_eq!(
     state.unsaved(state.selection),
     [("bar", "qux"), ("baz", "picked")].map(|(option, value)| {
-      mikage_protocol::Change {
-        key: SettingKey::Option {
-          harness: harness.clone(),
-          option: option.into(),
-        },
-        scope: mikage_protocol::Scope::Global,
-        value: Some(value.into()),
-      }
+      change(
+        &format!("harness.{harness}.option.{option}"),
+        Some(value.into()),
+      )
     }),
   );
 

@@ -186,15 +186,7 @@ mod tests {
     assert_eq!(
       apply(
         &mut state,
-        Event::RunQueued {
-          attachments: Vec::new(),
-          fresh: false,
-          id: RunId::generate(),
-          origin: Origin::User,
-          prompt: "foo".into(),
-          steer: false,
-          thread,
-        },
+        scene::prompted(RunId::generate(), thread, "foo"),
       ),
       Status::Working,
     );

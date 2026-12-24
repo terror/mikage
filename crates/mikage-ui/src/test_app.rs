@@ -31,14 +31,30 @@ impl TestApp {
   }
 
   #[track_caller]
+  pub(crate) fn center(&self, path: &str) -> (f32, f32) {
+    let [x, y, width, height] = self
+      .runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.path.ends_with(path))
+      .unwrap()
+      .rect;
+
+    (x + width / 2.0, y + height / 2.0)
+  }
+
+  #[track_caller]
+  pub(crate) fn chord(&mut self, chord: Chord) -> &mut Self {
+    self.takes(chord.key.key(), chord.mods())
+  }
+
+  #[track_caller]
   pub(crate) fn command(&mut self, c: char) -> &mut Self {
-    self.takes(
-      Key::Command(c),
-      Mods {
-        cmd: true,
-        ..Mods::default()
-      },
-    )
+    self.chord(Chord::command(c))
+  }
+
+  pub(crate) fn composed(&self) -> &str {
+    &self.state().composed().text.text
   }
 
   #[track_caller]
@@ -66,13 +82,7 @@ impl TestApp {
   pub(crate) fn in_view(&mut self, scope: &str, key: &str) -> &mut Self {
     let (_, y) = self.runtime.find(key).unwrap();
 
-    let [_, top, _, height] = self
-      .runtime
-      .elements()
-      .into_iter()
-      .find(|element| element.key.as_deref() == Some(scope))
-      .unwrap()
-      .rect;
+    let [_, top, _, height] = self.rect(scope);
 
     assert!(top < y && y < top + height, "{y}");
 
@@ -145,6 +155,17 @@ impl TestApp {
       .0
   }
 
+  #[track_caller]
+  pub(crate) fn rect(&self, key: &str) -> [f32; 4] {
+    self
+      .runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.key.as_deref() == Some(key))
+      .unwrap()
+      .rect
+  }
+
   pub(crate) fn reply(
     &mut self,
     command: Command,
@@ -203,9 +224,7 @@ impl TestApp {
     size: (f32, f32),
     scene: impl FnOnce(&mut State),
   ) -> Self {
-    let mut state = State::new();
-
-    scene(&mut state);
+    let mut state = State::staged(scene);
 
     let recording = Recording::new(&mut state);
 
@@ -266,6 +285,10 @@ impl TestApp {
   ) -> &mut Self {
     self.runtime.update(f);
     self.frame()
+  }
+
+  pub(crate) fn write(&mut self, text: &str) -> &mut Self {
+    self.types(Key::Text(text.into()), Mods::default())
   }
 }
 

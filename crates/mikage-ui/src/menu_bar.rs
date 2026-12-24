@@ -80,26 +80,19 @@ mod tests {
 
   #[test]
   fn model() {
-    #[track_caller]
-    fn case(scene: fn(&mut State), expected: &str) {
-      let mut state = State::new();
+    let mut state = State::staged(scene::demo);
 
-      scene(&mut state);
+    let actual = MenuBar::of(&state)
+      .0
+      .iter()
+      .flat_map(|(menu, rows)| {
+        iter::once(menu.name().to_owned()).chain(lines(rows, "  "))
+      })
+      .collect::<Vec<String>>()
+      .join("\n");
 
-      let actual = MenuBar::of(&state)
-        .0
-        .iter()
-        .flat_map(|(menu, rows)| {
-          iter::once(menu.name().to_owned()).chain(lines(rows, "  "))
-        })
-        .collect::<Vec<String>>()
-        .join("\n");
-
-      assert_eq!(actual, expected.trim_end());
-    }
-
-    case(
-      scene::demo,
+    assert_eq!(
+      actual,
       indoc! {"
         mikage
           (Check for updates)
@@ -169,99 +162,46 @@ mod tests {
         Help
           Open documentation
           Open keyboard shortcuts
-      "},
+      "}
+      .trim_end(),
     );
 
-    case(
-      |state| {
-        scene::demo(state);
+    state.overlays.open(Modal::Settings(Pane::General));
 
-        state.overlays.open(Modal::Settings(Pane::General));
-      },
-      indoc! {"
-        mikage
-          (Check for updates)
-          -
-          Settings…  ⌘,
-        File
-          (New thread in mikage)  ⌘N
-          (New thread in...)
-          (New thread without a project)  ⌥⌘N
-          -
-          Add project  ⌘O
-          -
-          (Remove project)
-        View
-          (Toggle sidebar)  ⌘B
-          (Scope sidebar to a project)
-          (Ungroup sidebar threads)
-          -
-          (Toggle thread details)
-          (Toggle diff panel)  ⌘D
-          (Toggle terminal)  ⌘J
-          -
-          Search  ⌘K
-          -
-          (Go back)  ⌘[
-          (Go forward)  ⌘]
-          (Previous thread)  ⇧⌘[
-          (Next thread)  ⇧⌘]
-          -
-          (Go to what needs you)  ⇧⌘A
-          (Open inbox)  ⌘I
-          Open scheduled tasks
-          Open usage  ⌘U
-          -
-          Change appearance  ⌥⇧⌘A
-          Change theme  ⌥⌘A
-          -
-          (Actual size)  ⌘0
-          Zoom in  ⌘=
-          Zoom out  ⌘-
-        Thread
-          (Retry failed run)  ⌘R
-          (Fork from last response)
-          -
-          (Find in thread)  ⌘F
-          (Go to file)  ⌘P
-          (Previous turn)
-          (Next turn)
-          -
-          (Rename thread)  F2
-          (Pin thread)  ⇧⌘P
-          (Settle thread)  ⇧⌘S
-          (Snooze thread)
-          (Wake thread)
-          (Mark unread)
-          -
-          (Copy thread)  ⇧⌘C
-          (Copy link)
-          (Copy other)
-            (Thread ID)
-            (Branch)
-            (Path)
-          (Open in editor)
-          -
-          (Archive thread)
-          (Delete thread)
-        Help
-          Open documentation
-          Open keyboard shortcuts
-      "},
+    assert_eq!(
+      MenuBar::of(&state)
+        .0
+        .iter()
+        .flat_map(|(_, rows)| rows)
+        .flat_map(|row| iter::once(row).chain(&row.children))
+        .filter(|row| row.enabled)
+        .map(|row| row.title.as_str())
+        .collect::<Vec<&str>>(),
+      [
+        "Settings…",
+        "Add project",
+        "Search",
+        "Open scheduled tasks",
+        "Open usage",
+        "Change appearance",
+        "Change theme",
+        "Zoom in",
+        "Zoom out",
+        "Open documentation",
+        "Open keyboard shortcuts",
+      ],
     );
   }
 
   #[test]
   fn shortcuts() {
-    let mut state = State::new();
-
-    scene::demo(&mut state);
+    let state = State::staged(scene::demo);
 
     for row in MenuBar::of(&state).0.iter().flat_map(|(_, rows)| rows) {
       if let Some(chord) = row.chord.filter(|_| row.enabled) {
         TestApp::scene(scene::demo)
           .update(|s, _| s.connection = Connection::Pending)
-          .takes(chord.key.key(), chord.mods())
+          .chord(chord)
           .update(|s, _| s.error = None);
       }
     }

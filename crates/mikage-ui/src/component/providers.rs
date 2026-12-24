@@ -307,12 +307,8 @@ mod tests {
       assert_eq!(
         super::status(&Probe {
           account: account.map(Into::into),
-          auth: Vec::new(),
-          message: None,
-          options: Vec::new(),
-          status,
           support,
-          version: None,
+          ..Probe::new(status)
         }),
         expected,
       );
