@@ -4752,11 +4752,13 @@ impl State {
       text: data.prompt.clone(),
     };
 
-    if self.running(data.thread).is_some() {
+    let thread = data.thread;
+
+    if self.running(thread).is_some() {
       return;
     }
 
-    self.send(prompt, false);
+    self.within(thread, |s| s.send(prompt, false));
   }
 
   fn reveal(&mut self, hit: Option<Hit>, tx: &mut Tx) {

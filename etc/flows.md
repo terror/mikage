@@ -7587,7 +7587,10 @@ Behaviour:
   transcript (`side-transcript`, or `side-chat-empty` before the first message),
   with its approvals, questions, queued messages and `Stop`, and a text-only
   composer whose `side-send` works like `send` (`app.composer.queue`). `/side`
-  sent there starts another side chat of the same thread.
+  sent there starts another side chat of the same thread. An option of its
+  question card, clicked or chosen with Option and its digit while the keyboard
+  is in the pane, answers the side chat's question, and `Retry` there sends the
+  prompt to the side chat again.
 - `side-chat-open` (`Open in main view`) selects the side chat. `close-side-chat`,
   or Escape in the pane when there is no queued message being edited and no run
   to stop, closes the pane, keeps the thread, and shows the diff panel again if
@@ -7608,6 +7611,8 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::side_chat` (started, failed, focused without a
   question, sent from the pane, replaced, closed, opened and back)
 - `crates/mikage-ui/src/view/tests.rs::side_chat_escape`
+- `crates/mikage-ui/src/view/tests.rs::side_chat_targets` (an option clicked and
+  by key, and `Retry`, with a question pending in the parent too)
 - `crates/mikage-ui/src/demo/stage/tests.rs::side_chat`
 
 **`app.details`** Show thread details.

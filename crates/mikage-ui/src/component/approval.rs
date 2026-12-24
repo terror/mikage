@@ -245,6 +245,10 @@ pub(crate) fn question(
         let keys = (index < 9)
           .then(|| keycap::keycap(theme, &["⌥", &(index + 1).to_string()]));
 
+        let response = ApprovalResponse::Selected {
+          option: option.id.clone(),
+        };
+
         row()
           .key(format!("question-{id}/option-{index}"))
           .w_full()
@@ -273,9 +277,7 @@ pub(crate) fn question(
               .min_w(0.0),
           )
           .children(keys)
-          .on_press(move |s: &mut State| {
-            s.pick(index);
-          })
+          .on_press(move |s: &mut State| s.resolve(id, response.clone()))
       }))
       .children((field && approval.input).then(|| answer(s, theme, id)))
   });
