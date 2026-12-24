@@ -331,7 +331,9 @@ impl State {
           .thread_created(*id, *parent, *pending, *project, title, worktree)?;
       }
       Event::ThreadDeleted { id } => self.thread_deleted(*id)?,
-      Event::ThreadForked { id, run } => self.thread_forked(*id, *run)?,
+      Event::ThreadForked { id, maker, run } => {
+        self.thread_forked(*id, *maker, *run)?;
+      }
       Event::ThreadPinned { id } => self.thread_pinned(*id)?,
       Event::ThreadRenamed { id, title } => self.thread_renamed(*id, title)?,
       Event::ThreadReopened { id } => self.thread_reopened(*id)?,
@@ -2196,6 +2198,7 @@ impl State {
         config: BTreeMap::new(),
         fork: None,
         harness: None,
+        maker: None,
         named: None,
         parent,
         project,
@@ -2250,6 +2253,10 @@ impl State {
     let runs = self.runs.all();
 
     for thread in self.threads.values_mut() {
+      if thread.maker == Some(id) {
+        thread.maker = None;
+      }
+
       if thread.parent == Some(id) {
         thread.parent = None;
       }
@@ -2283,8 +2290,13 @@ impl State {
   fn thread_forked(
     &mut self,
     id: ThreadId,
+    maker: Option<ThreadId>,
     run: RunId,
   ) -> Result<(), StateError> {
+    if let Some(maker) = maker {
+      self.thread(maker)?;
+    }
+
     let target = self.run_mut(run)?;
 
     ensure! {
@@ -2311,7 +2323,11 @@ impl State {
         side: false,
         thread: source,
       },
-    )
+    )?;
+
+    self.thread_mut(id)?.maker = maker;
+
+    Ok(())
   }
 
   fn thread_mut(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {

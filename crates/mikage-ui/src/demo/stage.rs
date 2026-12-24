@@ -397,6 +397,7 @@ impl Stage {
 
   fn fork(
     &mut self,
+    maker: Option<ThreadId>,
     run: Option<RunId>,
     thread: ThreadId,
     now: i64,
@@ -423,7 +424,7 @@ impl Stage {
           title,
           worktree: script::worktree(&id.to_string()),
         },
-        Event::ThreadForked { id, run },
+        Event::ThreadForked { id, maker, run },
         Event::WorktreeAdded {
           base: source.base,
           branch: Some(branch),
@@ -961,8 +962,8 @@ impl Stage {
 
         Ok((Response::Files { files }, None))
       }
-      Command::ForkThread { run, thread } => self
-        .fork(run, thread, now)
+      Command::ForkThread { maker, run, thread } => self
+        .fork(maker, run, thread, now)
         .map(|thread| (Response::ThreadCreated { thread }, None)),
       Command::Machine => {
         let machine = script::machine();

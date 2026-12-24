@@ -1353,6 +1353,7 @@ pub(crate) fn fork(s: &mut State) {
     s,
     &Event::ThreadForked {
       id: fork,
+      maker: None,
       run: forked,
     },
   );

@@ -40,6 +40,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
   Migration::Additive("worktree-retried"),
   Migration::Events("clone-url-redacted", redact),
   Migration::Drop("settled-effects-dropped", "EFFECT_ID_TO_SETTLED_ENTRY"),
+  Migration::Additive("fork-maker"),
 ];
 
 fn redact(event: &mut Value) {

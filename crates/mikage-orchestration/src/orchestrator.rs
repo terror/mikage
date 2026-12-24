@@ -1149,9 +1149,11 @@ impl Orchestrator {
           files: Repository::open(&root).await?.files().await?,
         })
       }
-      Command::ForkThread { run, thread } => Ok(Response::ThreadCreated {
-        thread: self.fork_thread(command, thread, run).await?,
-      }),
+      Command::ForkThread { maker, run, thread } => {
+        Ok(Response::ThreadCreated {
+          thread: self.fork_thread(command, maker, thread, run).await?,
+        })
+      }
       Command::Harnesses => Ok(Response::Harnesses {
         harnesses: self.0.harnesses.builtins(),
       }),
@@ -1854,6 +1856,7 @@ impl Orchestrator {
   async fn fork_thread(
     &self,
     command: CommandId,
+    maker: Option<ThreadId>,
     thread: ThreadId,
     run: Option<RunId>,
   ) -> Result<ThreadId> {
@@ -1894,7 +1897,7 @@ impl Orchestrator {
             worktree: self.0.worktrees.path(id),
           })
           .and(Self::requested(command, id, request))
-          .event(Event::ThreadForked { id, run })
+          .event(Event::ThreadForked { id, maker, run })
           .receipt(command, &Response::ThreadCreated { thread: id }),
       ))
     })

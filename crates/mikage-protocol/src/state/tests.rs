@@ -329,6 +329,7 @@ fn apply() {
           config: [("foo".into(), "bar".into())].into(),
           fork: None,
           harness: Some("foo".parse().unwrap()),
+          maker: None,
           named: None,
           parent: None,
           project: history.project,
@@ -1183,9 +1184,10 @@ fn rewind() {
 
 #[test]
 fn fork() {
-  fn forked(history: History, run: RunId) -> History {
+  fn forked(history: History, maker: ThreadId, run: RunId) -> History {
     history.thread("foo").event(|history| Event::ThreadForked {
       id: history.thread,
+      maker: Some(maker),
       run,
     })
   }
@@ -1199,7 +1201,11 @@ fn fork() {
       .collect::<Vec<RunId>>()
   };
 
-  let history = History::default()
+  let history = History::default().thread("foo");
+
+  let maker = history.thread;
+
+  let history = history
     .thread("foo")
     .event(|history| Event::ThreadConfigured {
       id: history.thread,
@@ -1229,14 +1235,14 @@ fn fork() {
 
   let run = history.run;
 
-  let history = forked(history.runs("foo").completes("bar"), run)
+  let history = forked(history.runs("foo").completes("bar"), maker, run)
     .session()
     .runs("foo")
     .completes("bar");
 
   let (child, child_run) = (history.thread, history.run);
 
-  let history = forked(history, child_run);
+  let history = forked(history, thread, child_run);
 
   let fork = &history.state().threads()[&child];
 
@@ -1275,6 +1281,10 @@ fn fork() {
   let threads = history.state().threads();
 
   assert_eq!(threads[&child].fork, None);
+
+  assert_eq!(threads[&child].maker, Some(maker));
+
+  assert_eq!(threads[&history.thread].maker, None);
 
   assert_eq!(
     threads[&history.thread].fork,
@@ -1499,6 +1509,7 @@ fn since() {
     .thread("foo")
     .event(|history| Event::ThreadForked {
       id: history.thread,
+      maker: None,
       run: fresh,
     })
     .session();
@@ -1695,6 +1706,7 @@ fn steer() {
     .thread("bar")
     .event(|history| Event::ThreadForked {
       id: history.thread,
+      maker: None,
       run: queued,
     });
 
@@ -3208,6 +3220,7 @@ fn errors() {
   fn forked(history: &History) -> Event {
     Event::ThreadForked {
       id: history.thread,
+      maker: None,
       run: history.run,
     }
   }
@@ -3584,6 +3597,17 @@ fn errors() {
   let beside = dropped.thread("bar");
 
   beside.rejects(rewound, &format!("run `{run}` not found"));
+
+  let missing = ThreadId::generate();
+
+  beside.rejects(
+    |history| Event::ThreadForked {
+      id: history.thread,
+      maker: Some(missing),
+      run,
+    },
+    &format!("thread `{missing}` not found"),
+  );
 
   let fork = beside.event(forked);
 

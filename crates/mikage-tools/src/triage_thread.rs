@@ -45,12 +45,12 @@ pub(crate) struct TriageThread(pub(crate) Gate);
 
 impl TypedTool for TriageThread {
   const DESCRIPTION: &'static str = "Triage this thread, or a thread started \
-    from it with delegate_task, the way the app's sidebar does: archive it \
-    (hidden from the sidebar), unarchive it, settle it (close it and remove \
-    its worktree; this thread settles once the current turn ends), snooze it \
-    until a time or until woken, wake it, or delete it with its history and \
-    worktree. Any other thread in this project needs a session with full \
-    access.";
+    from it with delegate_task or fork_thread, the way the app's sidebar \
+    does: archive it (hidden from the sidebar), unarchive it, settle it (close \
+    it and remove its worktree; this thread settles once the current turn \
+    ends), snooze it until a time or until woken, wake it, or delete it with \
+    its history and worktree. Any other thread in this project needs a session \
+    with full access.";
 
   const NAME: &'static str = "triage_thread";
 

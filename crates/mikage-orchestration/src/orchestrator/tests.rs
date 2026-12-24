@@ -2092,7 +2092,9 @@ async fn reopen_unadded() {
     let command = CommandId::generate();
 
     let id = if forked {
-      orchestrator.fork_thread(command, thread.id, None).await
+      orchestrator
+        .fork_thread(command, None, thread.id, None)
+        .await
     } else {
       let base = Some("baz".into());
 
@@ -3902,7 +3904,7 @@ async fn fork() {
 
   let fork = fixture.handle(
     orchestrator
-      .fork_thread(CommandId::generate(), thread.id, Some(second.id))
+      .fork_thread(CommandId::generate(), None, thread.id, Some(second.id))
       .await
       .unwrap(),
   );
@@ -3958,14 +3960,19 @@ async fn fork() {
 
   let id = CommandId::generate();
 
-  let again =
-    fixture.handle(orchestrator.fork_thread(id, fork.id, None).await.unwrap());
+  let again = fixture.handle(
+    orchestrator
+      .fork_thread(id, None, fork.id, None)
+      .await
+      .unwrap(),
+  );
 
   assert_eq!(
     orchestrator
       .execute(
         Some(id),
         Command::ForkThread {
+          maker: None,
           run: None,
           thread: fork.id,
         },
@@ -4000,7 +4007,7 @@ async fn fork() {
   ] {
     assert_eq!(
       orchestrator
-        .fork_thread(CommandId::generate(), thread.id, run)
+        .fork_thread(CommandId::generate(), None, thread.id, run)
         .await
         .unwrap_err()
         .to_string(),
@@ -4009,7 +4016,7 @@ async fn fork() {
   }
 
   let fork = orchestrator
-    .fork_thread(CommandId::generate(), thread.id, Some(second.id))
+    .fork_thread(CommandId::generate(), None, thread.id, Some(second.id))
     .await
     .unwrap();
 
@@ -6145,7 +6152,7 @@ async fn fresh() {
   said(thread.send("echo").await, &handoff(since)).await;
 
   let fork = orchestrator
-    .fork_thread(CommandId::generate(), thread.id, Some(fresh.id))
+    .fork_thread(CommandId::generate(), None, thread.id, Some(fresh.id))
     .await
     .unwrap();
 

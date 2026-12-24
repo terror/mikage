@@ -24,10 +24,11 @@ mod tests {
        self-contained work to other agents (delegate_task), check on threads \
        (list_threads, read_thread), message the thread that started you or \
        threads you started (send_message), cancel tasks you started \
-       (cancel_task), archive, settle, snooze, wake or delete this thread or \
-       threads you started (triage_thread), list, add or remove projects \
-       (list_projects, add_project, remove_project), fork this thread or a \
-       thread you started from one of its responses (fork_thread), commit \
+       (cancel_task), archive, settle, snooze, wake or delete this thread, \
+       threads you started or forks you made (triage_thread), list, add or \
+       remove projects (list_projects, add_project, remove_project), fork \
+       this thread, a thread you started or a fork you made from one of its \
+       responses (fork_thread), commit \
        this thread's changes or open a pull request for them (commit_changes, \
        create_pull_request), schedule prompts to run later or on a repeat \
        (create_automation, list_automations, update_automation), and read or change mikage's settings, including \
