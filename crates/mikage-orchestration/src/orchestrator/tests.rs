@@ -6475,11 +6475,30 @@ async fn title() {
 
   fixture.configure(vec![change("text.titles", None)]).await;
 
+  let orchestrator = &fixture.orchestrator;
+
+  orchestrator.allow_local_clones();
+
+  let _lane = orchestrator.0.lanes.enter(Lane::Clone).await;
+
+  orchestrator
+    .execute(
+      None,
+      Command::CloneProject {
+        root: fixture.data.join("foo"),
+        url: format!("file://{}", fixture.repository).parse().unwrap(),
+      },
+    )
+    .await
+    .unwrap();
+
   let titled = send("wait", "wait").await;
 
-  fixture
+  let state = fixture
     .wait(|state| state.threads()[&titled.id].title == "Foo bar")
     .await;
+
+  assert_eq!(state.clones().len(), 1);
 
   assert_eq!(
     [failed, explicit, off].map(|thread| thread.thread().title),
