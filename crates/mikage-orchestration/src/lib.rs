@@ -43,7 +43,7 @@ use {
     McpServer, OpenSession, Opened, Process, ProviderEvent, Reader, Resume,
     Session, SpawnExt, TurnInput, TurnOutcome, Versions,
   },
-  mikage_storage::{Claim, Commit, EffectId, Enqueue, Settle, Store},
+  mikage_storage::{Claim, Commit, EffectId, Enqueue, Store},
   serde::{Deserialize, Serialize},
   serde_json::Value,
   serde_with::{DeserializeFromStr, SerializeDisplay},

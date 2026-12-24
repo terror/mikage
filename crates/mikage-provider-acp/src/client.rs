@@ -167,18 +167,9 @@ impl Client {
     reader: impl AsyncRead + Unpin,
     inbox: mpsc::UnboundedSender<Incoming>,
   ) {
-    let mut reader = BufReader::new(reader);
+    let mut lines = Lines::new(reader);
 
-    let mut line = Vec::new();
-
-    loop {
-      line.clear();
-
-      match reader.read_until(b'\n', &mut line).await {
-        Ok(0) | Err(_) => break,
-        Ok(_) => {}
-      }
-
+    while let Some(line) = lines.next().await {
       match serde_json::from_slice::<Envelope>(&line) {
         Ok(envelope) => self.dispatch(envelope, &inbox).await,
         Err(error) => {
@@ -238,7 +229,9 @@ mod tests {
   use {
     super::*,
     std::assert_matches,
-    tokio::io::{DuplexStream, Lines, ReadHalf, WriteHalf},
+    tokio::io::{
+      AsyncBufReadExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
+    },
   };
 
   struct Peer {

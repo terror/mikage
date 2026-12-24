@@ -21,7 +21,7 @@ use {
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
-    Instructions, Mcp, McpServer, OpenSession, Opened, Pending, Process,
+    Instructions, Lines, Mcp, McpServer, OpenSession, Opened, Pending, Process,
     ProviderEvent, Requests, Resume, Session, Spawner, Stderr, TextCommand,
     Turn, TurnInput, TurnOutcome, Turns, Worker, command_line,
   },
@@ -34,6 +34,7 @@ use {
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, VecDeque},
+    fmt::{self, Display, Formatter},
     fs::{self, File},
     future, io, mem,
     pin::Pin,
@@ -44,7 +45,7 @@ use {
   },
   tempfile::TempDir,
   tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt},
     process::Command,
     sync::{mpsc, oneshot},
     task::JoinHandle,
@@ -56,7 +57,7 @@ pub use {
     acp::Acp, agent::Agent, answer::Answer, client::Client,
     connection::Connection, error::Error, inbox::Inbox, incoming::Incoming,
     method::Method, normalize::Normalize, notification::Notification,
-    permission::Permission,
+    permission::Permission, remote_error::RemoteError,
   },
   agent_client_protocol_schema::{ProtocolVersion, v1},
 };
@@ -85,6 +86,7 @@ mod notification;
 mod one_shot;
 mod permission;
 mod pump;
+mod remote_error;
 mod throwaway;
 mod waiter;
 mod work;

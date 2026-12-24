@@ -3,6 +3,8 @@ use {super::*, tokio::io::AsyncReadExt};
 pub(crate) struct Watched(pub(crate) Process);
 
 impl Watched {
+  const LINE: usize = 8000;
+
   async fn pump(
     mut pipe: Reader,
     report: &Mutex<impl FnMut(Vec<String>) + Send>,
@@ -22,16 +24,17 @@ impl Watched {
         match (previous, byte) {
           (b'\r', b'\n') => {}
           (_, b'\r' | b'\n') => {
-            lines.extend(String::from_utf8(mem::take(&mut line)));
+            lines.extend(Self::text(mem::take(&mut line)));
           }
-          _ => line.push(*byte),
+          _ if line.len() < Self::LINE => line.push(*byte),
+          _ => {}
         }
 
         previous = *byte;
       }
 
       if count == 0 && !line.is_empty() {
-        lines.extend(String::from_utf8(mem::take(&mut line)));
+        lines.extend(Self::text(mem::take(&mut line)));
       }
 
       if !lines.is_empty() {
@@ -82,6 +85,17 @@ impl Watched {
 
     status.map(Some)
   }
+
+  fn text(mut line: Vec<u8>) -> Option<String> {
+    if line.len() == Self::LINE
+      && let Err(error) = str::from_utf8(&line)
+      && error.error_len().is_none()
+    {
+      line.truncate(error.valid_up_to());
+    }
+
+    String::from_utf8(line).ok()
+  }
 }
 
 #[cfg(test)]
@@ -119,6 +133,15 @@ mod tests {
         Some(3),
         ["", "bar", "baz", "foo", "qux"].map(str::to_owned).into(),
       ),
+    );
+
+    assert_eq!(
+      case(
+        "printf foo; yes é | head -5000 | tr -d '\\n'",
+        std::future::pending(),
+      )
+      .await,
+      (Some(0), vec![format!("foo{}", "é".repeat(3998))]),
     );
 
     assert_eq!(case("sleep 60", async {}).await, (None, Vec::new()));

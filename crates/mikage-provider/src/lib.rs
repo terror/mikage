@@ -45,13 +45,14 @@ pub use self::{
   ask::Ask, command_line::command_line, content::Content, controls::Controls,
   driver::Driver, driver_kind::DriverKind, error::Error,
   generation::Generation, harness::Harness, instructions::Instructions,
-  mcp::Mcp, mcp_server::McpServer, open_session::OpenSession, opened::Opened,
-  pending::Pending, process::Process, provider_event::ProviderEvent,
-  requests::Requests, resume::Resume, session::Session, spawn_ext::SpawnExt,
-  spawner::Spawner, stderr::Stderr, text_command::TextCommand, turn::Turn,
-  turn_input::TurnInput, turn_outcome::TurnOutcome, turns::Turns,
-  version::Version, version_error::VersionError, version_range::VersionRange,
-  versions::Versions, worker::Worker,
+  lines::Lines, mcp::Mcp, mcp_server::McpServer, open_session::OpenSession,
+  opened::Opened, pending::Pending, process::Process,
+  provider_event::ProviderEvent, requests::Requests, resume::Resume,
+  session::Session, spawn_ext::SpawnExt, spawner::Spawner, stderr::Stderr,
+  text_command::TextCommand, turn::Turn, turn_input::TurnInput,
+  turn_outcome::TurnOutcome, turns::Turns, version::Version,
+  version_error::VersionError, version_range::VersionRange, versions::Versions,
+  worker::Worker,
 };
 
 mod ask;
@@ -71,6 +72,7 @@ mod harness;
 #[cfg(feature = "conformance")]
 mod held;
 mod instructions;
+mod lines;
 mod mcp;
 mod mcp_server;
 #[cfg(feature = "conformance")]

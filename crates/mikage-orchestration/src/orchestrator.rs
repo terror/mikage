@@ -2358,19 +2358,14 @@ impl Orchestrator {
     }
 
     let result = match (outcome, retry) {
-      (Ok(events), _) => {
-        self.log().settle(events, Settle::Done { id: claim.id })
-      }
+      (Ok(events), _) => self.log().settle(events, &claim.id),
       (Err(error), Some(delay)) => self.log().retry(&claim, &error, delay),
       (Err(error), None) => {
         eprintln!("error: effect `{}` failed: {error}", claim.effect);
 
         self.log().settle(
           effect.map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
-          Settle::Failed {
-            error,
-            id: claim.id,
-          },
+          &claim.id,
         )
       }
     };

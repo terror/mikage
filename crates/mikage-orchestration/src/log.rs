@@ -235,14 +235,10 @@ impl Log {
     Ok(())
   }
 
-  pub(crate) fn settle(&self, events: Vec<Event>, settle: Settle) -> Result {
+  pub(crate) fn settle(&self, events: Vec<Event>, id: &EffectId) -> Result {
     let mut store = self.store.lock().unwrap();
 
-    let id = match &settle {
-      Settle::Done { id } | Settle::Failed { id, .. } => id.clone(),
-    };
-
-    let commit = Commit::new().settle(settle);
+    let commit = Commit::new().settle(id.clone());
 
     self
       .write(&mut store, commit.clone().events(events.clone()))
@@ -253,7 +249,7 @@ impl Log {
 
         let message = ErrorChain(&error).to_string();
 
-        let failed = Self::forgotten(&store, &state, Some(&id))?
+        let failed = Self::forgotten(&store, &state, Some(id))?
           .into_iter()
           .flat_map(|owed| owed.failed(&state, &message))
           .collect();
@@ -363,10 +359,7 @@ mod tests {
       log.store().claim(Timestamp::now()).unwrap().unwrap();
 
     log
-      .settle(
-        vec![Event::CloneFinished { id: clone, project }],
-        Settle::Done { id },
-      )
+      .settle(vec![Event::CloneFinished { id: clone, project }], &id)
       .unwrap();
 
     assert_eq!(
