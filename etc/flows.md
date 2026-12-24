@@ -2358,7 +2358,7 @@ second run with origin `harness` and the file in `changes`.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::wake` (the recorded run, a
-  prompt that waits for one, cancelling)
+  prompt that waits for one, cancelling, one that calls a scheduled resume off)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::lease` (a prompt that meets
   one is told to wait)
 - `crates/mikage-provider-acp/src/acp.rs::unprompted` (start, end, cost, stop, a
@@ -2649,8 +2649,9 @@ Behaviour:
 - `never` calls it off. The queue stays paused, or flows again when nothing
   is queued.
 - A `send` from a person, `resume` (`run.resume`), closing, archiving and
-  rewinding call it off too. If the provider refuses again, the thread is at a
-  new limit and nothing is scheduled.
+  rewinding call it off too, and so does a run the agent starts on its own
+  (`run.wake`), as `never` does. If the provider refuses again, the thread is
+  at a new limit and nothing is scheduled.
 - Errors: ``thread `ID` is not at a usage limit``, ``usage limit of thread
   `ID` has no reset time`` and ``thread `ID` is not set to resume at a
   reset``. A failed resume logs `` error: failed to resume thread `ID`: CAUSE

@@ -8333,6 +8333,24 @@ async fn wake() {
   run.is(&CANCELLED);
 
   assert_eq!(run.run().checkpoint, hold.run().end);
+
+  thread.send("wake").await.completes().await;
+
+  let at = "2100-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
+
+  thread
+    .send("limit 2100-01-01T00:00:00Z")
+    .await
+    .limits("foo", Some(at))
+    .await;
+
+  orchestrator
+    .resume_limited(CommandId::generate(), thread.id, ResumeWhen::AtReset)
+    .unwrap();
+
+  woken(&fixture, thread).await.completes().await;
+
+  assert_eq!(thread.thread().queue(), QueueState::Flowing);
 }
 
 #[tokio::test]
