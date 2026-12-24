@@ -4169,13 +4169,15 @@ impl Orchestrator {
 
     drop(lease);
 
-    if switched.is_ok() && !create {
-      self.0.worktrees.switched(id).await?;
+    let refreshed = if switched.is_ok() && !create {
+      self.0.worktrees.switched(id).await
     } else {
-      self.0.worktrees.refresh(id).await?;
-    }
+      self.0.worktrees.refresh(id).await.map(drop)
+    };
 
-    switched
+    switched?;
+
+    refreshed
   }
 
   fn sync_changes(

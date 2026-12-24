@@ -1471,7 +1471,7 @@ Behaviour:
   steps of 5.
 - When git succeeds the folder is opened (`project.open`) and
   `clone-finished` removes the clone. When it fails, `clone-failed` keeps
-  git's message until the clone is dismissed.
+  the last 20 lines of git's message until the clone is dismissed.
 - `cancel-clone {clone}` records `clone-cancelled`: a running clone's git
   is ended, and git removes what it had downloaded; a failed one is
   dismissed. An unknown id fails with `` clone `ID` not found ``.
@@ -1494,6 +1494,8 @@ Coverage:
 - `crates/mikage-orchestration/src/clone_job.rs::progress`
 - `crates/mikage-orchestration/src/clone_job.rs::cancel` (a clone that has
   written files leaves nothing behind)
+- `crates/mikage-orchestration/src/clone_job.rs::failure` (the end of a long
+  message)
 - `crates/mikage-protocol/src/clone_url.rs::from_str` (also a user name or
   a password in an https URL, the user name ssh keeps)
 - `crates/mikage-storage/src/migrations.rs::redact` (stored credentials are
@@ -4830,7 +4832,8 @@ Behaviour:
   with `Your local changes would be overwritten by switching branches. Commit,
   stash, or discard them, then switch again.`. Any other failure is git's own
   message: a name that is not a valid ref, a branch that exists already or is
-  checked out in another worktree.
+  checked out in another worktree. The refusal is the answer even when the
+  worktree cannot be read afterwards.
 - Both are refused with `A run is queued or running in this worktree. Switch
   branches when it finishes.` while the thread, or another thread in the same
   worktree, has a queued or running run, and with `A git action is in progress
