@@ -385,9 +385,7 @@ mod tests {
 
   #[test]
   fn subject_in_inbox() {
-    let mut state = State::new();
-
-    scene::inbox(&mut state);
+    let state = State::staged(scene::inbox);
 
     let (_, approval) = state.model.pending_approvals().next().unwrap();
 

@@ -246,9 +246,7 @@ mod tests {
 
   #[test]
   fn tail() {
-    let mut state = State::new();
-
-    scene::setup(&mut state);
+    let mut state = State::staged(scene::setup);
 
     let thread = state.thread().unwrap();
 

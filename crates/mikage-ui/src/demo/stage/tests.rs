@@ -1,4 +1,8 @@
-use {super::*, mikage_protocol::SessionState};
+use {
+  super::*,
+  crate::state::tests::{change, sends},
+  mikage_protocol::SessionState,
+};
 
 fn seeded() -> (Stage, mpsc::Receiver<Message>, ThreadId) {
   let (sender, receiver) = mpsc::channel();
@@ -18,13 +22,7 @@ fn seeded() -> (Stage, mpsc::Receiver<Message>, ThreadId) {
 }
 
 fn send(stage: &mut Stage, thread: ThreadId) -> Option<Wake> {
-  stage.handle(Request::Command(Command::Send {
-    attachments: Vec::new(),
-    harness: Some(HarnessName::default_harness()),
-    mode: SendMode::Queue,
-    text: "foo".parse().unwrap(),
-    thread,
-  }))
+  stage.handle(sends(thread, SendMode::Queue, "foo"))
 }
 
 #[test]
@@ -58,13 +56,7 @@ fn harness_switch() {
     (None, ProbeStatus::Ready),
   ] {
     stage.handle(Request::Command(Command::ConfigureSettings {
-      changes: vec![mikage_protocol::Change {
-        key: SettingKey::Enabled {
-          harness: harness.clone(),
-        },
-        scope: mikage_protocol::Scope::Global,
-        value,
-      }],
+      changes: vec![change(&format!("harness.{harness}.enabled"), value)],
     }));
 
     assert_eq!(stage.model.harnesses()[&harness].status, expected);
@@ -121,8 +113,6 @@ fn replies() {
     assert_eq!(stage.model, model);
   }
 
-  let codex = "codex".parse::<HarnessName>().unwrap();
-
   let thread = ThreadId::generate();
 
   let missing = format!("thread `{thread}` not found");
@@ -138,13 +128,7 @@ fn replies() {
   case(
     |_, _| Command::ConfigureSettings {
       changes: [SettingValue::Bool(false), SettingValue::Text("foo".into())]
-        .map(|value| mikage_protocol::Change {
-          key: SettingKey::Enabled {
-            harness: codex.clone(),
-          },
-          scope: mikage_protocol::Scope::Global,
-          value: Some(value),
-        })
+        .map(|value| change("harness.codex.enabled", Some(value)))
         .into(),
     },
     "setting `harness.codex.enabled` must be true or false, not `foo`",

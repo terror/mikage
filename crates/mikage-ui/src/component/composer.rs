@@ -1270,13 +1270,11 @@ mod tests {
         super::unavailable(
           "foo",
           &Probe {
-            account: None,
             auth,
             message: Some("bar".into()),
-            options: Vec::new(),
-            status,
             support,
             version: Some("1.2".into()),
+            ..Probe::new(status)
           },
         ),
         expected.map(|(title, detail)| (title.into(), detail.map(Into::into))),

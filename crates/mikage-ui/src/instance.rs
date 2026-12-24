@@ -241,7 +241,7 @@ impl Form for Instance {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, crate::state::tests::change};
 
   #[test]
   fn changes() {
@@ -271,13 +271,6 @@ mod tests {
     instance.variables[1].value = TextEdit::new("");
 
     instance.text_model = TextEdit::new("bob");
-
-    let change =
-      |key: &str, value: Option<SettingValue>| mikage_protocol::Change {
-        key: key.parse().unwrap(),
-        scope: mikage_protocol::Scope::Global,
-        value,
-      };
 
     assert_eq!(
       instance.changes(&info, None),

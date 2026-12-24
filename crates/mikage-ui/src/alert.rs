@@ -234,15 +234,7 @@ mod tests {
         worktree: "/bar".into(),
       },
       Event::SideChatStarted { id: side },
-      Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: asked,
-        origin: Origin::User,
-        prompt: "foo".into(),
-        steer: false,
-        thread: side,
-      },
+      scene::prompted(asked, side, "foo"),
     ] {
       model.apply(&event).unwrap();
     }

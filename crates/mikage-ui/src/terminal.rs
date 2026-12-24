@@ -920,38 +920,23 @@ mod tests {
       );
     }
 
-    let ctrl = Mods {
-      ctrl: true,
-      ..Mods::default()
-    };
-
-    let alt = Mods {
-      alt: true,
-      ..Mods::default()
-    };
-
-    let shift = Mods {
-      shift: true,
-      ..Mods::default()
-    };
-
     case("", Key::Text("foo".into()), Mods::default(), Some(b"foo"));
-    case("", Key::Text("c".into()), ctrl, Some(b"\x03"));
-    case("", Key::Text("\x04".into()), ctrl, Some(b"\x04"));
-    case("", Key::Text("[".into()), ctrl, Some(b"\x1b"));
-    case("", Key::Text("foo".into()), ctrl, None);
-    case("", Key::Command('d'), ctrl, Some(b"\x04"));
+    case("", Key::Text("c".into()), Mods::CTRL, Some(b"\x03"));
+    case("", Key::Text("\x04".into()), Mods::CTRL, Some(b"\x04"));
+    case("", Key::Text("[".into()), Mods::CTRL, Some(b"\x1b"));
+    case("", Key::Text("foo".into()), Mods::CTRL, None);
+    case("", Key::Command('d'), Mods::CTRL, Some(b"\x04"));
     case("", Key::Command('d'), Mods::default(), None);
     case("", Key::Enter, Mods::default(), Some(b"\r"));
     case("", Key::Backspace, Mods::default(), Some(b"\x7f"));
-    case("", Key::Backspace, alt, Some(b"\x1b\x7f"));
+    case("", Key::Backspace, Mods::ALT, Some(b"\x1b\x7f"));
     case("", Key::Tab, Mods::default(), Some(b"\t"));
-    case("", Key::Tab, shift, Some(b"\x1b[Z"));
+    case("", Key::Tab, Mods::SHIFT, Some(b"\x1b[Z"));
     case("", Key::Escape, Mods::default(), Some(b"\x1b"));
     case("", Key::Up, Mods::default(), Some(b"\x1b[A"));
     case("\x1b[?1h", Key::Up, Mods::default(), Some(b"\x1bOA"));
-    case("", Key::Left, alt, Some(b"\x1bb"));
-    case("", Key::Right, alt, Some(b"\x1bf"));
+    case("", Key::Left, Mods::ALT, Some(b"\x1bb"));
+    case("", Key::Right, Mods::ALT, Some(b"\x1bf"));
     case("", Key::Home, Mods::default(), Some(b"\x1b[H"));
     case("", Key::End, Mods::default(), Some(b"\x1b[F"));
     case("", Key::Delete, Mods::default(), Some(b"\x1b[3~"));

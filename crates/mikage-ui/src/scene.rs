@@ -1483,15 +1483,11 @@ pub(crate) fn limited(s: &mut State) {
 
   apply(
     s,
-    &Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: id_at(now - MINUTE),
-      origin: Origin::User,
-      prompt: "Then add a test for long titles".into(),
-      steer: false,
+    &prompted(
+      id_at(now - MINUTE),
       thread,
-    },
+      "Then add a test for long titles",
+    ),
   );
 
   apply(s, &Event::QueuePaused { thread });
@@ -2103,7 +2099,37 @@ pub(crate) fn question_input(s: &mut State) {
   ask(s, true, Vec::new());
 }
 
-fn preparing(s: &mut State, thread: ThreadId, stages: Vec<(i64, Event)>) {
+fn installing(thread: ThreadId) -> [(i64, Event); 3] {
+  [
+    (
+      13_200,
+      Event::WorktreeProgressed {
+        stage: WorktreeStage::CheckingOut,
+        thread,
+      },
+    ),
+    (
+      11_400,
+      Event::WorktreePlanned {
+        commands: SETUP.map(str::to_owned).into(),
+        thread,
+      },
+    ),
+    (
+      11_400,
+      Event::WorktreeSetup {
+        command: SETUP[0].into(),
+        thread,
+      },
+    ),
+  ]
+}
+
+fn preparing(
+  s: &mut State,
+  thread: ThreadId,
+  stages: impl IntoIterator<Item = (i64, Event)>,
+) {
   let now = unix_ms();
 
   let created = vec![
@@ -2120,16 +2146,11 @@ fn preparing(s: &mut State, thread: ThreadId, stages: Vec<(i64, Event)>) {
     ),
     (
       15 * SECOND,
-      Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: id_at(now - 15 * SECOND),
-        origin: Origin::User,
-        prompt: "Bump the toolchain to the latest stable and fix what breaks."
-          .into(),
-        steer: false,
+      prompted(
+        id_at(now - 15 * SECOND),
         thread,
-      },
+        "Bump the toolchain to the latest stable and fix what breaks.",
+      ),
     ),
   ];
 
@@ -2142,6 +2163,18 @@ fn preparing(s: &mut State, thread: ThreadId, stages: Vec<(i64, Event)>) {
   s.select(Selection::Thread(thread));
 }
 
+pub(crate) fn prompted(id: RunId, thread: ThreadId, prompt: &str) -> Event {
+  Event::RunQueued {
+    attachments: Vec::new(),
+    fresh: false,
+    id,
+    origin: Origin::User,
+    prompt: prompt.into(),
+    steer: false,
+    thread,
+  }
+}
+
 pub(crate) fn queued(s: &mut State) {
   let demo = populate(s);
 
@@ -2152,15 +2185,11 @@ pub(crate) fn queued(s: &mut State) {
   {
     apply(
       s,
-      &Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: id_at(unix_ms() - MINUTE + i64::try_from(index).unwrap()),
-        origin: Origin::User,
-        prompt: prompt.into(),
-        steer: false,
-        thread: demo.bench,
-      },
+      &prompted(
+        id_at(unix_ms() - MINUTE + i64::try_from(index).unwrap()),
+        demo.bench,
+        prompt,
+      ),
     );
   }
 
@@ -2181,15 +2210,11 @@ pub(crate) fn queued_many(s: &mut State) {
   {
     apply(
       s,
-      &Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: id_at(unix_ms() - MINUTE / 2 + i64::try_from(index).unwrap()),
-        origin: Origin::User,
-        prompt: prompt.into(),
-        steer: false,
+      &prompted(
+        id_at(unix_ms() - MINUTE / 2 + i64::try_from(index).unwrap()),
         thread,
-      },
+        prompt,
+      ),
     );
   }
 
@@ -2799,36 +2824,14 @@ pub(crate) fn setup(s: &mut State) {
   preparing(
     s,
     thread,
-    vec![
-      (
-        14_600,
-        Event::WorktreeProgressed {
-          stage: WorktreeStage::Fetching,
-          thread,
-        },
-      ),
-      (
-        13_200,
-        Event::WorktreeProgressed {
-          stage: WorktreeStage::CheckingOut,
-          thread,
-        },
-      ),
-      (
-        11_400,
-        Event::WorktreePlanned {
-          commands: SETUP.map(str::to_owned).into(),
-          thread,
-        },
-      ),
-      (
-        11_400,
-        Event::WorktreeSetup {
-          command: SETUP[0].into(),
-          thread,
-        },
-      ),
-    ],
+    iter::once((
+      14_600,
+      Event::WorktreeProgressed {
+        stage: WorktreeStage::Fetching,
+        thread,
+      },
+    ))
+    .chain(installing(thread)),
   );
 
   s.tails.insert(
@@ -2849,30 +2852,9 @@ pub(crate) fn setup_cancelled(s: &mut State) {
   preparing(
     s,
     thread,
-    vec![
-      (
-        13_200,
-        Event::WorktreeProgressed {
-          stage: WorktreeStage::CheckingOut,
-          thread,
-        },
-      ),
-      (
-        11_400,
-        Event::WorktreePlanned {
-          commands: SETUP.map(str::to_owned).into(),
-          thread,
-        },
-      ),
-      (
-        11_400,
-        Event::WorktreeSetup {
-          command: SETUP[0].into(),
-          thread,
-        },
-      ),
-      (3_000, Event::WorktreeCancelled { thread }),
-    ],
+    installing(thread)
+      .into_iter()
+      .chain([(3_000, Event::WorktreeCancelled { thread })]),
   );
 
   let (run, _) = s.model.last_run(thread).unwrap();
@@ -2895,41 +2877,18 @@ pub(crate) fn setup_failed(s: &mut State) {
   preparing(
     s,
     thread,
-    vec![
-      (
-        13_200,
-        Event::WorktreeProgressed {
-          stage: WorktreeStage::CheckingOut,
-          thread,
-        },
-      ),
-      (
-        11_400,
-        Event::WorktreePlanned {
-          commands: SETUP.map(str::to_owned).into(),
-          thread,
-        },
-      ),
-      (
-        11_400,
-        Event::WorktreeSetup {
-          command: SETUP[0].into(),
-          thread,
-        },
-      ),
-      (
-        3_000,
-        Event::WorktreeFailed {
-          message: format!(
-            "setup command `{}` failed with exit status: 101\nerror: failed \
-             to get `serde` as a dependency of package `mikage`\nCaused by: \
-             the lock file needs to be updated but --locked was passed",
-            SETUP[0],
-          ),
-          thread,
-        },
-      ),
-    ],
+    installing(thread).into_iter().chain([(
+      3_000,
+      Event::WorktreeFailed {
+        message: format!(
+          "setup command `{}` failed with exit status: 101\nerror: failed \
+           to get `serde` as a dependency of package `mikage`\nCaused by: \
+           the lock file needs to be updated but --locked was passed",
+          SETUP[0],
+        ),
+        thread,
+      },
+    )]),
   );
 }
 
@@ -3541,15 +3500,11 @@ fn stress_thread(s: &mut State) -> SessionId {
   for index in 0..8 {
     apply(
       s,
-      &Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: id_at(now - MINUTE + index),
-        origin: Origin::User,
-        prompt: STRESS_TITLES[usize::try_from(index).unwrap()].into(),
-        steer: false,
-        thread: main,
-      },
+      &prompted(
+        id_at(now - MINUTE + index),
+        main,
+        STRESS_TITLES[usize::try_from(index).unwrap()],
+      ),
     );
   }
 
@@ -5100,9 +5055,7 @@ mod tests {
   #[test]
   fn deterministic() {
     fn rows(scene: fn(&mut State)) -> Vec<String> {
-      let mut state = State::new();
-
-      scene(&mut state);
+      let state = State::staged(scene);
 
       state
         .rows()

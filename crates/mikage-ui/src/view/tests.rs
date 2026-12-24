@@ -1,5 +1,9 @@
 use {
-  super::{review_comment::tests::comment, *},
+  super::{
+    review_comment::tests::comment,
+    state::tests::{change, diffs, sends},
+    *,
+  },
   indoc::indoc,
   mikage_protocol::SessionState,
   rune::{Mods, PathAction, PathRequest, PopupEntry},
@@ -296,19 +300,14 @@ fn layers() {
 
     let selection = app.state().selection;
 
-    let command = Mods {
-      cmd: true,
-      ..Mods::default()
-    };
-
     app
-      .types(Key::Backspace, command)
+      .types(Key::Backspace, Mods::CMD)
       .types(Key::Enter, Mods::default())
-      .types(Key::Enter, command);
+      .types(Key::Enter, Mods::CMD);
 
     if app.state().overlays.modal().is_some() {
       for c in ['0', 'b', 'n'] {
-        app.types(Key::Command(c), command);
+        app.types(Key::Command(c), Mods::CMD);
       }
 
       assert_eq!(
@@ -387,14 +386,7 @@ fn focus() {
     app
       .press("composer")
       .update(open)
-      .types(
-        Key::Command('p'),
-        Mods {
-          cmd: true,
-          shift: true,
-          ..Mods::default()
-        },
-      )
+      .types(Key::Command('p'), Mods::CMD.union(Mods::SHIFT))
       .requests([]);
 
     let mut typed = |key: Key| {
@@ -521,13 +513,7 @@ fn settled_choices() {
   ask(&mut app, "foo");
 
   app
-    .requests([Request::Command(Command::Send {
-      attachments: Vec::new(),
-      harness: Some(HarnessName::default_harness()),
-      mode: SendMode::Queue,
-      text: "foo".parse().unwrap(),
-      thread,
-    })])
+    .requests([sends(thread, SendMode::Queue, "foo")])
     .event(Event::ThreadReopened { id: thread })
     .press("model-picker")
     .shown("model-menu")
@@ -542,14 +528,9 @@ fn pick() {
   let (approval, _) =
     app.state().question(app.state().thread().unwrap()).unwrap();
 
-  let alt = Mods {
-    alt: true,
-    ..Mods::default()
-  };
-
   app
-    .ignores(Key::Text("4".into()), alt)
-    .takes(Key::Text("2".into()), alt)
+    .ignores(Key::Text("4".into()), Mods::ALT)
+    .takes(Key::Text("2".into()), Mods::ALT)
     .requests([Request::Command(Command::Resolve {
       approval,
       response: ApprovalResponse::Selected {
@@ -571,12 +552,6 @@ fn picker() {
     s.overlays.dialog = None;
     s.close_top();
     s.open_popover(Popover::Picker(Picker::new(s.selection)));
-  };
-
-  let change = |key: SettingKey, value: SettingValue| mikage_protocol::Change {
-    key,
-    scope: mikage_protocol::Scope::Global,
-    value: Some(value),
   };
 
   let mut app = TestApp::scene(|s| {
@@ -611,14 +586,14 @@ fn picker() {
 
   let favorites = |models: &[&str]| {
     change(
-      SettingKey::Favorites {
-        harness: "claude-code".parse().unwrap(),
-      },
-      models
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<String>>()
-        .into(),
+      "harness.claude-code.favorites",
+      Some(
+        models
+          .iter()
+          .map(ToString::to_string)
+          .collect::<Vec<String>>()
+          .into(),
+      ),
     )
   };
 
@@ -670,14 +645,8 @@ fn picker() {
   );
 
   let changes = vec![
-    change(SettingKey::Harness, "codex".into()),
-    change(
-      SettingKey::Option {
-        harness: "codex".parse().unwrap(),
-        option: "model".into(),
-      },
-      "gpt-6.2-sol".into(),
-    ),
+    change("thread.harness", Some("codex".into())),
+    change("harness.codex.option.model", Some("gpt-6.2-sol".into())),
   ];
 
   app.press("picker-default").requests([Request::Command(
@@ -1044,14 +1013,7 @@ fn launcher() {
     .shown("inspector-launcher")
     .absent("inspector-toolbar")
     .key(Key::Text("d".into()))
-    .requests([Request::Command(Command::Diff {
-      options: DiffOptions {
-        base: None,
-        ignore_whitespace: true,
-        scope: DiffScope::Changes,
-      },
-      thread,
-    })]);
+    .requests([diffs(thread, DiffScope::Changes)]);
 
   assert_eq!(app.state().diff.tab, Visibility::Shown);
 
@@ -1314,14 +1276,7 @@ fn nav() {
 
   assert_eq!(app.state().preferences.sidebar, Visibility::Shown);
 
-  app.takes(
-    Key::Command('a'),
-    Mods {
-      cmd: true,
-      shift: true,
-      ..Mods::default()
-    },
-  );
+  app.chord(Chord::command('a').shift());
 
   assert_eq!(app.state().selection, waiting);
 
@@ -1527,13 +1482,7 @@ fn commit() {
     .reply(reviewed(Publish::Push), Err("bob".into()))
     .shown("commit-changes-error")
     .says("bob")
-    .types(
-      Key::Enter,
-      Mods {
-        cmd: true,
-        ..Mods::default()
-      },
-    )
+    .types(Key::Enter, Mods::CMD)
     .requests([Request::Command(reviewed(Publish::Commit))])
     .reply(reviewed(Publish::Commit), Ok(Response::Done))
     .absent("commit-changes-dialog");
@@ -1900,21 +1849,9 @@ fn commit_on_new_branch_without_its_menu() {
 
 #[test]
 fn palette_pages() {
-  fn text(app: &mut TestApp, text: &str) {
-    app.types(Key::Text(text.into()), Mods::default());
-  }
-
   let mut app = TestApp::scene(scene::demo);
 
-  app.takes(
-    Key::Command('a'),
-    Mods {
-      alt: true,
-      cmd: true,
-      shift: true,
-      ..Mods::default()
-    },
-  );
+  app.chord(Chord::command('a').alt().shift());
 
   assert_eq!(page(app.state()), Some(Page::Appearance));
 
@@ -1931,34 +1868,32 @@ fn palette_pages() {
 
   assert_eq!(page(app.state()), None);
 
-  text(&mut app, "appearance");
-
-  app.key(Key::Enter).key(Key::Down).key(Key::Enter);
+  app
+    .write("appearance")
+    .key(Key::Enter)
+    .key(Key::Down)
+    .key(Key::Enter);
 
   assert_eq!(app.state().preferences.appearance, Appearance::Light);
 
   assert!(app.state().overlays.palette.is_none());
 
   app
-    .takes(
-      Key::Command('a'),
-      Mods {
-        alt: true,
-        cmd: true,
-        ..Mods::default()
-      },
-    )
+    .chord(Chord::command('a').alt())
     .shown("palette-group-Change theme");
 
-  text(&mut app, "paper");
+  app
+    .write("paper")
+    .key(Key::Enter)
+    .command('k')
+    .shown("palette");
 
-  app.key(Key::Enter).command('k').shown("palette");
+  app
+    .write("change theme")
+    .key(Key::Enter)
+    .shown("palette-group-For light mode");
 
-  text(&mut app, "change theme");
-
-  app.key(Key::Enter).shown("palette-group-For light mode");
-
-  text(&mut app, "clay");
+  app.write("clay");
 
   assert_eq!(
     app.state().entries(),
@@ -1977,7 +1912,7 @@ fn palette_pages() {
 
   app.command('k');
 
-  text(&mut app, "copy other");
+  app.write("copy other");
 
   assert_eq!(
     app.state().entries(),
@@ -2001,9 +1936,7 @@ fn palette_pages() {
 
   assert_eq!(page(app.state()), None);
 
-  text(&mut app, "new thread in...");
-
-  app.key(Key::Enter);
+  app.write("new thread in...").key(Key::Enter);
 
   assert_eq!(page(app.state()), Some(Page::Projects));
 
@@ -2018,7 +1951,7 @@ fn palette_pages() {
 
   app.key(Key::Escape);
 
-  text(&mut app, "settings");
+  app.write("settings");
 
   assert_eq!(
     app.state().entries(),
@@ -2207,11 +2140,7 @@ fn mcp_servers() {
     |changes: &[(&str, Option<SettingValue>)]| Command::ConfigureSettings {
       changes: changes
         .iter()
-        .map(|(key, value)| mikage_protocol::Change {
-          key: key.parse().unwrap(),
-          scope: mikage_protocol::Scope::Global,
-          value: value.clone(),
-        })
+        .map(|(key, value)| change(key, value.clone()))
         .collect(),
     };
 
@@ -2306,13 +2235,7 @@ fn keybindings() {
     (None, vec![Chord::command('d')], Vec::new()),
   );
 
-  app.command('d').ignores(
-    Key::Command('b'),
-    Mods {
-      cmd: true,
-      ..Mods::default()
-    },
-  );
+  app.command('d').ignores(Key::Command('b'), Mods::CMD);
 
   assert_eq!(app.state().preferences.sidebar, Visibility::Hidden);
 
@@ -2510,20 +2433,16 @@ fn cleanup_days_stay_with_scope() {
 
 #[test]
 fn worktree_creation() {
-  let change = |key: SettingKey, value: SettingValue| {
+  let configure = |key: &str, value: SettingValue| {
     Request::Command(Command::ConfigureSettings {
-      changes: vec![mikage_protocol::Change {
-        key,
-        scope: mikage_protocol::Scope::Global,
-        value: Some(value),
-      }],
+      changes: vec![change(key, Some(value))],
     })
   };
 
   TestApp::scene(scene::worktrees)
     .press("worktree.start-from-remote")
-    .requests([change(
-      SettingKey::StartFromRemote,
+    .requests([configure(
+      "worktree.start-from-remote",
       SettingValue::Bool(false),
     )])
     .press("branch-prefix")
@@ -2532,15 +2451,16 @@ fn worktree_creation() {
     .requests([])
     .types(Key::Text("/foo/".into()), Mods::default())
     .types(Key::Enter, Mods::default())
-    .requests([change(SettingKey::BranchPrefix, "mikage/foo".into())]);
+    .requests([configure("worktree.branch-prefix", "mikage/foo".into())]);
 }
 
 #[test]
 fn cleanup_days_keep_what_was_typed() {
-  let days = |days: u64| mikage_protocol::Change {
-    key: SettingKey::DeleteInactive,
-    scope: mikage_protocol::Scope::Global,
-    value: Some(SettingValue::Integer(days)),
+  let days = |days: u64| {
+    change(
+      "worktree.delete-inactive",
+      Some(SettingValue::Integer(days)),
+    )
   };
 
   let mut app = TestApp::scene(scene::worktrees);
@@ -2702,15 +2622,7 @@ fn rewind_files() {
     })
     .requests([Request::Command(Command::ViewThread { run, thread })])
     .shown("rewind-files")
-    .event(Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: RunId::generate(),
-      origin: Origin::User,
-      prompt: "bar".into(),
-      steer: false,
-      thread: child,
-    })
+    .event(scene::prompted(RunId::generate(), child, "bar"))
     .shown("rewind-keep")
     .absent("rewind-files");
 }
@@ -2740,15 +2652,7 @@ fn shared_checkout() {
     let (run, _) = s.model.running(neighbor).unwrap();
 
     for event in [
-      Event::RunQueued {
-        attachments: Vec::new(),
-        fresh: false,
-        id: RunId::generate(),
-        origin: Origin::User,
-        prompt: "foo".into(),
-        steer: false,
-        thread: neighbor,
-      },
+      scene::prompted(RunId::generate(), neighbor, "foo"),
       Event::QueuePaused { thread: neighbor },
       Event::RunLimited {
         id: run,
@@ -2881,14 +2785,7 @@ fn new_thread() {
 
   case(
     |app, _| {
-      app.takes(
-        Key::Command('n'),
-        Mods {
-          cmd: true,
-          shift: true,
-          ..Mods::default()
-        },
-      );
+      app.chord(Chord::command('n').shift());
     },
     "mikage",
   );
@@ -2898,14 +2795,7 @@ fn new_thread() {
       let from = app.state().selection;
 
       app
-        .takes(
-          Key::Command('n'),
-          Mods {
-            alt: true,
-            cmd: true,
-            ..Mods::default()
-          },
-        )
+        .chord(Chord::command('n').alt())
         .requests([Request::Visit {
           command: Command::OpenScratch,
           from,
@@ -2999,13 +2889,7 @@ fn side_chat() {
     .types(Key::Enter, Mods::default())
     .requests([
       Request::Command(Command::Machine),
-      Request::Command(Command::Send {
-        attachments: Vec::new(),
-        harness: Some(HarnessName::default_harness()),
-        mode: SendMode::Queue,
-        text: "bar".parse().unwrap(),
-        thread: side,
-      }),
+      sends(side, SendMode::Queue, "bar"),
     ]);
 
   assert_eq!(app.state().selection, Selection::Thread(source));
@@ -3020,13 +2904,7 @@ fn side_chat() {
     .absent("inspector")
     .press("close-side-chat")
     .shown("inspector")
-    .requests([Request::Command(Command::Diff {
-      options: DiffOptions {
-        ignore_whitespace: true,
-        ..DiffOptions::default()
-      },
-      thread: source,
-    })])
+    .requests([diffs(source, DiffScope::Changes)])
     .update(|s, _| {
       s.preferences.inspector = Visibility::Hidden;
       s.sides.insert(source, side);
@@ -3047,22 +2925,9 @@ fn side_chat_commands() {
 
   let side = app.state().side_chat().unwrap();
 
-  let types = |app: &mut TestApp, text: &str| {
-    app.types(Key::Text(text.into()), Mods::default());
-  };
-
   let within = |app: &TestApp, key: &str| {
-    let rect = |key: &str| {
-      app
-        .runtime
-        .elements()
-        .into_iter()
-        .find(|element| element.key.as_deref() == Some(key))
-        .unwrap()
-        .rect
-    };
-
-    let ([left, _, width, _], [x, _, w, _]) = (rect("side-chat"), rect(key));
+    let ([left, _, width, _], [x, _, w, _]) =
+      (app.rect("side-chat"), app.rect(key));
 
     assert!(
       left <= x && x + w <= left + width,
@@ -3072,7 +2937,7 @@ fn side_chat_commands() {
 
   app.press("side-composer");
 
-  types(&mut app, "/");
+  app.write("/");
 
   assert_eq!(
     app
@@ -3092,20 +2957,16 @@ fn side_chat_commands() {
 
   within(&app, "model-menu");
 
-  types(&mut app, "haiku");
-
   app
+    .write("haiku")
     .types(Key::Enter, Mods::default())
     .key(Key::Escape)
     .absent("model-menu");
 
-  types(&mut app, "/fork");
-
-  app.types(Key::Enter, Mods::default());
-
-  types(&mut app, "/clear");
+  app.write("/fork").types(Key::Enter, Mods::default());
 
   app
+    .write("/clear")
     .types(Key::Enter, Mods::default())
     .shown("fresh")
     .requests([
@@ -3161,13 +3022,7 @@ fn side_chat_comments() {
     .shown("inspector")
     .requests([
       Request::Command(Command::ViewThread { run, thread: side }),
-      Request::Command(Command::Diff {
-        options: DiffOptions {
-          ignore_whitespace: true,
-          ..DiffOptions::default()
-        },
-        thread: side,
-      }),
+      diffs(side, DiffScope::Changes),
     ]);
 
   assert_eq!(app.state().selection, Selection::Thread(side));
@@ -3186,15 +3041,7 @@ fn side_chat_escape() {
   let run = RunId::generate();
 
   app
-    .event(Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: run,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread: side,
-    })
+    .event(scene::prompted(run, side, "foo"))
     .event(Event::RunStarted {
       id: run,
       prompt: "foo".into(),
@@ -3259,15 +3106,7 @@ fn side_chat_targets() {
 
   app
     .event(ask(ApprovalId::generate(), main))
-    .event(Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: run,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread: side,
-    })
+    .event(scene::prompted(run, side, "foo"))
     .event(Event::RunStarted {
       id: run,
       prompt: "foo".into(),
@@ -3283,13 +3122,7 @@ fn side_chat_targets() {
       resolve("bar"),
     ])
     .press("side-composer")
-    .takes(
-      Key::Text("1".into()),
-      Mods {
-        alt: true,
-        ..Mods::default()
-      },
-    )
+    .takes(Key::Text("1".into()), Mods::ALT)
     .requests([resolve("foo")])
     .event(Event::RunFailed {
       id: run,
@@ -3299,13 +3132,7 @@ fn side_chat_targets() {
     .press(format!("run-{run}/retry"))
     .requests([
       Request::Command(Command::ViewThread { run, thread: side }),
-      Request::Command(Command::Send {
-        attachments: Vec::new(),
-        harness: Some(HarnessName::default_harness()),
-        mode: SendMode::Queue,
-        text: "foo".parse().unwrap(),
-        thread: side,
-      }),
+      sends(side, SendMode::Queue, "foo"),
     ]);
 
   assert_eq!(app.state().selection, Selection::Thread(source));
@@ -3396,13 +3223,7 @@ fn builtins() {
       from: Selection::Thread(thread),
     },
     Request::Command(Command::ViewThread { run, thread }),
-    Request::Command(Command::Send {
-      attachments: Vec::new(),
-      harness: Some(HarnessName::default_harness()),
-      mode: SendMode::Queue,
-      text: "/model haiku".parse().unwrap(),
-      thread,
-    }),
+    sends(thread, SendMode::Queue, "/model haiku"),
   ]);
 }
 
@@ -3415,10 +3236,6 @@ fn file() {
   let read = Command::ReadFile {
     path: "baz/foo.md".into(),
     thread: thread.unwrap(),
-  };
-
-  let types = |app: &mut TestApp, text: &str| {
-    app.types(Key::Text(text.into()), Mods::default());
   };
 
   app
@@ -3436,7 +3253,7 @@ fn file() {
       }),
     );
 
-  types(&mut app, "foo");
+  app.write("foo");
 
   assert_eq!(app.texts("palette-0"), ["foo.md", "baz"]);
 
@@ -3462,25 +3279,11 @@ fn file() {
 
   assert_eq!(app.texts("file-meta"), ["2 lines · 2.0 MB"]);
 
-  let [x, y, width, height] = app
-    .runtime
-    .elements()
-    .into_iter()
-    .find(|element| element.path.ends_with("df0.n2/new/n"))
-    .unwrap()
-    .rect;
+  let (x, y) = app.center("df0.n2/new/n");
 
-  app.tap(x + width / 2.0, y + height / 2.0).frame();
+  app.tap(x, y).frame();
 
-  types(&mut app, "qux");
-
-  app.types(
-    Key::Enter,
-    Mods {
-      cmd: true,
-      ..Mods::default()
-    },
-  );
+  app.write("qux").types(Key::Enter, Mods::CMD);
 
   let comment = app.state().review(thread.unwrap()).comments[0].clone();
 
@@ -3507,14 +3310,7 @@ fn file() {
     .press("inspector-tab")
     .requests([
       Request::Command(read),
-      Request::Command(Command::Diff {
-        options: DiffOptions {
-          base: None,
-          ignore_whitespace: true,
-          scope: DiffScope::Changes,
-        },
-        thread: thread.unwrap(),
-      }),
+      diffs(thread.unwrap(), DiffScope::Changes),
     ])
     .shown("inspector-toolbar")
     .press("inspector-tab-file-close")
@@ -3531,15 +3327,7 @@ fn file_link() {
 
   let thread = app.state().thread().unwrap();
 
-  let [x, y, width, height] = app
-    .runtime
-    .elements()
-    .into_iter()
-    .find(|element| element.path.ends_with("#link-0"))
-    .unwrap()
-    .rect;
-
-  let (x, y) = (x + width / 2.0, y + height / 2.0);
+  let (x, y) = app.center("#link-0");
 
   app.runtime.secondary_down(x, y);
 
@@ -3681,13 +3469,7 @@ fn queue() {
     app.press(target);
 
     if steer {
-      app.types(
-        Key::Enter,
-        Mods {
-          cmd: true,
-          ..Mods::default()
-        },
-      );
+      app.types(Key::Enter, Mods::CMD);
     }
 
     app.requests(expected);
@@ -3727,13 +3509,11 @@ fn queue() {
     |_| "composer".into(),
     true,
     |s| {
-      vec![Request::Command(Command::Send {
-        attachments: Vec::new(),
-        harness: Some(s.active(s.selection)),
-        mode: SendMode::Steer,
-        text: "Skip the warmup pass.".parse().unwrap(),
-        thread: s.thread().unwrap(),
-      })]
+      vec![sends(
+        s.thread().unwrap(),
+        SendMode::Steer,
+        "Skip the warmup pass.",
+      )]
     },
   );
 
@@ -3852,10 +3632,6 @@ fn queue_folds() {
 
 #[test]
 fn recall() {
-  fn composed(app: &TestApp) -> &str {
-    &app.state().composed().text.text
-  }
-
   let mut app = TestApp::scene(|s| {
     scene::queued(s);
     *s.composed_mut() = Draft::default();
@@ -3866,31 +3642,27 @@ fn recall() {
     .ignores(Key::Down, Mods::default())
     .key(Key::Up);
 
-  assert_eq!(composed(&app), "Then write up the numbers.");
+  assert_eq!(app.composed(), "Then write up the numbers.");
 
   app.key(Key::Up);
 
-  assert_eq!(composed(&app), "Also cover the empty log.");
+  assert_eq!(app.composed(), "Also cover the empty log.");
 
   app.key(Key::Down).key(Key::Down);
 
-  assert_eq!(composed(&app), "");
+  assert_eq!(app.composed(), "");
 
   app
     .key(Key::Up)
     .types(Key::Text("foo".into()), Mods::default())
     .ignores(Key::Up, Mods::default());
 
-  assert_eq!(composed(&app), "Then write up the numbers.foo");
+  assert_eq!(app.composed(), "Then write up the numbers.foo");
 }
 
 #[test]
 fn suggestion() {
   const PROMPT: &str = "Now test a log that ends mid-record.";
-
-  fn composed(app: &TestApp) -> &str {
-    &app.state().composed().text.text
-  }
 
   #[track_caller]
   fn suggests(app: &TestApp, expected: Option<&str>) {
@@ -3908,7 +3680,7 @@ fn suggestion() {
 
     suggests(&app, None);
 
-    assert_eq!(composed(&app), format!("{PROMPT}foo"));
+    assert_eq!(app.composed(), format!("{PROMPT}foo"));
   }
 
   let mut app = TestApp::scene(scene::suggestion);
@@ -3932,7 +3704,7 @@ fn suggestion() {
     .ignores(Key::Escape, Mods::default())
     .ignores(Key::Tab, Mods::default());
 
-  assert_eq!(composed(&app), "");
+  assert_eq!(app.composed(), "");
 
   let mut app = TestApp::scene(scene::suggestion);
 
@@ -3942,37 +3714,21 @@ fn suggestion() {
     .press("composer")
     .types(Key::Text("foo".into()), Mods::default())
     .types(Key::Enter, Mods::default())
-    .requests([Request::Command(Command::Send {
-      attachments: Vec::new(),
-      harness: Some(HarnessName::default_harness()),
-      mode: SendMode::Queue,
-      text: "foo".parse().unwrap(),
-      thread,
-    })]);
+    .requests([sends(thread, SendMode::Queue, "foo")]);
 
   suggests(&app, None);
 }
 
 #[test]
 fn type_to_focus() {
-  fn composed(app: &TestApp) -> &str {
-    &app.state().composed().text.text
-  }
-
   let mut app = TestApp::scene(scene::demo);
 
   app
     .ignores(Key::Text(" ".into()), Mods::default())
-    .takes(
-      Key::Text("F".into()),
-      Mods {
-        shift: true,
-        ..Mods::default()
-      },
-    )
+    .takes(Key::Text("F".into()), Mods::SHIFT)
     .types(Key::Text("o".into()), Mods::default());
 
-  assert_eq!(composed(&app), "Fo");
+  assert_eq!(app.composed(), "Fo");
 
   let mut app = TestApp::scene(scene::demo);
 
@@ -3980,22 +3736,17 @@ fn type_to_focus() {
     .update(|s, tx| paste(s, &"bar".into(), tx))
     .types(Key::Text("baz".into()), Mods::default());
 
-  assert_eq!(composed(&app), "barbaz");
+  assert_eq!(app.composed(), "barbaz");
 
   let mut app = TestApp::scene(scene::inbox);
 
   app.ignores(Key::Text("f".into()), Mods::default());
 
-  assert_eq!(composed(&app), "");
+  assert_eq!(app.composed(), "");
 }
 
 #[test]
 fn edit_queued() {
-  let alt = Mods {
-    alt: true,
-    ..Mods::default()
-  };
-
   let mut app = TestApp::scene(scene::queued);
 
   let queued = app
@@ -4011,8 +3762,6 @@ fn edit_queued() {
     text: text.parse().unwrap(),
   };
 
-  let composed = |app: &TestApp| app.state().composed().text.text.clone();
-
   app
     .update(|s, _| {
       *s.composed_mut() = Draft::default();
@@ -4020,20 +3769,20 @@ fn edit_queued() {
     })
     .press("composer")
     .key(Key::Up)
-    .takes(Key::Up, alt)
+    .takes(Key::Up, Mods::ALT)
     .says("Editing in the composer")
     .says("Comments wait for the next message")
     .ignores(Key::Up, Mods::default())
     .types(Key::Text(" foo".into()), Mods::default());
 
-  assert_eq!(composed(&app), "Then write up the numbers. foo");
+  assert_eq!(app.composed(), "Then write up the numbers. foo");
 
   app
     .key(Key::Escape)
     .absent("editing")
     .types(Key::Text(" bar".into()), Mods::default());
 
-  assert_eq!(composed(&app), "Then write up the numbers. bar");
+  assert_eq!(app.composed(), "Then write up the numbers. bar");
 
   app
     .press(format!("queued-{}/edit", queued[0]))
@@ -4049,14 +3798,14 @@ fn edit_queued() {
     ))])
     .types(Key::Text(" baz".into()), Mods::default());
 
-  assert_eq!(composed(&app), "Then write up the numbers. bar baz");
+  assert_eq!(app.composed(), "Then write up the numbers. bar baz");
 
   app
     .reply(update(queued[0], "bar"), Err("baz".into()))
     .error("Message not sent: baz")
     .shown("editing");
 
-  assert_eq!(composed(&app), "bar");
+  assert_eq!(app.composed(), "bar");
 
   app
     .press("composer")
@@ -4072,7 +3821,7 @@ fn edit_queued() {
   })]);
 
   assert_eq!(
-    composed(&app),
+    app.composed(),
     "bar\n\nThen write up the numbers. bar baz qux"
   );
 
@@ -4097,15 +3846,8 @@ fn send_key() {
       s.preferences.follow_up = follow_up;
     });
 
-    let expected = sent.map(|mode| {
-      Request::Command(Command::Send {
-        attachments: Vec::new(),
-        harness: Some(app.state().active(app.state().selection)),
-        mode,
-        text: "foo".parse().unwrap(),
-        thread: app.state().thread().unwrap(),
-      })
-    });
+    let expected =
+      sent.map(|mode| sends(app.state().thread().unwrap(), mode, "foo"));
 
     app
       .press("composer")
@@ -4119,11 +3861,6 @@ fn send_key() {
 
     assert_eq!(app.state().composed().text.text, format!("{composer}bar"));
   }
-
-  let cmd = Mods {
-    cmd: true,
-    ..Mods::default()
-  };
 
   case(
     SendKey::Enter,
@@ -4156,7 +3893,7 @@ fn send_key() {
     SendKey::CommandEnter,
     FollowUp::Steer,
     scene::queued,
-    cmd,
+    Mods::CMD,
     "",
     Some(SendMode::Steer),
   );
@@ -4165,7 +3902,7 @@ fn send_key() {
     SendKey::CommandEnter,
     FollowUp::Steer,
     scene::queued,
-    Mods { shift: true, ..cmd },
+    Mods::CMD.union(Mods::SHIFT),
     "",
     Some(SendMode::Queue),
   );
@@ -4239,9 +3976,7 @@ fn sheet_closes_when_the_window_widens() {
     mem::replace(&mut app.runtime.state, State::new())
   };
 
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let state = State::staged(scene::demo);
 
   let mut state = at(state, 393.0);
 
@@ -4384,15 +4119,7 @@ fn keyboard_navigation() {
   let (first, second, last) =
     (threads[0], threads[1], threads[threads.len() - 1]);
 
-  let command = Mods {
-    cmd: true,
-    ..Mods::default()
-  };
-
-  let shifted = Mods {
-    shift: true,
-    ..command
-  };
+  let shifted = Mods::CMD.union(Mods::SHIFT);
 
   let hint = format!("thread-{first}/hint");
 
@@ -4430,13 +4157,7 @@ fn keyboard_navigation() {
   assert_eq!(app.state().selection, Selection::Thread(first));
 
   app
-    .types(
-      Key::Function(10),
-      Mods {
-        shift: true,
-        ..Mods::default()
-      },
-    )
+    .types(Key::Function(10), Chord::function(10).shift().mods())
     .pick("rename");
 
   assert!(app.state().renaming(first, Place::Sidebar).is_some());
@@ -4451,13 +4172,13 @@ fn keyboard_navigation() {
   app
     .key(Key::Escape)
     .update(|s, _| s.select(Selection::Inbox))
-    .takes(Key::Command('['), command);
+    .takes(Key::Command('['), Mods::CMD);
 
   assert_eq!(app.state().selection, Selection::Thread(first));
 
   app
-    .takes(Key::Command(']'), command)
-    .ignores(Key::Command(']'), command);
+    .takes(Key::Command(']'), Mods::CMD)
+    .ignores(Key::Command(']'), Mods::CMD);
 
   assert_eq!(app.state().selection, Selection::Inbox);
 
@@ -4466,13 +4187,13 @@ fn keyboard_navigation() {
   assert_eq!(app.state().selection, Selection::Thread(first));
 
   app
-    .ignores(Key::Command(']'), command)
+    .ignores(Key::Command(']'), Mods::CMD)
     .takes(Key::Command('{'), shifted);
 
   assert_eq!(app.state().selection, Selection::Thread(last));
 
   app
-    .update(|s, tx| s.hold(command, tx))
+    .update(|s, tx| s.hold(Mods::CMD, tx))
     .update(|s, tx| {
       s.poll(tx.clock() + 0.1, tx);
     })
@@ -4647,14 +4368,7 @@ fn thread_menu() {
 
   app
     .update(|s, _| s.select(Selection::Thread(thread)))
-    .takes(
-      Key::Command('p'),
-      Mods {
-        cmd: true,
-        shift: true,
-        ..Mods::default()
-      },
-    )
+    .chord(Chord::command('p').shift())
     .requests([pin(true)])
     .secondary(format!("thread-{thread}"))
     .pick("pin")
@@ -4768,15 +4482,7 @@ fn thread_menu() {
     .secondary(format!("thread-{thread}"))
     .pick("delete")
     .shown("delete-dialog")
-    .event(Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: RunId::generate(),
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread,
-    })
+    .event(scene::prompted(RunId::generate(), thread, "foo"))
     .press("delete-confirm")
     .requests([]);
 }
@@ -4999,14 +4705,7 @@ fn settle() {
 
   app
     .update(|s, _| s.select(Selection::Thread(thread)))
-    .takes(
-      Key::Command('s'),
-      Mods {
-        cmd: true,
-        shift: true,
-        ..Mods::default()
-      },
-    )
+    .chord(Chord::command('s').shift())
     .requests(reopen())
     .press(format!("unsettle-{thread}"))
     .requests(reopen())
@@ -5031,11 +4730,8 @@ fn settle() {
 fn cleanup() {
   let mut app = TestApp::sized((1100.0, 1400.0), scene::demo);
 
-  let unchanged = mikage_protocol::Change {
-    key: SettingKey::DeleteUnchanged,
-    scope: mikage_protocol::Scope::Global,
-    value: Some(SettingValue::Bool(true)),
-  };
+  let unchanged =
+    change("worktree.delete-unchanged", Some(SettingValue::Bool(true)));
 
   app
     .press("settings")
@@ -5110,9 +4806,7 @@ fn fold() {
 
 #[test]
 fn find() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let thread = state.thread().unwrap();
 
@@ -5236,14 +4930,7 @@ fn find() {
 
   app.shown(Find::CURRENT);
 
-  app.takes(
-    Key::Command('g'),
-    Mods {
-      cmd: true,
-      shift: true,
-      ..Mods::default()
-    },
-  );
+  app.chord(Chord::command('g').shift());
 
   assert_eq!(current(&app), format!("{r}/tool-1/command"));
 
@@ -5303,13 +4990,7 @@ fn find() {
 
   app.absent(Find::CURRENT);
 
-  app.ignores(
-    Key::Command('g'),
-    Mods {
-      cmd: true,
-      ..Mods::default()
-    },
-  );
+  app.ignores(Key::Command('g'), Mods::CMD);
 
   let mut app = TestApp::scene(scene::reading);
 
@@ -5339,16 +5020,6 @@ fn find() {
 
 #[test]
 fn prompt_fold_holds_its_place() {
-  fn top(app: &TestApp, key: &str) -> f32 {
-    app
-      .runtime
-      .elements()
-      .into_iter()
-      .find(|element| element.key.as_deref() == Some(key))
-      .unwrap()
-      .rect[1]
-  }
-
   let mut app = TestApp::sized((1200.0, 1150.0), scene::reading);
 
   let thread = app.state().thread().unwrap();
@@ -5357,11 +5028,11 @@ fn prompt_fold_holds_its_place() {
 
   let turn = format!("run-{run}");
 
-  let before = top(&app, &turn);
+  let before = app.rect(&turn)[1];
 
   app.press(format!("{turn}/more")).frame();
 
-  assert_eq!(top(&app, &turn), before);
+  assert_eq!(app.rect(&turn)[1], before);
 }
 
 #[test]
@@ -5511,9 +5182,7 @@ fn terminal_find() {
 
 #[test]
 fn tool_detail() {
-  let mut state = State::new();
-
-  scene::demo(&mut state);
+  let mut state = State::staged(scene::demo);
 
   let thread = state.thread().unwrap();
 
@@ -5668,18 +5337,6 @@ fn tool_detail() {
 
 #[test]
 fn review() {
-  fn number(app: &TestApp, row: &str) -> (f32, f32) {
-    let [x, y, width, height] = app
-      .runtime
-      .elements()
-      .into_iter()
-      .find(|element| element.path.ends_with(&format!("{row}/gutter/nn")))
-      .unwrap()
-      .rect;
-
-    (x + width / 2.0, y + height / 2.0)
-  }
-
   fn patch(added: &str, count: u64) -> FileDiff {
     FileDiff {
       additions: count,
@@ -5708,33 +5365,20 @@ fn review() {
 
   let thread = app.state().thread().unwrap();
 
-  let types = |app: &mut TestApp, text: &str| {
-    app.types(Key::Text(text.into()), Mods::default());
-  };
-
-  let submit = Mods {
-    cmd: true,
-    ..Mods::default()
-  };
-
-  let (x, y) = number(&app, "df0.n1");
+  let (x, y) = app.center("df0.n1/gutter/nn");
 
   app.tap(x, y).frame();
 
-  app.types(Key::Enter, submit).shown("review-box");
+  app.types(Key::Enter, Mods::CMD).shown("review-box");
 
-  types(&mut app, "f");
-
-  app.update(|s, _| {
+  app.write("f").update(|s, _| {
     s.diff.show(thread, Scope::Changes, &[]);
     s.settle_review();
   });
 
   app.frame();
 
-  types(&mut app, "o");
-
-  app.update(|s, _| {
+  app.write("o").update(|s, _| {
     let files = [patch("+quux\n+baz\n+qux\n", 3)];
 
     s.diff.show(thread, Scope::Changes, &files);
@@ -5743,11 +5387,11 @@ fn review() {
 
   app.frame();
 
-  types(&mut app, "o");
+  app.write("o");
 
-  let (x, y) = number(&app, "df0.n3");
+  let (x, y) = app.center("df0.n3/gutter/nn");
 
-  app.tap(x, y).frame().types(Key::Enter, submit);
+  app.tap(x, y).frame().types(Key::Enter, Mods::CMD);
 
   app.absent("review-box");
 
@@ -5767,18 +5411,10 @@ fn review() {
 
     foo"};
 
-  let harness = app.state().active(app.state().selection);
-
   app
     .press("composer")
     .types(Key::Enter, Mods::default())
-    .requests([Request::Command(Command::Send {
-      attachments: Vec::new(),
-      harness: Some(harness),
-      mode: SendMode::Steer,
-      text: text.parse().unwrap(),
-      thread,
-    })])
+    .requests([sends(thread, SendMode::Steer, text)])
     .absent("attachments");
 }
 
@@ -5903,11 +5539,7 @@ fn usage() {
     s.close_top();
   });
 
-  let shifted = Mods {
-    cmd: true,
-    shift: true,
-    ..Mods::default()
-  };
+  let shifted = Mods::CMD.union(Mods::SHIFT);
 
   app.command('u');
 

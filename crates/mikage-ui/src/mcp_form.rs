@@ -301,15 +301,7 @@ impl McpForm {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
-
-  fn change(key: &str, value: Option<SettingValue>) -> mikage_protocol::Change {
-    mikage_protocol::Change {
-      key: key.parse().unwrap(),
-      scope: mikage_protocol::Scope::Global,
-      value,
-    }
-  }
+  use {super::*, crate::state::tests::change};
 
   #[test]
   fn changes() {

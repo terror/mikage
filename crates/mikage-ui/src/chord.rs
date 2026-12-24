@@ -268,27 +268,18 @@ mod tests {
       assert_eq!(Chord::of(&KeyEvent { key, mods }), expected);
     }
 
-    let command = Mods {
-      cmd: true,
-      ..Mods::default()
-    };
-
-    let shift = Mods {
-      shift: true,
-      ..Mods::default()
-    };
-
     case(
       Key::Command('{'),
-      Mods {
-        shift: true,
-        ..command
-      },
+      Mods::CMD.union(Mods::SHIFT),
       Some(Chord::command('[').shift()),
     );
-    case(Key::Command('['), command, Some(Chord::command('[')));
-    case(Key::Function(2), shift, Some(Chord::function(2).shift()));
-    case(Key::Function(2), command, None);
-    case(Key::Enter, command, None);
+    case(Key::Command('['), Mods::CMD, Some(Chord::command('[')));
+    case(
+      Key::Function(2),
+      Mods::SHIFT,
+      Some(Chord::function(2).shift()),
+    );
+    case(Key::Function(2), Mods::CMD, None);
+    case(Key::Enter, Mods::CMD, None);
   }
 }
