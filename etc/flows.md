@@ -5060,7 +5060,9 @@ Coverage:
 
 Behaviour: any command that fails shows its error text in the banner (`banner`,
 `error`), for example `` server error: thread `ID` uses harness `codex` ``.
-`error-dismiss` clears it.
+`error-dismiss` clears it. The browser demo answers every command once, as the
+server does, and refuses one it has no script for with `not available in the
+demo`.
 
 Verify: unit; UI script that settles a thread with a live session
 (`app.sidebar.settle`).
@@ -5068,6 +5070,7 @@ Verify: unit; UI script that settles a thread with a live session
 Coverage:
 
 - `crates/mikage-ui/src/state/tests.rs::receive`
+- `crates/mikage-ui/src/demo/stage/tests.rs::replies` (the browser demo)
 
 **`app.title`** Name the window after what it shows.
 
@@ -7226,6 +7229,8 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::nav` (the picker opens from the box)
 - `crates/mikage-ui/src/component/automations.rs::words`
 - `crates/mikage-ui/src/component/automations.rs::upcoming`
+- `crates/mikage-ui/src/demo/stage/tests.rs::run_automation` (the browser demo runs
+  one again while its last run is running)
 
 **`app.copy`** Copy a thread as markdown.
 

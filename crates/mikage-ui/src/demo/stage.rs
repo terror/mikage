@@ -7,6 +7,8 @@ const PAUSE: u64 = 600;
 
 const TITLE_DELAY: u64 = 900;
 
+type Result<T = (), E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+
 pub(crate) struct Stage {
   pub(crate) branches: Vec<String>,
   pub(crate) committed: HashMap<ThreadId, BTreeSet<String>>,
@@ -43,19 +45,51 @@ impl Stage {
 
     let thread = self.model.runs().get(&run)?.thread;
 
-    self.promote(thread, unix_ms())
+    let promoted = self.promote(thread, unix_ms());
+
+    self.report(promoted)
   }
 
-  fn cancel(&mut self, run: RunId, now: i64) -> Option<Wake> {
-    self.scripts.remove(&run);
+  fn branches(&self, thread: Option<ThreadId>) -> Response {
+    let branch = thread
+      .and_then(|thread| self.model.threads().get(&thread)?.branch.clone());
 
-    let data = self.model.runs().get(&run)?;
+    let default = script::BRANCHES[0].to_owned();
 
-    let thread = data.thread;
+    let branches = branch
+      .iter()
+      .cloned()
+      .chain(script::BRANCHES.map(String::from))
+      .chain(self.branches.iter().cloned())
+      .fold(Vec::new(), |mut branches, branch| {
+        if !branches.contains(&branch) {
+          branches.push(branch);
+        }
 
-    if data.state == RunState::Queued {
-      self.emit(Event::RunCancelled { id: run }, now);
-      return None;
+        branches
+      });
+
+    Response::Branches {
+      branches,
+      current: branch.or_else(|| Some(default.clone())),
+      default: Some(default.clone()),
+      occupied: thread.map(|_| default).into_iter().collect(),
+    }
+  }
+
+  fn cancel(&mut self, run: RunId, now: i64) -> Result<Option<Wake>> {
+    let Run { state, thread, .. } = self.model.run(run)?;
+
+    let thread = *thread;
+
+    if *state == RunState::Queued {
+      self.record(Event::RunCancelled { id: run }, now)?;
+      self.scripts.remove(&run);
+      return Ok(None);
+    }
+
+    if *state != RunState::Running {
+      return Err(Self::idle(run).into());
     }
 
     self.settle(run, now, |transcript| Event::RunCompleted {
@@ -96,7 +130,7 @@ impl Stage {
     );
   }
 
-  fn cleanup(&mut self, now: i64) {
+  fn cleanup(&mut self, now: i64) -> Result<CleanupId> {
     let threads = self
       .model
       .threads()
@@ -110,17 +144,17 @@ impl Stage {
 
     let id = CleanupId::generate();
 
-    self.emit(
+    self.record(
       Event::CleanupStarted {
         entries: Vec::new(),
         id,
         threads: threads.iter().map(|(thread, _)| *thread).collect(),
       },
       now,
-    );
+    )?;
 
     for (thread, path) in threads {
-      self.emit(
+      self.record(
         Event::WorktreeCleaned {
           cleanup: id,
           entry: CleanupEntry {
@@ -130,11 +164,13 @@ impl Stage {
           },
         },
         now,
-      );
+      )?;
     }
+
+    Ok(id)
   }
 
-  fn clear(&mut self, thread: ThreadId, now: i64) {
+  fn clear(&mut self, thread: ThreadId, now: i64) -> Result {
     let queued = self
       .model
       .queue(thread)
@@ -143,11 +179,11 @@ impl Stage {
       .collect::<Vec<RunId>>();
 
     for id in queued {
-      self.emit(Event::RunCancelled { id }, now);
+      self.record(Event::RunCancelled { id }, now)?;
     }
 
     if let Some(run) = self.active(thread) {
-      self.cancel(run, now);
+      self.cancel(run, now)?;
     }
 
     let sessions = self
@@ -157,14 +193,16 @@ impl Stage {
       .collect::<Vec<SessionId>>();
 
     for session in sessions {
-      self.end(session, now);
+      self.end(session, now)?;
     }
+
+    Ok(())
   }
 
-  fn close(&mut self, thread: ThreadId, now: i64) {
-    self.clear(thread, now);
+  fn close(&mut self, thread: ThreadId, now: i64) -> Result {
+    self.clear(thread, now)?;
 
-    self.emit(Event::ThreadClosed { id: thread }, now);
+    self.record(Event::ThreadClosed { id: thread }, now)
   }
 
   fn commit(
@@ -174,7 +212,7 @@ impl Stage {
     publish: Publish,
     thread: ThreadId,
     now: i64,
-  ) -> Result<(), String> {
+  ) -> Result {
     self.record(
       Event::WorktreeCommitting {
         message: message.filter(|message| !message.trim().is_empty()),
@@ -233,24 +271,7 @@ impl Stage {
     Ok(())
   }
 
-  fn configure(
-    &mut self,
-    option: String,
-    thread: ThreadId,
-    value: String,
-    now: i64,
-  ) {
-    self.emit(
-      Event::ThreadConfigured {
-        id: thread,
-        option,
-        value,
-      },
-      now,
-    );
-  }
-
-  fn create(&mut self, new: NewThread, now: i64) -> Option<Wake> {
+  fn create(&mut self, new: NewThread, now: i64) -> Result<Option<Wake>> {
     let NewThread {
       config,
       draft,
@@ -267,13 +288,16 @@ impl Stage {
 
     self.outbox.send(Message::Created { draft, thread });
 
-    self.start(thread, harness, prompt, Origin::User, false, now)
+    let (_, wake) =
+      self.start(thread, harness, prompt, Origin::User, false, now)?;
+
+    Ok(wake)
   }
 
-  fn delete(&mut self, thread: ThreadId, now: i64) {
-    self.clear(thread, now);
+  fn delete(&mut self, thread: ThreadId, now: i64) -> Result {
+    self.clear(thread, now)?;
 
-    self.emit(Event::ThreadDeleted { id: thread }, now);
+    self.record(Event::ThreadDeleted { id: thread }, now)
   }
 
   pub(crate) fn diff(&mut self, run: RunId, now: i64) {
@@ -319,44 +343,34 @@ impl Stage {
     run: RunId,
     text: String,
     now: i64,
-  ) {
-    let name = self
-      .model
-      .runs()
-      .get(&run)
-      .and_then(|run| self.model.threads().get(&run.thread))
-      .and_then(|thread| self.model.projects().get(&thread.project))
-      .map_or_default(|project| project.name.clone());
+  ) -> Result {
+    let thread = self.model.run(run)?.thread;
 
-    let script = script::turn(&name, &text);
+    let project = self.model.thread(thread)?.project;
 
-    let edited = self.emit(
+    let script = script::turn(&self.model.project(project)?.name, &text);
+
+    self.record(
       Event::RunEdited {
         attachments,
         id: run,
         prompt: text,
       },
       now,
-    );
+    )?;
 
-    if edited {
-      self.scripts.insert(run, script.into_iter().collect());
-    }
+    self.scripts.insert(run, script);
+
+    Ok(())
   }
 
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
-    match self.record(event, at) {
-      Ok(()) => true,
-      Err(refusal) => {
-        self.outbox.send(Message::Error(refusal));
-        false
-      }
-    }
+    let recorded = self.record(event, at).map(|()| true);
+
+    self.report(recorded)
   }
 
-  fn end(&mut self, session: SessionId, now: i64) -> Option<Wake> {
-    let thread = self.model.sessions().get(&session)?.thread;
-
+  fn end(&mut self, session: SessionId, now: i64) -> Result<Option<Wake>> {
     if let Some(run) = self.running(session) {
       self.settle(run, now, |transcript| Event::RunFailed {
         id: run,
@@ -365,9 +379,9 @@ impl Stage {
       });
     }
 
-    self.emit(Event::SessionEnded { id: session }, now);
+    self.record(Event::SessionEnded { id: session }, now)?;
 
-    self.promote(thread, now)
+    self.promote(self.model.sessions()[&session].thread, now)
   }
 
   pub(crate) fn flush(&mut self, run: RunId, now: i64) {
@@ -386,10 +400,12 @@ impl Stage {
     run: Option<RunId>,
     thread: ThreadId,
     now: i64,
-  ) -> Option<ThreadId> {
-    let source = self.model.threads().get(&thread)?.clone();
+  ) -> Result<ThreadId> {
+    let source = self.model.thread(thread)?.clone();
 
-    let run = run.or_else(|| self.model.forkable(thread))?;
+    let run = run.or_else(|| self.model.forkable(thread)).ok_or_else(|| {
+      format!("thread `{thread}` has no finished run to fork")
+    })?;
 
     let id = ThreadId::generate();
 
@@ -397,37 +413,57 @@ impl Stage {
 
     let branch = self.named(source.project, &title, id);
 
-    for event in [
-      Event::ThreadCreated {
-        id,
-        parent: None,
-        pending: true,
-        project: source.project,
-        worktree: script::worktree(&title),
-        title,
-      },
-      Event::ThreadForked { id, run },
-      Event::WorktreeAdded {
-        base: source.base,
-        branch: Some(branch),
-        remote: source.remote,
-        thread: id,
-      },
-    ] {
-      if !self.emit(event, now) {
-        return None;
-      }
-    }
+    self.record_all(
+      vec![
+        Event::ThreadCreated {
+          id,
+          parent: None,
+          pending: true,
+          project: source.project,
+          title,
+          worktree: script::worktree(&id.to_string()),
+        },
+        Event::ThreadForked { id, run },
+        Event::WorktreeAdded {
+          base: source.base,
+          branch: Some(branch),
+          remote: source.remote,
+          thread: id,
+        },
+      ],
+      now,
+    )?;
 
-    Some(id)
+    Ok(id)
   }
 
   pub(crate) fn handle(&mut self, request: Request) -> Option<Wake> {
     let now = unix_ms();
 
     match request {
-      Request::Command(command) => self.run(command, now),
-      Request::Create(new) => self.create(new, now),
+      Request::Command(command) => {
+        let (result, wake) = match self.run(command.clone(), now) {
+          Ok((response, wake)) => (Ok(response), wake),
+          Err(refusal) => (Err(refusal.to_string()), None),
+        };
+
+        self.outbox.send(Message::Reply { command, result });
+
+        wake
+      }
+      Request::Create(new) => {
+        let (draft, prompt) = (new.draft, new.prompt.clone());
+
+        self.create(new, now).unwrap_or_else(|refusal| {
+          self.outbox.send(Message::Unsent {
+            draft,
+            error: refusal.to_string(),
+            prompt,
+          });
+
+          None
+        })
+      }
       Request::Scratch { select } => {
         self.scratch(select, now);
         None
@@ -435,13 +471,11 @@ impl Stage {
     }
   }
 
-  fn home(&mut self, id: AutomationId, now: i64) -> Option<ThreadId> {
-    let automation = self.model.automations().get(&id)?.clone();
+  fn home(&mut self, id: AutomationId, now: i64) -> Result<ThreadId> {
+    let automation = self.model.automation(id)?.clone();
 
-    let live = self.model.home(&automation);
-
-    if live.is_some() {
-      return live;
+    if let Some(live) = self.model.home(&automation) {
+      return Ok(live);
     }
 
     let spec = automation.spec;
@@ -455,9 +489,13 @@ impl Stage {
       now,
     )?;
 
-    self.emit(Event::AutomationThreaded { id, thread }, now);
+    self.record(Event::AutomationThreaded { id, thread }, now)?;
 
-    Some(thread)
+    Ok(thread)
+  }
+
+  fn idle(run: RunId) -> String {
+    format!("run `{run}` is not running")
   }
 
   fn merge(current: &mut Vec<FileDiff>, diffs: Vec<FileDiff>) {
@@ -501,7 +539,7 @@ impl Stage {
       .map(|(delay, _)| Wake { delay: *delay, run })
   }
 
-  fn open(&mut self, root: Utf8PathBuf, now: i64) -> Option<ProjectId> {
+  fn open(&mut self, root: Utf8PathBuf, now: i64) -> Result<ProjectId> {
     let existing = self
       .model
       .projects()
@@ -509,34 +547,32 @@ impl Stage {
       .find(|(_, project)| project.root == root)
       .map(|(id, _)| *id);
 
-    if existing.is_some() {
-      return existing;
+    if let Some(existing) = existing {
+      return Ok(existing);
     }
 
     let id = ProjectId::generate();
 
     let name = root.file_name().unwrap_or(root.as_str()).to_owned();
 
-    self
-      .emit(Event::ProjectCreated { id, name, root }, now)
-      .then_some(id)
+    self.record(Event::ProjectCreated { id, name, root }, now)?;
+
+    Ok(id)
   }
 
-  fn pause(&mut self, id: AutomationId, paused: bool, now: i64) {
-    let Some(automation) = self.model.automations().get(&id) else {
-      return;
-    };
+  fn pause(&mut self, id: AutomationId, paused: bool, now: i64) -> Result {
+    let schedule = &self.model.automation(id)?.spec.schedule;
 
     let event = if paused {
       Event::AutomationPaused { id }
     } else {
       Event::AutomationResumed {
         id,
-        next: automation.spec.schedule.next(Timestamp::from(now), &Utc),
+        next: schedule.next(Timestamp::from(now), &Utc),
       }
     };
 
-    self.emit(event, now);
+    self.record(event, now)
   }
 
   fn paused(&self, thread: ThreadId) -> bool {
@@ -547,18 +583,19 @@ impl Stage {
       .is_some_and(Thread::paused)
   }
 
-  fn probe(&mut self, harness: Option<&HarnessName>, now: i64) {
+  fn probe(&mut self, harness: Option<&HarnessName>, now: i64) -> Result {
     let probes = self
       .model
       .harnesses()
       .iter()
       .filter(|(name, _)| harness.is_none_or(|harness| harness == *name))
-      .map(|(name, probe)| (name.clone(), probe.clone()))
-      .collect::<Vec<(HarnessName, Probe)>>();
+      .map(|(name, probe)| Event::HarnessProbed {
+        harness: name.clone(),
+        probe: probe.clone(),
+      })
+      .collect();
 
-    for (harness, probe) in probes {
-      self.emit(Event::HarnessProbed { harness, probe }, now);
-    }
+    self.record_all(probes, now)
   }
 
   pub(crate) fn progress(&mut self, clone: CloneId) -> bool {
@@ -580,9 +617,11 @@ impl Stage {
       .map_or(0, |at| at + 1);
 
     let Some((stage, percent)) = Self::CLONE.get(next).copied() else {
-      if let Some(project) = self.open(root, now) {
-        self.emit(Event::CloneFinished { id: clone, project }, now);
-      }
+      let finished = self.open(root, now).and_then(|project| {
+        self.record(Event::CloneFinished { id: clone, project }, now)
+      });
+
+      self.report(finished);
 
       return false;
     };
@@ -597,16 +636,20 @@ impl Stage {
     )
   }
 
-  fn promote(&mut self, thread: ThreadId, now: i64) -> Option<Wake> {
+  fn promote(&mut self, thread: ThreadId, now: i64) -> Result<Option<Wake>> {
     if self.active(thread).is_some() || self.paused(thread) {
-      return None;
+      return Ok(None);
     }
 
-    let (run, fresh, prompt) = self
+    let next = self
       .model
       .queue(thread)
       .first()
-      .map(|(id, run)| (*id, run.fresh, run.prompt.clone()))?;
+      .map(|(id, run)| (*id, run.fresh, run.prompt.clone()));
+
+    let Some((run, fresh, prompt)) = next else {
+      return Ok(None);
+    };
 
     let since = if fresh {
       Some(run)
@@ -614,39 +657,38 @@ impl Stage {
       self.model.since(thread)
     };
 
-    let harness = self.model.threads().get(&thread)?.harness.clone()?;
+    let Some(harness) = self.model.thread(thread)?.harness.clone() else {
+      return Ok(None);
+    };
 
     let session = self.session(thread, harness, since, now)?;
 
-    if !self.emit(
+    self.record(
       Event::RunCheckpointed {
         checkpoint: run.to_string(),
         id: run,
       },
       now,
-    ) || !self.emit(
+    )?;
+
+    self.record(
       Event::RunStarted {
         id: run,
         prompt,
         session,
       },
       now,
-    ) {
-      return None;
-    }
+    )?;
 
     self.streams.insert(run, Transcript::default());
 
-    self.next(run)
+    Ok(self.next(run))
   }
 
-  fn record(&mut self, event: Event, at: i64) -> Result<(), String> {
+  fn record(&mut self, event: Event, at: i64) -> Result {
     let at = Some(Timestamp::from(at));
 
-    self
-      .model
-      .apply_at(&event, at)
-      .map_err(|error| error.to_string())?;
+    self.model.apply_at(&event, at)?;
 
     self.sequence += 1;
 
@@ -661,18 +703,34 @@ impl Stage {
     Ok(())
   }
 
-  fn refresh(&mut self, thread: ThreadId, now: i64) {
-    let Some(status) = self
+  fn record_all(&mut self, events: Vec<Event>, at: i64) -> Result {
+    let mut model = self.model.clone();
+
+    for event in &events {
+      model.apply(event)?;
+    }
+
+    for event in events {
+      self.record(event, at)?;
+    }
+
+    Ok(())
+  }
+
+  fn refresh(&mut self, thread: ThreadId, now: i64) -> Result {
+    let status = self
       .model
-      .threads()
-      .get(&thread)
-      .and_then(|thread| thread.pull_request.as_ref()?.status)
-      .filter(|status| status.checks.pending > 0)
-    else {
-      return;
+      .thread(thread)?
+      .pull_request
+      .as_ref()
+      .and_then(|pull_request| pull_request.status)
+      .filter(|status| status.checks.pending > 0);
+
+    let Some(status) = status else {
+      return Ok(());
     };
 
-    self.emit(
+    self.record(
       Event::PullRequestChanged {
         status: PullRequestStatus {
           checks: Checks {
@@ -686,10 +744,10 @@ impl Stage {
         thread,
       },
       now,
-    );
+    )
   }
 
-  fn remove(&mut self, project: ProjectId, now: i64) {
+  fn remove(&mut self, project: ProjectId, now: i64) -> Result {
     let threads = self
       .model
       .threads_of(project)
@@ -697,7 +755,7 @@ impl Stage {
       .collect::<Vec<ThreadId>>();
 
     for thread in threads {
-      self.delete(thread, now);
+      self.delete(thread, now)?;
     }
 
     let automations = self
@@ -707,42 +765,39 @@ impl Stage {
       .collect::<Vec<AutomationId>>();
 
     for id in automations {
-      self.emit(Event::AutomationDeleted { id }, now);
+      self.record(Event::AutomationDeleted { id }, now)?;
     }
 
-    self.emit(Event::ProjectRemoved { id: project }, now);
+    self.record(Event::ProjectRemoved { id: project }, now)
   }
 
-  fn reopen(&mut self, thread: ThreadId, now: i64) {
-    let Some(Thread {
+  fn reopen(&mut self, thread: ThreadId, now: i64) -> Result {
+    let Thread {
       base,
       branch,
       remote,
-      state: ThreadState::Closed,
       ..
-    }) = self.model.threads().get(&thread).cloned()
-    else {
-      return;
-    };
+    } = self.model.thread(thread)?.clone();
 
-    if self.emit(Event::ThreadReopened { id: thread }, now) {
-      self.emit(
-        Event::WorktreeAdded {
-          base,
-          branch,
-          remote,
-          thread,
-        },
-        now,
-      );
-    }
+    self.record(Event::ThreadReopened { id: thread }, now)?;
+
+    self.record(
+      Event::WorktreeAdded {
+        base,
+        branch,
+        remote,
+        thread,
+      },
+      now,
+    )
   }
 
-  fn reply(&self, command: Command, response: Response) {
-    self.outbox.send(Message::Reply {
-      command,
-      result: Ok(response),
-    });
+  fn report<T: Default>(&self, result: Result<T>) -> T {
+    result.unwrap_or_else(|refusal| {
+      self.outbox.send(Message::Error(refusal.to_string()));
+
+      T::default()
+    })
   }
 
   fn resolve(
@@ -750,8 +805,12 @@ impl Stage {
     approval: ApprovalId,
     response: ApprovalResponse,
     now: i64,
-  ) -> Option<Wake> {
-    let session = self.model.approvals().get(&approval)?.session;
+  ) -> Result<Option<Wake>> {
+    let run = self
+      .model
+      .approvals()
+      .get(&approval)
+      .and_then(|approval| self.running(approval.session));
 
     let declined = match &response {
       ApprovalResponse::Answered { .. } => false,
@@ -759,75 +818,38 @@ impl Stage {
       ApprovalResponse::Selected { option } => option == script::REJECT,
     };
 
-    if !self.emit(
+    self.record(
       Event::ApprovalResolved {
         id: approval,
         response,
       },
       now,
-    ) {
-      return None;
-    }
+    )?;
 
-    let run = self.running(session)?;
+    let Some(run) = run else {
+      return Ok(None);
+    };
 
     if declined {
       self.scripts.insert(run, script::declined());
     }
 
-    Some(Wake { delay: PAUSE, run })
+    Ok(Some(Wake { delay: PAUSE, run }))
   }
 
-  fn resume(&mut self, thread: ThreadId, now: i64) -> Option<Wake> {
-    self.emit(Event::QueueResumed { thread }, now);
+  fn resume(&mut self, thread: ThreadId, now: i64) -> Result<Option<Wake>> {
+    self.record(Event::QueueResumed { thread }, now)?;
 
     self.promote(thread, now)
   }
 
-  fn resume_limited(
-    &mut self,
-    thread: ThreadId,
-    when: ResumeWhen,
-    now: i64,
-  ) -> Option<Wake> {
-    let (_, limit) = self.model.limit(thread)?;
+  fn rewind(&mut self, files: bool, run: RunId, now: i64) -> Result {
+    let thread = self.model.run(run)?.thread;
 
-    match when {
-      ResumeWhen::AtReset => {
-        let at = limit.at()?;
+    self.record(Event::ThreadRewound { run, thread }, now)?;
 
-        self.emit(Event::QueueResuming { at, thread }, now);
-
-        None
-      }
-      ResumeWhen::Never if self.model.queue(thread).is_empty() => {
-        self.resume(thread, now)
-      }
-      ResumeWhen::Never => {
-        self.emit(Event::QueuePaused { thread }, now);
-
-        None
-      }
-      ResumeWhen::Now => {
-        let harness = self.model.threads().get(&thread)?.harness.clone()?;
-
-        let prompt = Prompt {
-          text: Continuation.render(),
-          ..Prompt::default()
-        };
-
-        self.send(harness, true, prompt, thread, now)
-      }
-    }
-  }
-
-  fn rewind(&mut self, files: bool, run: RunId, now: i64) {
-    let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
-      return;
-    };
-
-    if !self.emit(Event::ThreadRewound { run, thread }, now) || !files {
-      return;
+    if !files {
+      return Ok(());
     }
 
     let mut diffs = Vec::new();
@@ -846,11 +868,19 @@ impl Stage {
 
     self.diffs.insert(thread, diffs);
 
-    self.emit(changed, now);
+    self.record(changed, now)
   }
 
-  fn run(&mut self, command: Command, now: i64) -> Option<Wake> {
-    match command.clone() {
+  fn run(
+    &mut self,
+    command: Command,
+    now: i64,
+  ) -> Result<(Response, Option<Wake>)> {
+    let done = |()| (Response::Done, None);
+
+    let wakes = |wake| (Response::Done, wake);
+
+    match command {
       Command::ArchiveThread { .. }
       | Command::CancelClone { .. }
       | Command::CancelWorktree { .. }
@@ -860,71 +890,42 @@ impl Stage {
       | Command::PinThread { .. }
       | Command::RenameThread { .. }
       | Command::SnoozeThread { .. }
-      | Command::ViewThread { .. } => match self.model.decide(&command) {
-        Ok(Some(event)) => {
-          self.emit(event, now);
-        }
-        Ok(None) => {}
-        Err(refusal) => self.outbox.send(Message::Error(refusal.to_string())),
-      },
-      Command::Branches { thread, .. } => {
-        let branch = thread
-          .and_then(|thread| self.model.threads().get(&thread)?.branch.clone());
+      | Command::ViewThread { .. } => {
+        let events = self.model.decide(&command)?.into_iter().collect();
 
-        let default = script::BRANCHES[0].to_owned();
-
-        let branches = branch
-          .iter()
-          .cloned()
-          .chain(script::BRANCHES.map(String::from))
-          .chain(self.branches.iter().cloned())
-          .fold(Vec::new(), |mut branches, branch| {
-            if !branches.contains(&branch) {
-              branches.push(branch);
-            }
-
-            branches
-          });
-
-        self.reply(
-          command,
-          Response::Branches {
-            branches,
-            current: branch.or_else(|| Some(default.clone())),
-            default: Some(default.clone()),
-            occupied: thread.map(|_| default).into_iter().collect(),
-          },
-        );
+        self.record_all(events, now).map(done)
       }
-      Command::Cancel { run } => return self.cancel(run, now),
-      Command::Cleanup => self.cleanup(now),
-      Command::CloseThread { thread } => self.close(thread, now),
+      Command::Branches { thread, .. } => Ok((self.branches(thread), None)),
+      Command::Cancel { run } => self.cancel(run, now).map(wakes),
+      Command::Cleanup => self
+        .cleanup(now)
+        .map(|cleanup| (Response::CleanupStarted { cleanup }, None)),
+      Command::CloneProject { root, url } => self
+        .start_clone(root, url, now)
+        .map(|clone| (Response::CloneStarted { clone }, None)),
+      Command::CloseThread { thread } => self.close(thread, now).map(done),
       Command::Commit {
         files,
         message,
         publish,
         thread,
         ..
-      } => {
-        let result = self
-          .commit(files, message, publish, thread, now)
-          .map(|()| Response::Done);
-
-        self.outbox.send(Message::Reply { command, result });
-      }
+      } => self.commit(files, message, publish, thread, now).map(done),
       Command::Configure {
         option,
         thread,
         value,
-      } => self.configure(option, thread, value, now),
-      Command::ConfigureSettings { changes } => {
-        self.settings(changes, now);
-        self.reply(command, Response::Done);
+      } => {
+        let event = Event::ThreadConfigured {
+          id: thread,
+          option,
+          value,
+        };
+
+        self.record(event, now).map(done)
       }
-      Command::CreateBranch { branch, thread }
-      | Command::SwitchBranch { branch, thread } => {
-        self.switch(branch, thread, now);
-        self.reply(command, Response::Done);
+      Command::ConfigureSettings { changes } => {
+        self.settings(changes, now).map(done)
       }
       Command::CreateAutomation { .. }
       | Command::CreateThread { .. }
@@ -932,82 +933,79 @@ impl Stage {
       | Command::Harnesses
       | Command::Message { .. }
       | Command::OpenScratch
-      | Command::UpdateAutomation { .. } => {}
-      Command::DeleteThread { thread } => self.delete(thread, now),
+      | Command::ResumeLimited { .. }
+      | Command::UpdateAutomation { .. } => {
+        Err("not available in the demo".into())
+      }
+      Command::CreateBranch { branch, thread }
+      | Command::SwitchBranch { branch, thread } => {
+        self.switch(branch, thread, now).map(done)
+      }
+      Command::CreateProject { root } | Command::OpenProject { root } => self
+        .open(root, now)
+        .map(|project| (Response::ProjectOpened { project }, None)),
+      Command::DeleteThread { thread } => self.delete(thread, now).map(done),
       Command::Diff { options, thread } => {
         let files = self.diff_files(thread, options.scope);
-        self.reply(command, Response::Diff { files });
+
+        Ok((Response::Diff { files }, None))
       }
       Command::EditRun {
         attachments,
         run,
         text,
-      } => self.edit(attachments, run, text.to_string(), now),
-      Command::EndSession { session } => return self.end(session, now),
-      Command::CloneProject { root, url } => {
-        self.start_clone(command, root, url, now);
-      }
-      Command::Files { .. } => self.reply(
-        command,
-        Response::Files {
-          files: script::FILES.map(String::from).to_vec(),
-        },
-      ),
-      Command::ForkThread { run, thread } => {
-        if let Some(thread) = self.fork(run, thread, now) {
-          self.reply(command, Response::ThreadCreated { thread });
-        }
-      }
-      Command::Machine => self.reply(
-        command,
-        Response::Machine {
-          machine: script::machine(),
-        },
-      ),
-      Command::ReadFile { ref path, .. } => {
-        let text = script::file(path);
+      } => self.edit(attachments, run, text.to_string(), now).map(done),
+      Command::EndSession { session } => self.end(session, now).map(wakes),
+      Command::Files { .. } => {
+        let files = script::FILES.map(String::from).to_vec();
 
-        self.reply(
-          command,
-          Response::File {
-            contents: FileContents::Text {
-              text: text.into(),
-              truncated: false,
-            },
-            size: u64::try_from(text.len()).unwrap_or_default(),
-          },
-        );
+        Ok((Response::Files { files }, None))
       }
-      Command::OpenAutomation { automation } => {
-        if let Some(thread) = self.home(automation, now) {
-          self.reply(command, Response::AutomationOpened { thread });
-        }
+      Command::ForkThread { run, thread } => self
+        .fork(run, thread, now)
+        .map(|thread| (Response::ThreadCreated { thread }, None)),
+      Command::Machine => {
+        let machine = script::machine();
+
+        Ok((Response::Machine { machine }, None))
       }
-      Command::CreateProject { root } | Command::OpenProject { root } => {
-        if let Some(project) = self.open(root, now) {
-          self.reply(command, Response::ProjectOpened { project });
-        }
-      }
+      Command::OpenAutomation { automation } => self
+        .home(automation, now)
+        .map(|thread| (Response::AutomationOpened { thread }, None)),
       Command::PauseAutomation { automation, paused } => {
-        self.pause(automation, paused, now);
+        self.pause(automation, paused, now).map(done)
       }
-      Command::Probe { harness } => self.probe(harness.as_ref(), now),
-      Command::Pull { thread } => self.sync(SyncKind::Pull, thread, now),
-      Command::Push { thread, .. } => self.sync(SyncKind::Push, thread, now),
-      Command::Refresh { thread } => self.refresh(thread, now),
-      Command::RemoveProject { project, .. } => self.remove(project, now),
-      Command::ReopenThread { thread } => self.reopen(thread, now),
+      Command::Probe { harness } => self.probe(harness.as_ref(), now).map(done),
+      Command::Pull { thread } => {
+        self.sync(SyncKind::Pull, thread, now).map(done)
+      }
+      Command::Push { thread, .. } => {
+        self.sync(SyncKind::Push, thread, now).map(done)
+      }
+      Command::ReadFile { path, .. } => {
+        let text = script::file(&path);
+
+        let response = Response::File {
+          contents: FileContents::Text {
+            text: text.into(),
+            truncated: false,
+          },
+          size: u64::try_from(text.len()).unwrap_or_default(),
+        };
+
+        Ok((response, None))
+      }
+      Command::Refresh { thread } => self.refresh(thread, now).map(done),
+      Command::RemoveProject { project, .. } => {
+        self.remove(project, now).map(done)
+      }
+      Command::ReopenThread { thread } => self.reopen(thread, now).map(done),
       Command::Resolve { approval, response } => {
-        return self.resolve(approval, response, now);
+        self.resolve(approval, response, now).map(wakes)
       }
-      Command::Resume { thread } => return self.resume(thread, now),
-      Command::ResumeLimited { thread, when } => {
-        return self.resume_limited(thread, when, now);
-      }
-      Command::Rewind { files, run } => self.rewind(files, run, now),
-      Command::RunAutomation { automation } => {
-        return self.trigger(automation, now);
-      }
+      Command::Resume { thread } => self.resume(thread, now).map(wakes),
+      Command::Rewind { files, run } => self.rewind(files, run, now).map(done),
+      Command::RunAutomation { automation } => self.trigger(automation, now),
       Command::Send {
         attachments,
         harness,
@@ -1021,15 +1019,17 @@ impl Stage {
           text: text.to_string(),
         };
 
-        return self.send(
-          harness.unwrap_or_else(HarnessName::default_harness),
-          mode == SendMode::Steer,
-          prompt,
-          thread,
-          now,
-        );
+        self
+          .send(
+            harness.unwrap_or_else(HarnessName::default_harness),
+            mode == SendMode::Steer,
+            prompt,
+            thread,
+            now,
+          )
+          .map(|(run, wake)| (Response::RunQueued { run }, wake))
       }
-      Command::SignIn { harness, .. } => self.sign_in(harness, now),
+      Command::SignIn { harness, .. } => self.sign_in(harness, now).map(done),
       Command::StartSideChat {
         attachments,
         text,
@@ -1041,19 +1041,13 @@ impl Stage {
           text: text.to_string(),
         };
 
-        let (side, harness) = self.start_side_chat(&prompt, thread, now)?;
-
-        self.reply(command, Response::ThreadCreated { thread: side });
-
-        if !prompt.text.is_empty() || !prompt.attachments.is_empty() {
-          return self.send(harness, false, prompt, side, now);
-        }
+        self
+          .start_side_chat(prompt, thread, now)
+          .map(|(thread, wake)| (Response::ThreadCreated { thread }, wake))
       }
-      Command::SteerRun { run } => return self.steer(run, now),
-      Command::Stop { run } => return self.stop(run, now),
+      Command::SteerRun { run } => self.steer(run, now).map(wakes),
+      Command::Stop { run } => self.stop(run, now).map(wakes),
     }
-
-    None
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
@@ -1128,14 +1122,20 @@ impl Stage {
     prompt: Prompt,
     thread: ThreadId,
     now: i64,
-  ) -> Option<Wake> {
+  ) -> Result<(RunId, Option<Wake>)> {
     let active = steer.then(|| self.active(thread)).flatten();
 
-    self.reopen(thread, now);
+    if !self.model.thread(thread)?.is_open() {
+      self.reopen(thread, now)?;
+    }
 
-    let started = self.start(thread, harness, prompt, Origin::User, steer, now);
+    let (run, started) =
+      self.start(thread, harness, prompt, Origin::User, steer, now)?;
 
-    let promoted = active.and_then(|run| self.cancel(run, now));
+    let promoted = match active {
+      Some(active) => self.cancel(active, now)?,
+      None => None,
+    };
 
     let pending = self
       .model
@@ -1146,12 +1146,13 @@ impl Stage {
 
     let declined = pending
       .into_iter()
-      .filter_map(|approval| {
-        self.resolve(approval, ApprovalResponse::Declined, now)
-      })
+      .map(|approval| self.resolve(approval, ApprovalResponse::Declined, now))
+      .collect::<Result<Vec<Option<Wake>>>>()?
+      .into_iter()
+      .flatten()
       .last();
 
-    promoted.or(declined).or(started)
+    Ok((run, promoted.or(declined).or(started)))
   }
 
   fn session(
@@ -1160,7 +1161,7 @@ impl Stage {
     harness: HarnessName,
     since: Option<RunId>,
     now: i64,
-  ) -> Option<SessionId> {
+  ) -> Result<SessionId> {
     let live = self
       .model
       .live_sessions(thread)
@@ -1169,17 +1170,17 @@ impl Stage {
 
     if let Some((id, current)) = live {
       if current == since {
-        return Some(id);
+        return Ok(id);
       }
 
-      self.emit(Event::SessionEnded { id }, now);
+      self.record(Event::SessionEnded { id }, now)?;
     }
 
     let id = SessionId::generate();
 
     let options = script::options(&harness);
 
-    let started = self.emit(
+    self.record(
       Event::SessionStarted {
         capabilities: Capabilities::default(),
         harness,
@@ -1189,26 +1190,28 @@ impl Stage {
         thread,
       },
       now,
-    );
+    )?;
 
-    if !started {
-      return None;
-    }
+    self.record(Event::SessionConfigured { id, options }, now)?;
 
-    self.emit(Event::SessionConfigured { id, options }, now);
-
-    self.emit(
+    self.record(
       Event::SessionCommands {
         commands: script::commands(),
         id,
       },
       now,
-    );
+    )?;
 
-    Some(id)
+    Ok(id)
   }
 
-  fn settings(&mut self, changes: Vec<mikage_protocol::Change>, now: i64) {
+  fn settings(
+    &mut self,
+    changes: Vec<mikage_protocol::Change>,
+    now: i64,
+  ) -> Result {
+    let mut events = Vec::new();
+
     let mut harnesses = BTreeSet::new();
 
     for mut change in changes {
@@ -1228,8 +1231,10 @@ impl Stage {
         harnesses.insert(harness.clone());
       }
 
-      self.emit(change.into(), now);
+      events.push(change.into());
     }
+
+    self.record_all(events, now)?;
 
     let configured = self.model.settings().harnesses(&script::builtins());
 
@@ -1256,8 +1261,10 @@ impl Stage {
         },
       };
 
-      self.emit(event, now);
+      self.record(event, now)?;
     }
+
+    Ok(())
   }
 
   fn settle(
@@ -1275,19 +1282,21 @@ impl Stage {
     self.summarized(run, now);
   }
 
-  fn sign_in(&mut self, harness: HarnessName, now: i64) {
-    if let Some(probe) = self.model.harnesses().get(&harness).cloned() {
-      self.emit(
-        Event::HarnessProbed {
-          harness,
-          probe: Probe {
-            status: ProbeStatus::Ready,
-            ..probe
-          },
+  fn sign_in(&mut self, harness: HarnessName, now: i64) -> Result {
+    let Some(probe) = self.model.harnesses().get(&harness).cloned() else {
+      return Ok(());
+    };
+
+    self.record(
+      Event::HarnessProbed {
+        harness,
+        probe: Probe {
+          status: ProbeStatus::Ready,
+          ..probe
         },
-        now,
-      );
-    }
+      },
+      now,
+    )
   }
 
   fn start(
@@ -1298,18 +1307,16 @@ impl Stage {
     origin: Origin,
     steer: bool,
     now: i64,
-  ) -> Option<Wake> {
+  ) -> Result<(RunId, Option<Wake>)> {
     let Prompt {
       attachments,
       fresh,
       text,
     } = prompt;
 
-    let project = self.model.threads().get(&thread)?.project;
+    let current = self.model.thread(thread)?;
 
-    let name = &self.model.projects().get(&project)?.name;
-
-    let current = self.model.threads().get(&thread)?;
+    let name = &self.model.project(current.project)?.name;
 
     let untitled = (current.title == PromptText::title(&text, &attachments)
       || current.side_chat() && current.title == Thread::SIDE_CHAT)
@@ -1328,12 +1335,12 @@ impl Stage {
     self.session(thread, harness, self.model.since(thread), now)?;
 
     if self.paused(thread) {
-      self.emit(Event::QueueResumed { thread }, now);
+      self.record(Event::QueueResumed { thread }, now)?;
     }
 
     let run = RunId::generate();
 
-    let queued = self.emit(
+    self.record(
       Event::RunQueued {
         attachments,
         fresh,
@@ -1344,110 +1351,105 @@ impl Stage {
         thread,
       },
       now,
-    );
-
-    if !queued {
-      return None;
-    }
+    )?;
 
     self.scripts.insert(run, script);
 
-    self.promote(thread, now)
+    Ok((run, self.promote(thread, now)?))
   }
 
   fn start_clone(
     &mut self,
-    command: Command,
     root: Utf8PathBuf,
     url: CloneUrl,
     now: i64,
-  ) {
-    let refusal = if !url
+  ) -> Result<CloneId> {
+    let remote = url
       .transport()
-      .is_some_and(|transport| Transport::REMOTE.contains(&transport))
-    {
-      Some(format!(
-        "`{url}` cannot be cloned: only https, ssh and git URLs are allowed"
-      ))
-    } else if self
+      .is_some_and(|transport| Transport::REMOTE.contains(&transport));
+
+    if !remote {
+      return Err(
+        format!(
+          "`{url}` cannot be cloned: only https, ssh and git URLs are allowed"
+        )
+        .into(),
+      );
+    }
+
+    if self
       .model
       .projects()
       .values()
       .any(|project| project.root == root)
     {
-      Some(format!("`{root}` already exists and is not empty"))
-    } else {
-      None
-    };
-
-    if let Some(refusal) = refusal {
-      self.outbox.send(Message::Reply {
-        command,
-        result: Err(refusal),
-      });
-
-      return;
+      return Err(format!("`{root}` already exists and is not empty").into());
     }
 
-    let clone = CloneId::generate();
+    let id = CloneId::generate();
 
-    if self.emit(
-      Event::CloneStarted {
-        id: clone,
-        root,
-        url,
-      },
-      now,
-    ) {
-      self.reply(command, Response::CloneStarted { clone });
-      self.started = Some(clone);
-    }
+    self.record(Event::CloneStarted { id, root, url }, now)?;
+
+    self.started = Some(id);
+
+    Ok(id)
   }
 
   fn start_side_chat(
     &mut self,
-    prompt: &Prompt,
+    prompt: Prompt,
     source: ThreadId,
     now: i64,
-  ) -> Option<(ThreadId, HarnessName)> {
-    let current = self.model.threads().get(&source)?.clone();
+  ) -> Result<(ThreadId, Option<Wake>)> {
+    let current = self.model.thread(source)?.clone();
 
-    let harness = current.harness?;
+    let harness = current
+      .harness
+      .clone()
+      .ok_or_else(|| format!("thread `{source}` has not started"))?;
+
+    if !current.is_open() {
+      self.reopen(source, now)?;
+    }
 
     let id = ThreadId::generate();
 
     let title = PromptText::title(&prompt.text, &prompt.attachments);
 
-    let events = [
-      Event::ThreadCreated {
-        id,
-        parent: Some(source),
-        pending: false,
-        project: current.project,
-        title: if title.is_empty() {
-          Thread::SIDE_CHAT.into()
-        } else {
-          title
+    let asked = !title.is_empty();
+
+    self.record_all(
+      vec![
+        Event::ThreadCreated {
+          id,
+          parent: Some(source),
+          pending: false,
+          project: current.project,
+          title: if asked {
+            title
+          } else {
+            Thread::SIDE_CHAT.into()
+          },
+          worktree: current.worktree,
         },
-        worktree: current.worktree,
-      },
-      Event::SideChatStarted { id },
-    ];
+        Event::SideChatStarted { id },
+      ],
+      now,
+    )?;
 
-    self.reopen(source, now);
+    if !asked {
+      return Ok((id, None));
+    }
 
-    events
-      .into_iter()
-      .all(|event| self.emit(event, now))
-      .then_some((id, harness))
+    let (_, wake) = self.send(harness, false, prompt, id, now)?;
+
+    Ok((id, wake))
   }
 
-  fn steer(&mut self, run: RunId, now: i64) -> Option<Wake> {
-    let thread = self.model.runs().get(&run)?.thread;
+  fn steer(&mut self, run: RunId, now: i64) -> Result<Option<Wake>> {
+    let thread = self.model.run(run)?.thread;
 
-    if !self.emit(Event::RunSteered { id: run }, now) {
-      return None;
-    }
+    self.record(Event::RunSteered { id: run }, now)?;
 
     match self.active(thread) {
       Some(active) => self.cancel(active, now),
@@ -1519,16 +1521,15 @@ impl Stage {
     self.next(run)
   }
 
-  fn stop(&mut self, run: RunId, now: i64) -> Option<Wake> {
-    let thread = self
-      .model
-      .runs()
-      .get(&run)
-      .filter(|run| run.state == RunState::Running)?
-      .thread;
+  fn stop(&mut self, run: RunId, now: i64) -> Result<Option<Wake>> {
+    let thread = self.model.run(run)?.thread;
+
+    if self.active(thread) != Some(run) {
+      return Err(Self::idle(run).into());
+    }
 
     if !self.model.queue(thread).is_empty() && !self.paused(thread) {
-      self.emit(Event::QueuePaused { thread }, now);
+      self.record(Event::QueuePaused { thread }, now)?;
     }
 
     self.cancel(run, now)
@@ -1561,64 +1562,56 @@ impl Stage {
     }
   }
 
-  fn switch(&mut self, branch: String, thread: ThreadId, now: i64) {
-    let Some((previous, remote)) = self
-      .model
-      .threads()
-      .get(&thread)
-      .map(|thread| (thread.branch.clone(), thread.remote.clone()))
-    else {
-      return;
-    };
+  fn switch(&mut self, branch: String, thread: ThreadId, now: i64) -> Result {
+    let Thread {
+      branch: previous,
+      remote,
+      ..
+    } = self.model.thread(thread)?.clone();
 
-    for branch in previous.iter().chain([&branch]) {
-      if !self.branches.contains(branch) {
-        self.branches.push(branch.clone());
-      }
-    }
-
-    self.emit(
+    self.record(
       Event::WorktreeBranched {
-        branch: Some(branch),
+        branch: Some(branch.clone()),
         remote,
         thread,
       },
       now,
-    );
+    )?;
 
-    self.emit(
+    for branch in previous.into_iter().chain([branch]) {
+      if !self.branches.contains(&branch) {
+        self.branches.push(branch);
+      }
+    }
+
+    self.record(
       Event::UpstreamChanged {
         thread,
         upstream: None,
       },
       now,
-    );
+    )
   }
 
-  fn sync(&mut self, sync: SyncKind, thread: ThreadId, now: i64) {
-    if !self.emit(Event::WorktreeSyncing { sync, thread }, now) {
-      return;
-    }
-
-    self.emit(
-      Event::UpstreamChanged {
-        thread,
-        upstream: Some(Upstream {
-          ahead: 0,
-          behind: 0,
-        }),
-      },
+  fn sync(&mut self, sync: SyncKind, thread: ThreadId, now: i64) -> Result {
+    self.record_all(
+      vec![
+        Event::WorktreeSyncing { sync, thread },
+        Event::UpstreamChanged {
+          thread,
+          upstream: Some(Upstream {
+            ahead: 0,
+            behind: 0,
+          }),
+        },
+        Event::WorktreeSynced {
+          commit: script::COMMIT.into(),
+          pushed: true,
+          thread,
+        },
+      ],
       now,
-    );
-
-    self.emit(
-      Event::WorktreeSynced {
-        commit: script::COMMIT.into(),
-        pushed: true,
-        thread,
-      },
-      now,
-    );
+    )
   }
 
   pub(crate) fn tail(&mut self, run: RunId, events: Vec<AgentEvent>) {
@@ -1652,8 +1645,8 @@ impl Stage {
     project: ProjectId,
     title: String,
     now: i64,
-  ) -> Option<ThreadId> {
-    let thread = ThreadId::generate();
+  ) -> Result<ThreadId> {
+    let id = ThreadId::generate();
 
     let main = script::BRANCHES[0];
 
@@ -1661,61 +1654,56 @@ impl Stage {
       Placement::Checkout => (
         main.into(),
         main.into(),
-        self.model.projects().get(&project)?.root.clone(),
+        self.model.project(project)?.root.clone(),
       ),
       Placement::Worktree { base } => (
         base.unwrap_or_else(|| main.into()),
-        self.named(project, &title, thread),
-        script::worktree(&title),
+        self.named(project, &title, id),
+        script::worktree(&id.to_string()),
       ),
     };
-
-    let created = self.emit(
-      Event::ThreadCreated {
-        id: thread,
-        parent: None,
-        pending: true,
-        project,
-        title,
-        worktree,
-      },
-      now,
-    );
-
-    if !created {
-      return None;
-    }
 
     let mut defaults = self.model.settings().config(Some(project), harness);
 
     defaults.extend(config);
 
-    for (option, value) in defaults {
-      self.emit(
-        Event::ThreadConfigured {
-          id: thread,
-          option,
-          value,
-        },
-        now,
-      );
-    }
+    let created = Event::ThreadCreated {
+      id,
+      parent: None,
+      pending: true,
+      project,
+      title,
+      worktree,
+    };
 
-    self.emit(
-      Event::WorktreeAdded {
-        base: Some(base),
-        branch: Some(branch),
-        remote: Some(script::REMOTE.into()),
-        thread,
-      },
+    let added = Event::WorktreeAdded {
+      base: Some(base),
+      branch: Some(branch),
+      remote: Some(script::REMOTE.into()),
+      thread: id,
+    };
+
+    let configured = defaults
+      .into_iter()
+      .map(|(option, value)| Event::ThreadConfigured { id, option, value });
+
+    self.record_all(
+      iter::once(created)
+        .chain(configured)
+        .chain([added])
+        .collect(),
       now,
-    );
+    )?;
 
-    Some(thread)
+    Ok(id)
   }
 
-  fn trigger(&mut self, id: AutomationId, now: i64) -> Option<Wake> {
-    let automation = self.model.automations().get(&id)?.clone();
+  fn trigger(
+    &mut self,
+    id: AutomationId,
+    now: i64,
+  ) -> Result<(Response, Option<Wake>)> {
+    let automation = self.model.automation(id)?.clone();
 
     let next = automation
       .spec
@@ -1725,9 +1713,7 @@ impl Stage {
 
     let thread = self.home(id, now)?;
 
-    self.outbox.send(Message::Select(Selection::Thread(thread)));
-
-    let started = self.start(
+    let (run, wake) = self.start(
       thread,
       automation.spec.harness,
       Prompt {
@@ -1739,17 +1725,17 @@ impl Stage {
       now,
     )?;
 
-    self.emit(
+    self.record(
       Event::AutomationTriggered {
         id,
         next,
-        run: started.run,
+        run,
         thread,
       },
       now,
-    );
+    )?;
 
-    Some(started)
+    Ok((Response::AutomationTriggered { run, thread }, wake))
   }
 
   fn update(&mut self, run: RunId, event: AgentEvent) {
