@@ -9,6 +9,64 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-24',
+    summary:
+      'Update mikage without leaving it, get more out of side chats, and stop losing what you typed.',
+    changes: [
+      {
+        title: 'Update from inside mikage',
+        detail:
+          'On a Mac, press Update on the About page. mikage downloads the new version, makes sure it really came from us, and restarts when you say so. You need to get this version yourself; later ones can install this way. If you use Homebrew, keep updating with that.',
+      },
+      {
+        title: 'More from a side chat',
+        detail:
+          'Paste a picture into a side chat, or type /model there to change its model without touching the main conversation. Answering a question or pressing Retry in a side chat no longer goes to the main conversation.',
+      },
+      {
+        title: 'Details from the start',
+        detail:
+          'A conversation’s branch, changes and pull request now show at the normal window size, without making the window wider first.',
+      },
+      {
+        title: 'Stay where you are',
+        detail:
+          'When something slow finishes, like opening a copy of a conversation, mikage no longer pulls you away from what you’ve moved on to.',
+      },
+      {
+        title: 'Nothing you typed goes missing',
+        detail:
+          'A commit message, a snooze date or a new name is still there if you get interrupted or something is refused. Your settings and unsent messages survive a crash or a full disk.',
+      },
+      {
+        title: 'Agents keep to their own work',
+        detail:
+          'An agent can only tidy away or copy its own conversation and the ones it started, unless you gave it full access. While it’s only planning, it can’t have mikage commit or push.',
+      },
+      {
+        title: 'Private values stay private',
+        detail:
+          'When an agent looks at your settings, it sees which passwords and keys are set, but not what they are.',
+      },
+      {
+        title: 'Agents that hang let go',
+        detail:
+          'A conversation no longer gets stuck behind an agent that quit or stopped listening. mikage ends it, so your next message can run.',
+      },
+      {
+        title: 'At home in a small window',
+        detail:
+          'Send and Stop are always in reach, the list of models fits, and the button that hides the sidebar is no longer cut off.',
+      },
+      {
+        title: 'Fewer snags',
+        detail:
+          'Buttons that can’t work right now are dimmed instead of failing when pressed. If mikage can’t check for a new version, it says so and lets you try again.',
+      },
+    ],
+  },
+  {
     version: '0.6.0',
     date: '2026-12-23',
     summary:
