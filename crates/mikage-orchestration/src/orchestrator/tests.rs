@@ -1422,10 +1422,12 @@ async fn clone_project() {
     },
   );
 
-  orchestrator.cancel_clone(clone).unwrap();
+  let cancel = || orchestrator.decide(&Command::CancelClone { clone });
+
+  cancel().unwrap();
 
   assert_eq!(
-    orchestrator.cancel_clone(clone).unwrap_err().to_string(),
+    cancel().unwrap_err().to_string(),
     format!("clone `{clone}` not found"),
   );
 }
@@ -1831,7 +1833,7 @@ async fn settle_inactive() {
 
   assert!(thread.thread().is_open());
 
-  orchestrator.view_thread(run.id, thread.id).unwrap();
+  run.view();
 
   orchestrator.settle_inactive(now).await;
 
@@ -1846,7 +1848,7 @@ async fn settle_inactive() {
 
   run.completes().await;
 
-  orchestrator.view_thread(run.id, thread.id).unwrap();
+  run.view();
 
   assert!(checkout.path().join("ignored").exists());
 
@@ -1881,7 +1883,7 @@ async fn resume_while_settling() {
 
   run.limits("foo", Some(at)).await;
 
-  orchestrator.view_thread(run.id, thread.id).unwrap();
+  run.view();
 
   let held = gate.lock().await;
 
@@ -1914,7 +1916,7 @@ async fn send_while_settling() {
 
   run.completes().await;
 
-  orchestrator.view_thread(run.id, thread.id).unwrap();
+  run.view();
 
   let held = gate.lock().await;
 
@@ -2652,7 +2654,7 @@ async fn cleanup_restores() {
 
   let worktree = checkout.path();
 
-  orchestrator.archive_thread(thread.id, true).unwrap();
+  thread.archive(true);
 
   cleaned(&fixture, &[(SettingKey::DeleteUnchanged, "true")]).await;
 
@@ -2697,7 +2699,7 @@ async fn cleanup_restores() {
     }],
   );
 
-  orchestrator.archive_thread(thread.id, false).unwrap();
+  thread.archive(false);
 
   orchestrator
     .rewind(CommandId::generate(), run.id, true)
@@ -3322,7 +3324,7 @@ async fn leaves_alone(fixture: &Fixture, thread: ThreadHandle<'_>) {
 
   assert!(!run.run().rewound);
 
-  orchestrator.view_thread(run.id, thread.id).unwrap();
+  run.view();
 
   rewind(false).await.unwrap();
 
@@ -3346,7 +3348,7 @@ async fn leaves_alone(fixture: &Fixture, thread: ThreadHandle<'_>) {
 
   let before = contents(&checkout);
 
-  orchestrator.archive_thread(thread.id, true).unwrap();
+  thread.archive(true);
 
   assert_eq!(
     cleaned(
@@ -3364,7 +3366,7 @@ async fn leaves_alone(fixture: &Fixture, thread: ThreadHandle<'_>) {
 
   assert_eq!(contents(&checkout), before);
 
-  orchestrator.archive_thread(thread.id, false).unwrap();
+  thread.archive(false);
 
   checkout.write(".gitignore", "baz\nqux").commit("foo");
 
@@ -4462,35 +4464,6 @@ async fn open_failure() {
        `session/new`: bar",
     )
     .await;
-}
-
-#[tokio::test]
-async fn view_thread() {
-  let fixture = Fixture::default();
-
-  let orchestrator = &fixture.orchestrator;
-
-  let thread = fixture.start().await;
-
-  let run = thread.send("foo").await;
-
-  run.completes().await;
-
-  assert_eq!(fixture.state().unread(thread.id), Some(run.id));
-
-  orchestrator.view_thread(run.id, thread.id).unwrap();
-
-  orchestrator.view_thread(run.id, thread.id).unwrap();
-
-  assert_eq!(fixture.state().unread(thread.id), None);
-
-  assert_eq!(thread.thread().viewed, Some(run.id));
-
-  orchestrator.mark_unread(thread.id).unwrap();
-
-  orchestrator.mark_unread(thread.id).unwrap();
-
-  assert_eq!(fixture.state().unread(thread.id), Some(run.id));
 }
 
 #[tokio::test]
@@ -7726,7 +7699,12 @@ fn crash_cleanup() {
         })
         .unwrap();
 
-      orchestrator.archive_thread(thread, true).unwrap();
+      orchestrator
+        .decide(&Command::ArchiveThread {
+          archived: true,
+          thread,
+        })
+        .unwrap();
 
       orchestrator
         .0
@@ -8206,37 +8184,6 @@ async fn remove_project() {
 }
 
 #[tokio::test]
-async fn rename_and_pin() {
-  let fixture = Fixture::default();
-
-  let orchestrator = &fixture.orchestrator;
-
-  let thread = fixture.thread().await;
-
-  orchestrator.rename_thread(thread, " bar ").unwrap();
-
-  assert_eq!(
-    orchestrator
-      .rename_thread(thread, "")
-      .unwrap_err()
-      .to_string(),
-    format!("thread `{thread}` title is empty"),
-  );
-
-  orchestrator.pin_thread(thread, true).unwrap();
-
-  let state = orchestrator.state().borrow().clone();
-
-  assert_eq!(state.threads()[&thread].title, "bar");
-
-  assert!(state.threads()[&thread].pinned());
-
-  orchestrator.pin_thread(thread, false).unwrap();
-
-  assert!(!orchestrator.state().borrow().threads()[&thread].pinned());
-}
-
-#[tokio::test]
 async fn snooze() {
   let fixture = Fixture::default();
 
@@ -8246,7 +8193,16 @@ async fn snooze() {
 
   let until = Timestamp::now() + Duration::from_hours(1);
 
-  orchestrator.snooze_thread(thread, Some(until)).unwrap();
+  let snooze = |until| {
+    orchestrator
+      .decide(&Command::SnoozeThread {
+        thread,
+        until: Some(until),
+      })
+      .unwrap();
+  };
+
+  snooze(until);
 
   orchestrator.tick(until - Duration::from_millis(1));
 
@@ -8262,17 +8218,11 @@ async fn snooze() {
     None
   );
 
-  orchestrator
-    .snooze_thread(thread, Some(Timestamp::from(1)))
-    .unwrap();
+  snooze(Timestamp::from(1));
 
   fixture
     .wait(|state| state.threads()[&thread].snoozed().is_none())
     .await;
-
-  orchestrator.archive_thread(thread, true).unwrap();
-
-  assert!(orchestrator.state().borrow().threads()[&thread].archived);
 }
 
 fn spec(project: ProjectId, schedule: Schedule) -> AutomationSpec {
@@ -8573,7 +8523,9 @@ async fn automation_schedule() {
 
   assert!(automation().next().is_some());
 
-  orchestrator.delete_automation(id).unwrap();
+  orchestrator
+    .decide(&Command::DeleteAutomation { automation: id })
+    .unwrap();
 
   assert!(orchestrator.state().borrow().automations().is_empty());
 

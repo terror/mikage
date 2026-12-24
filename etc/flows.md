@@ -1787,9 +1787,8 @@ Verify: `cli.thread-rename`.
 Coverage:
 
 - `tests/thread.rs::triage`
-- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin` (trims,
-  empty)
 - `crates/mikage-protocol/src/state/tests.rs::apply`
+- `crates/mikage-protocol/src/state/tests.rs::decide` (trims)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`title is empty`, `not found`)
 
 **`thread.title`** Title a thread from its first prompt.
@@ -1851,7 +1850,6 @@ Verify: `cli.thread-pin`.
 Coverage:
 
 - `tests/thread.rs::triage`
-- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin`
 - `crates/mikage-protocol/src/state/tests.rs::reopen` (closing unpins)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
@@ -2084,7 +2082,7 @@ to the run; `mark-unread` clears it.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator/tests.rs::view_thread`
+- `crates/mikage-protocol/src/state/tests.rs::decide`
 - `crates/mikage-protocol/src/state/tests.rs::unread`
 
 Runs and streaming
@@ -2223,6 +2221,7 @@ Coverage:
   starts first)
 - `crates/mikage-protocol/src/state/tests.rs::reorder` (ahead of a run, last,
   and the moves it rejects)
+- `crates/mikage-protocol/src/state/tests.rs::decide` (a steer)
 - `crates/mikage-orchestration/src/interleavings.rs::interleavings` (moves
   among generated sends, steers and stops)
 
@@ -5602,7 +5601,6 @@ Verify: UI script: secondary-click `thread-ID`, `menu-pick` `pin`; `t list
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin`
 - `crates/mikage-ui/src/state/tests.rs::pin`
 - `crates/mikage-ui/src/view/tests.rs::thread_menu` (⇧⌘P, `pin`)
 
@@ -5625,7 +5623,6 @@ Verify: UI script: double-click `thread-ID`, type `bar`, Enter; `t list` shows
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator/tests.rs::rename_and_pin`
 - `crates/mikage-ui/src/state/tests.rs::rename`
 - `crates/mikage-ui/src/view/tests.rs::thread_menu` (double-click, Enter, Escape)
 - `crates/mikage-ui/src/view/tests.rs::keyboard_navigation` (F2, focus returns)

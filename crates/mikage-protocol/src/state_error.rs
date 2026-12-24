@@ -105,6 +105,8 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     root: Utf8PathBuf,
   },
+  #[snafu(display("command cannot be decided from the state alone"))]
+  CommandUndecided { backtrace: Option<Backtrace> },
   #[snafu(display("thread `{id}` has no commit in progress"))]
   CommitNotPending {
     backtrace: Option<Backtrace>,
@@ -203,6 +205,11 @@ pub enum StateError {
   },
   #[snafu(display("run `{id}` is not queued"))]
   RunNotQueued {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("run `{id}` is steering the running run"))]
+  RunSteering {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
