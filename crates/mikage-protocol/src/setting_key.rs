@@ -94,6 +94,24 @@ pub enum SettingKey {
 impl SettingKey {
   const VARIABLE: usize = 128;
 
+  fn captures<'a>(template: &str, s: &'a str) -> Option<Vec<&'a str>> {
+    let Some((literal, template)) = template.split_once('{') else {
+      return (template == s).then(Vec::new);
+    };
+
+    let (_, template) = template.split_once('}')?;
+
+    let s = s.strip_prefix(literal)?;
+
+    let (parameter, s) = if template.is_empty() {
+      (s, "")
+    } else {
+      s.split_at(s.find('.')?)
+    };
+
+    Some([vec![parameter], Self::captures(template, s)?].concat())
+  }
+
   #[must_use]
   pub fn definition(&self) -> &'static Definition {
     SettingKind::from(self).definition()
@@ -148,82 +166,89 @@ impl SettingKey {
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
   }
 
-  fn parse_harness(s: &str) -> Option<Self> {
-    let (harness, rest) = s.strip_prefix("harness.")?.split_once('.')?;
+  #[must_use]
+  pub(crate) fn new(kind: SettingKind, parameters: &[&str]) -> Option<Self> {
+    let harness = || parameters.first()?.parse::<HarnessName>().ok();
 
-    let harness = harness.parse::<HarnessName>().ok()?;
+    let server = || parameters.first()?.parse::<McpName>().ok();
 
-    let variable = |prefix: &str| {
-      rest
-        .strip_prefix(prefix)
-        .filter(|variable| Self::variable(variable))
-        .map(str::to_owned)
+    let parameter = |valid: fn(&str) -> bool| {
+      parameters
+        .get(1)
+        .filter(|parameter| valid(parameter))
+        .map(|parameter| (*parameter).to_owned())
     };
 
-    match rest {
-      "args" => Some(Self::Args { harness }),
-      "base" => Some(Self::Base { harness }),
-      "enabled" => Some(Self::Enabled { harness }),
-      "favorites" => Some(Self::Favorites { harness }),
-      "hidden" => Some(Self::Hidden { harness }),
-      "label" => Some(Self::Label { harness }),
-      "program" => Some(Self::Program { harness }),
-      "text-model" => Some(Self::TextModel { harness }),
-      _ => {
-        if let Some(option) = rest
-          .strip_prefix("option.")
-          .filter(|option| !option.is_empty())
-        {
-          return Some(Self::Option {
-            harness,
-            option: option.into(),
-          });
-        }
-
-        if let Some(variable) = variable("env.") {
-          return Some(Self::Env { harness, variable });
-        }
-
-        variable("secret.").map(|variable| Self::Secret { harness, variable })
-      }
-    }
-  }
-
-  fn parse_mcp(s: &str) -> Option<Self> {
-    let (server, rest) = s.strip_prefix("mcp.")?.split_once('.')?;
-
-    let server = server.parse::<McpName>().ok()?;
-
-    match rest {
-      "args" => Some(Self::McpArgs { server }),
-      "command" => Some(Self::McpCommand { server }),
-      "enabled" => Some(Self::McpEnabled { server }),
-      "url" => Some(Self::McpUrl { server }),
-      _ => {
-        if let Some(header) = rest
-          .strip_prefix("header.")
-          .filter(|header| Self::header(header))
-        {
-          return Some(Self::McpHeader {
-            header: header.into(),
-            server,
-          });
-        }
-
-        let variable = |prefix: &str| {
-          rest
-            .strip_prefix(prefix)
-            .filter(|variable| Self::variable(variable))
-            .map(str::to_owned)
-        };
-
-        if let Some(variable) = variable("env.") {
-          return Some(Self::McpEnv { server, variable });
-        }
-
-        variable("secret.").map(|variable| Self::McpSecret { server, variable })
-      }
-    }
+    Some(match kind {
+      SettingKind::Args => Self::Args {
+        harness: harness()?,
+      },
+      SettingKind::Base => Self::Base {
+        harness: harness()?,
+      },
+      SettingKind::BranchPrefix => Self::BranchPrefix,
+      SettingKind::Cleanup => Self::Cleanup,
+      SettingKind::DeleteInactive => Self::DeleteInactive,
+      SettingKind::DeleteLogs => Self::DeleteLogs,
+      SettingKind::DeleteMerged => Self::DeleteMerged,
+      SettingKind::DeleteUnchanged => Self::DeleteUnchanged,
+      SettingKind::Enabled => Self::Enabled {
+        harness: harness()?,
+      },
+      SettingKind::Env => Self::Env {
+        harness: harness()?,
+        variable: parameter(Self::variable)?,
+      },
+      SettingKind::Favorites => Self::Favorites {
+        harness: harness()?,
+      },
+      SettingKind::Harness => Self::Harness,
+      SettingKind::Hidden => Self::Hidden {
+        harness: harness()?,
+      },
+      SettingKind::Keep => Self::Keep,
+      SettingKind::KeepAwake => Self::KeepAwake,
+      SettingKind::Label => Self::Label {
+        harness: harness()?,
+      },
+      SettingKind::McpArgs => Self::McpArgs { server: server()? },
+      SettingKind::McpCommand => Self::McpCommand { server: server()? },
+      SettingKind::McpEnabled => Self::McpEnabled { server: server()? },
+      SettingKind::McpEnv => Self::McpEnv {
+        server: server()?,
+        variable: parameter(Self::variable)?,
+      },
+      SettingKind::McpHeader => Self::McpHeader {
+        header: parameter(Self::header)?,
+        server: server()?,
+      },
+      SettingKind::McpSecret => Self::McpSecret {
+        server: server()?,
+        variable: parameter(Self::variable)?,
+      },
+      SettingKind::McpUrl => Self::McpUrl { server: server()? },
+      SettingKind::Option => Self::Option {
+        harness: harness()?,
+        option: parameter(|option| !option.is_empty())?,
+      },
+      SettingKind::Program => Self::Program {
+        harness: harness()?,
+      },
+      SettingKind::Reprobe => Self::Reprobe,
+      SettingKind::Secret => Self::Secret {
+        harness: harness()?,
+        variable: parameter(Self::variable)?,
+      },
+      SettingKind::SettleInactive => Self::SettleInactive,
+      SettingKind::StartFromRemote => Self::StartFromRemote,
+      SettingKind::Suggestions => Self::Suggestions,
+      SettingKind::Summaries => Self::Summaries,
+      SettingKind::TextHarness => Self::TextHarness,
+      SettingKind::TextModel => Self::TextModel {
+        harness: harness()?,
+      },
+      SettingKind::Titles => Self::Titles,
+    })
   }
 
   #[must_use]
@@ -263,46 +288,6 @@ impl SettingKey {
       | Self::TextHarness
       | Self::TextModel { .. }
       | Self::Titles => None,
-    }
-  }
-
-  #[must_use]
-  pub(crate) fn unit(kind: SettingKind) -> Option<Self> {
-    match kind {
-      SettingKind::BranchPrefix => Some(Self::BranchPrefix),
-      SettingKind::Cleanup => Some(Self::Cleanup),
-      SettingKind::DeleteInactive => Some(Self::DeleteInactive),
-      SettingKind::DeleteLogs => Some(Self::DeleteLogs),
-      SettingKind::DeleteMerged => Some(Self::DeleteMerged),
-      SettingKind::DeleteUnchanged => Some(Self::DeleteUnchanged),
-      SettingKind::Harness => Some(Self::Harness),
-      SettingKind::Keep => Some(Self::Keep),
-      SettingKind::KeepAwake => Some(Self::KeepAwake),
-      SettingKind::Args
-      | SettingKind::Base
-      | SettingKind::Enabled
-      | SettingKind::Env
-      | SettingKind::Favorites
-      | SettingKind::Hidden
-      | SettingKind::Label
-      | SettingKind::McpArgs
-      | SettingKind::McpCommand
-      | SettingKind::McpEnabled
-      | SettingKind::McpEnv
-      | SettingKind::McpHeader
-      | SettingKind::McpSecret
-      | SettingKind::McpUrl
-      | SettingKind::Option
-      | SettingKind::Program
-      | SettingKind::Secret
-      | SettingKind::TextModel => None,
-      SettingKind::Reprobe => Some(Self::Reprobe),
-      SettingKind::SettleInactive => Some(Self::SettleInactive),
-      SettingKind::StartFromRemote => Some(Self::StartFromRemote),
-      SettingKind::Suggestions => Some(Self::Suggestions),
-      SettingKind::Summaries => Some(Self::Summaries),
-      SettingKind::TextHarness => Some(Self::TextHarness),
-      SettingKind::Titles => Some(Self::Titles),
     }
   }
 
@@ -356,10 +341,9 @@ impl FromStr for SettingKey {
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
     SettingKind::iter()
-      .filter(|kind| kind.definition().key == s)
-      .find_map(Self::unit)
-      .or_else(|| Self::parse_harness(s))
-      .or_else(|| Self::parse_mcp(s))
+      .find_map(|kind| {
+        Self::new(kind, &Self::captures(kind.definition().key, s)?)
+      })
       .context(setting_key_error::Unknown { key: s })
   }
 }
@@ -513,6 +497,12 @@ mod tests {
     case("mcp.Foo.command", None);
     case("mcp.mikage.command", None);
     case("foo", None);
+
+    for kind in SettingKind::iter() {
+      let key = SettingKey::new(kind, &["foo", "bar"]).unwrap();
+
+      case(&key.to_string(), Some(key));
+    }
 
     assert_eq!(
       "foo".parse::<SettingKey>().unwrap_err().to_string(),

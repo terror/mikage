@@ -904,122 +904,32 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   events.extend(
     [
-      (SettingKey::DeleteLogs, SettingValue::Integer(1)),
-      (SettingKey::KeepAwake, SettingValue::Bool(false)),
-      (SettingKey::Suggestions, SettingValue::Bool(false)),
-      (SettingKey::Summaries, SettingValue::Bool(true)),
-      (SettingKey::TextHarness, "foo".into()),
-      (
-        SettingKey::TextModel {
-          harness: "foo".parse().unwrap(),
-        },
-        "bar".into(),
-      ),
-      (SettingKey::Titles, SettingValue::Bool(false)),
-      (
-        SettingKey::Args {
-          harness: "foo".parse().unwrap(),
-        },
-        vec!["bar".to_owned()].into(),
-      ),
-      (
-        SettingKey::Base {
-          harness: "foo".parse().unwrap(),
-        },
-        "bar".into(),
-      ),
-      (
-        SettingKey::Enabled {
-          harness: "foo".parse().unwrap(),
-        },
-        SettingValue::Bool(false),
-      ),
-      (
-        SettingKey::Env {
-          harness: "foo".parse().unwrap(),
-          variable: "BAR".into(),
-        },
-        "baz".into(),
-      ),
-      (
-        SettingKey::Favorites {
-          harness: "foo".parse().unwrap(),
-        },
-        vec!["bar".to_owned()].into(),
-      ),
-      (
-        SettingKey::Hidden {
-          harness: "foo".parse().unwrap(),
-        },
-        vec!["bar".to_owned()].into(),
-      ),
-      (
-        SettingKey::Label {
-          harness: "foo".parse().unwrap(),
-        },
-        "bar".into(),
-      ),
-      (
-        SettingKey::McpArgs {
-          server: "foo".parse().unwrap(),
-        },
-        vec!["bar".to_owned()].into(),
-      ),
-      (
-        SettingKey::McpCommand {
-          server: "foo".parse().unwrap(),
-        },
-        "bar".into(),
-      ),
-      (
-        SettingKey::McpEnabled {
-          server: "foo".parse().unwrap(),
-        },
-        SettingValue::Bool(false),
-      ),
-      (
-        SettingKey::McpEnv {
-          server: "foo".parse().unwrap(),
-          variable: "BAR".into(),
-        },
-        "baz".into(),
-      ),
-      (
-        SettingKey::McpHeader {
-          header: "Bar".into(),
-          server: "bar".parse().unwrap(),
-        },
-        SettingValue::Bool(true),
-      ),
-      (
-        SettingKey::McpSecret {
-          server: "foo".parse().unwrap(),
-          variable: "BAZ".into(),
-        },
-        SettingValue::Bool(true),
-      ),
-      (
-        SettingKey::McpUrl {
-          server: "bar".parse().unwrap(),
-        },
-        "https://bar".into(),
-      ),
-      (
-        SettingKey::Program {
-          harness: "foo".parse().unwrap(),
-        },
-        "bar".into(),
-      ),
-      (
-        SettingKey::Secret {
-          harness: "foo".parse().unwrap(),
-          variable: "BAR".into(),
-        },
-        SettingValue::Bool(true),
-      ),
+      ("logs.delete-old", SettingValue::Integer(1)),
+      ("agents.keep-awake", SettingValue::Bool(false)),
+      ("text.suggestions", SettingValue::Bool(false)),
+      ("text.summaries", SettingValue::Bool(true)),
+      ("text.harness", "foo".into()),
+      ("harness.foo.text-model", "bar".into()),
+      ("text.titles", SettingValue::Bool(false)),
+      ("harness.foo.args", vec!["bar".to_owned()].into()),
+      ("harness.foo.base", "bar".into()),
+      ("harness.foo.enabled", SettingValue::Bool(false)),
+      ("harness.foo.env.BAR", "baz".into()),
+      ("harness.foo.favorites", vec!["bar".to_owned()].into()),
+      ("harness.foo.hidden", vec!["bar".to_owned()].into()),
+      ("harness.foo.label", "bar".into()),
+      ("mcp.foo.args", vec!["bar".to_owned()].into()),
+      ("mcp.foo.command", "bar".into()),
+      ("mcp.foo.enabled", SettingValue::Bool(false)),
+      ("mcp.foo.env.BAR", "baz".into()),
+      ("mcp.bar.header.Bar", SettingValue::Bool(true)),
+      ("mcp.foo.secret.BAZ", SettingValue::Bool(true)),
+      ("mcp.bar.url", "https://bar".into()),
+      ("harness.foo.program", "bar".into()),
+      ("harness.foo.secret.BAR", SettingValue::Bool(true)),
     ]
     .map(|(key, value)| Event::SettingChanged {
-      key,
+      key: key.parse().unwrap(),
       scope: Scope::Global,
       value: Some(value),
     }),

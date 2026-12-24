@@ -379,7 +379,7 @@ impl Settings {
   #[must_use]
   pub fn resolved(&self, scope: Scope) -> BTreeMap<SettingKey, Resolved> {
     SettingKind::iter()
-      .filter_map(SettingKey::unit)
+      .filter_map(|kind| SettingKey::new(kind, &[]))
       .chain(
         scope
           .chain()
