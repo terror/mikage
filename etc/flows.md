@@ -6460,7 +6460,8 @@ Behaviour:
   usage` (⌘U), `Open settings` (⌘,), `Open documentation`, `Open keyboard
   shortcuts`, `Check for updates` (`app.settings.about`), `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Actual size`
   (⌘0), `Zoom in` (⌘=, also ⇧⌘=) and `Zoom out` (⌘-) (`app.zoom`), `Toggle thread
-  details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
+  details` (dimmed, with the reason beside it, while details have no room,
+  `app.details`), `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
 - The keycaps beside an action are its shortcut in the keymap
   (`app.keybindings`); the ones above are the defaults.
@@ -6562,7 +6563,7 @@ Behaviour:
   adds no Close item of its own.
 - `Help`: `Open documentation`, which opens the documentation in the browser,
   and `Open keyboard shortcuts`, which opens Settings at Keybindings.
-- An action the palette would not offer is a disabled item, without its
+- An action the palette would not offer, or dims, is a disabled item, without its
   shortcut. While Settings or Usage is open only the General items are
   enabled; while the palette, the image viewer or a dialog is open, none of
   mikage's are. The menus are set again whenever any of this changes.
@@ -7816,7 +7817,10 @@ Coverage:
 
 Behaviour: `toggle-details` and `Toggle thread details` show `details`, a
 sidebar 280 wide between the conversation and the diff panel, when the two have
-at least 996 points between them. Its bar takes the header's panel buttons. Under
+at least 940 points between them. With less room (a smaller window, a wider
+sidebar or the diff panel) `toggle-details` is dimmed, does nothing and reads
+`Widen the window to show details`, and so do its palette row and its menu item,
+so the saved choice never changes while it cannot show. Its bar takes the header's panel buttons. Under
 `Workspace` and `Git`, `details-worktree` (with `Current checkout` beside the
 folder in a project's checkout) reveals the worktree in Finder, `details-editor` opens it in the chosen installed editor (`Open in
 NAME`; the editors of `app.editor`), `details-editors` chooses the
@@ -7905,7 +7909,7 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::commit_in_checkout`
 - `crates/mikage-ui/src/view/tests.rs::git_options` (the button pushes when the menu
   would, and not while the branch is behind)
-- `crates/mikage-ui/src/view/tests.rs::details` (hidden when too narrow; showing it
+- `crates/mikage-ui/src/view/tests.rs::details` (hidden and its toggle dimmed when too narrow; showing it
   reads a pull request's status again; no `Git` section before the first
   worktree)
 - `crates/mikage-ui/src/state/tests.rs::sample`

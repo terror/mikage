@@ -1510,8 +1510,8 @@ fn commit_in_checkout() {
 #[test]
 fn details() {
   #[track_caller]
-  fn case(sidebar: Visibility, docked: bool) {
-    let mut app = TestApp::scene(|s| {
+  fn case(width: f32, sidebar: Visibility, docked: bool) {
+    let mut app = TestApp::sized((width, 800.0), |s| {
       scene::demo(s);
       s.preferences.sidebar = sidebar;
     });
@@ -1523,14 +1523,39 @@ fn details() {
       .absent("details")
       .shown("toggle-details");
 
-    assert_eq!(app.state().preferences.details, Visibility::Hidden);
+    assert_eq!(
+      app.state().preferences.details,
+      if docked {
+        Visibility::Hidden
+      } else {
+        Visibility::Shown
+      },
+    );
   }
 
-  case(Visibility::Hidden, true);
+  case(1100.0, Visibility::Hidden, true);
 
-  case(Visibility::Shown, false);
+  case(1200.0, Visibility::Shown, true);
 
-  let mut app = TestApp::scene(scene::pull_request);
+  case(1196.0, Visibility::Shown, false);
+
+  let mut app = TestApp::scene(scene::demo);
+
+  app
+    .frame()
+    .update(|s, tx| {
+      assert!(!Action::ToggleDetails.pick(s, tx));
+      s.open_palette(None, tx);
+      s.overlays.palette.as_mut().unwrap().query =
+        TextEdit::new("thread details");
+    })
+    .says("Widen the window to show details")
+    .key(Key::Enter)
+    .shown("palette");
+
+  assert_eq!(app.state().preferences.details, Visibility::Shown);
+
+  let mut app = TestApp::sized((1200.0, 800.0), scene::pull_request);
 
   let thread = app.state().thread().unwrap();
 

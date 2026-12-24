@@ -62,7 +62,7 @@ impl MenuRow {
       action,
       children,
       chord: s.keymap.chords(action).first().copied(),
-      enabled: s.reaches(spec.area) && action.available(s.thread(), s),
+      enabled: s.reaches(spec.area) && action.ready(s.thread(), s),
       section,
       title,
     }

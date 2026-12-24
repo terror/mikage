@@ -2,7 +2,7 @@ use super::*;
 
 const FULL: f64 = 90.0;
 
-pub(crate) const ROOM: f32 = 996.0;
+pub(crate) const ROOM: f32 = 940.0;
 
 pub(crate) const WIDTH: f32 = 280.0;
 

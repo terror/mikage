@@ -228,13 +228,20 @@ pub(crate) fn toggles(s: &State, theme: &Theme, narrow: bool) -> El {
   };
 
   let details = (!narrow).then(|| {
-    toggle(
+    let blocked = Action::ToggleDetails.blocked(s);
+
+    let button = toggle(
       "toggle-details",
       &glyph::DETAILS,
-      "Toggle thread details",
-      s.preferences.details == Visibility::Shown,
-    )
-    .on_press(State::toggle_details)
+      blocked.unwrap_or("Toggle thread details"),
+      s.details_shown(),
+    );
+
+    if blocked.is_some() {
+      return button.opacity(0.4).disabled(true);
+    }
+
+    button.on_press(State::toggle_details)
   });
 
   let toggles = row().gap(space::SPACE_1).center_y().children(details);
