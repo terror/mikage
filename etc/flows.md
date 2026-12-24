@@ -288,7 +288,9 @@ Behaviour:
   server fails with `` error: failed to read server token `DIR/token`: is
   `mikage serve` running? `` and creates nothing.
 - The handshake must carry `Authorization: Bearer TOKEN`; otherwise it is
-  rejected with HTTP 401.
+  rejected with HTTP 401. A connection that has not finished its handshake
+  after 30 seconds, twice the heartbeat, is closed; the server logs `error:
+  connection from ADDRESS: websocket handshake timed out`.
 - After an accepted handshake the server's first message is
   `{"type":"hello","build":FINGERPRINT,"pid":PID,"version":VERSION}`: the
   build fingerprint (`server.serve`), the server's process id and its package
@@ -307,6 +309,8 @@ Coverage:
   `MIKAGE_DATA`, reads the token the server wrote)
 - `tests/thread.rs::token` (a client with no token fails and writes none)
 - `crates/mikage-server/src/server.rs::unauthorized`
+- `crates/mikage-server/src/server.rs::heartbeat` (a connection that never
+  starts the handshake is closed, paused time)
 - `crates/mikage-server/src/server.rs::shutdown` (asserts the `hello`, as every
   server test's connection does)
 - `crates/mikage-server/src/token.rs::load_or_generate`
@@ -327,8 +331,12 @@ Behaviour:
   ``failed to invoke `git status`: No such file or directory (os error 2)``.
 - Every command and its fields are in `crates/mikage-protocol/src/command.rs`;
   each is described under its flow.
-- A message that does not parse closes the connection; the server logs `error:
-  connection from ADDRESS: failed to deserialize client message`.
+- A message that does not parse but has a numeric `id`, such as a command
+  this server does not know, is answered with
+  `{"type":"error","id":N,"message":"failed to deserialize client message:
+  CAUSE"}` and the connection stays open. One without an `id` closes the
+  connection; the server logs `error: connection from ADDRESS: failed to
+  deserialize client message`.
 - A connection that cannot be accepted, such as when the process is out of file
   descriptors, is logged and the server keeps running; so does the MCP listener.
 
@@ -339,7 +347,8 @@ Coverage:
 
 - `crates/mikage-server/src/server.rs::disconnect` (a command outlives its
   connection)
-- `crates/mikage-server/src/server.rs::rpc`
+- `crates/mikage-server/src/server.rs::rpc` (also a message that does not
+  parse)
 - `crates/mikage-protocol/src/client_message.rs::serialization`
 - `crates/mikage-protocol/src/server_message.rs::serialization`
 
@@ -901,7 +910,9 @@ Behaviour:
   (a variable whose name contains `AUTH`, `KEY`, `PASSWORD`, `SECRET` or
   `TOKEN` becomes a `secret`) and `text.model` (`text-model`). A table
   that is not built in and has no `program` fails with `` harness `NAME`
-  in `PATH` is not built in and has no `program` ``.
+  in `PATH` is not built in and has no `program` ``, and an `env` name
+  that is not a valid variable name with `` harness `NAME` in `PATH` has an
+  invalid environment variable name `VARIABLE` ``.
 - SCOPE is `global` (the default) or `project:ID`; an unknown project fails
   with `` error: project `ID` not found ``, an unknown key with
   `` unknown setting `KEY` ``, and a value the server rejects with
@@ -3752,6 +3763,8 @@ Behaviour:
   non-loopback `ADDRESS` ``.
 - A request with an `Origin` header gets 403. A request without a `Bearer` token
   issued to a live session gets 401.
+- A connection that sends no request for 30 seconds, twice the heartbeat, is
+  closed, also after an earlier request was answered.
 - The server's instructions explain the tools; with `exposure = "proxy"` they
   add `Only some mikage tools are listed. Find the others with tool_search and
   call them with tool_call.`
@@ -3764,6 +3777,7 @@ Coverage:
 
 - `tests/mcp.rs::mcp` (an agent calls a tool over HTTP with its token)
 - `crates/mikage-mcp/src/listener.rs::listener`
+- `crates/mikage-mcp/src/listener.rs::idle` (paused time)
 
 **`mcp.credentials`** Scope each token to one session.
 

@@ -93,7 +93,7 @@ mod tests {
       WorktreeRequest, WorktreeStage, WorktreeState,
     },
     std::assert_matches,
-    tokio::{net::TcpStream, runtime::Runtime},
+    tokio::{io::AsyncReadExt, net::TcpStream, runtime::Runtime},
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -279,6 +279,8 @@ mod tests {
 
     let (address, token, _) = server(&fixture).await;
 
+    let mut idle = TcpStream::connect(address).await.unwrap();
+
     let mut client = connect(address, &token).await;
 
     for _ in 0..2 {
@@ -287,6 +289,8 @@ mod tests {
         Message::Ping(Bytes::new()),
       );
     }
+
+    assert_eq!(idle.read(&mut [0]).await.unwrap(), 0);
   }
 
   #[tokio::test]
@@ -398,6 +402,23 @@ mod tests {
     let (address, token, _) = server(&fixture).await;
 
     let mut client = connect(address, &token).await;
+
+    client
+      .0
+      .send(Message::text(r#"{"id":0,"type":"foo"}"#))
+      .await
+      .unwrap();
+
+    assert_eq!(
+      client.recv().await,
+      ServerMessage::Error {
+        id: 0,
+        message: "failed to deserialize client message: unknown variant \
+                  `foo`, expected one of `command`, `shutdown`, \
+                  `subscribe` at line 1 column 20"
+          .into(),
+      },
+    );
 
     client
       .send(&ClientMessage::Command {
