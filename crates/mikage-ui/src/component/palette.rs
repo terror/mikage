@@ -182,7 +182,7 @@ fn item(
             .min_w(0.0),
         ),
         Some(
-          text(Elapsed::between(at, unix_ms()).ago())
+          text(Elapsed::between(at, s.clock.now()).ago())
             .font(typography::CAPTION)
             .color(p.ink_tertiary),
         ),
@@ -259,7 +259,7 @@ fn item(
       Vec::new(),
     ),
     Entry::Snooze(until) => {
-      let choice = SnoozeChoice::local(unix_ms())
+      let choice = SnoozeChoice::local(s.clock.now())
         .into_iter()
         .find(|choice| choice.until == until);
 
@@ -364,7 +364,7 @@ fn item(
         None,
         Some(detail),
         Some(
-          text(Elapsed::between(s.active_at(id), unix_ms()).ago())
+          text(Elapsed::between(s.active_at(id), s.clock.now()).ago())
             .font(typography::CAPTION)
             .color(p.ink_tertiary),
         ),

@@ -134,7 +134,7 @@ impl Action {
       }
       Self::CheckForUpdates => {
         s.modal = Some(Modal::Settings(Pane::About));
-        s.check(unix_ms());
+        s.check(s.clock.now());
       }
       Self::CopyBranch
       | Self::CopyLink

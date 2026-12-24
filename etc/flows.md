@@ -6068,7 +6068,8 @@ On a detached HEAD the chip reads `HEAD` and still lists the branches. The
 chip is hidden until the branches are listed. When they cannot be, it reads
 `List branches again` and asks again on click; the banner gives the reason
 only when that click is refused, not when the app listed them by itself (on
-opening the hero, and each time the window gets the focus).
+opening the hero, and each time the window gets the focus). A click while the
+server is away leaves the chip as it is.
 
 Verify: UI script: click `branch`, click a branch row, submit; `t list --json`
 shows `base` at that branch's commit.
@@ -6078,7 +6079,7 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::branch` (the label, `HEAD` when detached)
 - `crates/mikage-ui/src/view/tests.rs::branch_stays_with_project`
 - `crates/mikage-ui/src/view/tests.rs::branches_listed_again` (a refusal on
-  opening, on focus and after a click)
+  opening, on focus and after a click, and a click while offline)
 
 **`app.composer.placement`** Choose where a new thread works.
 

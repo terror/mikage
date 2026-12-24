@@ -5,7 +5,7 @@ pub(crate) const CUSTOM: &str = "snooze-custom";
 pub(crate) fn archive(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let now = unix_ms();
+  let now = s.clock.now();
 
   let mut projects = Vec::<(ProjectId, Vec<ThreadId>)>::new();
 
@@ -249,6 +249,7 @@ pub(crate) fn offer(
   keymap: Option<&Keymap>,
   (bulk, targets): &(Bulk, Vec<ThreadId>),
   title: &str,
+  now: i64,
 ) -> PopupMenu {
   let item = match keymap {
     Some(keymap) => keymap.item(bulk.action(), bulk.id(), title),
@@ -264,7 +265,7 @@ pub(crate) fn offer(
   } else if targets.is_empty() {
     menu
   } else if *bulk == Bulk::Snooze {
-    menu.submenu(title, snooze_menu(unix_ms()))
+    menu.submenu(title, snooze_menu(now))
   } else {
     menu.item(item)
   }
@@ -371,7 +372,7 @@ pub(crate) fn undo(s: &State, theme: &Theme, now: i64) -> Option<El> {
               .color(p.ink_secondary),
           )
           .on_press(|s: &mut State| {
-            s.undo(unix_ms());
+            s.undo(s.clock.now());
           }),
       ),
   )

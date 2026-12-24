@@ -1946,10 +1946,12 @@ fn settles() {
 
     let thread = history.thread;
 
+    let history = change(history);
+
+    let state = history.state();
+
     assert_eq!(
-      change(history)
-        .state()
-        .settles(thread, Timestamp::now() + 8 * DAY),
+      state.settles(thread, state.activity(thread).unwrap() + 8 * DAY),
       expected,
     );
   }
@@ -2039,15 +2041,16 @@ fn settles() {
 
   let history = History::default().adds("foo");
 
-  assert!(
-    !history
-      .state()
-      .settles(history.thread, Timestamp::now() + 8 * DAY)
-  );
+  let state = history.state();
+
+  assert!(!state.settles(
+    history.thread,
+    state.activity(history.thread).unwrap() + 8 * DAY
+  ));
 
   let history = History::default().thread("foo").session().runs("foo");
 
-  let end = Timestamp::now() + DAY;
+  let end = history.state().activity(history.thread).unwrap() + DAY;
 
   for ended in [
     completed(&history),

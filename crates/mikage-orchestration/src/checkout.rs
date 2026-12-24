@@ -113,7 +113,13 @@ impl Checkout {
   pub fn remote(&self, name: &str) -> Self {
     let remote = Self::new(&self.0.with_file_name("remote"));
 
-    self.git(&["init", "--quiet", "--bare", remote.0.as_str()]);
+    self.git(&[
+      "init",
+      "--quiet",
+      "--bare",
+      "--initial-branch=main",
+      remote.0.as_str(),
+    ]);
 
     self.git(&["remote", "add", name, remote.0.as_str()]);
 

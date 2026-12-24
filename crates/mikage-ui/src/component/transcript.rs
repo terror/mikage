@@ -320,7 +320,7 @@ pub(crate) fn copy(
 
   icon_button::tinted(theme, key.clone(), (glyph, 12.0, color), 24.0, help)
     .on_press(move |s: &mut State, tx: &mut Tx| {
-      let now = unix_ms();
+      let now = s.clock.now();
       tx.copy(text.clone());
       tx.wake_at_unix(now + State::COPIED);
       s.copied = Some((key.clone(), now));

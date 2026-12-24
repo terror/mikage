@@ -1141,7 +1141,7 @@ fn inbox() {
   app
     .event(Event::ThreadSnoozed {
       id: thread.unwrap(),
-      until: Timestamp::from(unix_ms() + 60_000),
+      until: "2100-01-01T00:00:00Z".parse().unwrap(),
     })
     .command('i');
 
@@ -2607,7 +2607,13 @@ fn branches_listed_again() {
     .reply(command.clone(), refusal())
     .error("foo")
     .press("branch")
-    .requests([list()]);
+    .requests([list()])
+    .reply(command.clone(), refusal())
+    .error("foo")
+    .update(|s, _| s.receive(Message::Disconnected, 0))
+    .press("branch")
+    .requests([])
+    .shown("branch");
 }
 
 #[test]

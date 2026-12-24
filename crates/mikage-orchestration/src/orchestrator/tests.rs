@@ -1828,7 +1828,7 @@ async fn settle_inactive() {
 
   checkout.write("ignored", "bar");
 
-  let now = Timestamp::now() + Duration::from_hours(8 * 24);
+  let now = "2100-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
 
   orchestrator.settle_inactive(now).await;
 
@@ -1889,8 +1889,7 @@ async fn resume_while_settling() {
   let held = gate.lock().await;
 
   tokio::join!(
-    orchestrator
-      .settle_inactive(Timestamp::now() + Duration::from_hours(8 * 24)),
+    orchestrator.settle_inactive("2100-01-01T00:00:00Z".parse().unwrap()),
     async {
       orchestrator
         .resume_limited(CommandId::generate(), thread.id, ResumeWhen::AtReset)
@@ -1922,8 +1921,7 @@ async fn send_while_settling() {
   let held = gate.lock().await;
 
   let ((), sent) = tokio::join!(
-    orchestrator
-      .settle_inactive(Timestamp::now() + Duration::from_hours(8 * 24)),
+    orchestrator.settle_inactive("2100-01-01T00:00:00Z".parse().unwrap()),
     async {
       let sent = thread.send("bar").await;
 
@@ -3325,7 +3323,7 @@ async fn leaves_alone(fixture: &Fixture, thread: ThreadHandle<'_>) {
   assert!(run.run().rewound);
 
   orchestrator
-    .settle_inactive(Timestamp::now() + Duration::from_hours(8 * 24))
+    .settle_inactive("2100-01-01T00:00:00Z".parse().unwrap())
     .await;
 
   assert_eq!(thread.thread().state, ThreadState::Closed);
@@ -8199,7 +8197,7 @@ async fn snooze() {
 
   let thread = fixture.thread().await;
 
-  let until = Timestamp::now() + Duration::from_hours(1);
+  let until = "2100-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
 
   let snooze = |until| {
     orchestrator
