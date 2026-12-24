@@ -134,7 +134,7 @@ pub(crate) fn note(
 
   review
     .comment(id)
-    .map_or_else(el, |comment| saved(theme, comment))
+    .map_or_else(el, |comment| saved(theme, thread, comment))
 }
 
 fn place(theme: &Theme, quote: &Quote) -> [El; 3] {
@@ -157,7 +157,12 @@ fn place(theme: &Theme, quote: &Quote) -> [El; 3] {
   ]
 }
 
-fn remove(theme: &Theme, key: String, id: ReviewCommentId) -> El {
+fn remove(
+  theme: &Theme,
+  thread: ThreadId,
+  key: String,
+  id: ReviewCommentId,
+) -> El {
   icon_button::tinted(
     theme,
     key,
@@ -165,10 +170,10 @@ fn remove(theme: &Theme, key: String, id: ReviewCommentId) -> El {
     24.0,
     "Remove comment",
   )
-  .on_press(move |s: &mut State| s.remove_comment(id))
+  .on_press(move |s: &mut State| s.remove_comment(thread, id))
 }
 
-fn saved(theme: &Theme, comment: &ReviewComment) -> El {
+fn saved(theme: &Theme, thread: ThreadId, comment: &ReviewComment) -> El {
   let p = theme.palette;
 
   let id = comment.id;
@@ -204,7 +209,7 @@ fn saved(theme: &Theme, comment: &ReviewComment) -> El {
             .py(space::SPACE_1),
         )
         .child(
-          remove(theme, format!("note-{id}/remove"), id)
+          remove(theme, thread, format!("note-{id}/remove"), id)
             .group_opacity(0.0, 1.0),
         )
         .on_press(move |s: &mut State, tx: &mut Tx| s.edit_comment(id, tx)),
@@ -212,7 +217,11 @@ fn saved(theme: &Theme, comment: &ReviewComment) -> El {
   )
 }
 
-pub(crate) fn staged(theme: &Theme, comment: &ReviewComment) -> El {
+pub(crate) fn staged(
+  theme: &Theme,
+  thread: ThreadId,
+  comment: &ReviewComment,
+) -> El {
   let id = comment.id;
 
   row()
@@ -224,6 +233,6 @@ pub(crate) fn staged(theme: &Theme, comment: &ReviewComment) -> El {
     .label(format!("{} {}", comment.quote.path, comment.quote.label()))
     .help(comment.text.clone())
     .children(place(theme, &comment.quote))
-    .child(remove(theme, format!("comment-{id}/remove"), id))
-    .on_press(move |s: &mut State, tx: &mut Tx| s.open_comment(id, tx))
+    .child(remove(theme, thread, format!("comment-{id}/remove"), id))
+    .on_press(move |s: &mut State, tx: &mut Tx| s.open_comment(thread, id, tx))
 }

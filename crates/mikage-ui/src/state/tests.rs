@@ -1024,7 +1024,7 @@ fn attach() {
 
   assert_eq!(state.error, None);
 
-  state.detach(&foo);
+  state.detach(state.selection, &foo);
 
   assert_eq!(state.composed().attachments, [bar]);
 
@@ -1201,6 +1201,96 @@ fn paste() {
 }
 
 #[test]
+fn paste_beside() {
+  let dir = tempfile::tempdir().unwrap();
+
+  let data = Utf8Path::from_path(dir.path()).unwrap();
+
+  let clipboard = rune::clipboard::memory();
+
+  let mut app = TestApp::scene(|s| {
+    scene::side_chat(s);
+    s.attachments = Some(Attachments::open(data).unwrap());
+  });
+
+  app.runtime.use_clipboard(&clipboard);
+
+  let source = app.state().thread().unwrap();
+
+  let side = app.state().side_chat().unwrap();
+
+  let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
+
+  let command = Mods {
+    cmd: true,
+    ..Mods::default()
+  };
+
+  let inline = Mods {
+    shift: true,
+    ..command
+  };
+
+  app.press("side-composer");
+
+  for (content, modifiers) in [
+    (ClipboardContent::new("").with_image(image), command),
+    ("a".repeat(PastedText::LARGE).as_str().into(), command),
+    ("foo".into(), inline),
+  ] {
+    clipboard.set_content(content);
+
+    app.types(Key::Command('v'), modifiers).frame();
+  }
+
+  let draft = |app: &TestApp, thread: ThreadId| {
+    let draft = app.state().draft_in(Selection::Thread(thread));
+
+    (draft.text.text.clone(), draft.attachments.clone())
+  };
+
+  let (text, attachments) = draft(&app, side);
+
+  assert_eq!(
+    (
+      text,
+      attachments
+        .iter()
+        .map(Attachment::name)
+        .collect::<Vec<&str>>(),
+    ),
+    ("foo".into(), vec!["pasted-image.png", "pasted-text.txt"]),
+  );
+
+  app
+    .press("attachment-1/remove")
+    .press("close-side-chat")
+    .update(|s, _| {
+      s.sides.insert(source, side);
+    })
+    .shown("attachment-0")
+    .press("side-send");
+
+  let send = Command::Send {
+    attachments: attachments[..1].to_vec(),
+    harness: Some(HarnessName::default_harness()),
+    mode: SendMode::Queue,
+    text: "foo".parse().unwrap(),
+    thread: side,
+  };
+
+  app
+    .absent("attachment-0")
+    .requests([Request::Command(send.clone())])
+    .reply(send, Err("bar".into()))
+    .error("Message not sent: bar");
+
+  assert_eq!(draft(&app, side), ("foo".into(), attachments[..1].to_vec()));
+
+  assert!(app.state().composed().is_empty());
+}
+
+#[test]
 fn paste_editing() {
   let dir = tempfile::tempdir().unwrap();
 
@@ -1237,7 +1327,10 @@ fn paste_editing() {
 
   let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
 
-  assert!(state.paste_file(&ClipboardContent::new("").with_image(image)));
+  assert!(state.paste_file(
+    state.selection,
+    &ClipboardContent::new("").with_image(image)
+  ));
 
   let attachments = state.composed().attachments.clone();
 
@@ -1268,7 +1361,10 @@ fn paste_unwritable() {
 
   let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
 
-  assert!(state.paste_file(&ClipboardContent::new("").with_image(image)));
+  assert!(state.paste_file(
+    state.selection,
+    &ClipboardContent::new("").with_image(image)
+  ));
 
   assert_eq!(
     state.error,
@@ -1302,7 +1398,7 @@ fn drafts() {
 
   let attachment = "/foo".parse::<Attachment>().unwrap();
 
-  state.attach([attachment.clone()]);
+  state.attach(state.selection, [attachment.clone()]);
 
   state.select(Selection::Thread(other));
 
@@ -3201,7 +3297,7 @@ fn persist_drafts() {
 
   let attachment = "/bar".parse::<Attachment>().unwrap();
 
-  saved.attach([attachment.clone()]);
+  saved.attach(saved.selection, [attachment.clone()]);
 
   let comment = comment("baz");
 
@@ -3360,7 +3456,7 @@ fn sweep() {
 
   *state.composed_mut() = Draft::default();
 
-  state.attach([draft.clone()]);
+  state.attach(state.selection, [draft.clone()]);
 
   let path = data.join("baz");
 
@@ -3832,7 +3928,7 @@ fn submit() {
 
   let attachment = "/foo".parse::<Attachment>().unwrap();
 
-  state.attach([attachment.clone()]);
+  state.attach(state.selection, [attachment.clone()]);
 
   state.submit(state.selection, false, &mut Tx::default());
 
@@ -3840,7 +3936,7 @@ fn submit() {
 
   state.select(Selection::Automations);
 
-  state.attach([attachment.clone()]);
+  state.attach(state.selection, [attachment.clone()]);
 
   state.submit(state.selection, false, &mut Tx::default());
 
@@ -3853,7 +3949,7 @@ fn submit() {
 
   let comment = comment("foo");
 
-  state.attach([attachment.clone()]);
+  state.attach(state.selection, [attachment.clone()]);
 
   state.composed_mut().review.comments.push(comment.clone());
 

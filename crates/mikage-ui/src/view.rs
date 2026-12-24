@@ -625,15 +625,15 @@ fn paste(s: &mut State, content: &ClipboardContent, tx: &mut Tx) {
 }
 
 fn paste_inline(s: &State, tx: &mut Tx) -> bool {
-  let focused = tx.focus_within(s.field(s.selection));
+  let composing = composing(s, tx);
 
-  if !focused && (tx.text_focused() || s.terminal.is_some()) {
+  if composing.is_none() && (tx.text_focused() || s.terminal.is_some()) {
     return false;
   }
 
   tx.read_clipboard(move |s: &mut State, content, tx| {
-    if focused {
-      s.composed_mut().text.paste(content.text());
+    if let Some(at) = composing {
+      s.draft_in_mut(at).text.paste(content.text());
     } else if s.compose(content.text()) {
       tx.focus("composer", false);
     }

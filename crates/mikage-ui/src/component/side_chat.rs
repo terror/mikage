@@ -97,6 +97,10 @@ fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
     .on_edit(move |s: &mut State| &mut s.draft_in_mut(at).text)
     .on_submit(move |s: &mut State, tx: &mut Tx| submit(s, at, tx));
 
+  #[cfg(not(target_arch = "wasm32"))]
+  let field = field
+    .on_input_paste(move |s: &mut State, content, _| s.paste_file(at, content));
+
   let strip = composer::fresh(s, theme, at)
     .into_iter()
     .flat_map(|strip| [strip, hairline(p.line)]);
@@ -127,6 +131,7 @@ fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
             .shrink()
             .min_w(0.0)
             .py(space::SPACE_1)
+            .children(composer::staged(s, theme, at))
             .child(auto_grow(field, 1, 9))
             .cursor(Cursor::Text)
             .on_press(|_: &mut State, tx: &mut Tx| {

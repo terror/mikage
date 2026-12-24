@@ -44,7 +44,9 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 
   if !cfg!(target_arch = "wasm32") {
     card = card
-      .on_drop_files(|s: &mut State, files, _| s.attach_paths(files))
+      .on_drop_files(|s: &mut State, files, _| {
+        s.attach_paths(s.selection, files);
+      })
       .on_drop_hover(|s: &mut State, over, _| {
         s.drop_ring = if over {
           Visibility::Shown
@@ -208,12 +210,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let automating = s.selection == Selection::Automations;
 
-  let Draft {
-    attachments: staged,
-    review,
-    text: edit,
-    ..
-  } = s.composed();
+  let edit = &s.composed().text;
 
   let (label, verb, key) = if automating {
     (
@@ -246,102 +243,6 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     }
   };
 
-  let mut images = Vec::new();
-
-  let mut files = Vec::new();
-
-  let media = staged
-    .iter()
-    .filter(|attachment| s.thumbnails.get(attachment).is_some())
-    .cloned()
-    .collect::<Vec<Attachment>>();
-
-  for (index, attachment) in staged.iter().enumerate() {
-    match s.thumbnails.get(attachment) {
-      Some(image) => {
-        let media = media.clone();
-
-        let position = images.len();
-
-        images.push(thumbnail(s, theme, index, attachment, &image).on_press(
-          move |s: &mut State| {
-            s.open_viewer(media.clone(), position);
-          },
-        ));
-      }
-      None => files.push((index, attachment)),
-    }
-  }
-
-  let images = (!images.is_empty()).then(|| {
-    row()
-      .key("thumbnails")
-      .w_full()
-      .flex_wrap()
-      .gap(space::SPACE_2)
-      .mb(space::SPACE_3)
-      .children(images)
-  });
-
-  let rows = files.len() + review.comments.len();
-
-  let attachments = (rows > 0).then(|| {
-    let shelved = rows > SHELF;
-
-    let list = col()
-      .key("attachments")
-      .w_full()
-      .gap(space::SPACE_1)
-      .mb(space::SPACE_3)
-      .children(files.into_iter().map(|(index, attachment)| {
-        let directory = attachment
-          .path()
-          .parent()
-          .map_or_default(ToString::to_string);
-
-        row()
-          .key(format!("attachment-{index}"))
-          .w_full()
-          .h(28.0)
-          .gap(space::SPACE_2)
-          .center_y()
-          .help(attachment.to_string())
-          .child(icon(&glyph::FILE, 14.0).color(p.ink_tertiary))
-          .child(
-            text(attachment.name().to_owned())
-              .font(typography::BODY)
-              .color(p.ink)
-              .truncate_fade()
-              .shrink(),
-          )
-          .child(
-            text(directory)
-              .font(typography::CAPTION)
-              .color(p.ink_tertiary)
-              .truncate_fade()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
-          )
-          .child(remove(theme, index, attachment))
-      }))
-      .children(
-        review
-          .comments
-          .iter()
-          .map(|comment| comment::staged(theme, comment)),
-      );
-
-    if shelved {
-      list
-        .h(ATTACHED)
-        .scroll(ScrollSpec::default())
-        .scroll_edge_fade(space::SPACE_6)
-    } else {
-      list
-    }
-  });
-
   let field = text_input(edit, typography::BODY)
     .key(s.field(s.selection))
     .label(label)
@@ -354,8 +255,9 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
   #[cfg(not(target_arch = "wasm32"))]
-  let field =
-    field.on_input_paste(|s: &mut State, content, _| s.paste_file(content));
+  let field = field.on_input_paste(|s: &mut State, content, _| {
+    s.paste_file(s.selection, content)
+  });
 
   let answering = question.is_some_and(|(_, input)| input);
 
@@ -390,8 +292,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .pt(space::SPACE_4)
         .px(space::SPACE_4)
         .pb(space::SPACE_2)
-        .children(images)
-        .children(attachments)
+        .children(staged(s, theme, s.selection))
         .child(auto_grow(field, 2, 9))
         .cursor(Cursor::Text)
         .on_press(|s: &mut State, tx: &mut Tx| {
@@ -1041,7 +942,12 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   )
 }
 
-fn remove(theme: &Theme, index: usize, attachment: &Attachment) -> El {
+fn remove(
+  theme: &Theme,
+  at: Selection,
+  index: usize,
+  attachment: &Attachment,
+) -> El {
   let removed = attachment.clone();
 
   icon_button::tinted(
@@ -1052,7 +958,7 @@ fn remove(theme: &Theme, index: usize, attachment: &Attachment) -> El {
     "Remove",
   )
   .label(format!("Remove {}", attachment.name()))
-  .on_press(move |s: &mut State| s.detach(&removed))
+  .on_press(move |s: &mut State| s.detach(at, &removed))
 }
 
 pub(crate) fn send(
@@ -1140,6 +1046,122 @@ pub(crate) fn send(
   }
 }
 
+pub(crate) fn staged(
+  s: &State,
+  theme: &Theme,
+  at: Selection,
+) -> impl Iterator<Item = El> {
+  let p = theme.palette;
+
+  let Draft {
+    attachments,
+    review,
+    ..
+  } = s.draft_in(at);
+
+  let comments = at.thread().into_iter().flat_map(|thread| {
+    review
+      .comments
+      .iter()
+      .map(move |comment| comment::staged(theme, thread, comment))
+  });
+
+  let mut images = Vec::new();
+
+  let mut files = Vec::new();
+
+  let media = attachments
+    .iter()
+    .filter(|attachment| s.thumbnails.get(attachment).is_some())
+    .cloned()
+    .collect::<Vec<Attachment>>();
+
+  for (index, attachment) in attachments.iter().enumerate() {
+    match s.thumbnails.get(attachment) {
+      Some(image) => {
+        let media = media.clone();
+
+        let position = images.len();
+
+        images.push(
+          thumbnail(s, theme, at, index, attachment, &image).on_press(
+            move |s: &mut State| {
+              s.open_viewer(media.clone(), position);
+            },
+          ),
+        );
+      }
+      None => files.push((index, attachment)),
+    }
+  }
+
+  let images = (!images.is_empty()).then(|| {
+    row()
+      .key("thumbnails")
+      .w_full()
+      .flex_wrap()
+      .gap(space::SPACE_2)
+      .mb(space::SPACE_3)
+      .children(images)
+  });
+
+  let rows = files.len() + review.comments.len();
+
+  let files = (rows > 0).then(|| {
+    let shelved = rows > SHELF;
+
+    let list = col()
+      .key("attachments")
+      .w_full()
+      .gap(space::SPACE_1)
+      .mb(space::SPACE_3)
+      .children(files.into_iter().map(|(index, attachment)| {
+        let directory = attachment
+          .path()
+          .parent()
+          .map_or_default(ToString::to_string);
+
+        row()
+          .key(format!("attachment-{index}"))
+          .w_full()
+          .h(28.0)
+          .gap(space::SPACE_2)
+          .center_y()
+          .help(attachment.to_string())
+          .child(icon(&glyph::FILE, 14.0).color(p.ink_tertiary))
+          .child(
+            text(attachment.name().to_owned())
+              .font(typography::BODY)
+              .color(p.ink)
+              .truncate_fade()
+              .shrink(),
+          )
+          .child(
+            text(directory)
+              .font(typography::CAPTION)
+              .color(p.ink_tertiary)
+              .truncate_fade()
+              .grow(1.0)
+              .shrink()
+              .min_w(0.0),
+          )
+          .child(remove(theme, at, index, attachment))
+      }))
+      .children(comments);
+
+    if shelved {
+      list
+        .h(ATTACHED)
+        .scroll(ScrollSpec::default())
+        .scroll_edge_fade(space::SPACE_6)
+    } else {
+      list
+    }
+  });
+
+  images.into_iter().chain(files)
+}
+
 fn submit(s: &mut State, tx: &mut Tx) {
   if !s.sendable(s.selection) {
     return;
@@ -1155,6 +1177,7 @@ fn submit(s: &mut State, tx: &mut Tx) {
 fn thumbnail(
   s: &State,
   theme: &Theme,
+  at: Selection,
   index: usize,
   attachment: &Attachment,
   image: &Image,
@@ -1178,7 +1201,7 @@ fn thumbnail(
         .then(|| play_mark::play_mark(24.0, s.thumbnails.duration(attachment))),
     )
     .child(
-      remove(theme, index, attachment)
+      remove(theme, at, index, attachment)
         .size(20.0, 20.0)
         .radius(radius::FULL)
         .fill(p.surface_float)

@@ -3130,6 +3130,50 @@ fn side_chat_commands() {
 }
 
 #[test]
+fn side_chat_comments() {
+  let [foo, bar, baz] = ["foo", "bar", "baz"].map(comment);
+
+  let mut app = TestApp::scene(scene::side_chat);
+
+  let source = app.state().thread().unwrap();
+
+  let side = app.state().side_chat().unwrap();
+
+  let (run, _) = app.state().model.last_run(side).unwrap();
+
+  app
+    .update(|s, _| {
+      s.review_mut(source).comments = vec![foo.clone()];
+      s.review_mut(side).comments = vec![bar.clone(), baz.clone()];
+    })
+    .press(format!("comment-{}/remove", bar.id));
+
+  assert_eq!(app.state().review(source).comments, [foo]);
+
+  assert_eq!(
+    app.state().review(side).comments,
+    std::slice::from_ref(&baz)
+  );
+
+  app
+    .press(format!("comment-{}", baz.id))
+    .absent("side-chat")
+    .shown("inspector")
+    .requests([
+      Request::Command(Command::ViewThread { run, thread: side }),
+      Request::Command(Command::Diff {
+        options: DiffOptions {
+          ignore_whitespace: true,
+          ..DiffOptions::default()
+        },
+        thread: side,
+      }),
+    ]);
+
+  assert_eq!(app.state().selection, Selection::Thread(side));
+}
+
+#[test]
 fn side_chat_escape() {
   let mut app = TestApp::scene(scene::side_chat);
 

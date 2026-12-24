@@ -640,7 +640,7 @@ pub(crate) fn attachments(s: &mut State) {
 
   s.select(Selection::Thread(thread));
 
-  s.attach([attachment]);
+  s.attach(s.selection, [attachment]);
 
   s.composed_mut().text =
     TextEdit::new("Keep the spacing from the screenshot.");
@@ -3641,14 +3641,17 @@ fn stress_thread(s: &mut State) -> SessionId {
 
   s.select(Selection::Thread(main));
 
-  s.attach((0..20).map(|index| {
-    format!(
-      "{STRESS_PATH}{index}.{}",
-      if index % 2 == 0 { "png" } else { "rs" }
-    )
-    .parse()
-    .unwrap()
-  }));
+  s.attach(
+    s.selection,
+    (0..20).map(|index| {
+      format!(
+        "{STRESS_PATH}{index}.{}",
+        if index % 2 == 0 { "png" } else { "rs" }
+      )
+      .parse()
+      .unwrap()
+    }),
+  );
 
   s.composed_mut().text = TextEdit::new(format!(
     "{}\n{STRESS_WORD}\n{}",
@@ -4906,7 +4909,7 @@ pub(crate) fn video(s: &mut State) {
 
   s.select(Selection::Thread(thread));
 
-  s.attach(attachments);
+  s.attach(s.selection, attachments);
 
   s.composed_mut().text = TextEdit::new("Slow the bounce down a little.");
 }
