@@ -18,7 +18,11 @@ const STACK: f32 = 328.0;
 
 const STEPS: f32 = 168.0;
 
+const TALLEST: f32 = 0.95;
+
 const TOP: f32 = 44.0;
+
+const WIDE: f32 = RAIL + LIST + LEVELS + 2.0;
 
 const YIELD: f32 = 1000.0;
 
@@ -91,19 +95,25 @@ fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
       })
   });
 
-  col().w_full().child(hairline(theme.palette.line)).child(
-    row()
-      .w_full()
-      .h(44.0)
-      .px(space::SPACE_3)
-      .gap(space::SPACE_2)
-      .center_y()
-      .children(speed)
-      .children(manage)
-      .child(el().grow(1.0))
-      .children(save)
-      .children(control),
-  )
+  col()
+    .key("picker-footer")
+    .w_full()
+    .child(hairline(theme.palette.line))
+    .child(
+      row()
+        .w_full()
+        .min_h(44.0)
+        .px(space::SPACE_3)
+        .py(space::SPACE_2)
+        .gap(space::SPACE_2)
+        .center_y()
+        .flex_wrap()
+        .children(speed)
+        .children(manage)
+        .child(el().grow(1.0))
+        .children(save)
+        .children(control),
+    )
 }
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -453,36 +463,45 @@ pub(crate) fn menu(s: &State, theme: &Theme, picker: &Picker) -> El {
     .elevate(&shadow::pop(theme.palette))
     .clip_x();
 
-  let menu = if s.beside(picker.at) {
+  let beside = s.beside(picker.at);
+
+  let menu = if beside {
     menu
-      .w(STACK)
       .anchored(side_chat::CARD, Side::Top, Align::Start, 6.0)
       .anchored_in(side_chat::KEY)
+  } else {
+    menu
+      .anchored("model-picker", Side::Top, Align::End, 6.0)
+      .anchored_in("model-bounds")
+  };
+
+  let menu = if beside || s.frame.width() < WIDE + space::SPACE_2 * 2.0 {
+    menu
+      .w(STACK)
+      .max_h_frac(TALLEST)
       .child(
         row()
           .w_full()
           .h(HEIGHT - STEPS)
+          .shrink()
+          .min_h(0.0)
           .child(rail)
           .child(rule())
           .child(list.w(STACK - RAIL - 1.0)),
       )
       .child(hairline(p.line))
-      .child(levels.w_full().h(STEPS))
+      .child(levels.w_full().h(STEPS).shrink().min_h(0.0))
   } else {
-    menu
-      .w(RAIL + LIST + LEVELS + 2.0)
-      .anchored("model-picker", Side::Top, Align::End, 6.0)
-      .anchored_in("model-bounds")
-      .child(
-        row()
-          .w_full()
-          .h(HEIGHT)
-          .child(rail)
-          .child(rule())
-          .child(list.w(LIST))
-          .child(rule())
-          .child(levels.w(LEVELS).h_full()),
-      )
+    menu.w(WIDE).child(
+      row()
+        .w_full()
+        .h(HEIGHT)
+        .child(rail)
+        .child(rule())
+        .child(list.w(LIST))
+        .child(rule())
+        .child(levels.w(LEVELS).h_full()),
+    )
   };
 
   menu.child(footer(s, theme, picker))
@@ -655,7 +674,8 @@ fn rail(s: &State, theme: &Theme, picker: &Picker) -> El {
             .iter()
             .map(|harness| rail_item(s, theme, picker, harness)),
         )
-        .scroll(ScrollSpec::default()),
+        .scroll(ScrollSpec::default())
+        .scroll_edge_fade(space::SPACE_6),
     )
     .child(add)
 }

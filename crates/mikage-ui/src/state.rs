@@ -6553,7 +6553,7 @@ impl State {
 
   pub(crate) fn toggle_sidebar(&mut self) {
     match &mut self.frame {
-      Frame::Narrow { sheet } => *sheet = sheet.toggle(),
+      Frame::Narrow { sheet, .. } => *sheet = sheet.toggle(),
       Frame::Wide { .. } => {
         self.preferences.sidebar = self.preferences.sidebar.toggle();
       }

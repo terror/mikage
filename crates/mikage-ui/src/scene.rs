@@ -2918,6 +2918,7 @@ pub(crate) fn sheet(s: &mut State) {
   demo(s);
   s.frame = Frame::Narrow {
     sheet: Visibility::Shown,
+    width: 393.0,
   };
 }
 

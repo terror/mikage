@@ -257,14 +257,13 @@ pub(crate) fn sign_in(
     .gap(space::SPACE_2)
     .center_y()
     .child(
-      text(detail.clone())
+      text(detail)
         .font(typography::CAPTION)
         .color(p.ink_tertiary)
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .truncate_fade()
-        .help(detail),
+        .wrap(),
     )
     .child(button)
 }

@@ -6360,7 +6360,9 @@ Behaviour:
   room above, it stays above and slides down inside the window. `/model` in a
   side chat (`app.side-chat`) opens it above the pane's composer, narrow enough
   for the pane, with the reasoning levels under the models and no
-  `picker-manage`. It has a rail
+  `picker-manage`. A window under 570 points wide (a phone, a small window with
+  large text) also puts the levels under the models, and keeps this menu
+  shorter than itself. It has a rail
   (`rail-favorites`, then `rail-NAME` per harness, then `picker-add-provider`),
   a search field (`model-search`), models (`model-NAME-VALUE`), reasoning
   levels (`level-VALUE`), other settings (`setting-ID`) and a footer with the
@@ -6421,6 +6423,8 @@ Coverage:
 
 - `crates/mikage-ui/src/view/tests.rs::picker` (Set as default, favourites, two
   stars before the first lands, a refused star, Show more, speed)
+- `crates/mikage-ui/src/view/tests.rs::picker_fits` (inside a narrow and a short
+  window, with the sign-in instruction in full)
 - `crates/mikage-ui/src/view/tests.rs::settled_choices` (dimmed in a settled
   thread, `/model` there, a message still goes out, back once it reopens)
 - `crates/mikage-ui/src/state/tests.rs::listed` (ready first, hidden harnesses)
