@@ -21,9 +21,9 @@ use {
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
-    Instructions, Lines, Mcp, McpServer, OpenSession, Opened, Pending, Process,
-    ProviderEvent, Requests, Resume, Session, Spawner, Stderr, TextCommand,
-    Turn, TurnInput, TurnOutcome, Turns, Worker, command_line,
+    Instructions, Lines, Mcp, McpServer, OpenSession, Opened, Pending,
+    ProviderEvent, Requests, Resume, Session, Spawner, Stderr, Supervisor,
+    TextCommand, Turn, TurnInput, TurnOutcome, Turns, Worker, command_line,
   },
   serde::{
     Deserialize, Deserializer, Serialize,

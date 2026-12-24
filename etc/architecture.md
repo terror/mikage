@@ -95,9 +95,11 @@ Recovery
 
 Each harness process runs in its own process group. When its session ends or
 `serve` dies, even on `SIGKILL`, the group gets `SIGTERM`, and `SIGKILL` if any
-of it is left a second later. On the next start, runs that were running fail with
-`server restarted`, pending approvals expire and sessions end; queued effects
-resume from the outbox once the MCP tools are being served.
+of it is left a second later. A session also ends when its harness exits, even if
+a process it started still holds its output, or reads nothing for two minutes
+while mikage waits to write to it. On the next start, runs that were running
+fail with `server restarted`, pending approvals expire and sessions end; queued
+effects resume from the outbox once the MCP tools are being served.
 
 Storage and migrations
 ----------------------
