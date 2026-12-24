@@ -166,13 +166,13 @@ pub(crate) fn custom(
   };
 
   let date = entry(theme, "snooze-date", "Date", &form.date, "2026-12-31")
-    .on_edit_opt(|s: &mut State| match &mut s.dialog {
+    .on_edit_opt(|s: &mut State| match &mut s.overlays.dialog {
       Some(Dialog::Snooze(form)) => Some(&mut form.date),
       _ => None,
     });
 
   let time = entry(theme, "snooze-time", "Time", &form.time, "9:00 AM")
-    .on_edit_opt(|s: &mut State| match &mut s.dialog {
+    .on_edit_opt(|s: &mut State| match &mut s.overlays.dialog {
       Some(Dialog::Snooze(form)) => Some(&mut form.time),
       _ => None,
     });
@@ -238,7 +238,7 @@ fn entry(
     .shrink()
     .min_w(0.0)
     .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
-      if let Some(Dialog::Snooze(form)) = &mut s.dialog {
+      if let Some(Dialog::Snooze(form)) = &mut s.overlays.dialog {
         form.phase.dismiss();
       }
     }))

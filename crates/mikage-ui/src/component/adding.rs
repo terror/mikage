@@ -131,14 +131,14 @@ pub(crate) fn adding(
   let cancel = Button::new("add-provider-cancel", "Cancel")
     .variant(ButtonVariant::Quiet)
     .build(theme)
-    .on_press(|s: &mut State| s.dialog = None);
+    .on_press(State::close_top);
 
   let back = (adding.step != AddStep::Provider).then(|| {
     Button::new("add-provider-back", "Back")
       .variant(ButtonVariant::Outline)
       .build(theme)
       .on_press(|s: &mut State| {
-        if let Some(Dialog::AddProvider(adding)) = &mut s.dialog {
+        if let Some(Dialog::AddProvider(adding)) = &mut s.overlays.dialog {
           adding.back();
         }
       })
@@ -193,7 +193,7 @@ fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
         adding.base.as_ref() == Some(&name),
       )
       .on_press(move |s: &mut State| {
-        if let Some(Dialog::AddProvider(adding)) = &mut s.dialog {
+        if let Some(Dialog::AddProvider(adding)) = &mut s.overlays.dialog {
           adding.base = Some(name.clone());
         }
       })
@@ -206,7 +206,7 @@ fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
       adding.base.is_none(),
     )
     .on_press(|s: &mut State| {
-      if let Some(Dialog::AddProvider(adding)) = &mut s.dialog {
+      if let Some(Dialog::AddProvider(adding)) = &mut s.overlays.dialog {
         adding.base = None;
       }
     })])

@@ -288,7 +288,7 @@ fn layers() {
   fn case(width: f32, open: fn(&mut State), closed: fn(&State) -> bool) {
     let mut app = TestApp::sized((width, 720.0), |s| {
       scene::approval(s);
-      s.modal = Some(Modal::Settings(Pane::General));
+      s.overlays.open(Modal::Settings(Pane::General));
       open(s);
     });
 
@@ -306,7 +306,7 @@ fn layers() {
       .types(Key::Enter, Mods::default())
       .types(Key::Enter, command);
 
-    if app.state().modal.is_some() {
+    if app.state().overlays.modal().is_some() {
       for c in ['0', 'b', 'n'] {
         app.types(Key::Command(c), command);
       }
@@ -326,23 +326,23 @@ fn layers() {
 
   case(
     1100.0,
-    |s| s.dialog = Some(Dialog::Rewind(RunId::generate())),
-    |s| s.dialog.is_none() && s.modal.is_some(),
+    |s| s.overlays.dialog = Some(Dialog::Rewind(RunId::generate())),
+    |s| s.overlays.dialog.is_none() && s.overlays.modal().is_some(),
   );
 
   case(
     1100.0,
-    |s| s.modal = Some(Modal::Usage(UsageView::default())),
-    |s| s.modal.is_none(),
+    |s| s.overlays.open(Modal::Usage(UsageView::default())),
+    |s| s.overlays.modal().is_none(),
   );
 
-  case(1100.0, |_| {}, |s| s.modal.is_none());
+  case(1100.0, |_| {}, |s| s.overlays.modal().is_none());
 
   case(
     1100.0,
     |s| {
       s.open_popover(Popover::Permissions);
-      s.modal = None;
+      s.close_top();
     },
     |s| s.popover().is_none(),
   );
@@ -353,7 +353,7 @@ fn layers() {
       s.frame = Frame::Narrow {
         sheet: Visibility::Shown,
       };
-      s.modal = None;
+      s.close_top();
     },
     |s| s.frame.sheet() == Visibility::Hidden,
   );
@@ -362,7 +362,7 @@ fn layers() {
     1100.0,
     |s| {
       s.diff.maximized = true;
-      s.modal = None;
+      s.close_top();
       s.preferences.inspector = Visibility::Shown;
     },
     |s| !s.diff.maximized,
@@ -371,7 +371,7 @@ fn layers() {
   case(
     393.0,
     |s| {
-      s.modal = None;
+      s.close_top();
       s.preferences.inspector = Visibility::Shown;
     },
     |s| s.preferences.inspector == Visibility::Hidden,
@@ -410,12 +410,12 @@ fn focus() {
     assert_eq!(typed(Key::Text("bar".into())), "bar");
   }
 
-  case(|s, _| s.modal = Some(Modal::Settings(Pane::General)));
+  case(|s, _| s.overlays.open(Modal::Settings(Pane::General)));
 
-  case(|s, _| s.modal = Some(Modal::Usage(UsageView::default())));
+  case(|s, _| s.overlays.open(Modal::Usage(UsageView::default())));
 
   case(|s, _| {
-    s.dialog = s
+    s.overlays.dialog = s
       .thread()
       .map(|thread| Dialog::Confirm(Confirm::DeleteThreads(vec![thread])));
   });
@@ -440,30 +440,30 @@ fn inside() {
 
   case(
     "settings-header",
-    |s, _| s.modal = Some(Modal::Settings(Pane::General)),
-    |s| s.modal == Some(Modal::Settings(Pane::General)),
+    |s, _| s.overlays.open(Modal::Settings(Pane::General)),
+    |s| s.overlays.modal() == Some(&Modal::Settings(Pane::General)),
   );
 
   case(
     "usage-dialog",
-    |s, _| s.modal = Some(Modal::Usage(UsageView::default())),
-    |s| s.modal == Some(Modal::Usage(UsageView::default())),
+    |s, _| s.overlays.open(Modal::Usage(UsageView::default())),
+    |s| s.overlays.modal() == Some(&Modal::Usage(UsageView::default())),
   );
 
   case(
     "delete-dialog",
     |s, _| {
-      s.dialog = s
+      s.overlays.dialog = s
         .thread()
         .map(|thread| Dialog::Confirm(Confirm::DeleteThreads(vec![thread])));
     },
-    |s| s.dialog.is_some(),
+    |s| s.overlays.dialog.is_some(),
   );
 
   case(
     "palette-footer",
     |s, tx| s.open_palette(None, tx),
-    |s| s.palette.is_some(),
+    |s| s.overlays.palette.is_some(),
   );
 }
 
@@ -516,8 +516,8 @@ fn picker() {
     |app: &TestApp| app.state().choices.config(&app.state().active());
 
   let browse = |s: &mut State, _: &mut Tx| {
-    s.dialog = None;
-    s.modal = None;
+    s.overlays.dialog = None;
+    s.close_top();
     s.open_popover(Popover::Picker(Picker::default()));
   };
 
@@ -534,11 +534,14 @@ fn picker() {
 
   app.press("model-picker").press("picker-manage");
 
-  assert_eq!(app.state().modal, Some(Modal::Settings(Pane::Providers)));
+  assert_eq!(
+    app.state().overlays.modal(),
+    Some(&Modal::Settings(Pane::Providers))
+  );
 
   app.update(browse).press("picker-add-provider");
 
-  assert_matches!(app.state().dialog, Some(Dialog::AddProvider(_)));
+  assert_matches!(app.state().overlays.dialog, Some(Dialog::AddProvider(_)));
 
   app
     .update(browse)
@@ -1243,7 +1246,7 @@ fn palette() {
     .key(Key::Down)
     .key(Key::Enter);
 
-  assert!(app.state().palette.is_none());
+  assert!(app.state().overlays.palette.is_none());
 
   assert_eq!(title(&app), "Fix og images");
 
@@ -1284,7 +1287,7 @@ fn palette() {
 
   app.command('k').key(Key::Escape);
 
-  assert!(app.state().palette.is_none());
+  assert!(app.state().overlays.palette.is_none());
 }
 
 #[test]
@@ -1586,7 +1589,7 @@ fn git_options() {
 }
 
 fn page(state: &State) -> Option<Page> {
-  state.palette.as_ref().unwrap().page
+  state.overlays.palette.as_ref().unwrap().page
 }
 
 #[test]
@@ -1773,7 +1776,7 @@ fn palette_pages() {
 
   assert_eq!(app.state().preferences.appearance, Appearance::Light);
 
-  assert!(app.state().palette.is_none());
+  assert!(app.state().overlays.palette.is_none());
 
   app
     .takes(
@@ -1873,18 +1876,21 @@ fn palette_pages() {
   );
 
   app.update(|s, _| {
-    s.palette.as_mut().unwrap().query = TextEdit::new("color scheme");
+    s.overlays.palette.as_mut().unwrap().query = TextEdit::new("color scheme");
   });
 
   assert_eq!(app.state().entries(), [Entry::Setting(Pane::Appearance)]);
 
   app.key(Key::Enter);
 
-  assert_eq!(app.state().modal, Some(Modal::Settings(Pane::Appearance)),);
+  assert_eq!(
+    app.state().overlays.modal(),
+    Some(&Modal::Settings(Pane::Appearance)),
+  );
 
   app.key(Key::Escape);
 
-  assert_eq!(app.state().modal, None);
+  assert_eq!(app.state().overlays.modal(), None);
 }
 
 #[test]
@@ -1897,7 +1903,10 @@ fn settings() {
 
   app.command(',');
 
-  assert_eq!(app.state().modal, Some(Modal::Settings(Pane::General)));
+  assert_eq!(
+    app.state().overlays.modal(),
+    Some(&Modal::Settings(Pane::General))
+  );
 
   app
     .press("settings-close")
@@ -1914,7 +1923,7 @@ fn settings() {
     .pick("125%")
     .press("settings-close");
 
-  assert_eq!(app.state().modal, None);
+  assert_eq!(app.state().overlays.modal(), None);
 
   assert_eq!(
     (
@@ -1963,8 +1972,11 @@ fn about() {
     .press("update");
 
   assert_eq!(
-    (&app.state().modal, app.state().preferences.update_check,),
-    (&Some(Modal::Settings(Pane::About)), UpdateCheck::Manual),
+    (
+      app.state().overlays.modal(),
+      app.state().preferences.update_check,
+    ),
+    (Some(&Modal::Settings(Pane::About)), UpdateCheck::Manual),
   );
 
   let mut app = TestApp::scene(|s| {
@@ -1996,7 +2008,7 @@ fn about() {
   TestApp::scene(|s| {
     scene::demo(s);
 
-    s.modal = Some(Modal::Settings(Pane::About));
+    s.overlays.open(Modal::Settings(Pane::About));
   })
   .absent("about-update")
   .absent("update-check")
@@ -2080,8 +2092,8 @@ fn keybindings() {
     .key(Key::Escape);
 
   assert_eq!(
-    (&app.state().modal, app.state().rebind),
-    (&Some(Modal::Settings(Pane::Keybindings)), None),
+    (app.state().overlays.modal(), app.state().rebind),
+    (Some(&Modal::Settings(Pane::Keybindings)), None),
   );
 
   app
@@ -2099,11 +2111,11 @@ fn keybindings() {
 
   assert_eq!(
     (
-      &app.state().modal,
+      app.state().overlays.modal(),
       chords(&app, Action::ToggleSidebar),
       chords(&app, Action::ToggleInspector),
     ),
-    (&None, vec![Chord::command('d')], Vec::new()),
+    (None, vec![Chord::command('d')], Vec::new()),
   );
 
   app.command('d').ignores(
@@ -2117,7 +2129,7 @@ fn keybindings() {
   assert_eq!(app.state().preferences.sidebar, Visibility::Hidden);
 
   app
-    .update(|s, _| s.modal = Some(Modal::Settings(Pane::Keybindings)))
+    .update(|s, _| s.overlays.open(Modal::Settings(Pane::Keybindings)))
     .press("keybinding-more-toggle-diff-panel")
     .menu(&["Reset to default"])
     .pick("reset")
@@ -2135,16 +2147,16 @@ fn keybindings() {
 
   app
     .update(|s, _| {
-      s.modal = None;
+      s.close_top();
       s.bind(Action::OpenPalette, Binding::Key(Chord::command('y')));
     })
     .command('y');
 
-  assert!(app.state().palette.is_some());
+  assert!(app.state().overlays.palette.is_some());
 
   app.command('y');
 
-  assert!(app.state().palette.is_none());
+  assert!(app.state().overlays.palette.is_none());
 }
 
 #[test]
@@ -2172,7 +2184,7 @@ fn defaults() {
   let mut app = TestApp::sized((1100.0, 900.0), |s| {
     scene::picker(s);
     s.close_popover();
-    s.modal = Some(Modal::Settings(Pane::Threads));
+    s.overlays.open(Modal::Settings(Pane::Threads));
   });
 
   let project = app.state().projects()[0];
@@ -3935,12 +3947,13 @@ fn terminal_close() {
   let thread = app.state().thread().unwrap();
 
   let ask = |s: &mut State, _: &mut Tx| {
-    s.dialog = Some(Dialog::Confirm(Confirm::CloseTerminal { id: 1, thread }));
+    s.overlays.dialog =
+      Some(Dialog::Confirm(Confirm::CloseTerminal { id: 1, thread }));
   };
 
   app.shown("close-terminal-dialog").key(Key::Escape);
 
-  assert!(app.state().dialog.is_none());
+  assert!(app.state().overlays.dialog.is_none());
 
   for (button, expected) in [
     ("close-terminal-cancel", Some(vec![1])),
@@ -3948,7 +3961,7 @@ fn terminal_close() {
   ] {
     app.update(ask).press(button);
 
-    assert!(app.state().dialog.is_none());
+    assert!(app.state().overlays.dialog.is_none());
 
     assert_eq!(app.state().drawer().map(Drawer::ids), expected);
   }
@@ -3958,7 +3971,7 @@ fn terminal_close() {
     .poll()
     .requests([Request::Command(Command::Machine)]);
 
-  assert!(app.state().dialog.is_none());
+  assert!(app.state().overlays.dialog.is_none());
 }
 
 #[test]
@@ -4112,7 +4125,7 @@ fn snooze() {
   let edit = |app: &mut TestApp, date: &str| {
     let date = TextEdit::new(date);
 
-    app.update(|s, _| match &mut s.dialog {
+    app.update(|s, _| match &mut s.overlays.dialog {
       Some(Dialog::Snooze(form)) => form.date = date,
       _ => panic!("no snooze dialog"),
     });
@@ -4149,7 +4162,7 @@ fn snooze() {
     .reply(snooze, Ok(Response::Done))
     .shown("undo-notice");
 
-  assert!(app.state().dialog.is_none());
+  assert!(app.state().overlays.dialog.is_none());
 }
 
 #[test]
@@ -4387,6 +4400,70 @@ fn thread_menu() {
     })
     .press("delete-confirm")
     .requests([]);
+}
+
+#[test]
+fn arrivals() {
+  const ARRIVALS: [fn(&mut State, &mut Tx, ThreadId); 2] = [
+    |s, tx, thread| s.open_link(&format!("mikage://threads/{thread}"), tx),
+    |s, _, thread| s.open_notified(thread),
+  ];
+
+  #[track_caller]
+  fn case(open: fn(&mut State, &mut Tx), typed: &str, front: Layer) {
+    for arrive in ARRIVALS {
+      let mut app = TestApp::scene(scene::demo);
+
+      let thread = app
+        .state()
+        .recent(Shelf::Active)
+        .into_iter()
+        .map(|(thread, _)| thread)
+        .find(|thread| {
+          app.state().thread() != Some(*thread)
+            && app.state().model.unread(*thread).is_none()
+        })
+        .unwrap();
+
+      app.update(open);
+
+      if !typed.is_empty() {
+        app.types(Key::Text(typed.into()), Mods::default());
+      }
+
+      app.update(|s, tx| arrive(s, tx, thread));
+
+      assert_eq!(
+        (app.state().selection, app.state().front()),
+        (Selection::Thread(thread), front),
+      );
+    }
+  }
+
+  let add = |s: &mut State, tx: &mut Tx| {
+    ProjectSource::Form(AddKind::New).open(s, tx);
+  };
+
+  case(add, "", Layer::Page);
+  case(add, "foo", Layer::Dialog);
+  case(|s, tx| s.open_palette(None, tx), "", Layer::Page);
+  case(
+    |s, _| s.overlays.open(Modal::Settings(Pane::General)),
+    "",
+    Layer::Page,
+  );
+
+  let mut app = TestApp::scene(scene::demo);
+
+  let selection = app.state().selection;
+
+  let thread = ThreadId::generate();
+
+  app
+    .update(|s, _| s.open_notified(thread))
+    .error(&format!("mikage has no thread `{thread}`"));
+
+  assert_eq!(app.state().selection, selection);
 }
 
 #[test]
@@ -5369,7 +5446,7 @@ fn turns() {
 fn usage() {
   let mut app = TestApp::scene(|s| {
     scene::usage(s);
-    s.modal = None;
+    s.close_top();
   });
 
   let shifted = Mods {
@@ -5380,7 +5457,10 @@ fn usage() {
 
   app.command('u');
 
-  assert_eq!(app.state().modal, Some(Modal::Usage(UsageView::default())),);
+  assert_eq!(
+    app.state().overlays.modal(),
+    Some(&Modal::Usage(UsageView::default())),
+  );
 
   app
     .ignores(Key::Command('1'), shifted)
@@ -5391,8 +5471,8 @@ fn usage() {
     .key(Key::Escape);
 
   assert_eq!(
-    app.state().modal,
-    Some(Modal::Usage(UsageView {
+    app.state().overlays.modal(),
+    Some(&Modal::Usage(UsageView {
       metric: Metric::Tokens,
       period: Period::Day,
       ..UsageView::default()
@@ -5401,7 +5481,7 @@ fn usage() {
 
   app.key(Key::Escape);
 
-  assert_eq!(app.state().modal, None);
+  assert_eq!(app.state().overlays.modal(), None);
 
   app
     .press("usage")
@@ -5409,8 +5489,8 @@ fn usage() {
     .press("usage-provider-codex");
 
   assert_eq!(
-    app.state().modal,
-    Some(Modal::Usage(UsageView {
+    app.state().overlays.modal(),
+    Some(&Modal::Usage(UsageView {
       filter: Visibility::Shown,
       hidden: ["codex".parse().unwrap()].into(),
       ..UsageView::default()
@@ -5419,7 +5499,7 @@ fn usage() {
 
   app.press("usage-providers-scrim").press("usage-close");
 
-  assert_eq!(app.state().modal, None);
+  assert_eq!(app.state().overlays.modal(), None);
 }
 
 #[test]
@@ -5440,8 +5520,8 @@ fn viewer() {
   app.press(format!("run-{run}/attachment-0"));
 
   assert_eq!(
-    app.state().modal,
-    Some(Modal::Viewer(Viewer {
+    app.state().overlays.modal(),
+    Some(&Modal::Viewer(Viewer {
       index: 0,
       items: vec![image.clone()],
       player: None,
@@ -5450,7 +5530,7 @@ fn viewer() {
 
   app.press("viewer-close");
 
-  assert_eq!(app.state().modal, None);
+  assert_eq!(app.state().overlays.modal(), None);
 
   let items = vec![image, "/foo.png".parse::<Attachment>().unwrap()];
 
@@ -5460,8 +5540,8 @@ fn viewer() {
     app.key(key);
 
     assert_eq!(
-      app.state().modal,
-      Some(Modal::Viewer(Viewer {
+      app.state().overlays.modal(),
+      Some(&Modal::Viewer(Viewer {
         index,
         items: items.clone(),
         player: None,
@@ -5471,7 +5551,7 @@ fn viewer() {
 
   app.key(Key::Escape);
 
-  assert_eq!(app.state().modal, None);
+  assert_eq!(app.state().overlays.modal(), None);
 }
 
 #[test]

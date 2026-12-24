@@ -133,7 +133,7 @@ impl Action {
         s.run(Command::CancelWorktree { thread: thread? });
       }
       Self::CheckForUpdates => {
-        s.modal = Some(Modal::Settings(Pane::About));
+        s.overlays.open(Modal::Settings(Pane::About));
         s.check(s.clock.now());
       }
       Self::CopyBranch
@@ -177,13 +177,13 @@ impl Action {
       }
       Self::OpenInbox => s.select(Selection::Inbox),
       Self::OpenKeybindings => {
-        s.modal = Some(Modal::Settings(Pane::Keybindings));
+        s.overlays.open(Modal::Settings(Pane::Keybindings));
       }
       Self::OpenPalette => s.open_palette(None, tx),
       Self::OpenSettings => {
-        s.modal = Some(Modal::Settings(Pane::General));
+        s.overlays.open(Modal::Settings(Pane::General));
       }
-      Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
+      Self::OpenUsage => s.overlays.open(Modal::Usage(UsageView::default())),
       Self::Page(page) => s.open_palette(Some(page), tx),
       Self::PreviousThread => {
         s.select(Selection::Thread(s.adjacent(false)?));
@@ -191,7 +191,8 @@ impl Action {
       Self::PreviousTurn => minimap::jump(s, minimap::step(s, false)?, tx),
       Self::RemoveProject => {
         let project = Self::removal(s)?;
-        s.dialog = Some(Dialog::Confirm(Confirm::RemoveProject(project)));
+        s.overlays.dialog =
+          Some(Dialog::Confirm(Confirm::RemoveProject(project)));
       }
       Self::RenameThread => {
         let thread = thread?;
@@ -272,7 +273,7 @@ impl Action {
       Self::NextThread => s.adjacent(true).is_some(),
       Self::NextTurn => minimap::step(s, true).is_some(),
       Self::OpenEditor => thread.is_some() && s.editor().is_some(),
-      Self::OpenPalette => s.palette.is_none(),
+      Self::OpenPalette => s.overlays.palette.is_none(),
       Self::Page(Page::Scope) => !s.model.projects().is_empty(),
       Self::Page(Page::Snooze) => data
         .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none()),

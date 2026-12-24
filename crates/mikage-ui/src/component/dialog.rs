@@ -207,7 +207,7 @@ fn dismiss(theme: &Theme, key: &str, label: &str) -> El {
   Button::new(format!("{key}-cancel"), label)
     .variant(ButtonVariant::Outline)
     .build(theme)
-    .on_press(|s: &mut State| s.dialog = None)
+    .on_press(State::close_top)
 }
 
 pub(crate) fn dialog(
@@ -215,7 +215,7 @@ pub(crate) fn dialog(
   theme: &Theme,
   [window, height]: [f32; 2],
 ) -> Option<El> {
-  match s.dialog.as_ref()? {
+  match s.overlays.dialog.as_ref()? {
     Dialog::AddProject(form) => {
       Some(project_form::project_form(theme, window, form))
     }
@@ -289,5 +289,5 @@ pub(crate) fn shell(
         ),
     );
 
-  modal::modal(theme, key, |s| s.dialog = None, card).center()
+  modal::modal(theme, key, State::close_top, card).center()
 }

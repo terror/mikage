@@ -38,7 +38,6 @@ pub(crate) struct State {
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: Option<ThreadId>,
   pub(crate) days: Slot<(mikage_protocol::Scope, SettingKey), TextEdit>,
-  pub(crate) dialog: Option<Dialog>,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
   pub(crate) drafts: BTreeMap<DraftKey, Draft>,
@@ -75,14 +74,12 @@ pub(crate) struct State {
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) menu: Option<(AppHandle<State>, MenuBar)>,
   pub(crate) minimap: Minimap,
-  pub(crate) modal: Option<Modal>,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
   outcome: Option<Outcome>,
-  pub(crate) palette: Option<CommandPalette>,
+  pub(crate) overlays: Overlays,
   pub(crate) pasted: Option<(String, i64)>,
   pub(crate) placement: Slot<ProjectId, Placement>,
-  popover: Option<Popover>,
   pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences_saved: Option<Saved<Preferences>>,
@@ -198,13 +195,13 @@ impl State {
   }
 
   pub(crate) fn add_mcp_server(&mut self) {
-    self.modal = Some(Modal::Settings(Pane::Tools));
+    self.overlays.open(Modal::Settings(Pane::Tools));
 
-    self.dialog = Some(Dialog::McpServer(McpForm::default()));
+    self.overlays.dialog = Some(Dialog::McpServer(McpForm::default()));
   }
 
   pub(crate) fn add_next(&mut self) {
-    let Some(Dialog::AddProvider(adding)) = &mut self.dialog else {
+    let Some(Dialog::AddProvider(adding)) = &mut self.overlays.dialog else {
       return;
     };
 
@@ -217,9 +214,9 @@ impl State {
   }
 
   pub(crate) fn add_provider(&mut self) {
-    self.modal = Some(Modal::Settings(Pane::Providers));
+    self.overlays.open(Modal::Settings(Pane::Providers));
 
-    self.dialog = Some(Dialog::AddProvider(AddProvider {
+    self.overlays.dialog = Some(Dialog::AddProvider(AddProvider {
       base: self
         .builtins
         .iter()
@@ -233,11 +230,11 @@ impl State {
   }
 
   pub(crate) fn adding_mut(&mut self) -> &mut AddProvider {
-    if !matches!(self.dialog, Some(Dialog::AddProvider(_))) {
-      self.dialog = Some(Dialog::AddProvider(AddProvider::default()));
+    if !matches!(self.overlays.dialog, Some(Dialog::AddProvider(_))) {
+      self.overlays.dialog = Some(Dialog::AddProvider(AddProvider::default()));
     }
 
-    match &mut self.dialog {
+    match &mut self.overlays.dialog {
       Some(Dialog::AddProvider(adding)) => adding,
       _ => unreachable!("the dialog was just set"),
     }
@@ -334,6 +331,20 @@ impl State {
       .pending(self.attended()?)
       .filter(|(_, approval)| !Self::asks(approval))
       .map(|(id, _)| id)
+  }
+
+  fn arrive(&mut self, selection: Selection) -> Result<(), String> {
+    if let Selection::Thread(thread) = selection
+      && !selection.exists(&self.model)
+    {
+      return Err(format!("mikage has no thread `{thread}`"));
+    }
+
+    self.overlays.clear();
+    self.thumbnails.release();
+    self.select(selection);
+
+    Ok(())
   }
 
   fn asker(&self, approval: ApprovalId) -> DraftKey {
@@ -722,7 +733,7 @@ impl State {
   }
 
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
-    let palette = self.palette.take();
+    let palette = self.overlays.palette.take();
 
     match entry {
       Entry::Action(action) => {
@@ -768,7 +779,7 @@ impl State {
         tx.focus_when_shown("composer", false);
       }
       Entry::Scope(project) => self.scope_sidebar(project),
-      Entry::Setting(pane) => self.modal = Some(Modal::Settings(pane)),
+      Entry::Setting(pane) => self.overlays.open(Modal::Settings(pane)),
       Entry::Snooze(until) => {
         if let Some(thread) = self.thread() {
           self.bulk(Bulk::Snooze, &[thread], Some(until));
@@ -803,7 +814,7 @@ impl State {
     let command = match choice {
       BranchChoice::Create(branch) => Command::CreateBranch { branch, thread },
       BranchChoice::Current(_) => {
-        self.popover = None;
+        self.overlays.popover = None;
         return;
       }
       BranchChoice::Exists(_) | BranchChoice::Occupied(_) => return,
@@ -836,7 +847,7 @@ impl State {
       match result {
         Ok(Some(path)) => {
           if let Ok(path) = Utf8PathBuf::try_from(path)
-            && let Some(Dialog::AddProject(form)) = &mut s.dialog
+            && let Some(Dialog::AddProject(form)) = &mut s.overlays.dialog
           {
             form.relocate(path.as_str());
           }
@@ -890,17 +901,6 @@ impl State {
     self.find = None;
   }
 
-  pub(crate) fn close_modal(&mut self) {
-    match self.modal.take() {
-      Some(Modal::Settings(_) | Modal::Usage(_)) | None => {}
-      Some(Modal::Viewer(mut viewer)) => {
-        viewer.stop();
-
-        self.thumbnails.release();
-      }
-    }
-  }
-
   pub(crate) fn close_panel(&mut self) {
     if !self.close_side_chat() {
       self.preferences.inspector = Visibility::Hidden;
@@ -908,7 +908,7 @@ impl State {
   }
 
   pub(crate) fn close_popover(&mut self) {
-    self.popover = None;
+    self.overlays.popover = None;
   }
 
   pub(crate) fn close_side_chat(&mut self) -> bool {
@@ -928,12 +928,17 @@ impl State {
     let thread = self.thread()?;
 
     if self.terminal_mut(id)?.busy() {
-      self.dialog =
+      self.overlays.dialog =
         Some(Dialog::Confirm(Confirm::CloseTerminal { id, thread }));
       return None;
     }
 
     self.end_terminal(id)
+  }
+
+  pub(crate) fn close_top(&mut self) {
+    self.overlays.close_top();
+    self.thumbnails.release();
   }
 
   pub(crate) fn commands(&self) -> Option<&[SlashCommand]> {
@@ -1015,7 +1020,7 @@ impl State {
       && self.asks_to_commit(thread)
       && let Some(branch) = branch
     {
-      self.dialog = Some(Dialog::Confirm(Confirm::Commit {
+      self.overlays.dialog = Some(Dialog::Confirm(Confirm::Commit {
         branch,
         publish,
         thread,
@@ -1030,7 +1035,7 @@ impl State {
   }
 
   pub(crate) fn commit_dialog(&self) -> Option<&CommitDialog> {
-    let Some(Dialog::Commit(dialog)) = &self.dialog else {
+    let Some(Dialog::Commit(dialog)) = &self.overlays.dialog else {
       return None;
     };
 
@@ -1038,7 +1043,7 @@ impl State {
   }
 
   pub(crate) fn commit_dialog_mut(&mut self) -> Option<&mut CommitDialog> {
-    let Some(Dialog::Commit(dialog)) = &mut self.dialog else {
+    let Some(Dialog::Commit(dialog)) = &mut self.overlays.dialog else {
       return None;
     };
 
@@ -1223,7 +1228,7 @@ impl State {
   }
 
   pub(crate) fn confirm(&mut self, confirm: Confirm, tx: &mut Tx) {
-    self.dialog = None;
+    self.overlays.dialog = None;
 
     match confirm {
       Confirm::CloseTerminal { id, .. } => {
@@ -1376,21 +1381,11 @@ impl State {
       Link::New { project: None, .. } => {
         Ok(self.project().map_or(Selection::None, Selection::Project))
       }
-      Link::Thread(thread) => self
-        .model
-        .threads()
-        .contains_key(thread)
-        .then_some(Selection::Thread(*thread))
-        .ok_or_else(|| format!("mikage has no thread `{thread}`")),
+      Link::Thread(thread) => Ok(Selection::Thread(*thread)),
     };
 
-    match selection {
-      Ok(selection) => {
-        self.modal = None;
-        self.palette = None;
-
-        self.select(selection);
-
+    match selection.and_then(|selection| self.arrive(selection)) {
+      Ok(()) => {
         if let Link::New { prompt, .. } = link {
           self.place_prompt(prompt);
         }
@@ -1623,7 +1618,7 @@ impl State {
       return;
     }
 
-    self.dialog = Some(Dialog::Rewind(run));
+    self.overlays.dialog = Some(Dialog::Rewind(run));
   }
 
   pub(crate) fn edit_comment(&mut self, id: ReviewCommentId, tx: &mut Tx) {
@@ -1680,7 +1675,7 @@ impl State {
     let servers = self.model.settings().mcp_servers();
 
     if let Some(info) = servers.iter().find(|info| info.name == *server) {
-      self.dialog = Some(Dialog::McpServer(McpForm::edit(info)));
+      self.overlays.dialog = Some(Dialog::McpServer(McpForm::edit(info)));
     }
   }
 
@@ -1776,7 +1771,7 @@ impl State {
   }
 
   pub(crate) fn entries(&self) -> Vec<Entry> {
-    let Some(palette) = &self.palette else {
+    let Some(palette) = &self.overlays.palette else {
       return Vec::new();
     };
 
@@ -2221,28 +2216,11 @@ impl State {
   }
 
   pub(crate) fn front(&self) -> Layer {
-    if self.dialog.is_some() {
-      return Layer::Dialog;
-    }
-
-    if self.palette.is_some() {
-      return Layer::Palette;
-    }
-
-    if self.modal.is_some() {
-      return Layer::Modal;
-    }
-
-    if self.frame.sheet() == Visibility::Shown {
-      return Layer::Sheet;
-    }
-
-    match self.popover() {
-      Some(Popover::Git | Popover::Permissions | Popover::Placement) => {
-        return Layer::Popover;
-      }
-      Some(Popover::Branches(_) | Popover::Picker(_)) => return Layer::Picker,
-      None => {}
+    if let Some(layer) = self
+      .overlays
+      .front(self.frame.sheet(), |host| self.hosts(host))
+    {
+      return layer;
     }
 
     let covering = if self.side_chat().is_some() {
@@ -2676,11 +2654,11 @@ impl State {
   }
 
   pub(crate) fn mcp_form_mut(&mut self) -> &mut McpForm {
-    if !matches!(self.dialog, Some(Dialog::McpServer(_))) {
-      self.dialog = Some(Dialog::McpServer(McpForm::default()));
+    if !matches!(self.overlays.dialog, Some(Dialog::McpServer(_))) {
+      self.overlays.dialog = Some(Dialog::McpServer(McpForm::default()));
     }
 
-    match &mut self.dialog {
+    match &mut self.overlays.dialog {
       Some(Dialog::McpServer(form)) => form,
       _ => unreachable!("the dialog was just set"),
     }
@@ -2852,7 +2830,6 @@ impl State {
       copied: None,
       cursor: None,
       days: Slot::default(),
-      dialog: None,
       diff: DiffPanel::default(),
       dismissed: None,
       drafts: BTreeMap::new(),
@@ -2887,17 +2864,15 @@ impl State {
       #[cfg(not(target_arch = "wasm32"))]
       menu: None,
       minimap: Minimap::default(),
-      modal: None,
       mode: Mode::Live,
       harnesses: Vec::new(),
       history: History::default(),
       hold: Hold::default(),
       model: mikage_protocol::State::default(),
       outcome: None,
-      palette: None,
+      overlays: Overlays::default(),
       pasted: None,
       placement: Slot::default(),
-      popover: None,
       preferences: Preferences::default(),
       #[cfg(not(target_arch = "wasm32"))]
       preferences_saved: None,
@@ -3029,7 +3004,7 @@ impl State {
       picker.listing = Listing::Failed;
     }
 
-    self.popover = Some(Popover::Branches(picker));
+    self.overlays.popover = Some(Popover::Branches(picker));
 
     tx.focus_when_shown(BranchPicker::FIELD, false);
   }
@@ -3080,9 +3055,10 @@ impl State {
       .get(&thread)
       .and_then(|thread| thread.branch.clone());
 
-    self.popover = None;
+    self.overlays.popover = None;
 
-    self.dialog = Some(Dialog::Commit(CommitDialog::new(branch, thread)));
+    self.overlays.dialog =
+      Some(Dialog::Commit(CommitDialog::new(branch, thread)));
 
     self.list_changes();
 
@@ -3174,8 +3150,14 @@ impl State {
     }
   }
 
+  pub(crate) fn open_notified(&mut self, thread: ThreadId) {
+    if let Err(error) = self.arrive(Selection::Thread(thread)) {
+      self.error = Some(error);
+    }
+  }
+
   pub(crate) fn open_palette(&mut self, page: Option<Page>, tx: &mut Tx) {
-    self.palette = Some(CommandPalette {
+    self.overlays.palette = Some(CommandPalette {
       page,
       ..CommandPalette::default()
     });
@@ -3190,7 +3172,7 @@ impl State {
   }
 
   pub(crate) fn open_popover(&mut self, popover: Popover) {
-    self.popover = Some(popover);
+    self.overlays.popover = Some(popover);
   }
 
   pub(crate) fn open_terminal(&mut self, split: Option<Split>) -> Option<u32> {
@@ -3217,7 +3199,7 @@ impl State {
   }
 
   pub(crate) fn open_viewer(&mut self, items: Vec<Attachment>, index: usize) {
-    self.modal = Some(Modal::Viewer(Viewer::new(
+    self.overlays.open(Modal::Viewer(Viewer::new(
       items,
       index,
       self.waker.as_ref(),
@@ -3605,7 +3587,7 @@ impl State {
 
     self.settle_rename();
 
-    if self.modal != Some(Modal::Settings(Pane::Keybindings)) {
+    if self.overlays.modal() != Some(&Modal::Settings(Pane::Keybindings)) {
       self.rebind = None;
     }
 
@@ -3645,6 +3627,7 @@ impl State {
 
     let listing = self.mention().is_some()
       || self
+        .overlays
         .palette
         .as_ref()
         .is_some_and(|palette| palette.page == Some(Page::Files));
@@ -3721,7 +3704,7 @@ impl State {
     if let Some(Modal::Viewer(Viewer {
       player: Some(player),
       ..
-    })) = &self.modal
+    })) = self.overlays.modal()
       && (player.is_playing() || player.is_seeking())
     {
       tx.wake_after(Self::PLAYBACK);
@@ -3733,6 +3716,7 @@ impl State {
 
   pub(crate) fn popover(&self) -> Option<&Popover> {
     self
+      .overlays
       .popover
       .as_ref()
       .filter(|popover| self.hosts(popover.host()))
@@ -3741,7 +3725,7 @@ impl State {
   fn popover_mut(&mut self) -> Option<&mut Popover> {
     let hosted = self.popover().is_some();
 
-    self.popover.as_mut().filter(|_| hosted)
+    self.overlays.popover.as_mut().filter(|_| hosted)
   }
 
   fn prefill(&mut self, text: &str) {
@@ -3848,7 +3832,8 @@ impl State {
     if self.asks_to_commit(thread)
       && let Some(branch) = branch
     {
-      self.dialog = Some(Dialog::Confirm(Confirm::Push { branch, thread }));
+      self.overlays.dialog =
+        Some(Dialog::Confirm(Confirm::Push { branch, thread }));
 
       return;
     }
@@ -3902,7 +3887,7 @@ impl State {
   pub(crate) fn reaches(&self, area: Area) -> bool {
     match self.front() {
       Layer::Dialog | Layer::Palette => false,
-      Layer::Modal => match self.modal {
+      Layer::Modal => match self.overlays.modal() {
         Some(Modal::Settings(_) | Modal::Usage(_)) | None => {
           area == Area::General
         }
@@ -4808,7 +4793,7 @@ impl State {
     if self.busy() == 0 {
       self.relaunch(tx);
     } else {
-      self.dialog = Some(Dialog::Confirm(Confirm::Restart));
+      self.overlays.dialog = Some(Dialog::Confirm(Confirm::Restart));
     }
   }
 
@@ -4951,7 +4936,7 @@ impl State {
   }
 
   pub(crate) fn rewind(&mut self, run: RunId, files: bool, tx: &mut Tx) {
-    self.dialog = None;
+    self.overlays.dialog = None;
 
     if self.run(Command::Rewind { files, run }) {
       self.rewinding.insert(run);
@@ -5148,7 +5133,7 @@ impl State {
   }
 
   pub(crate) fn search_messages(&mut self) {
-    let Some(mut palette) = self.palette.take() else {
+    let Some(mut palette) = self.overlays.palette.take() else {
       return;
     };
 
@@ -5170,7 +5155,7 @@ impl State {
         Vec::new()
       };
 
-    self.palette = Some(palette);
+    self.overlays.palette = Some(palette);
   }
 
   pub(crate) fn seek(&mut self, forward: bool, tx: &mut Tx) {
@@ -5368,6 +5353,7 @@ impl State {
 
   fn settle(&mut self, command: &Command, refusal: Option<&str>) -> Settled {
     let settled = self
+      .overlays
       .dialog
       .as_mut()
       .map_or(Settled::NotMine, |dialog| dialog.settle(command, refusal));
@@ -5377,7 +5363,7 @@ impl State {
         if let Some(Dialog::AddProvider(AddProvider {
           step: AddStep::Config(harness),
           ..
-        })) = self.dialog.take()
+        })) = self.overlays.dialog.take()
         {
           self.provider = Some(harness);
           self.instance.clear();
@@ -5424,7 +5410,7 @@ impl State {
     let settled = picker.phase.settle(command, refusal);
 
     match settled {
-      Settled::Close => self.popover = None,
+      Settled::Close => self.overlays.popover = None,
       Settled::NotMine => {}
       Settled::Stay => self.error = picker.phase.dismiss(),
     }
@@ -5486,11 +5472,12 @@ impl State {
 
   fn settle_dialog(&mut self) {
     if self
+      .overlays
       .dialog
       .as_ref()
       .is_some_and(|dialog| !dialog.stands(self))
     {
-      self.dialog = None;
+      self.overlays.dialog = None;
     }
   }
 
@@ -5526,7 +5513,7 @@ impl State {
 
   fn settle_popover(&mut self) {
     if self.popover().is_none() {
-      self.popover = None;
+      self.overlays.popover = None;
     }
   }
 
@@ -5573,7 +5560,7 @@ impl State {
     if let Some(Modal::Viewer(Viewer {
       player: Some(player),
       ..
-    })) = &self.modal
+    })) = self.overlays.modal()
     {
       player.set_waker(waker.clone());
     }
@@ -5698,7 +5685,7 @@ impl State {
     self.frame = self.frame.put_away();
     self.find = None;
     self.cursor = None;
-    self.popover = None;
+    self.overlays.popover = None;
     self.linked = None;
     self.context_hint.reset();
 
@@ -5815,7 +5802,7 @@ impl State {
   }
 
   pub(crate) fn snooze_custom(&mut self, threads: Vec<ThreadId>, tx: &mut Tx) {
-    self.dialog = Some(Dialog::Snooze(SnoozeForm::new(
+    self.overlays.dialog = Some(Dialog::Snooze(SnoozeForm::new(
       threads,
       self.clock.now(),
       self.clock.offset,
@@ -5895,7 +5882,7 @@ impl State {
   }
 
   pub(crate) fn step_viewer(&mut self, forward: bool) {
-    if let Some(Modal::Viewer(viewer)) = &mut self.modal {
+    if let Some(Modal::Viewer(viewer)) = self.overlays.modal_mut() {
       viewer.step(forward, self.waker.as_ref());
     }
   }
@@ -6008,12 +5995,12 @@ impl State {
   }
 
   pub(crate) fn submit_dialog(&mut self) {
-    let Some(mut dialog) = self.dialog.take() else {
+    let Some(mut dialog) = self.overlays.dialog.take() else {
       return;
     };
 
     if self.submit_form(&mut dialog) != Settled::Close {
-      self.dialog = Some(dialog);
+      self.overlays.dialog = Some(dialog);
     }
   }
 
@@ -6451,7 +6438,7 @@ impl State {
 
   pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {
     if self.picker().is_some() {
-      self.popover = None;
+      self.overlays.popover = None;
       tx.focus(self.field(), false);
       return;
     }
@@ -6534,7 +6521,8 @@ impl State {
     let targets = bulk.targets(self, threads, None);
 
     if !targets.is_empty() {
-      self.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(targets)));
+      self.overlays.dialog =
+        Some(Dialog::Confirm(Confirm::DeleteThreads(targets)));
     }
   }
 
@@ -6740,7 +6728,7 @@ impl State {
   }
 
   pub(crate) fn usage_mut(&mut self) -> Option<&mut UsageView> {
-    match &mut self.modal {
+    match self.overlays.modal_mut() {
       Some(Modal::Usage(view)) => Some(view),
       Some(Modal::Settings(_) | Modal::Viewer(_)) | None => None,
     }

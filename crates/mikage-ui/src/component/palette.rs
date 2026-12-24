@@ -456,7 +456,7 @@ pub(crate) fn palette(
   width: f32,
   height: f32,
 ) -> Option<El> {
-  let palette = s.palette.as_ref()?;
+  let palette = s.overlays.palette.as_ref()?;
 
   let p = theme.palette;
 
@@ -545,7 +545,10 @@ pub(crate) fn palette(
     .color(p.ink)
     .w_full()
     .on_edit_opt(|s: &mut State| {
-      s.palette.as_mut().map(|palette| &mut palette.query)
+      s.overlays
+        .palette
+        .as_mut()
+        .map(|palette| &mut palette.query)
     })
     .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
       s.search_messages();
@@ -627,5 +630,5 @@ pub(crate) fn palette(
     .child(hairline(p.line))
     .child(footer(theme, palette.page));
 
-  Some(modal::modal(theme, "palette", |s| s.palette = None, card))
+  Some(modal::modal(theme, "palette", State::close_top, card))
 }

@@ -586,7 +586,7 @@ pub(crate) fn approval(s: &mut State) {
 
 pub(crate) fn archive(s: &mut State) {
   triage(s);
-  s.modal = Some(Modal::Settings(Pane::Archive));
+  s.overlays.open(Modal::Settings(Pane::Archive));
 }
 
 fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
@@ -860,7 +860,7 @@ pub(crate) fn checkout_rewind(s: &mut State) {
 
   let thread = s.thread().unwrap();
 
-  s.dialog = s
+  s.overlays.dialog = s
     .model
     .runs_of(thread)
     .next()
@@ -935,7 +935,7 @@ fn commit_dialog(s: &mut State) {
     branch, changes, ..
   } = s.model.threads()[&thread].clone();
 
-  s.dialog = Some(Dialog::Commit(CommitDialog {
+  s.overlays.dialog = Some(Dialog::Commit(CommitDialog {
     excluded: changes
       .last()
       .map(|file| file.path.clone())
@@ -1060,7 +1060,7 @@ pub(crate) fn defaults(s: &mut State) {
 
 pub(crate) fn delete_confirm(s: &mut State) {
   demo(s);
-  s.dialog = s
+  s.overlays.dialog = s
     .thread()
     .map(|thread| Dialog::Confirm(Confirm::DeleteThreads(vec![thread])));
 }
@@ -1097,7 +1097,7 @@ pub(crate) fn about(s: &mut State) {
     data: "/data".into(),
   });
 
-  s.modal = Some(Modal::Settings(Pane::About));
+  s.overlays.open(Modal::Settings(Pane::About));
 }
 
 pub(crate) fn about_command(s: &mut State) {
@@ -1132,7 +1132,7 @@ fn about_refused(s: &mut State) {
 fn about_restart(s: &mut State) {
   about_ready(s);
 
-  s.dialog = Some(Dialog::Confirm(Confirm::Restart));
+  s.overlays.dialog = Some(Dialog::Confirm(Confirm::Restart));
 }
 
 fn about_update(s: &mut State) {
@@ -1142,7 +1142,7 @@ fn about_update(s: &mut State) {
 pub(crate) fn add_project(s: &mut State) {
   demo(s);
 
-  s.palette = Some(CommandPalette {
+  s.overlays.palette = Some(CommandPalette {
     page: Some(Page::Sources),
     ..CommandPalette::default()
   });
@@ -1157,7 +1157,7 @@ pub(crate) fn clone_project(s: &mut State) {
 
   form.retarget();
 
-  s.dialog = Some(Dialog::AddProject(form));
+  s.overlays.dialog = Some(Dialog::AddProject(form));
 }
 
 pub(crate) fn clones(s: &mut State) {
@@ -1436,7 +1436,7 @@ pub(crate) fn inspector(s: &mut State) {
 
 pub(crate) fn keybindings(s: &mut State) {
   demo(s);
-  s.modal = Some(Modal::Settings(Pane::Keybindings));
+  s.overlays.open(Modal::Settings(Pane::Keybindings));
 }
 
 pub(crate) fn launcher(s: &mut State) {
@@ -1599,13 +1599,13 @@ pub(crate) fn mcp_servers(s: &mut State) {
     );
   }
 
-  s.modal = Some(Modal::Settings(Pane::Tools));
+  s.overlays.open(Modal::Settings(Pane::Tools));
 }
 
 pub(crate) fn mcp_servers_empty(s: &mut State) {
   demo(s);
 
-  s.modal = Some(Modal::Settings(Pane::Tools));
+  s.overlays.open(Modal::Settings(Pane::Tools));
 }
 
 pub(crate) fn minimap(s: &mut State) {
@@ -1725,13 +1725,13 @@ pub(crate) fn inbox(s: &mut State) {
 
 pub(crate) fn palette(s: &mut State) {
   demo(s);
-  s.palette = Some(CommandPalette::default());
+  s.overlays.palette = Some(CommandPalette::default());
 }
 
 pub(crate) fn palette_messages(s: &mut State) {
   demo(s);
 
-  s.palette = Some(CommandPalette {
+  s.overlays.palette = Some(CommandPalette {
     query: TextEdit::new("the"),
     ..CommandPalette::default()
   });
@@ -1746,13 +1746,13 @@ pub(crate) fn new_project(s: &mut State) {
 
   form.subject = TextEdit::new("rocket");
 
-  s.dialog = Some(Dialog::AddProject(form));
+  s.overlays.dialog = Some(Dialog::AddProject(form));
 }
 
 pub(crate) fn palette_projects(s: &mut State) {
   demo(s);
 
-  s.palette = Some(CommandPalette {
+  s.overlays.palette = Some(CommandPalette {
     page: Some(Page::Projects),
     ..CommandPalette::default()
   });
@@ -1761,11 +1761,11 @@ pub(crate) fn palette_projects(s: &mut State) {
 pub(crate) fn palette_themes(s: &mut State) {
   themes(s);
 
-  s.modal = None;
+  s.close_top();
 
   s.choose_theme("paper", None);
 
-  s.palette = Some(CommandPalette {
+  s.overlays.palette = Some(CommandPalette {
     page: Some(Page::Theme),
     ..CommandPalette::default()
   });
@@ -2366,7 +2366,7 @@ pub(crate) fn readme(s: &mut State) {
 
 pub(crate) fn remove_confirm(s: &mut State) {
   demo(s);
-  s.dialog = named(s, "site")
+  s.overlays.dialog = named(s, "site")
     .map(|project| Dialog::Confirm(Confirm::RemoveProject(project)));
 }
 
@@ -2551,7 +2551,7 @@ pub(crate) fn rewind(s: &mut State) {
 
   s.select(Selection::Thread(demo.failed));
 
-  s.dialog = s
+  s.overlays.dialog = s
     .model
     .runs_of(demo.failed)
     .next()
@@ -2772,12 +2772,12 @@ pub(crate) fn providers(s: &mut State) {
 
   s.list_harnesses();
 
-  s.modal = Some(Modal::Settings(Pane::Providers));
+  s.overlays.open(Modal::Settings(Pane::Providers));
 }
 
 pub(crate) fn settings(s: &mut State) {
   demo(s);
-  s.modal = Some(Modal::Settings(Pane::Appearance));
+  s.overlays.open(Modal::Settings(Pane::Appearance));
 }
 
 const SETUP: [&str; 2] = ["cargo fetch --locked", "npm ci --prefix www"];
@@ -3082,7 +3082,7 @@ pub(crate) fn threads(s: &mut State) {
 
   s.settings_project = Some(project);
 
-  s.modal = Some(Modal::Settings(Pane::Threads));
+  s.overlays.open(Modal::Settings(Pane::Threads));
 }
 
 pub(crate) fn receipts(s: &mut State) {
@@ -3886,7 +3886,7 @@ pub(crate) fn terminal(s: &mut State) {
 pub(crate) fn terminal_close(s: &mut State) {
   terminal(s);
 
-  s.dialog = s.thread().zip(s.drawer()).map(|(thread, drawer)| {
+  s.overlays.dialog = s.thread().zip(s.drawer()).map(|(thread, drawer)| {
     Dialog::Confirm(Confirm::CloseTerminal {
       id: drawer.active,
       thread,
@@ -4813,7 +4813,7 @@ pub(crate) fn usage(s: &mut State) {
 
   s.select(Selection::Thread(demo.main));
 
-  s.modal = Some(Modal::Usage(UsageView {
+  s.overlays.open(Modal::Usage(UsageView {
     limits: Visibility::Hidden,
     ..UsageView::default()
   }));
@@ -4822,7 +4822,7 @@ pub(crate) fn usage(s: &mut State) {
 pub(crate) fn usage_empty(s: &mut State) {
   demo(s);
 
-  s.modal = Some(Modal::Usage(UsageView {
+  s.overlays.open(Modal::Usage(UsageView {
     limits: Visibility::Hidden,
     ..UsageView::default()
   }));
@@ -4831,7 +4831,7 @@ pub(crate) fn usage_empty(s: &mut State) {
 pub(crate) fn usage_limits(s: &mut State) {
   usage(s);
 
-  s.modal = Some(Modal::Usage(UsageView::default()));
+  s.overlays.open(Modal::Usage(UsageView::default()));
 }
 
 pub(crate) fn suggestion(s: &mut State) {
@@ -5076,7 +5076,7 @@ pub(crate) fn worktrees(s: &mut State) {
     );
   }
 
-  s.modal = Some(Modal::Settings(Pane::Worktrees));
+  s.overlays.open(Modal::Settings(Pane::Worktrees));
 }
 
 #[cfg(test)]

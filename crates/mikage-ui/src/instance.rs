@@ -180,6 +180,24 @@ impl Instance {
     }
   }
 
+  pub(crate) fn typed(&self) -> bool {
+    self
+      .args
+      .iter()
+      .chain([&self.label, &self.program, &self.text_model])
+      .chain(
+        self
+          .variables
+          .iter()
+          .flat_map(|variable| [&variable.name, &variable.value]),
+      )
+      .any(Dialog::edited)
+      || self
+        .variables
+        .iter()
+        .any(|variable| !variable.hidden.is_empty())
+  }
+
   pub(crate) fn variable(&mut self, index: usize) -> &mut Variable {
     if index >= self.variables.len() {
       self.variables.resize_with(index + 1, Variable::default);

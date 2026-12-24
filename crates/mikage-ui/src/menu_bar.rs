@@ -176,7 +176,7 @@ mod tests {
       |state| {
         scene::demo(state);
 
-        state.modal = Some(Modal::Settings(Pane::General));
+        state.overlays.open(Modal::Settings(Pane::General));
       },
       indoc! {"
         mikage
@@ -267,13 +267,13 @@ mod tests {
     }
 
     TestApp::scene(scene::demo).update(|s, tx| {
-      s.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(vec![
+      s.overlays.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(vec![
         s.thread().unwrap(),
       ])));
 
       assert!(!Action::ToggleSidebar.pick(s, tx));
 
-      s.dialog = None;
+      s.close_top();
 
       assert!(Action::ToggleSidebar.pick(s, tx));
     });

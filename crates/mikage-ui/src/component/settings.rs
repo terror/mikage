@@ -705,7 +705,7 @@ pub(crate) fn settings(
           .color(if chosen { p.ink } else { p.ink_secondary })
       }))
       .label(item.name())
-      .on_press(move |s: &mut State| s.modal = Some(Modal::Settings(item)))
+      .on_press(move |s: &mut State| s.overlays.open(Modal::Settings(item)))
     }));
 
   let header = modal::header(

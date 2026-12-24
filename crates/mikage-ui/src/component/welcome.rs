@@ -41,7 +41,7 @@ fn agent(
           .variant(ButtonVariant::Outline)
           .build(theme)
           .on_press(|s: &mut State| {
-            s.modal = Some(Modal::Settings(Pane::Providers));
+            s.overlays.open(Modal::Settings(Pane::Providers));
           }),
       ],
     ),
