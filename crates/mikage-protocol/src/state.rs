@@ -469,18 +469,20 @@ impl State {
     at: Option<Timestamp>,
   ) -> Result<(), StateError> {
     let ended = match event {
-      Event::RunCancelled { id }
-      | Event::RunCompleted { id, .. }
-      | Event::RunFailed { id, .. }
-      | Event::RunLimited { id, .. } => Some(*id),
       Event::SessionEnded { id } => self.session_run(*id).map(|(id, _)| id),
-      _ => None,
+      _ => event.ends_run(),
     };
 
     self.apply(event)?;
 
     if let Some(run) = ended.and_then(|id| self.runs.get_mut(id)) {
       run.ended = at;
+    }
+
+    if let Event::RunStarted { id, .. } = event
+      && let Some(run) = self.runs.get_mut(*id)
+    {
+      run.started = at;
     }
 
     if let Event::SessionEnded { id } = event

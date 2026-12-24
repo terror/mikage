@@ -20,9 +20,11 @@ pub(crate) fn answer(
 }
 
 fn answered_at(s: &State, run: RunId) -> Option<i64> {
-  s.timings
+  s.model
+    .runs()
     .get(&run)
-    .and_then(|timing| timing.ended)
+    .and_then(Run::finished)
+    .map(i64::from)
     .or_else(|| run.unix_ms())
 }
 
@@ -820,7 +822,7 @@ fn run(
     ..
   } = layout;
 
-  let elapsed = s.timings.get(&id).map(|timing| timing.elapsed(now));
+  let elapsed = Elapsed::of(run, now);
 
   let indexed = layout.indexed();
 

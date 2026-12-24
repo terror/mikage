@@ -360,16 +360,13 @@ pub(crate) fn group(
 
   let open = s.expanded.contains(&key);
 
-  let stamp = s
-    .timings
-    .get(&run)
-    .map(|timing| Stamp::new(timing.started, now));
+  let data = s.model.runs().get(&run);
 
-  let summary = s
-    .model
-    .runs()
-    .get(&run)
-    .and_then(|run| run.summaries.get(&first));
+  let stamp = data
+    .and_then(|run| run.started)
+    .map(|started| Stamp::new(started.into(), now));
+
+  let summary = data.and_then(|run| run.summaries.get(&first));
 
   let title = match summary {
     Some(summary) => label(theme, summary)

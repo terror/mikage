@@ -483,7 +483,7 @@ impl<'a> Turn<'a> {
         session: self.session,
       },
     ] {
-      apply(s, &event);
+      apply_at(s, &event, started);
     }
 
     if let Some(usage) = self.usage {
@@ -497,15 +497,7 @@ impl<'a> Turn<'a> {
       );
     }
 
-    s.timings.insert(
-      id,
-      Timing {
-        ended: self.end.as_ref().map(|(ended, ..)| now - ended),
-        started,
-      },
-    );
-
-    let Some((_, state, items)) = self.end else {
+    let Some((ended, state, items)) = self.end else {
       return id;
     };
 
@@ -558,7 +550,7 @@ impl<'a> Turn<'a> {
       },
       end,
     ] {
-      apply(s, &event);
+      apply_at(s, &event, now - ended);
     }
 
     id
@@ -3201,21 +3193,14 @@ pub(crate) fn receipts(s: &mut State) {
     "The notes carry the tag's date. I left the tag and the release for you.",
   ));
 
-  apply(
+  apply_at(
     s,
     &Event::RunCompleted {
       id: run,
       stop_reason: StopReason::EndTurn,
       transcript: items.into(),
     },
-  );
-
-  s.timings.insert(
-    run,
-    Timing {
-      ended: Some(unix_ms() - 2 * MINUTE),
-      started: unix_ms() - 3 * MINUTE,
-    },
+    unix_ms() - 2 * MINUTE,
   );
 
   s.expanded.insert(format!("run-{run}/fold"));
@@ -4016,6 +4001,10 @@ pub(crate) fn terminal_split(s: &mut State) {
 
 fn apply(s: &mut State, event: &Event) {
   s.model.apply(event).unwrap();
+}
+
+fn apply_at(s: &mut State, event: &Event, at: i64) {
+  s.model.apply_at(event, Some(Timestamp::from(at))).unwrap();
 }
 
 fn builtins(s: &mut State) {

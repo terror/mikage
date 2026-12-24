@@ -1737,6 +1737,7 @@ async fn session() {
       prompt: "ask".into(),
       rewound: false,
       session: Some(session),
+      started: run.run().started,
       state: RunState::Completed {
         stop_reason: StopReason::EndTurn,
       },
@@ -8007,6 +8008,7 @@ async fn wake() {
       fresh: false,
       origin: Origin::Harness,
       session: first.run().session,
+      started: actual.started,
       state: RunState::Completed {
         stop_reason: StopReason::EndTurn,
       },

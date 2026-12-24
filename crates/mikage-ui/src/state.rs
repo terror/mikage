@@ -111,7 +111,6 @@ pub(crate) struct State {
   pub(crate) tails: HashMap<ThreadId, Vec<String>>,
   pub(crate) terminal: Option<u32>,
   pub(crate) thumbnails: Thumbnails,
-  pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) title: String,
   toggled: BTreeMap<SettingKey, Vec<String>>,
   pub(crate) undo: Option<(Undo, i64)>,
@@ -1342,13 +1341,6 @@ impl State {
   }
 
   fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
-    self.drafts.remove(&DraftKey::Thread(thread));
-    self.drawers.remove(&thread);
-
-    self
-      .sides
-      .retain(|source, side| *source != thread && *side != thread);
-
     if self.selection != Selection::Thread(thread) {
       return;
     }
@@ -2168,6 +2160,48 @@ impl State {
     }
   }
 
+  fn forget(&mut self) {
+    let model = &self.model;
+
+    let approval = |id: &ApprovalId| model.approvals().contains_key(id);
+
+    let project = |id: &ProjectId| model.projects().contains_key(id);
+
+    let run = |id: &RunId| model.runs().contains_key(id);
+
+    let thread = |id: &ThreadId| model.threads().contains_key(id);
+
+    self.asked.retain(|id, _| approval(id));
+    self.branches.retain(|id, _| project(id));
+    self.cloned.retain(project);
+    self.drawers.retain(|id, _| thread(id));
+    self.ending.retain(|id| model.sessions().contains_key(id));
+    self.files.retain(|(id, checkout), _| {
+      project(id) && checkout.as_ref().is_none_or(thread)
+    });
+    self.history.forget(|selection| selection.exists(model));
+    self.rewinding.retain(run);
+    self.sides.retain(|id, side| thread(id) && thread(side));
+    self.skipped.retain(run);
+    self.stopping.retain(|id, _| run(id));
+    self.streams.retain(|id, _| run(id));
+    self.tails.retain(|id, _| thread(id));
+    self.viewing.retain(run);
+
+    if self.connection.remote().is_none() {
+      return;
+    }
+
+    self.drafts.retain(|key, _| match key {
+      DraftKey::Answer(id) => approval(id),
+      DraftKey::Automation | DraftKey::Hero => true,
+      DraftKey::Queued(id) => run(id),
+      DraftKey::Thread(id) => thread(id),
+    });
+    self.preferences.collapsed_projects.retain(project);
+    self.preferences.scopes.retain(|id, _| thread(id));
+  }
+
   pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) -> bool {
     self.run(Command::ForkThread { run, thread })
   }
@@ -2884,7 +2918,6 @@ impl State {
       tails: HashMap::new(),
       terminal: None,
       thumbnails: Thumbnails::default(),
-      timings: HashMap::new(),
       title: Self::NAME.into(),
       toggled: BTreeMap::new(),
       undo: None,
@@ -3993,20 +4026,9 @@ impl State {
         self.connection = Connection::Live(remote);
         self.sampled = None;
 
-        self.drafts.retain(|key, _| match key {
-          DraftKey::Answer(_)
-          | DraftKey::Automation
-          | DraftKey::Hero
-          | DraftKey::Queued(_) => true,
-          DraftKey::Thread(thread) => self.model.threads().contains_key(thread),
-        });
-
         self.settle_edits();
 
-        self
-          .preferences
-          .scopes
-          .retain(|thread, _| self.model.threads().contains_key(thread));
+        self.forget();
 
         self.view();
 
@@ -4046,7 +4068,11 @@ impl State {
       }
       Message::Mismatch(skew) => self.disconnected(skew.into()),
       Message::Notification(Notification::Event(record)) => {
-        self.record(&record, now);
+        let at = record
+          .at
+          .or_else(|| self.connection.remote().map(|_| Timestamp::from(now)));
+
+        self.record(&record.event, at, now);
 
         let deleted = match record.event {
           Event::ThreadDeleted { id } => self
@@ -4057,7 +4083,7 @@ impl State {
           _ => None,
         };
 
-        if let Err(error) = self.model.apply_at(&record.event, record.at) {
+        if let Err(error) = self.model.apply_at(&record.event, at) {
           self.error = Some(error.to_string());
         }
 
@@ -4090,9 +4116,7 @@ impl State {
           record.event,
           Event::ProjectRemoved { .. } | Event::ThreadDeleted { .. }
         ) {
-          let model = &self.model;
-
-          self.history.forget(|selection| selection.exists(model));
+          self.forget();
         }
 
         self.settle_dialog();
@@ -4186,15 +4210,10 @@ impl State {
       .collect()
   }
 
-  fn record(&mut self, record: &Record, now: i64) {
-    let event = &record.event;
-
-    if let Event::RunCompleted { id, .. }
-    | Event::RunFailed { id, .. }
-    | Event::RunLimited { id, .. } = event
-    {
-      self.stopping.remove(id);
-      self.streams.remove(id);
+  fn record(&mut self, event: &Event, at: Option<Timestamp>, now: i64) {
+    if let Some(id) = event.ends_run() {
+      self.stopping.remove(&id);
+      self.streams.remove(&id);
     }
 
     if let Event::SessionEnded { id } = event {
@@ -4214,36 +4233,11 @@ impl State {
       self.give_back(DraftKey::Thread(*thread), Draft::from(prompt));
     }
 
-    let at = record
-      .at
-      .map(i64::from)
-      .or_else(|| self.connection.remote().map(|_| now));
-
-    if let Some(at) = at {
-      match event {
-        Event::RunCompleted { id, .. }
-        | Event::RunFailed { id, .. }
-        | Event::RunLimited { id, .. } => {
-          if let Some(timing) = self.timings.get_mut(id) {
-            timing.ended = Some(at);
-          }
-        }
-        Event::HarnessProbed { probe, .. }
-          if probe.status != ProbeStatus::Checking =>
-        {
-          self.checked = Some(at);
-        }
-        Event::RunStarted { id, .. } => {
-          self.timings.insert(
-            *id,
-            Timing {
-              ended: None,
-              started: at,
-            },
-          );
-        }
-        _ => {}
-      }
+    if let Event::HarnessProbed { probe, .. } = event
+      && probe.status != ProbeStatus::Checking
+      && let Some(at) = at
+    {
+      self.checked = Some(at.into());
     }
 
     if self.connection.remote().is_none() {
@@ -4536,10 +4530,6 @@ impl State {
     if self.settings_project == Some(project) {
       self.settings_project = None;
     }
-
-    self.preferences.collapsed_projects.remove(&project);
-
-    self.cloned.retain(|cloned| *cloned != project);
 
     if self.selection == Selection::Project(project) {
       self.select(Selection::None);
@@ -6298,7 +6288,7 @@ impl State {
       .runs()
       .iter()
       .filter(|(_, run)| run.state == RunState::Running)
-      .filter_map(|(id, _)| self.timings.get(id).map(|timing| timing.started))
+      .filter_map(|(_, run)| run.started.map(i64::from))
       .chain(
         self
           .model
