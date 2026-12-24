@@ -44,12 +44,14 @@ pub(crate) fn rewind(
 
   let revert = revertible.is_ok().then(|| {
     Button::new("rewind-files", "Revert files too")
+      .size(ButtonSize::Md)
       .variant(ButtonVariant::Danger)
       .build(theme)
       .on_press(move |s: &mut State, tx: &mut Tx| s.rewind(run, true, tx))
   });
 
   let keep = Button::new("rewind-keep", "Revert and keep changes")
+    .size(ButtonSize::Md)
     .variant(ButtonVariant::Primary)
     .build(theme)
     .on_press(move |s: &mut State, tx: &mut Tx| s.rewind(run, false, tx));

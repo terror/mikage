@@ -860,7 +860,6 @@ fn scoped_empty(s: &State, theme: &Theme, project: ProjectId) -> El {
     .child(
       Button::new("show-all-projects", "Show all projects")
         .variant(ButtonVariant::Outline)
-        .size(ButtonSize::Sm)
         .build(theme)
         .on_press(|s: &mut State| s.scope_sidebar(None)),
     )

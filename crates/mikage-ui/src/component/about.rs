@@ -122,7 +122,6 @@ fn build(s: &State, theme: &Theme) -> El {
 
 fn button(theme: &Theme, key: String, label: &str) -> El {
   Button::new(key, label)
-    .size(ButtonSize::Sm)
     .variant(ButtonVariant::Outline)
     .build(theme)
 }
@@ -142,7 +141,6 @@ fn copy(
   };
 
   Button::new(key, label)
-    .size(ButtonSize::Sm)
     .variant(variant)
     .build(theme)
     .on_press(move |s: &mut State, tx: &mut Tx| {
@@ -194,7 +192,6 @@ fn version(s: &State, theme: &Theme) -> El {
 
   let primary = |label: &str| {
     Button::new(KEY, label)
-      .size(ButtonSize::Sm)
       .variant(ButtonVariant::Primary)
       .build(theme)
   };

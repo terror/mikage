@@ -53,7 +53,6 @@ pub(crate) fn inherit(
 
   Some(
     Button::new(format!("{id}-reset"), label)
-      .size(ButtonSize::Sm)
       .variant(ButtonVariant::Quiet)
       .build(theme)
       .on_press(move |s: &mut State| {

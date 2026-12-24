@@ -103,6 +103,7 @@ pub(crate) fn project_form(
         }))
         .child(
           Button::new("add-project-choose", "Choose\u{2026}")
+            .size(ButtonSize::Md)
             .variant(ButtonVariant::Outline)
             .build(theme)
             .on_press(|_: &mut State, tx: &mut Tx| State::choose_location(tx)),
@@ -131,6 +132,7 @@ pub(crate) fn project_form(
           FormPhase::Sent(_) => sending,
         },
       )
+      .size(ButtonSize::Md)
       .variant(ButtonVariant::Primary)
       .build(theme)
       .on_press(State::submit_dialog),

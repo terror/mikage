@@ -149,7 +149,6 @@ pub(crate) fn setup(
       row().child(
         Button::new("setup-cancel", "Cancel")
           .variant(ButtonVariant::Outline)
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
             Action::CancelSetup.perform(Some(id), s, tx);

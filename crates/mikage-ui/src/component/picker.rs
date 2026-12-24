@@ -78,7 +78,6 @@ fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   let save = (!s.unsaved(at).is_empty()).then(|| {
     Button::new("picker-default", "Set as default")
-      .size(ButtonSize::Sm)
       .variant(ButtonVariant::Quiet)
       .build(theme)
       .on_press(move |s: &mut State| s.save_defaults(at))
@@ -86,7 +85,6 @@ fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   let manage = (!s.beside(at)).then(|| {
     Button::new("picker-manage", "Manage providers…")
-      .size(ButtonSize::Sm)
       .variant(ButtonVariant::Quiet)
       .build(theme)
       .on_press(|s: &mut State| {
@@ -821,7 +819,6 @@ fn setup(s: &State, theme: &Theme, harness: &HarnessName, probe: &Probe) -> El {
 
       Some(
         Button::new("picker-recheck", "Re-check")
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Outline)
           .build(theme)
           .on_press(move |s: &mut State| s.probe(Some(harness.clone()))),
@@ -829,7 +826,6 @@ fn setup(s: &State, theme: &Theme, harness: &HarnessName, probe: &Probe) -> El {
     }
     ProbeStatus::Disabled | ProbeStatus::Missing => Some(
       Button::new("picker-providers", "Open Providers settings")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(|s: &mut State| {

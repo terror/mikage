@@ -267,7 +267,6 @@ fn hidden(theme: &Theme, tests: usize) -> El {
     .child(
       Button::new("inspector-show-tests", "Show test files")
         .variant(ButtonVariant::Quiet)
-        .size(ButtonSize::Sm)
         .build(theme)
         .on_press(|s: &mut State| s.show_test_files(Visibility::Shown)),
     )

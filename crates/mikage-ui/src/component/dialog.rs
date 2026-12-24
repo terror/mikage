@@ -34,6 +34,7 @@ fn confirm(
     [
       self::dismiss(theme, key, dismiss),
       Button::new(format!("{key}-confirm"), action)
+        .size(ButtonSize::Md)
         .variant(variant)
         .build(theme)
         .on_press(move |s: &mut State, tx: &mut Tx| {
@@ -45,6 +46,7 @@ fn confirm(
 
 fn dismiss(theme: &Theme, key: &str, label: &str) -> El {
   Button::new(format!("{key}-cancel"), label)
+    .size(ButtonSize::Md)
     .variant(ButtonVariant::Outline)
     .build(theme)
     .on_press(State::close_top)

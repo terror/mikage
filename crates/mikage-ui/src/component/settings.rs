@@ -366,7 +366,6 @@ fn keybindings(s: &State, theme: &Theme) -> El {
     )
     .children((!s.keymap.is_default()).then(|| {
       Button::new("keybindings-reset-all", "Reset all")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(|s: &mut State| {
@@ -507,14 +506,12 @@ fn keybinding(s: &State, theme: &Theme, action: Action) -> El {
         )
         .child(
           Button::new("keybinding-replace", "Replace")
-            .size(ButtonSize::Sm)
             .variant(ButtonVariant::Outline)
             .build(theme)
             .on_press(State::take_over),
         )
         .child(
           Button::new("keybinding-cancel", "Cancel")
-            .size(ButtonSize::Sm)
             .variant(ButtonVariant::Quiet)
             .build(theme)
             .on_press(|s: &mut State| s.rebind = None),

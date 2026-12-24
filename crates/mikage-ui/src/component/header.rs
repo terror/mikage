@@ -159,7 +159,6 @@ pub(crate) fn header(
     {
       chips = chips.child(
         Button::new("open-parent", "Open parent thread")
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Quiet)
           .build(theme)
           .help(source.title.clone())

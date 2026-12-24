@@ -203,7 +203,6 @@ fn editing(s: &State, theme: &Theme) -> Option<El> {
       .child(el().grow(1.0))
       .child(
         Button::new("editing-cancel", "Cancel")
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
             s.cancel_edit(thread);
@@ -290,7 +289,6 @@ fn editor(
   let answer = question.filter(|(_, input)| *input).map(|(id, _)| {
     Button::new(format!("question-{id}/submit"), "Submit")
       .variant(ButtonVariant::Primary)
-      .size(ButtonSize::Sm)
       .build(theme)
       .on_press(|s: &mut State, tx: &mut Tx| {
         s.submit(s.selection, false, tx);
@@ -404,7 +402,6 @@ pub(crate) fn fresh(s: &State, theme: &Theme, at: Selection) -> Option<El> {
       )
       .child(
         Button::new("fresh-keep", "Keep the current session")
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
             s.draft_in_mut(at).fresh = false;
@@ -577,7 +574,6 @@ fn neighbor(s: &State, theme: &Theme) -> Option<El> {
       .child(el().grow(1.0))
       .child(
         Button::new("neighbor-open", "Open")
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State| s.select(Selection::Thread(id))),
       ),
@@ -604,7 +600,6 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
       let method = method.id.clone();
 
       Button::new("notice-sign-in", "Sign in")
-        .size(ButtonSize::Sm)
         .build(theme)
         .on_press(move |s: &mut State| {
           s.sign_in(harness.clone(), method.clone());
@@ -647,13 +642,11 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
       .children(sign_in)
       .child(
         Button::new("notice-refresh", "Refresh")
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State| s.probe(Some(harness.clone()))),
       )
       .child(
         Button::new("notice-setup", "Open provider setup")
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(|s: &mut State| {
             s.overlays.open(Modal::Settings(Pane::Providers));
@@ -796,7 +789,6 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       "queued-more",
       if whole { "Show fewer" } else { "Show more" },
     )
-    .size(ButtonSize::Sm)
     .variant(ButtonVariant::Quiet)
     .build(theme)
     .on_press(move |s: &mut State| s.toggle(&fold))
@@ -804,7 +796,6 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
 
   let resume = paused.then(|| {
     Button::new("resume", "Resume")
-      .size(ButtonSize::Sm)
       .variant(ButtonVariant::Outline)
       .build(theme)
       .on_press(move |s: &mut State| {
@@ -846,7 +837,6 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
 
     let now = (free && !data.fresh && !data.steer).then(|| {
       Button::new(format!("queued-{run}/now"), "Send now")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Quiet)
         .build(theme)
         .help(if paused {

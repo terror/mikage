@@ -129,6 +129,7 @@ pub(crate) fn commit(
     };
 
     let button = Button::new(action.key(), action.label())
+      .size(ButtonSize::Md)
       .variant(variant)
       .build(theme);
 
@@ -259,7 +260,6 @@ fn files(theme: &Theme, dialog: &CommitDialog) -> El {
             )
             .child(
               Button::new("commit-files-retry", "Retry")
-                .size(ButtonSize::Sm)
                 .variant(ButtonVariant::Quiet)
                 .build(theme)
                 .on_press(|s: &mut State| s.list_changes()),

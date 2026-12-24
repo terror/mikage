@@ -133,12 +133,14 @@ pub(crate) fn adding(
   };
 
   let cancel = Button::new("add-provider-cancel", "Cancel")
+    .size(ButtonSize::Md)
     .variant(ButtonVariant::Quiet)
     .build(theme)
     .on_press(State::close_top);
 
   let back = (adding.step != AddStep::Provider).then(|| {
     Button::new("add-provider-back", "Back")
+      .size(ButtonSize::Md)
       .variant(ButtonVariant::Outline)
       .build(theme)
       .on_press(|s: &mut State| {
@@ -149,6 +151,7 @@ pub(crate) fn adding(
   });
 
   let next = Button::new("add-provider-next", next)
+    .size(ButtonSize::Md)
     .variant(ButtonVariant::Primary)
     .build(theme)
     .on_press(|s: &mut State| s.add_next());
