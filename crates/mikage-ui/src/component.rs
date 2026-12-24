@@ -47,6 +47,7 @@ pub(crate) mod mcp_servers;
 pub(crate) mod minimap;
 pub(crate) mod modal;
 pub(crate) mod palette;
+pub(crate) mod palette_row;
 pub(crate) mod part;
 pub(crate) mod permission;
 pub(crate) mod permissions;

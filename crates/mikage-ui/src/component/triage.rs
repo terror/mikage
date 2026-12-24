@@ -163,7 +163,7 @@ pub(crate) fn custom(
     (None, None) => None,
   };
 
-  let date = entry(theme, "snooze-date", "Date", &form.date, "2026-12-31")
+  let date = entry(theme, SnoozeForm::FIELD, "Date", &form.date, "2026-12-31")
     .on_edit_opt(|s: &mut State| {
       Some(&mut s.overlays.form_mut::<SnoozeForm>()?.date)
     });

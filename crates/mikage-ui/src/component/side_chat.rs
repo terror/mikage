@@ -6,6 +6,8 @@ pub(crate) const FIELD: &str = "side-composer";
 
 pub(crate) const KEY: &str = "side-chat";
 
+pub(crate) const TRANSCRIPT: &str = "side-transcript";
+
 fn bar(theme: &Theme, thread: ThreadId) -> El {
   row()
     .w_full()
@@ -214,5 +216,5 @@ pub(crate) fn side_chat(
 fn submit(s: &mut State, at: Selection, tx: &mut Tx) {
   s.submit(at, false, tx);
 
-  tx.scroll_to_bottom("side-transcript");
+  tx.scroll_to_bottom(TRANSCRIPT);
 }

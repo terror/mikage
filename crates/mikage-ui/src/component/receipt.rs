@@ -90,7 +90,7 @@ impl Receipt {
     Some(Self {
       answer,
       index: approval.index,
-      key: format!("approval-{id}/asked"),
+      key: approval::asked_key(id),
       label,
       prompt: lines.join("\n"),
     })

@@ -179,7 +179,7 @@ pub(crate) fn receipts(s: &mut State) {
     }
 
     if items.len() == 1 {
-      s.expanded.insert(format!("approval-{id}/asked"));
+      s.expanded.insert(approval::asked_key(id));
     }
   }
 

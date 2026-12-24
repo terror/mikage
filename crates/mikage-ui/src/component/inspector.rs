@@ -383,7 +383,7 @@ pub(crate) fn inspector(
           |s: &State| &s.diff.state,
           |s: &mut State| &mut s.diff.state,
         )
-        .key("inspector-files")
+        .key(Surface::Diff.key())
         .header_height(FILE)
         .focusable(true)
         .file_header(move |s: &State, index, collapsed| {
@@ -487,7 +487,7 @@ pub(crate) fn launch(s: &mut State, surface: &str, tx: &mut Tx) -> bool {
     "files" => s.open_palette(Some(Page::Files), tx),
     "terminal" => {
       if let Some(id) = s.show_terminal() {
-        tx.focus_when_shown(format!("terminal-{id}"), false);
+        terminals::focus(tx, id);
       }
     }
     _ => return false,

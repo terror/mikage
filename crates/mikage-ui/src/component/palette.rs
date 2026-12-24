@@ -111,57 +111,68 @@ fn item(
     (p.ink_secondary, p.ink)
   };
 
-  let (leading, title, inline, detail, trailing, keys) = match *entry {
-    Entry::Action(action) => (
-      Some(icon(action.spec().glyph, 16.0).color(glyph)),
-      action.name(s),
-      blocked.map(Into::into).or_else(|| action.detail(s)),
-      None,
-      None,
-      s.keymap.keys(action),
-    ),
-    Entry::Appearance(appearance) => (
-      Some(icon(appearance.glyph(), 16.0).color(p.ink_secondary)),
-      appearance.name().to_owned(),
-      None,
-      None,
-      (s.preferences.appearance == appearance).then(|| {
-        text("Current")
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary)
-      }),
-      Vec::new(),
-    ),
-    Entry::Create => (
-      Some(icon(&glyph::COMPOSE, 16.0).color(p.ink_secondary)),
-      format!("New thread \"{}\"", palette.query.text.trim()),
-      None,
-      None,
-      None,
-      vec!["Enter".to_owned()],
-    ),
-    Entry::CustomSnooze => (
-      Some(icon(&glyph::CLOCK, 16.0).color(p.ink_secondary)),
-      "Custom…".to_owned(),
-      None,
-      None,
-      None,
-      Vec::new(),
-    ),
+  let symbol =
+    |glyph: &'static Icon| Some(icon(glyph, 16.0).color(p.ink_secondary));
+
+  let caption = |label: String| {
+    Some(text(label).font(typography::CAPTION).color(p.ink_tertiary))
+  };
+
+  let current = |shown: bool| caption("Current".into()).filter(|_| shown);
+
+  let faded = |line: El| {
+    line
+      .font(typography::CAPTION)
+      .color(p.ink_secondary)
+      .truncate_fade()
+      .shrink()
+      .min_w(0.0)
+  };
+
+  let PaletteRow {
+    detail,
+    inline,
+    keys,
+    leading,
+    title,
+    trailing,
+  } = match *entry {
+    Entry::Action(action) => PaletteRow {
+      inline: blocked.map(Into::into).or_else(|| action.detail(s)),
+      keys: s.keymap.keys(action),
+      leading: Some(icon(action.spec().glyph, 16.0).color(glyph)),
+      title: action.name(s),
+      ..PaletteRow::default()
+    },
+    Entry::Appearance(appearance) => PaletteRow {
+      leading: symbol(appearance.glyph()),
+      title: appearance.name().to_owned(),
+      trailing: current(s.preferences.appearance == appearance),
+      ..PaletteRow::default()
+    },
+    Entry::Create => PaletteRow {
+      keys: vec!["Enter".to_owned()],
+      leading: symbol(&glyph::COMPOSE),
+      title: format!("New thread \"{}\"", palette.query.text.trim()),
+      ..PaletteRow::default()
+    },
+    Entry::CustomSnooze => PaletteRow {
+      leading: symbol(&glyph::CLOCK),
+      title: "Custom…".to_owned(),
+      ..PaletteRow::default()
+    },
     Entry::File(ref path) => {
       let path = Utf8Path::new(path);
 
-      (
-        Some(icon(&glyph::FILE, 16.0).color(p.ink_secondary)),
-        path.file_name().unwrap_or(path.as_str()).to_owned(),
-        path
+      PaletteRow {
+        inline: path
           .parent()
           .filter(|parent| !parent.as_str().is_empty())
           .map(ToString::to_string),
-        None,
-        None,
-        Vec::new(),
-      )
+        leading: symbol(&glyph::FILE),
+        title: path.file_name().unwrap_or(path.as_str()).to_owned(),
+        ..PaletteRow::default()
+      }
     }
     Entry::Message(Mention {
       at,
@@ -181,25 +192,12 @@ fn item(
         })
         .collect::<Vec<Span>>();
 
-      (
-        None,
-        line::flatten(&s.model.threads()[&thread].title),
-        None,
-        Some(
-          rich(format!("{label}{}", snippet.text), spans)
-            .font(typography::CAPTION)
-            .color(p.ink_secondary)
-            .truncate_fade()
-            .shrink()
-            .min_w(0.0),
-        ),
-        Some(
-          text(Elapsed::between(at, s.clock.now()).ago())
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary),
-        ),
-        Vec::new(),
-      )
+      PaletteRow {
+        detail: Some(faded(rich(format!("{label}{}", snippet.text), spans))),
+        title: line::flatten(&s.model.threads()[&thread].title),
+        trailing: caption(Elapsed::between(at, s.clock.now()).ago()),
+        ..PaletteRow::default()
+      }
     }
     Entry::Project(id) if palette.page == Some(Page::Projects) => {
       let project = &s.model.projects()[&id];
@@ -212,64 +210,42 @@ fn item(
         root
       };
 
-      (
-        Some(sidebar::badge(theme, Some(project))),
-        project.name.clone(),
-        None,
-        Some(
-          text(detail)
-            .font(typography::CAPTION)
-            .color(p.ink_secondary)
-            .truncate_fade()
-            .shrink()
-            .min_w(0.0),
-        ),
-        None,
-        Vec::new(),
-      )
+      PaletteRow {
+        detail: Some(faded(text(detail))),
+        leading: Some(sidebar::badge(theme, Some(project))),
+        title: project.name.clone(),
+        ..PaletteRow::default()
+      }
     }
-    Entry::Project(project) => (
-      Some(icon(&glyph::FOLDER, 16.0).color(p.ink_secondary)),
-      s.model.projects()[&project].name.clone(),
-      None,
-      None,
-      None,
-      Vec::new(),
-    ),
-    Entry::Scratch => (
-      Some(sidebar::badge(theme, None)),
-      mikage_protocol::Project::SCRATCH.to_owned(),
-      None,
-      None,
-      None,
-      s.keymap.keys(Action::NewScratchThread),
-    ),
-    Entry::Scope(project) => (
-      Some(project.map_or_else(
-        || icon(&glyph::FILTER, 16.0).color(p.ink_secondary),
-        |project| sidebar::badge(theme, s.model.projects().get(&project)),
-      )),
-      project.map_or_else(
+    Entry::Project(project) => PaletteRow {
+      leading: symbol(&glyph::FOLDER),
+      title: s.model.projects()[&project].name.clone(),
+      ..PaletteRow::default()
+    },
+    Entry::Scratch => PaletteRow {
+      keys: s.keymap.keys(Action::NewScratchThread),
+      leading: Some(sidebar::badge(theme, None)),
+      title: mikage_protocol::Project::SCRATCH.to_owned(),
+      ..PaletteRow::default()
+    },
+    Entry::Scope(project) => PaletteRow {
+      leading: project.map_or_else(
+        || symbol(&glyph::FILTER),
+        |project| Some(sidebar::badge(theme, s.model.projects().get(&project))),
+      ),
+      title: project.map_or_else(
         || "All projects".to_owned(),
         |project| s.model.projects()[&project].name.clone(),
       ),
-      None,
-      None,
-      (s.scoped() == project).then(|| {
-        text("Current")
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary)
-      }),
-      Vec::new(),
-    ),
-    Entry::Setting(pane) => (
-      Some(icon(&glyph::SETTINGS, 16.0).color(p.ink_secondary)),
-      pane.setting().to_owned(),
-      Some(pane.name().to_owned()),
-      None,
-      None,
-      Vec::new(),
-    ),
+      trailing: current(s.scoped() == project),
+      ..PaletteRow::default()
+    },
+    Entry::Setting(pane) => PaletteRow {
+      inline: Some(pane.name().to_owned()),
+      leading: symbol(&glyph::SETTINGS),
+      title: pane.setting().to_owned(),
+      ..PaletteRow::default()
+    },
     Entry::Snooze(until) => {
       let choice = SnoozeChoice::local(s.clock.now())
         .into_iter()
@@ -280,59 +256,39 @@ fn item(
         |choice| (choice.label, choice.when),
       );
 
-      (
-        Some(icon(&glyph::CLOCK, 16.0).color(p.ink_secondary)),
-        label,
-        None,
-        None,
-        Some(text(when).font(typography::CAPTION).color(p.ink_tertiary)),
-        Vec::new(),
-      )
+      PaletteRow {
+        leading: symbol(&glyph::CLOCK),
+        title: label,
+        trailing: caption(when),
+        ..PaletteRow::default()
+      }
     }
-    Entry::Source(source) => (
-      Some(icon(source.glyph(), 16.0).color(p.ink_secondary)),
-      source.name().to_owned(),
-      None,
-      Some(
-        text(source.detail())
-          .font(typography::CAPTION)
-          .color(p.ink_secondary)
-          .truncate_fade()
-          .shrink()
-          .min_w(0.0),
-      ),
-      None,
-      Vec::new(),
-    ),
+    Entry::Source(source) => PaletteRow {
+      detail: Some(faded(text(source.detail()))),
+      leading: symbol(source.glyph()),
+      title: source.name().to_owned(),
+      ..PaletteRow::default()
+    },
     Entry::Theme(ref id, tone) => {
       let skin = s.gallery.skin(id);
 
       let shown = tone.unwrap_or(p.tone);
 
-      let current = (s.theme(shown).id == *id).then(|| {
-        text("Current")
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary)
-      });
-
-      (
-        None,
-        skin.map_or_else(String::new, |skin| skin.name.clone()),
-        None,
-        None,
-        Some(
+      PaletteRow {
+        title: skin.map_or_else(String::new, |skin| skin.name.clone()),
+        trailing: Some(
           row()
             .gap(space::SPACE_2_5)
             .center_y()
-            .children(current)
+            .children(current(s.theme(shown).id == *id))
             .children(
               skin
                 .and_then(|skin| skin.sample(shown))
                 .map(|look| themes::swatches(theme, look)),
             ),
         ),
-        Vec::new(),
-      )
+        ..PaletteRow::default()
+      }
     }
     Entry::Thread(id, status) => {
       let position = (0..9).find(|n| s.numbered(*n) == Some(id));
@@ -350,39 +306,29 @@ fn item(
 
       let current = s.thread() == Some(id);
 
-      let detail = row()
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .child(sidebar::badge(theme, project))
-        .child(
-          text(
-            [name, word]
-              .into_iter()
-              .chain(current.then_some("Current thread"))
-              .filter(|part| !part.is_empty())
-              .collect::<Vec<&str>>()
-              .join(" · "),
-          )
-          .font(typography::CAPTION)
-          .color(p.ink_secondary)
-          .truncate_fade()
-          .shrink()
-          .min_w(0.0),
-        );
+      let detail = [name, word]
+        .into_iter()
+        .chain(current.then_some("Current thread"))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<&str>>()
+        .join(" · ");
 
-      (
-        None,
-        line::flatten(&thread.title),
-        None,
-        Some(detail),
-        Some(
-          text(Elapsed::between(s.active_at(id), s.clock.now()).ago())
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary),
+      PaletteRow {
+        detail: Some(
+          row()
+            .gap(space::SPACE_1_5)
+            .center_y()
+            .child(sidebar::badge(theme, project))
+            .child(faded(text(detail))),
         ),
-        position
+        keys: position
           .map_or_else(Vec::new, |n| vec!["⌘".to_owned(), (n + 1).to_string()]),
-      )
+        title: line::flatten(&thread.title),
+        trailing: caption(
+          Elapsed::between(s.active_at(id), s.clock.now()).ago(),
+        ),
+        ..PaletteRow::default()
+      }
     }
   };
 
@@ -547,7 +493,7 @@ pub(crate) fn palette(
   let count = fits(start);
 
   let field = text_input(&palette.query, typography::BODY)
-    .key("palette-input")
+    .key(CommandPalette::FIELD)
     .label("Search")
     .placeholder(
       match palette.page {

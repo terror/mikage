@@ -149,11 +149,11 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
         every == Duration::from_mins(minutes),
       )
       .on_press(move |s: &mut State| {
-        s.configure_settings(vec![mikage_protocol::Change {
-          key: SettingKey::Reprobe,
-          scope: mikage_protocol::Scope::Global,
-          value: Some(SettingValue::Integer(minutes)),
-        }]);
+        s.change_setting(
+          mikage_protocol::Scope::Global,
+          SettingKey::Reprobe,
+          Some(SettingValue::Integer(minutes)),
+        );
       })
     });
 

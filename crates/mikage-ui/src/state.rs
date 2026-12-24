@@ -518,29 +518,19 @@ impl State {
   }
 
   pub(crate) fn branch_picker(&self) -> Option<&BranchPicker> {
-    match self.popover() {
-      Some(Popover::Branches(picker)) => Some(picker),
-      Some(
-        Popover::Git
-        | Popover::Permissions
-        | Popover::Picker(_)
-        | Popover::Placement,
-      )
-      | None => None,
-    }
+    let Some(Popover::Branches(picker)) = self.popover() else {
+      return None;
+    };
+
+    Some(picker)
   }
 
   pub(crate) fn branch_picker_mut(&mut self) -> Option<&mut BranchPicker> {
-    match self.popover_mut() {
-      Some(Popover::Branches(picker)) => Some(picker),
-      Some(
-        Popover::Git
-        | Popover::Permissions
-        | Popover::Picker(_)
-        | Popover::Placement,
-      )
-      | None => None,
-    }
+    let Some(Popover::Branches(picker)) = self.popover_mut() else {
+      return None;
+    };
+
+    Some(picker)
   }
 
   fn branch_picker_of(
@@ -689,6 +679,15 @@ impl State {
           .map(|probe| probe.options.as_slice())
       })
       .unwrap_or_default()
+  }
+
+  pub(crate) fn change_setting(
+    &mut self,
+    scope: mikage_protocol::Scope,
+    key: SettingKey,
+    value: Option<SettingValue>,
+  ) -> bool {
+    self.configure_settings(vec![mikage_protocol::Change { key, scope, value }])
   }
 
   pub(crate) fn changed(&self, path: &str) -> Option<Target> {
@@ -2031,7 +2030,7 @@ impl State {
     if self.beside(at) {
       side_chat::FIELD
     } else if at == Selection::Automations {
-      "automation-request"
+      automations::FIELD
     } else {
       "composer"
     }
@@ -3187,13 +3186,13 @@ impl State {
       ..CommandPalette::default()
     });
 
-    tx.focus_when_shown("palette-input", false);
+    tx.focus_when_shown(CommandPalette::FIELD, false);
   }
 
   fn open_picker(&mut self, picker: Picker, tx: &mut Tx) {
     self.open_popover(Popover::Picker(picker));
 
-    tx.focus_when_shown("model-search", false);
+    tx.focus_when_shown(Picker::FIELD, false);
   }
 
   pub(crate) fn open_popover(&mut self, popover: Popover) {
@@ -3491,29 +3490,19 @@ impl State {
   }
 
   pub(crate) fn picker(&self) -> Option<&Picker> {
-    match self.popover() {
-      Some(Popover::Picker(picker)) => Some(picker),
-      Some(
-        Popover::Branches(_)
-        | Popover::Git
-        | Popover::Permissions
-        | Popover::Placement,
-      )
-      | None => None,
-    }
+    let Some(Popover::Picker(picker)) = self.popover() else {
+      return None;
+    };
+
+    Some(picker)
   }
 
   pub(crate) fn picker_mut(&mut self) -> Option<&mut Picker> {
-    match self.popover_mut() {
-      Some(Popover::Picker(picker)) => Some(picker),
-      Some(
-        Popover::Branches(_)
-        | Popover::Git
-        | Popover::Permissions
-        | Popover::Placement,
-      )
-      | None => None,
-    }
+    let Some(Popover::Picker(picker)) = self.popover_mut() else {
+      return None;
+    };
+
+    Some(picker)
   }
 
   fn place_prompt(&mut self, prompt: LinkedPrompt) {
@@ -5202,7 +5191,7 @@ impl State {
     if self.review_mut(thread).save() {
       self.settle_review();
 
-      tx.focus("inspector-files", false);
+      tx.focus(Surface::Diff.key(), false);
     }
   }
 
@@ -6479,13 +6468,13 @@ impl State {
       })
       .is_none_or(|builtin| builtin.enabled);
 
-    self.configure_settings(vec![mikage_protocol::Change {
-      key: SettingKey::Enabled {
+    self.change_setting(
+      mikage_protocol::Scope::Global,
+      SettingKey::Enabled {
         harness: harness.clone(),
       },
-      scope: mikage_protocol::Scope::Global,
-      value: (enabled != default).then_some(SettingValue::Bool(enabled)),
-    }]);
+      (enabled != default).then_some(SettingValue::Bool(enabled)),
+    );
   }
 
   pub(crate) fn toggle_favorite(
@@ -6513,11 +6502,11 @@ impl State {
       list.push(model);
     }
 
-    let sent = self.configure_settings(vec![mikage_protocol::Change {
-      key: key.clone(),
-      scope: mikage_protocol::Scope::Global,
-      value: (!list.is_empty()).then(|| list.clone().into()),
-    }]);
+    let sent = self.change_setting(
+      mikage_protocol::Scope::Global,
+      key.clone(),
+      (!list.is_empty()).then(|| list.clone().into()),
+    );
 
     if sent {
       self.toggled.insert(key, list);
@@ -6532,13 +6521,13 @@ impl State {
       .iter()
       .any(|info| info.name == *server && info.enabled);
 
-    self.configure_settings(vec![mikage_protocol::Change {
-      key: SettingKey::McpEnabled {
+    self.change_setting(
+      mikage_protocol::Scope::Global,
+      SettingKey::McpEnabled {
         server: server.clone(),
       },
-      scope: mikage_protocol::Scope::Global,
-      value: enabled.then_some(SettingValue::Bool(false)),
-    }]);
+      enabled.then_some(SettingValue::Bool(false)),
+    );
   }
 
   pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {

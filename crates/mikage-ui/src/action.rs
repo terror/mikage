@@ -215,7 +215,7 @@ impl Action {
       Self::ToggleSidebar => s.toggle_sidebar(),
       Self::ToggleTerminal => {
         if let Some(id) = s.toggle_terminal() {
-          tx.focus_when_shown(format!("terminal-{id}"), false);
+          terminals::focus(tx, id);
         }
       }
       Self::ZoomIn => {

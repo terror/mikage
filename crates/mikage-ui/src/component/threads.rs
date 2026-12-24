@@ -28,12 +28,7 @@ pub(crate) fn flag(
       .child(
         switch::switch(theme, definition.key.into(), on, definition.label)
           .on_press(move |s: &mut State| {
-            worktrees::set(
-              s,
-              layer,
-              key.clone(),
-              Some(SettingValue::Bool(!on)),
-            );
+            s.change_setting(layer, key.clone(), Some(SettingValue::Bool(!on)));
           }),
       ),
   )
@@ -57,11 +52,7 @@ pub(crate) fn inherit(
       .build(theme)
       .on_press(move |s: &mut State| {
         s.days.clear();
-        s.configure_settings(vec![mikage_protocol::Change {
-          key: key.clone(),
-          scope: layer,
-          value: None,
-        }]);
+        s.change_setting(layer, key.clone(), None);
       }),
   )
 }
@@ -212,11 +203,11 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
       })
       .collect(),
     move |s: &mut State, picked| {
-      s.configure_settings(vec![mikage_protocol::Change {
-        key: SettingKey::Harness,
-        scope: layer,
-        value: picked.map(SettingValue::from),
-      }]);
+      s.change_setting(
+        layer,
+        SettingKey::Harness,
+        picked.map(SettingValue::from),
+      );
     },
   );
 
@@ -259,11 +250,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
           })
           .collect(),
         move |s: &mut State, picked| {
-          s.configure_settings(vec![mikage_protocol::Change {
-            key: key.clone(),
-            scope: layer,
-            value: picked.map(SettingValue::from),
-          }]);
+          s.change_setting(layer, key.clone(), picked.map(SettingValue::from));
         },
       ),
     )

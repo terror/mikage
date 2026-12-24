@@ -515,17 +515,11 @@ pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
   let id = s.thread()?;
 
   Some(
-    col()
-      .key("git-menu")
+    popover::surface(theme, "git-menu")
       .w(WIDTH - space::SPACE_2 * 2.0)
       .padding(space::SPACE_1)
       .gap(space::SPACE_0_5)
-      .radius(radius::LG)
-      .fill(theme.palette.surface_float)
-      .elevate(&shadow::pop(theme.palette))
       .anchored("details-commit-options", Side::Bottom, Align::End, 6.0)
-      .cursor(Cursor::Default)
-      .on_press(|_: &mut State| {})
       .children(
         GitAction::MENU
           .into_iter()

@@ -1,5 +1,7 @@
 use super::*;
 
+pub(crate) const FIELD: &str = "automation-request";
+
 const WIDTH: f32 = 720.0;
 
 pub(crate) fn automations(s: &State, theme: &Theme) -> El {
@@ -378,7 +380,7 @@ fn templates(theme: &Theme) -> El {
           .label(example.title())
           .on_press(move |s: &mut State, tx: &mut Tx| {
             s.composed_mut().text = TextEdit::new(example.text());
-            tx.focus("automation-request", false);
+            tx.focus(FIELD, false);
           })
         }),
     ))

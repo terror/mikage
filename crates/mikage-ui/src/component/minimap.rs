@@ -152,7 +152,7 @@ pub(crate) fn jump(s: &mut State, run: RunId, tx: &mut Tx) {
 
   tx.release_stick_bottom("transcript");
 
-  tx.scroll_key_to(format!("run-{run}"), Minimap::LEAD);
+  tx.scroll_key_to(transcript::run_key(run), Minimap::LEAD);
 }
 
 fn label(run: &Run) -> String {

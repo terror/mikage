@@ -10,6 +10,8 @@ pub(crate) struct CommandPalette {
 }
 
 impl CommandPalette {
+  pub(crate) const FIELD: &str = "palette-input";
+
   const SEARCHED: usize = 3;
 
   pub(crate) fn matches(&self, text: &str) -> bool {
