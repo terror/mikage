@@ -7992,14 +7992,16 @@ fn crash_commit() {
     |orchestrator, thread| async move {
       let worktree = orchestrator.log().thread(thread).unwrap().worktree;
 
-      Checkout::new(&worktree).write("foo", "bar");
+      Checkout::new(&worktree)
+        .write("foo", "bar")
+        .write("qux", "bar");
 
       orchestrator
         .commit_changes(
           CommandId::generate(),
           thread,
           None,
-          None,
+          Some(&["foo".into()]),
           Some("bar"),
           Publish::Commit,
         )
