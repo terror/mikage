@@ -24,11 +24,8 @@ impl Access {
   }
 
   #[must_use]
-  pub fn read_only(self) -> bool {
-    match self {
-      Self::AcceptEdits | Self::Auto | Self::Full | Self::Supervised => false,
-      Self::Plan => true,
-    }
+  pub fn read_only(mode: &str) -> bool {
+    matches!(mode, "plan" | "read-only")
   }
 
   #[must_use]
