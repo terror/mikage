@@ -365,7 +365,7 @@ mod tests {
       "foo",
       &[(
         "FAKE_AGENT_MODES",
-        r#"{"currentModeId":"plan","availableModes":[{"id":"plan","name":"Plan"},{"id":"default","name":"Default"},{"id":"bar","name":"Bar"}]}"#,
+        r#"{"currentModeId":"plan","availableModes":[{"id":"plan","name":"Plan"},{"id":"read-only","name":"Read-only"},{"id":"default","name":"Default"},{"id":"bar","name":"Bar"}]}"#,
       )],
     )]);
 
@@ -403,16 +403,17 @@ mod tests {
     case("default", Ok(())).await;
     case("bar", Ok(())).await;
 
-    case(
-      "plan",
-      Err(
-        "this session's mode `plan` is read-only, so it cannot commit, push \
-         or open a pull request: a person can change this thread's mode or do \
-         it instead"
-          .into(),
-      ),
-    )
-    .await;
+    for mode in ["plan", "read-only"] {
+      case(
+        mode,
+        Err(format!(
+          "this session's mode `{mode}` is read-only, so it cannot commit, \
+           push or open a pull request: a person can change this thread's mode \
+           or do it instead",
+        )),
+      )
+      .await;
+    }
   }
 
   #[tokio::test]

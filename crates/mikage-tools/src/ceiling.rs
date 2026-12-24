@@ -57,7 +57,7 @@ impl Ceiling {
 
   pub(crate) fn commit(&self) -> Result<(), ToolError> {
     ensure! {
-      !Access::of(&self.mode).is_some_and(Access::read_only),
+      !Access::read_only(&self.mode),
       tool_error::CommitReadOnly { mode: self.mode.clone() },
     }
 

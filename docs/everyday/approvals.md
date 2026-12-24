@@ -36,7 +36,8 @@ Not every agent has all four.
 An agent can settle, snooze, archive, delete or fork its own thread and the
 threads it started, not the others in your project. Full access lifts that too.
 
-An agent in plan mode can't commit, push or open a pull request.
+An agent in plan mode can't commit, push or open a pull request. Nor can Codex
+in **Supervised**, which is its read-only mode.
 
 ## Hear about it
 

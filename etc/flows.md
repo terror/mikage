@@ -4081,11 +4081,11 @@ Coverage:
 Behaviour: arguments `message` (default: generated), `push` (default false)
 and `request_id`. Runs `worktree.commit` on the caller's thread and returns
 `status` `queued` and `thread_id`; the commit runs after the caller's turn.
-A session whose current mode is read-only (`plan`, the lowest rank in
-`task.delegate`) fails with ``this session's mode `MODE` is read-only, so it
-cannot commit, push or open a pull request: a person can change this thread's
-mode or do it instead``. One without a `mode` option, or with an unranked
-mode, may commit.
+A session whose current mode is read-only (`plan`, or Codex's `read-only`,
+which the app shows as `Supervised`) fails with ``this session's mode `MODE`
+is read-only, so it cannot commit, push or open a pull request: a person can
+change this thread's mode or do it instead``. One without a `mode` option, or
+with an unranked mode, may commit.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `git -C DIR/worktrees/THREAD log -1` after the turn.
