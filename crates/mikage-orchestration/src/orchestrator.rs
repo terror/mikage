@@ -641,9 +641,9 @@ impl Orchestrator {
     option: String,
     value: String,
   ) -> Result {
-    self.log().append(Event::ThreadConfigured {
-      id: thread,
+    self.decide(&Command::Configure {
       option: option.clone(),
+      thread,
       value,
     })?;
 

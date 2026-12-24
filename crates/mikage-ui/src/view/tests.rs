@@ -488,6 +488,54 @@ fn permissions() {
 }
 
 #[test]
+fn settled_choices() {
+  let mut app = TestApp::scene(|s| {
+    scene::settled(s);
+    s.select(Selection::Thread(scene::titled(s, "Tidy error types")));
+  });
+
+  let thread = app.state().thread().unwrap();
+
+  let ask = |app: &mut TestApp, text: &str| {
+    app
+      .press("composer")
+      .types(Key::Text(text.into()), Mods::default())
+      .types(Key::Enter, Mods::default());
+  };
+
+  app
+    .press("model-picker")
+    .absent("model-menu")
+    .press("permissions")
+    .absent("permissions-menu");
+
+  ask(&mut app, "/model haiku");
+
+  app
+    .error(
+      "This thread is settled. Un-settle it to change its model, effort or \
+       permissions.",
+    )
+    .update(|s, _| s.composed_mut().text = TextEdit::default());
+
+  ask(&mut app, "foo");
+
+  app
+    .requests([Request::Command(Command::Send {
+      attachments: Vec::new(),
+      harness: Some(HarnessName::default_harness()),
+      mode: SendMode::Queue,
+      text: "foo".parse().unwrap(),
+      thread,
+    })])
+    .event(Event::ThreadReopened { id: thread })
+    .press("model-picker")
+    .shown("model-menu")
+    .event(Event::ThreadClosed { id: thread })
+    .absent("model-menu");
+}
+
+#[test]
 fn pick() {
   let mut app = TestApp::scene(scene::question);
 

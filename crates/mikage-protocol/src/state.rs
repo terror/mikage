@@ -1020,6 +1020,15 @@ impl State {
       }
       Command::CancelClone { clone } => Event::CloneCancelled { id: clone },
       Command::CancelWorktree { thread } => Event::WorktreeCancelled { thread },
+      Command::Configure {
+        ref option,
+        thread,
+        ref value,
+      } => Event::ThreadConfigured {
+        id: thread,
+        option: option.clone(),
+        value: value.clone(),
+      },
       Command::DeleteAutomation { automation } => {
         Event::AutomationDeleted { id: automation }
       }
@@ -1063,7 +1072,6 @@ impl State {
       | Command::CloneProject { .. }
       | Command::CloseThread { .. }
       | Command::Commit { .. }
-      | Command::Configure { .. }
       | Command::ConfigureSettings { .. }
       | Command::CreateAutomation { .. }
       | Command::CreateBranch { .. }

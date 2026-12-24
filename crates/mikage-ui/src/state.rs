@@ -3,6 +3,9 @@ use super::*;
 #[cfg(test)]
 pub(crate) mod tests;
 
+const CHOICES_SETTLED: &str = "This thread is settled. Un-settle it to change \
+   its model, effort or permissions.";
+
 const OFFLINE: &str = "Not connected to the mikage server.";
 
 const REWIND_BUSY: &str =
@@ -719,6 +722,14 @@ impl State {
     }
   }
 
+  pub(crate) fn choices_blocked(&self) -> Option<&'static str> {
+    self
+      .thread()
+      .and_then(|thread| self.model.threads().get(&thread))
+      .is_some_and(|thread| !thread.is_open())
+      .then_some(CHOICES_SETTLED)
+  }
+
   fn choices_mut(&mut self) -> &mut Choices {
     if self.selection == Selection::Automations {
       &mut self.automation_draft.choices
@@ -880,6 +891,10 @@ impl State {
     option: String,
     value: String,
   ) -> bool {
+    if self.refuses_choices() {
+      return false;
+    }
+
     if self.locked().is_none() && self.active() != harness {
       self.choices_mut().choose(harness);
     }
@@ -2339,7 +2354,9 @@ impl State {
         Selection::Automations | Selection::Project(_) => true,
         Selection::Inbox => false,
         Selection::None => self.hero().is_some(),
-        Selection::Thread(_) => !self.maximized(),
+        Selection::Thread(_) => {
+          !self.maximized() && self.choices_blocked().is_none()
+        }
       },
       Host::Details => self.details_shown(),
       Host::Hero => self.hero().is_some(),
@@ -4498,6 +4515,16 @@ impl State {
     }
   }
 
+  fn refuses_choices(&mut self) -> bool {
+    let blocked = self.choices_blocked();
+
+    if let Some(reason) = blocked {
+      self.error = Some(reason.into());
+    }
+
+    blocked.is_some()
+  }
+
   pub(crate) fn relative(
     &self,
     thread: Option<ThreadId>,
@@ -6161,6 +6188,10 @@ impl State {
   }
 
   pub(crate) fn switch_model(&mut self, name: &str, tx: &mut Tx) -> bool {
+    if self.refuses_choices() {
+      return false;
+    }
+
     let picker = Picker {
       search: TextEdit::new(name),
       ..Picker::default()

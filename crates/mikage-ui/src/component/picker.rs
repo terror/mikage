@@ -500,6 +500,8 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
     (None, _) => s.label(&harness),
   };
 
+  let help = format!("{} · {label}", s.label(&harness));
+
   let trigger = row()
     .key("model-picker")
     .h(28.0)
@@ -514,10 +516,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
     } else {
       Color::TRANSPARENT
     })
-    .hover_fill(p.fill_hover)
-    .press_fill(p.fill_press)
     .label("Model")
-    .help(format!("{} · {label}", s.label(&harness)))
     .child(brand::mark(theme, &harness, 16.0))
     .child(
       text(label)
@@ -527,8 +526,16 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
         .max_w(224.0)
         .min_w(0.0)
         .shrink(),
-    )
-    .on_press(|s: &mut State, tx: &mut Tx| s.toggle_picker(tx));
+    );
+
+  let trigger = match s.choices_blocked() {
+    Some(reason) => trigger.opacity(0.4).help(reason),
+    None => trigger
+      .hover_fill(p.fill_hover)
+      .press_fill(p.fill_press)
+      .help(help)
+      .on_press(|s: &mut State, tx: &mut Tx| s.toggle_picker(tx)),
+  };
 
   let container = el().min_w(MARK).shrink_by(YIELD).child(trigger);
 

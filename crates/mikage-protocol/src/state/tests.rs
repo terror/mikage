@@ -3527,6 +3527,18 @@ fn errors() {
     .rejects(opened, &format!("thread `{thread}` is closed"))
     .rejects(pinned, &format!("thread `{thread}` is closed"))
     .rejects(
+      |history| {
+        let configure = Command::Configure {
+          option: "foo".into(),
+          thread,
+          value: "bar".into(),
+        };
+
+        history.state().decide(&configure).unwrap().unwrap()
+      },
+      &format!("thread `{thread}` is closed"),
+    )
+    .rejects(
       |_| Event::ThreadSnoozed {
         id: thread,
         until: Timestamp::from(1),
