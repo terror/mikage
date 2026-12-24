@@ -148,20 +148,20 @@ Features:
   an approval waits declines it and queues the text. Done
   (`app.composer.submit`).
 - [Interrupted run](parity.md#errors-retries-and-stopping): Retry on stopped runs. Done (`app.retry`).
-- [Paused queue and resume](parity.md#send-stop-steer-and-queue) done; [Edit a queued message](parity.md#send-stop-steer-and-queue)
-  is left.
+- [Paused queue and resume](parity.md#send-stop-steer-and-queue) and [Edit a queued message](parity.md#send-stop-steer-and-queue).
+  Done (`run.resume`, `run.edit`).
 
 Flows: change `run.queue`, `run.cancel`, `app.stop`, `app.composer.submit`
-and `app.approval`; add `run.steer` and `run.resume` (done but for
-`RunEdited`).
+and `app.approval`; add `run.steer`, `run.resume` and `run.edit`
+(done).
 
 Stored: `Session.capabilities` and `Run.steer` (done: one `Events` migration
 adds `capabilities` to `session-started` and `steer` to `run-queued`, fixture
 `v8`); `QueuePaused` and `QueueResumed` events (done: `Additive`, fixture
-`v9`) and `RunEdited` (`Additive`, with samples). Invariant 5's recovery
+`v9`) and `RunEdited` (done: `Additive`). Invariant 5's recovery
 keeps a paused queue paused after a restart (done).
 
-Tests: `State` tests for the paused queue (done) and edited runs; `Fixture`
+Tests: `State` tests for the paused queue and edited runs (done); `Fixture`
 tests for steer (interrupt and send) and resume against the fake agent (done);
 the provider `conformance` test checks each adapter's declared capabilities; a
 fake-agent scenario that ignores cancel drives Force stop (done: `stuck`).
@@ -239,8 +239,8 @@ Features:
   generated from the schema with a scope switcher, Reset and search; C8,
   history and undo.
 - [Settings dialog](parity.md#settings-shell): nav groups and empty panes for Threads, Chat,
-  Worktrees, Projects, Keybindings and Providers. Threads, Providers and a
-  read-only Keybindings are done; left: nav groups and the other panes.
+  Worktrees, Projects, Keybindings and Providers. Threads, Worktrees,
+  Keybindings and Providers are done; left: nav groups and the other panes.
 - [Default model and fallback](parity.md#threads), [Default models](parity.md#models),
   [Default and fallback model for new threads](parity.md#defaults),
   [Remembered defaults](parity.md#model-provider-and-traits) and the default marker in
@@ -263,8 +263,8 @@ Features:
 - [Thread notifications](parity.md#general) and [Thread notification mode](parity.md#notifications-and-badges).
   Done: the four modes in General, with system sounds.
 
-Flows: add `settings.configure` and `cli.config` (done), `mcp.settings`,
-`mcp.configure`, `approval.configure` and `settings.undo`; change
+Flows: add `settings.configure` and `cli.config` (done), `mcp.list_settings`,
+`mcp.configure_settings` (done), `approval.configure` and `settings.undo`; change
 `app.settings`, `app.picker`, `harness.config`, `task.delegate`,
 `app.composer.draft` and `app.notify`.
 
@@ -300,10 +300,9 @@ Features:
 - [Models section in the instance card](parity.md#models) and
   [Model picker](parity.md#composer-model-picker) favourites; [Model catalogs](parity.md#models).
 - [Providers](parity.md#agents-panes-brief): the pane, with in-app editing on settings storage.
-- [Welcome agent setup](parity.md#onboarding), built on milestone 3.
+- [Welcome agent setup](parity.md#onboarding), built on milestone 3. Done (`app.welcome`).
 
-Flows: change `server.harness-config` and `harness.list`; add
-`harness.configure`.
+Flows: change `server.harness-config`, `harness.list` and `settings.configure`.
 
 Stored: harness configuration moves into the log as `harness.NAME.*` keys
 (configuration C7): no new stored shape, since keys are strings. Secret
@@ -317,12 +316,11 @@ restart; e2e test that `harnesses.toml` and in-app edits agree.
 Done: the instance card, variables and secrets, the add dialog, the enable
 switch, the models section, `mikage config import` and the agent tools
 (`server.harness-config`, `app.settings.providers`,
-`mcp.configure_settings`). Left: the welcome setup, per-driver fields, and
+`mcp.configure_settings`). Left: per-driver fields, and
 approvals for `Ask` keys (configuration C5).
 
-Parallel: the add dialog and the instance card share one command; the
-welcome setup is UI only. Needs configuration C1 and C5 (`harness.NAME.*`
-keys are `Ask`).
+Parallel: the add dialog and the instance card share one command. Needs
+configuration C1 and C5 (`harness.NAME.*` keys are `Ask`).
 
 Size: L.
 
@@ -372,7 +370,7 @@ Features:
 - [Automatic title generation](parity.md#thread-titles) and
   [Text generation model](parity.md#defaults): an effect asks a harness for a title in
   a throwaway session and commits `thread-renamed` unless the user renamed
-  it. [Regenerate title](parity.md#thread-titles) follows.
+  it. Done (`thread.title`). Left: [Regenerate title](parity.md#thread-titles).
 - [Fork from this response](parity.md#message-actions), [Fork](parity.md#session-lifecycle),
   [Fork from this response](parity.md#checkpoints-rewind-and-fork) and [/fork](parity.md#trigger-menus-mentions-pull-requests-commands-skills): a new thread whose
   worktree starts from the run's checkpoint and whose first session gets the
@@ -419,7 +417,7 @@ Features:
   [User message bubble](parity.md#user-messages) as Markdown with
   [Long message fold](parity.md#user-messages). Done (`--scene reading`):
   code blocks show their language and Copy code on hover, prompts render as
-  Markdown and fold past 22rem. Left: a wrap toggle and "Run in terminal".
+  Markdown and fold past 22rem. Left: a wrap toggle.
 - [Inline approval card](parity.md#approvals) with the command, paths or diff being
   approved; [Resolved approval rows](parity.md#approvals) and
   [Answered question row](parity.md#questions-user-input-requests). Done but for
@@ -461,9 +459,6 @@ Size: L.
 
 Goal: settle, snooze and archive threads reversibly, and find any thread fast.
 
-Settle today removes the worktree, so every reversible verb starts with
-reopening a settled thread from its kept branch.
-
 Features:
 
 - [Settle](parity.md#triage-pin-settle-snooze-archive-delete): reopen, and go to the next thread after settling. Done
@@ -486,7 +481,7 @@ Features:
 
 Flows: change `thread.close`, `app.sidebar`, `app.sidebar.settle`,
 `app.thread-menu` and `app.palette`; add `thread.reopen`,
-`thread.snooze`, `thread.archive` and `app.undo`.
+`thread.snooze`, `thread.archive` and `app.sidebar.triage`.
 
 Stored: `ReopenThread`/`ThreadReopened`, `ThreadSnoozed`/`ThreadWoken`,
 `ThreadArchived`/`ThreadUnarchived` (`Additive`, samples for each).
@@ -518,10 +513,9 @@ Features:
 - [Default-branch confirmation dialog](parity.md#git-actions-commit-push-pull-publish-and-pr-creation) and
   ["Git actions" visibility preference](parity.md#git-actions-commit-push-pull-publish-and-pr-creation).
 
-Flows: change `worktree.commit` and `app.details`; add `worktree.push`,
-`worktree.pull` and `worktree.status`.
+Flows: change `worktree.commit` and `app.details`; add `worktree.sync`.
 
-Stored: `Push` with `WorktreePushed`; `Commit.paths` and the paths on
+Stored: `Push` and `Pull` with `WorktreeSynced` (done); `Commit.paths` and the paths on
 `WorktreeCommitting` (`Events` migration).
 
 Tests: `Fixture` tests against a bare remote in a temporary directory: push,
@@ -642,7 +636,7 @@ Features:
   and [Open at a line and file context menus](parity.md#open-in-editor).
 
 Flows: change `app.inspector`, `app.details` and `project.files`; add
-`app.files` and `files.read`.
+`app.file` and `project.file`.
 
 Stored: none in the log; file reads are responses, and panel state is a device
 setting.
@@ -670,8 +664,7 @@ Features:
   drawer (`app.terminal`): wheel scrollback with Jump to bottom, drag, word
   and line selection with ⌘C and a Copy/Paste/Clear menu, URLs and existing
   paths opened on click, and a confirmation before closing a busy shell. Left:
-  opening paths at their line, OSC 8 and wrapped links, a scrollbar, the close
-  setting, and Add to chat.
+  wrapped links, a scrollbar and the close setting.
 - [Project actions control](parity.md#project-scripts-actions-and-dev-servers), [Add/Edit Action dialog](parity.md#project-scripts-actions-and-dev-servers),
   [Running a script](parity.md#project-scripts-actions-and-dev-servers) and [Project actions (scripts)](parity.md#projects-and-project-settings), read
   from `mikage.toml`.
@@ -716,9 +709,9 @@ Features:
 
 Flows: change `thread.create`, `worktree.add`, `worktree.setup`,
 `worktree.remove`, `project.branches` and `app.composer.branch`; add
-`thread.delete` and `worktree.checkout`.
+`thread.delete` and `worktree.switch`.
 
-Stored: `SwitchBranch`/`ThreadBranchChanged`; `DeleteThread`/`ThreadDeleted`.
+Stored: `SwitchBranch`/`WorktreeBranched`; `DeleteThread`/`ThreadDeleted`.
 
 Tests: `Fixture` tests: checkout refuses a dirty tree; cleanup rules run under paused time.
 
@@ -777,10 +770,10 @@ Features:
 - Then the [Pull requests page (route and layout)](parity.md#pull-requests-list-detail-and-review), its list, detail and
   [Review composer and review form](parity.md#pull-requests-list-detail-and-review).
 
-Flows: add `pr.create`, `pr.link`, `pr.watch` and `mcp.pull_request`;
-change `app.details`.
+Flows: add `worktree.pull-request`, `worktree.pull-request-status` and
+`mcp.create_pull_request` (done) and `pr.watch`; change `app.details`.
 
-Stored: `PullRequestLinked { thread, number, url, state }` and its updates;
+Stored: `PullRequestOpened` and `PullRequestChanged` (done);
 the PR list itself is a response, not stored.
 
 Tests: e2e against a fake `gh` on `PATH`, as the fake agent stands in for
@@ -803,10 +796,11 @@ Features:
   [Limits view](parity.md#usage-and-rate-limits), partly blocked on what ACP agents expose.
 - [Auto-resume and snooze settings](parity.md#usage-and-rate-limits).
 
-Flows: change `run.complete` and `app.retry`; add `harness.usage`.
+Flows: change `run.complete` and `app.retry`; add `run.usage`, `run.quota`
+and `run.limit` (done).
 
-Stored: a failure class and `reset_at` on failed runs; a `HarnessUsage`
-event.
+Stored: `RunLimited` with its reset time, `UsageRecorded` and `QuotaUpdated`
+(done).
 
 Tests: adapter unit tests that limit errors classify; `Fixture` test with
 paused time that a run re-queues at reset.
@@ -886,10 +880,10 @@ Features:
 - [Webhook trigger](parity.md#webhooks), then [Webhook signature](parity.md#webhooks),
   [Webhook filters](parity.md#webhooks) and [Deliveries log](parity.md#webhooks).
 
-Flows: add `schedule.create`, `schedule.run` and `webhook.deliver`.
+Flows: add `automation.create`, `automation.fire` (done) and `webhook.deliver`.
 
-Stored: a `Schedule` type with create, update and delete events; a webhook
-token per task.
+Stored: an `AutomationSpec` with create, update and delete events (done); a
+webhook token per task.
 
 Tests: `Fixture` tests with paused time for each schedule type; e2e for a
 signed webhook.
@@ -973,9 +967,6 @@ Size: XL.
 Deliberately last
 -----------------
 
-- **Delete.** [Delete](parity.md#triage-pin-settle-snooze-archive-delete) clears history, which the append-only log
-  (invariant 1) forbids. It needs a redaction design (rewriting or tombstoning
-  a thread's events) before any code. Archive covers the daily need.
 - **Browser preview.** [Browser surface](parity.md#browser-preview) and everything under it are
   core in the reference app, but Rune has no webview. It needs a server-side
   headless browser streamed to a canvas, or a webview in Rune, plus the MCP
@@ -1048,8 +1039,8 @@ with it; the rest can be cleared at any time, most dangerous first.
    calling `mcp.listener`; `tests/restart.rs::tools` shows the fake agent's
    `mcp TOOL` prompt can. `mcp-bridge` has no e2e test. With milestone 1,
    beside the mode ceiling.
-4. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are
-   asserted only across a restart.
+4. `cli.thread-watch` [e2e]: its `--json` lines are asserted only across a
+   restart.
 5. `app.composer.submit`, `app.composer.branch`, `project.branches`
    [unit, UI script]: creating a thread from the hero, with a base branch and
    picker choices, and `Repository::branches` ordering and filtering. With
@@ -1057,16 +1048,13 @@ with it; the rest can be cleared at any time, most dangerous first.
 6. `approval.question` [e2e]: ACP permission requests carry no text input,
    so the fake agent cannot ask a question; only Pi and UI unit tests do. With
    milestone 8.
-7. `app.unread` [unit]: the app sends `view-thread` once per run, only while
-   focused and connected.
-8. `app.details` [UI script]: the details card, editor chooser, branch copy,
-   commit options and changes toggle. With milestone 10.
-9. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]:
+7. `app.unread` [unit]: the app sends `view-thread` only while focused.
+8. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]:
    `--base`, `--json` and the error messages.
-10. `server.serve` [e2e]: default addresses and `failed to bind`. With
-    milestone 1.
-11. `harness.pi` [unit]: manual mode, and the `select` and `input`
+9. `server.serve` [e2e]: default addresses and `failed to bind`. With
+   milestone 1.
+10. `harness.pi` [unit]: manual mode, and the `select` and `input`
     dialogs.
-12. `app.notify` [unit]: the dock badge count and notification clicks. With
+11. `app.notify` [unit]: the dock badge count and notification clicks. With
     milestone 4.
-13. `cli.mcp-bridge` [e2e]: the missing-variable errors.
+12. `cli.mcp-bridge` [e2e]: the missing-variable errors.

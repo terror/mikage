@@ -42,18 +42,6 @@ such as `thread.create`, the behaviour it guarantees, how to check it by hand,
 and the tests that prove it. A commit that renames or removes a cited test
 updates the citation.
 
-[Server and storage](flows.md#server-and-storage) ·
-[Command line](flows.md#command-line) ·
-[Projects](flows.md#projects) ·
-[Threads](flows.md#threads) ·
-[Runs and streaming](flows.md#runs-and-streaming) ·
-[Harnesses and models](flows.md#harnesses-and-models) ·
-[Approvals and questions](flows.md#approvals-and-questions) ·
-[Delegation and tasks](flows.md#delegation-and-tasks) ·
-[MCP tools](flows.md#mcp-tools) ·
-[Worktrees and diffs](flows.md#worktrees-and-diffs) ·
-[Desktop app](flows.md#desktop-app)
-
 Design
 ------
 
@@ -73,7 +61,7 @@ built from.
 [Screens](design/README.md#10-screens) ·
 [Motion](design/README.md#11-motion) ·
 [Keyboard](design/README.md#12-keyboard) ·
-[Rust mapping](design/README.md#16-rust-mapping)
+[Rust mapping](design/README.md#15-rust-mapping)
 
 Spec, parity and roadmap
 ------------------------

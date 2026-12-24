@@ -6,14 +6,13 @@ should feel like, the exact numbers, every component, and how all of it maps to 
 
 - **Tokens:** `etc/design/tokens.json` is the source of truth for colour, type, spacing, radius,
   shadow and motion. The Rust constants in `crates/mikage-ui/src/theme/` mirror it one to one, and a unit test
-  keeps them in sync (see [Rust mapping](#16-rust-mapping)).
+  keeps them in sync (see [Tests and scenes](#16-tests-and-scenes)).
 - **Units:** every size here is in points (Rune logical units), written `px` in `tokens.json`.
 - **Names:** components refer to tokens by name (`ink.secondary`, `space-3`, `radius-lg`).
   Never write a raw hex value or a magic number in view code.
 - **Rune status marks:** **[ok]** exists at the pinned Rune rev, **[helper]** compose it in
-  `mikage-ui` from existing parts, **[verify]** spike it in a scene before relying on it,
-  **[protocol]** needs data `mikage-protocol` does not carry yet. Every **[verify]** and
-  **[protocol]** item has a fallback written next to it; ship the fallback first.
+  `mikage-ui` from existing parts, **[verify]** spike it in a scene before relying on it. Every
+  **[verify]** item has a fallback written next to it; ship the fallback first.
 
 ## Contents
 
@@ -31,8 +30,8 @@ should feel like, the exact numbers, every component, and how all of it maps to 
 12. [Keyboard](#12-keyboard)
 13. [Accessibility](#13-accessibility)
 14. [Do and don't](#14-do-and-dont)
-15. [Protocol needs](#15-protocol-needs)
-16. [Rust mapping](#16-rust-mapping)
+15. [Rust mapping](#15-rust-mapping)
+16. [Tests and scenes](#16-tests-and-scenes)
 17. [How this system was chosen](#17-how-this-system-was-chosen)
 18. [Parity and divergences](#18-parity-and-divergences)
 
@@ -140,7 +139,7 @@ Copy for common states:
 
 Every colour of Ink, the default theme, lives in `tokens.json` under `color.tokens` with a dark
 and a light value, and this section describes it. Other themes keep the same tokens and roles but
-derive the values from a canvas and an accent (16.3).
+derive the values from a canvas and an accent (15.1).
 Translucent values are 8-digit hex authored for an sRGB blend over the surface beneath.
 
 ### 4.1 Grounds and surfaces (the ladder)
@@ -220,7 +219,7 @@ One primary button per surface. The send button counts as the composer's primary
 - Success has no colour. A finished run is just a finished run. The one exception is the
   connection dot, a traffic light: green connected, yellow connecting, red offline.
 - Blue does not exist in mikage's chrome. Rune and rune-kit default to blue accents; every one
-  of those roles is overridden in `theme::kit` (see 16.3). The transcript may use colour for
+  of those roles is overridden in `theme::kit` (see 15.1). The transcript may use colour for
   content, such as `link` on file links.
 
 ### 4.6 Diffs
@@ -647,10 +646,8 @@ mikage / Fix flaky reconnect test ⌄           ⎇ fix-reconnect   +12 −3   �
 - Right cluster, 6 gaps, every item a 24 ghost chip:
   - **Worktree chip**: ⎇ glyph 12 + branch or worktree directory name in `mono-sm`
     `ink.secondary`, max 200, middle-truncated. Click copies the path (toast "Copied path"),
-    ⌘-click opens it in the editor. **[protocol]** branch name; fallback: the worktree
-    directory name.
-  - **Diff chip**: `+12 −3` in `mono-sm`; opens the diff inspector (⌘D); hidden with no changes
-    **[protocol]**.
+    ⌘-click opens it in the editor.
+  - **Diff chip**: `+12 −3` in `mono-sm`; opens the diff inspector (⌘D); hidden with no changes.
   - **Session chip**: status glyph + word in `caption` ("working", "waiting", "ended"); tooltip
     names the harness.
   - **⋯** thread menu, **▣** inspector toggle (28 icon buttons with `.help`).
@@ -699,8 +696,8 @@ happened, closed by default, and its detail opens under it.
 | Trailing | duration in `mono-sm` `ink.tertiary` (live: ticking via `live_text` **[ok]**); chevron on hover when there is detail |
 
 Glyph by kind: read = eye, edit = pencil, run = terminal, search = magnifier, fetch = globe,
-other = wrench; a group of mixed tools takes the glyph of its first kind, else the wrench. **[protocol]** the protocol carries title and status only; until it
-carries ACP's tool kind, infer the kind from the title's first word.
+other = wrench; a group of mixed tools takes the glyph of its first kind, else the wrench. A
+harness that reports no kind gets one from the title's first word.
 
 States, from `ToolCallStatus`:
 
@@ -865,8 +862,7 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
 - Focus: no ring on the field; the card's ring turns `focus` while the editor has focus.
 - Disabled (offline, closed): the editor is read-only, the draft is kept, the send button is in
   its empty state.
-- Closed thread: the editor is replaced by a centred "Reopen to continue" outline button
-  **[protocol]** (fallback: a disabled editor with the closed placeholder).
+- Closed thread: the editor is replaced by a centred "Reopen to continue" outline button.
 
 **Send button.** One 32 circle that changes role in place.
 
@@ -886,8 +882,8 @@ the two never overlap.
 `surface.raised`, `radius-lg`, `shadow.pop`, padding 4; rows 36 with name in `ui-strong`, a
 one-line description in `caption` `ink.secondary`, a keycap 1/2/3, and a check on the current
 one. ⌘J opens it. Once a thread has a session the chip is locked: no chevron, `ink.tertiary`,
-tooltip "This thread uses claude-code". The list comes from `Harness::builtins()` until the
-server reports available harnesses **[protocol]**.
+tooltip "This thread uses claude-code". The list is the harnesses the
+server reports.
 
 **Model picker.** The model chip opens a popover anchored above it, right edges aligned, 6 apart;
 it never flips below, so it never covers what sits under the composer (with no room it slides
@@ -1082,7 +1078,7 @@ padding 0×14, glyph + one sentence in `caption` `ink.secondary` + ghost sm acti
   "Retry now  ⌘R". After the server refuses: `danger` cross + "mikage server refused the
   connection." While offline every live glyph becomes `Unknown`, timers freeze, shimmer stops,
   the composer is disabled with the draft kept, and cached state stays readable.
-- Closed thread: "This thread is closed." + "Reopen" **[protocol]**.
+- Closed thread: "This thread is closed." + "Reopen".
 
 ### 9.19 Inbox view
 
@@ -1149,7 +1145,7 @@ row.
   `ink.secondary` otherwise (no square status badges), monochrome colours from 4.6 (set through
   `TextRoles.added/removed` **[ok]**; line fills from the kit **[verify]**, fallback: tinted
   mode). Empty: "No changes yet" in `title` and "The diff appears when an agent edits a file." in
-  `ui` `ink.secondary`. **[protocol]** per-worktree diffs.
+  `ui` `ink.secondary`.
 - **Comments**: pointing at a line shows a 16 plus in the gutter (`primary`, `on-primary`);
   selected lines fill with `surface.soft`. The box sits under them, 12 in from the sides:
   `surface.float`, `radius-md`, a `line.strong` ring that turns `focus` while typing, two to nine
@@ -1466,70 +1462,12 @@ the tooltip.
 | Keep the logo to empty states, the footer and the thinking eyes | Scatter the mascot or illustrations through the working UI |
 | Override every rune-kit accent role | Let a blue default leak into focus, links or the unread dot |
 
-## 15. Protocol needs
-
-The design works with today's protocol through the fallbacks above. These additions unlock the
-rest:
-
-| Need | Unlocks |
-|---|---|
-| Timestamps on records (`Record { at, .. }`) | durations after restart, "waiting 0:34", relative ages, Inbox's Recent section |
-| Tool call kind and raw input | icons without guessing, grouping, the approval command well |
-| Worktree branch name and diff summary | worktree chip, diff chip, edit counts, the inspector |
-| Thread rename and reopen | inline rename, the closed-thread composer |
-| Available harnesses from the server | the harness picker list |
-| Reject with feedback | typing into the composer to reject with a note |
-
-## 16. Rust mapping
-
-### 16.1 Dependencies
-
-- Add `rune-kit` with `cargo add`, from the **same git URL and rev** as `rune`, with
-  `default-features = false, features = ["markdown", "syntax"]` (plus `ansi-log` when tool output
-  lands). Two revs means two copies of Rune.
-- Add `serde_json` as a dev-dependency of `mikage-ui` for the token sync test.
-- Move `lib.rs` from `rune::run(AppSpec)` to
-  `rune::App::new(spec).chrome(Chrome { .. }).keymap(keymap()).run()`.
-
-### 16.2 Modules
+## 15. Rust mapping
 
 One type per file, named after the type. View functions live in a file named after their
-component. `lib.rs` declares `mod theme;` and `mod component;` and imports their common names
-in its top-level `use` block so child modules inherit them with `use super::*`.
+component.
 
-```
-crates/mikage-ui/src/
-  theme.rs                     Theme, mod declarations, tests
-  theme/gallery.rs             Gallery: the built-in themes and the ones read from files
-  theme/skin.rs                Skin: a named theme, with a Look per mode it supports
-  theme/look.rs                Look: the Palette, Kit, syntax and terminal colours of one mode
-  theme/seed.rs                Seed: derives a Palette from a canvas, an accent and overrides
-  theme/theme_file.rs          ThemeFile: a theme as JSON, with HexColor for its colours
-  theme/tone.rs                Tone: dark or light
-  theme/swatch.rs              Swatch { dark, light }
-  theme/color.rs               one Swatch const per colour token, and ALL
-  theme/palette.rs             Palette: every colour for one mode
-  theme/kit.rs                 the rune_kit::Kit built from a Palette
-  theme/syntax.rs              the SyntaxTheme built from a Palette
-  theme/ansi.rs                the terminal colours built from a Palette
-  theme/typography.rs          one TextStyle const per type style
-  theme/space.rs               one f32 const per spacing token
-  theme/radius.rs              one f32 const per radius token
-  theme/shadow.rs              one fn per shadow token, ring and well
-  theme/elevate.rs             Elevate: puts a shadow token on an El
-  theme/motion.rs              one const per motion token, and face()
-  component.rs                 mod declarations
-  component/<type>.rs          Activity, Button, ButtonSize, ButtonVariant, ComposerFace,
-                               ComposerMode, Meta, Placement, SendState, Status, ThreadRow,
-                               WorkKind (16.4)
-  component/<view>.rs          sidebar, header, user_message, answer, work, rail, shimmer,
-                               keycap, chip, icon_button, run_footer, composer, approval,
-                               toast, banner, now, command_palette, inspector, empty_state
-  logo.rs, mood.rs             the mark and its Mood
-  view.rs                      composition only: shell, routing between hero, thread and Inbox
-```
-
-### 16.3 Theme
+### 15.1 Theme
 
 A theme (`Skin`) has a `Look` for each mode it supports, built once and kept for the life of the
 app. Each is built in one direction: a `Palette`, then the `Kit`, syntax and terminal colours made
@@ -1549,172 +1487,27 @@ and `Palette::ink_secondary`; `space-2.5` → `space::SPACE_2_5`; `radius-lg` �
 
 `color.rs` holds one `Swatch { dark, light }` per token, packed `0xRRGGBBAA` with the same
 values as `tokens.json`, plus `ALL`, pairing each with its token name for the sync test.
-`Palette` has one `Color` field per token, and the `Tone` it is for (four colours shown):
-
-```rust
-#[derive(Debug)]
-pub(crate) struct Palette {
-  pub(crate) bg_page: Color,
-  pub(crate) bg_sidebar: Color,
-  pub(crate) ink: Color,
-  pub(crate) ink_secondary: Color,
-  pub(crate) tone: Tone,
-}
-
-impl Palette {
-  pub(crate) fn tokens(tone: Tone) -> Self {
-    Self {
-      bg_page: color::BG_PAGE.resolve(tone.dark()),
-      bg_sidebar: color::BG_SIDEBAR.resolve(tone.dark()),
-      ink: color::INK.resolve(tone.dark()),
-      ink_secondary: color::INK_SECONDARY.resolve(tone.dark()),
-      tone,
-    }
-  }
-}
-```
+`Palette` has one `Color` field per token, and the `Tone` it is for.
 
 `kit::build` makes a `Kit` from the palette so rune-kit widgets paint
-with mikage's roles and no blue default survives:
+with mikage's roles and no blue default survives.
 
-```rust
-pub(crate) fn build(p: &Palette) -> Kit {
-  let mut kit = Kit::from_palette_focus(
-    PaletteSeed {
-      accent: p.ink,
-      bg: p.bg_page,
-      fg: p.ink,
-    },
-    PaletteFocus::Ink,
-  );
+Type styles are consts, one per type token (section 5). Shadows are fixed arrays, back to
+front, so a view never allocates for one. Each floating token is `[far, near, ring, top]`; in
+light mode the top edge is `Shadow::default()`, which draws nothing. `ring` and `well` build
+the 0.5 hairlines, and a view writes `.elevate(&shadow::float(theme.palette))`.
 
-  let c = &mut kit.c;
-  (c.bg_accent, c.icon_accent, c.text_accent) = (p.primary, p.ink, p.ink);
-  (c.border_base, c.border_focus, c.border_strong) =
-    (p.line, p.focus, p.line_strong);
-  (c.hover, c.pressed, c.scrim) = (p.fill_hover, p.fill_press, p.scrim);
+`theme/motion.rs` re-exports rune's zero-bounce `SNAP`, `SETTLE` and `REFLOW`, and defines the
+rest.
 
-  kit.elevation.floating = shadow::pop(p).to_vec();
-  kit.elevation.overlay = shadow::overlay(p).to_vec();
-  kit.elevation.raised = shadow::float(p).to_vec();
-  kit.motion.hover = Some((Anim::INSTANT, Anim::INSTANT));
-  kit.motion.overlay = motion::SNAP;
-  kit.radius = Radius {
-    lg: radius::LG,
-    md: radius::MD,
-    sm: radius::SM,
-    xl: radius::XL,
-    xs: radius::XS,
-  };
+### 15.2 Components
 
-  kit
-}
-```
+Every view function takes `&Theme` and returns `El`, reaching rune-kit through `theme.kit`.
+Keys follow section 9. Variants, fields and methods are alphabetical (the
+`arbitrary_source_item_ordering` lint), so an order that matters is a method, never a derived
+`Ord`.
 
-Point `c.info`, `roles.link`, `roles.added` and `roles.removed` at ink the same way. `Theme`
-is then six plain fields:
-
-```rust
-#[derive(Clone, Copy)]
-pub(crate) struct Theme {
-  pub(crate) ansi: &'static Ansi,
-  pub(crate) dark: bool,
-  pub(crate) kit: &'static Kit,
-  pub(crate) palette: &'static Palette,
-  pub(crate) reduced_motion: bool,
-  pub(crate) syntax: &'static SyntaxTheme,
-}
-
-impl Theme {
-  pub(crate) fn from_cx(cx: &Cx<State>, s: &State) -> Self {
-    let tone = Tone::of(s.preferences.appearance.dark(cx.system_dark()));
-
-    Self::new(s.look(tone), cx.is_reduced_motion())
-  }
-}
-```
-
-Type styles are consts, `TextStyle::new(size, weight).lh(line)`, with `.tracking(..)`,
-`.family(Family::SystemMono)` and `.features("'tnum' 1")` where section 5 says
-(`UI = TextStyle::new(13.0, 400.0).lh(16.0)`, `BODY = TextStyle::new(14.0, 400.0).lh(22.0)`).
-
-Shadows are fixed arrays, back to front, so a view never allocates for one. Each floating token
-is `[far, near, ring, top]`; in light mode the top edge is `Shadow::default()`, which draws
-nothing. `ring` and `well` build the 0.5 hairlines:
-
-```rust
-pub(crate) fn ring(color: Color) -> Shadow {
-  Shadow {
-    color,
-    spread: 0.5,
-    ..Shadow::default()
-  }
-}
-
-pub(crate) trait Elevate {
-  fn elevate(self, shadows: &[Shadow]) -> Self;
-}
-
-impl Elevate for El {
-  fn elevate(self, shadows: &[Shadow]) -> Self {
-    shadows.iter().copied().fold(self, El::box_shadow)
-  }
-}
-```
-
-so a view writes `.elevate(&shadow::float(theme.palette))`. `well` is `ring` with `inset: true`.
-
-`theme/motion.rs` re-exports rune's zero-bounce `SNAP`, `SETTLE`, `REFLOW` and `GLIDE`, and
-defines the rest, including the approval's face swap:
-
-```rust
-pub(crate) const FACE_IN: Spring = Spring::new(0.4, 0.0);
-pub(crate) const FACE_OUT: Spring = Spring::new(0.15, 0.0);
-pub(crate) const FACE_RISE: f32 = 6.0;
-pub(crate) const MORPH: Spring = Spring::new(0.4, 0.0);
-pub(crate) const SHIMMER_SPEED: f32 = 190.0;
-pub(crate) const WORD_FADE: f32 = 0.18;
-
-pub(crate) fn face() -> Transition {
-  Transition::asymmetric(
-    Transition::offset(0.0, FACE_RISE).combined(Transition::opacity()),
-    Transition::opacity(),
-  )
-  .springs(SpringPair::new(FACE_IN, FACE_OUT))
-}
-```
-
-### 16.4 Components
-
-Every view function takes `&Theme` first and returns `El`, reaching rune-kit through
-`theme.kit`. Only the top-level views (`sidebar`, `composer`, `inbox`, `automations`, `command_palette`,
-`inspector`) read `&State`, and no component owns a handler it cannot name: the caller adds
-`.on_press(..)` with a `State` method. Keys follow section 9.
-
-Variants, fields and methods are alphabetical (the `arbitrary_source_item_ordering` lint), so
-an order that matters is a method, never a derived `Ord`.
-
-| Type | Shape |
-|---|---|
-| `Activity` | counts per `WorkKind` for a summary row; `label()` → "Ran 3 commands · 2 reads" |
-| `Button<'a>` | builder: `new(key, label)`, `disabled`, `keys`, `size`, `variant`, then `build(&Theme)` |
-| `ButtonSize` | `Md`, `Sm` |
-| `ButtonVariant` | `Danger`, `Ghost`, `Outline`, `Primary`, `Quiet` |
-| `ComposerFace` | `Approval(ApprovalId)`, `Editor`: what the composer's surface shows |
-| `ComposerMode` | `Docked`, `Hero` |
-| `Meta` | `Age(String)`, `Elapsed(LiveText)`, `Waited(LiveText)` |
-| `Placement` | `Composer`, `Inbox`: where an approval face is drawn |
-| `SendState` | `Empty`, `Queue`, `Send`, `Stop`, `Stopping` |
-| `Status` | `Failed`, `Idle`, `Limited`, `NeedsYou`, `Stopped`, `Unknown`, `Unread`, `Working`; `of_thread`, `rank` (section 8's priority), `word` |
-| `Tally` | calls per `WorkKind` in first-seen order for a work-log group row; `Display` → "Changed 1 file and ran 1 command" |
-| `ThreadRow` | `id`, `meta`, `selected`, `status`, `title` |
-| `WorkKind` | `Edit`, `Fetch`, `Other`, `Read`, `Run`, `Search`; `infer(title)` |
-
-Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
-`WorkKind::infer`, `Activity::label`, `Tally`'s sentence, `ComposerFace` choice (including focus safety),
-`option_order` and elapsed formatting.
-
-### 16.5 Tests and scenes
+## 16. Tests and scenes
 
 - `theme::tests::tokens` parses `etc/design/tokens.json` (`include_str!("../../../etc/design/tokens.json")`)
   and asserts every colour, type, spacing, radius, shadow and motion token equals its Rust
@@ -1722,14 +1515,10 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
   `rune_kit::css::box_shadows` and compare to the arrays, ignoring empty layers.
 - `theme::tests::contrast` checks every text token on every surface at 4.5:1, for every built-in
   theme (section 13).
-- Each component gets a scene for the headless tooling, in both themes:
-  `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
-  `question-answered`, `failed`, `limited`,
-  `offline`, `inbox`, `automations`, `automations-picker`, `loading`, `no-projects`, `palette`, `inspector`, `review`, `launcher`, `worklog`,
-  `picker`, `picker-setup`,
-  `sidebar` (grouped, one project collapsed), `sidebar-flat`, `themes` and `palette-themes`.
-  Check them with `mikage --snap out.png --scene NAME --theme dark --settle`, and with
-  `MIKAGE_THEME=moss`, or another built-in theme, to see one under that theme.
+- Each component gets a scene for the headless tooling, in both themes: a row of `SCENES` in
+  `crates/mikage-ui/src/scene.rs`. Check it with
+  `mikage-desktop --snap out.png --scene NAME --theme dark --settle`, and with
+  `MIKAGE_THEME=moss`, or another built-in theme, to see it under that theme.
 - Headless tests drive components by key (`runtime.find("approval-{id}/allow-once")`) and assert
   state changes, never pixels.
 

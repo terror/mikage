@@ -55,8 +55,8 @@ What mikage has that it does not:
 - **A GPU UI that is a function of State.** Rune renders headlessly (`--scene`,
   `--script`, `--snap`, `--frames`, `--trace`, `--html`, `App::frame_sink`) and
   the same views run on iOS, Android and the web.
-- **Property and state-machine tests** (Hegel) and a provider conformance suite
-  with fake harnesses.
+- **Generated interleavings** of commands and turns (`interleavings.rs`) and a
+  provider conformance suite with fake harnesses.
 
 Ranked ideas
 ------------
@@ -378,7 +378,7 @@ search index can be fed in the same write transaction as the append.
 written by `Store::append` for prompts, messages, tool input and output, and
 failures. `Command::Search { limit, project, query }` returns hits with snippets
 and times. A direct `search_history` tool in mikage-tools, with one line in
-`INSTRUCTIONS` telling agents to search before starting. The ⌘K palette searches
+`instructions.txt` telling agents to search before starting. The ⌘K palette searches
 content too; Return jumps to the item, and with idea 2, to that moment.
 
 **Size.** S to M.
@@ -472,9 +472,8 @@ when its server is unreachable.
 
 **Size.** M.
 
-**Verify.** A Hegel machine over a lossy link (the earlier netem harness):
-commands sent through drops apply once, and a replica equals its source after
-random disconnects.
+**Verify.** A Hegel machine over a lossy link: commands sent through drops apply
+once, and a replica equals its source after random disconnects.
 
 ### 18. Single-binary remotes
 

@@ -1,7 +1,5 @@
 set dotenv-load
 
-export EDITOR := 'nvim'
-
 default:
   just --list
 
@@ -34,9 +32,8 @@ bump version:
 check: fmt-check clippy forbid test
 
 [group: 'check']
-ci: check
+ci: check shellcheck
   cargo update --locked --package mikage
-  shellcheck bin/* crates/mikage-provider/src/process_group.sh
 
 [group: 'check']
 clippy:
@@ -74,6 +71,10 @@ readme-shot *args:
 run *args:
   cargo run {{ args }}
 
+[group: 'check']
+shellcheck:
+  shellcheck bin/* crates/mikage-provider/src/process_group.sh
+
 [group: 'test']
 test:
   cargo nextest run --workspace
@@ -86,11 +87,6 @@ test-release-workflow:
 [group: 'test']
 test-update:
   bin/test-update
-
-[group: 'release']
-update-changelog:
-  echo >> CHANGELOG.md
-  git log --pretty='format:- %s' >> CHANGELOG.md
 
 [group: 'dev']
 watch +COMMAND='test':
