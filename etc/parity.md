@@ -3,11 +3,7 @@ Parity
 
 Where mikage stands against the reference app, feature by feature. Every
 feature in the [spec](spec/README.md) has one line here, read against mikage's
-code at commit `7700cbf` on 2026-12-20, then updated for `f225673` (⌘1 to ⌘9
-follow sidebar order) and `a36cbdb` (the new-thread draft survives a project
-switch), for `f241d3b` (one server per data directory), and for the reading
-surface of [roadmap](roadmap.md) §8. The
-[roadmap](roadmap.md) orders the work.
+code on 2026-12-20 and updated since. The [roadmap](roadmap.md) orders the work.
 
 Each line gives the status, the feature, its centrality in the reference app
 (core, common or niche; see [centrality](spec/README.md#centrality)), and the
@@ -31,21 +27,21 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 20 | 36 | 19 | 1 | 6 | 82 |
 | [Composer](#composer) | 21 | 34 | 23 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
-| [Providers](#providers) | 13 | 51 | 18 | 4 | 1 | 87 |
+| [Transcript](#transcript) | 26 | 34 | 17 | 0 | 5 | 82 |
+| [Providers](#providers) | 13 | 52 | 17 | 4 | 1 | 87 |
 | [Git](#git) | 20 | 61 | 118 | 1 | 4 | 204 |
-| [Panels](#panels) | 36 | 61 | 98 | 1 | 1 | 197 |
-| [Settings](#settings) | 9 | 33 | 70 | 8 | 0 | 120 |
-| [Platform](#platform) | 10 | 30 | 41 | 10 | 15 | 106 |
-| **Total** | 155 | 339 | 405 | 26 | 35 | 960 |
+| [Panels](#panels) | 36 | 62 | 97 | 1 | 1 | 197 |
+| [Settings](#settings) | 9 | 36 | 67 | 7 | 0 | 119 |
+| [Platform](#platform) | 10 | 31 | 40 | 10 | 15 | 106 |
+| **Total** | 155 | 346 | 398 | 25 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 80 | 203 | 95 | 9 | 3 | 390 |
-| common | 58 | 126 | 193 | 9 | 10 | 396 |
-| niche | 17 | 10 | 117 | 8 | 22 | 174 |
+| core | 80 | 207 | 91 | 8 | 3 | 389 |
+| common | 58 | 128 | 191 | 9 | 10 | 396 |
+| niche | 17 | 11 | 116 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -135,7 +131,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `partial` **Root list** (core). Actions, shown only when available: New thread in PROJECT, New thread without a project, Go to what needs you, Retry failed run, Find in thread, Go to file ▸ (⌘P, flow `app.file`), Copy thread, Copy link, Pin/Unpin thread, Settle/Un-settle thread, Copy other ▸, Open in EDITOR, Add project, Open inbox, Open settings, Change appearance ▸, Toggle thread details, diff panel, terminal, sidebar (action.rs). Then Projects and Threads (every thread, including settled ones, needs-you first) (state.rs). `New thread in...` ▸ opens a Projects page: the current project with `Current · ROOT`, `No project` with ⌥⌘N, then the rest with their roots (state.rs `entries`, palette.rs). `Copy other` ▸ offers Thread ID, Branch and Path. Snooze thread ▸, Wake thread, Archive/Unarchive thread and Delete thread are listed too. Missing: Recent Threads capped at 12 with branch and "Current thread" first (current is marked but not ordered by visit), Search project contents, New project, Project settings, Pin project, Restart agent session, focus area actions. Measured: 32-tall rows, radius 8, 16 icons, keycaps; footer `↑ ↓ Navigate · Enter Select · Esc Close`. mikage matches.
 - `partial` **Unified search** (core). Typing searches Actions, Settings rows (`Editor` in General, `Color scheme` in Appearance, found by name, pane or "Settings"), Projects and Threads by title or project (state.rs), then "In messages" by what was said (see **Sidebar thread search**). Missing: "Suggestions" (page options inline, such as `Change appearance: Dark`). The empty copy is `Nothing called "QUERY".` with `New thread "QUERY"`, worded per design §9.20.
 - `missing` **Actions-only filter** (common). A leading ">" is matched literally.
-- `missing` **Restart agent session** (niche). `end-session` exists over the protocol (flows `harness.session-end`) but has no app action.
+- `missing` **Restart agent session** (niche). No action restarts a session on demand; `Force stop` ends the session of a run that ignores a stop (`app.stop`).
 - `n/a` **Port forwarding pages** (niche). Remote environments only. mikage runs worktrees on the server's machine.
 - `n/a` **Custom frontend** (niche). Electron-only (loading another web bundle). mikage is a native Rune app.
 
@@ -397,8 +393,8 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 
 ### Thread titles
 
-- `missing` **Automatic title generation** (core). A new thread is titled with the whole first prompt (`crates/mikage-ui/src/socket.rs` passes `prompt.text` to `create_thread`, `crates/mikage-client/src/client.rs`); nothing generates a short title.
-- `missing` **Title links** (niche). No title generation to feed.
+- `partial` **Automatic title generation** (core). The first prompt gets a generated title of 2-5 words beside the turn, unless the user renamed the thread (flow `thread.title`; `text.titles` turns it off). Missing: a later second title when the subject was still unknown.
+- `missing` **Title links** (niche). Titles are generated (`thread.title`), but links in the prompt are not resolved first.
 - `missing` **Regenerate title** (common). No action in the thread menu or palette (`app.thread-menu`).
 - `missing` **Thread title instructions** (niche). No setting.
 - `done` **Fork titles** (common). A fork is titled "TITLE fork" at once and can be renamed (`thread.fork`); it is not retitled from its first prompt.
@@ -525,8 +521,8 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Usage and rate limits
 
-- `missing` **Usage access consent** (core). No usage feature.
-- `missing` **Limits view** (core). None.
+- `missing` **Usage access consent** (core). Limits show what a harness reports during a session (`run.quota`); nothing asks first.
+- `partial` **Limits view** (core). The Usage dialog's `Limits` tab shows each harness's latest snapshot: pools, meters with `N% left`, a pace tick and the time to reset (flows `app.usage`, `run.quota`; `--scene usage-limits`). Missing: limits pooled across accounts, and their sources.
 - `partial` **Usage-limit recovery** (core). A Claude Code or Codex run that is refused at a limit ends as `limited` with its reset time, holds the queue and offers `Resume at reset`, `Snooze until reset` and `Try now`, in the app and the CLI (flows `run.limit`, `run.limit-resume`, `app.limit`). Missing: reset credits, and holding a turn that hits the limit midway instead of ending it.
 - `missing` **Auto-resume and snooze settings** (common). Snooze presets are fixed (`thread.snooze`); resuming or snoozing at a reset is asked for per thread (`app.limit`), never automatic.
 - `missing` **Usage providers (hubs and HTTP sources)** (niche). None.
@@ -558,7 +554,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Reuse previous worktree** (common). No "Previous worktree" item; a new thread always gets a fresh worktree on its own branch.
 - `missing` **Default workspace mode for new threads** (common). A new thread gets a new worktree unless `Current checkout` is picked on the hero (flow `app.composer.placement`); Settings → Threads has no default for it (flow `app.settings`).
 - `partial` **Base branch for a new worktree (branch picker in worktree mode)** (core). Hero `branch` chip lists up to 40 local and remote refs and sets `base` (composer.rs, `app.composer.branch`, `project.branches`); `base` is resolved to a commit at create time (repository.rs). Missing: "From X"/"From X (remote)" label, search, badges (current/worktree/remote/default), default-ref preselection, the picker's "Start from remote" switch (the setting exists, `worktree.start-from-remote`), ⇧⌘G.
-- `missing` **WorktreeBaseBranchPicker (standalone)** (niche). No scheduled tasks; no standalone picker.
+- `missing` **WorktreeBaseBranchPicker (standalone)** (niche). Automations have no workspace choice (`app.automations`), so nothing needs a standalone picker.
 - `done` **Start new worktrees from remote (setting)** (common). `worktree.start-from-remote`, on by default and per project, fetches the base branch's tracked remote branch, else the same-named branch on `origin`, before `git worktree add` and starts from the fetched commit; the local branch is left alone (worktrees.rs, repository.rs; flow `worktree.start-from-remote`). Departures: a fetch that fails or takes over 15 seconds falls back to the local branch instead of failing the thread; there is no "Fetch base branch" setup stage and no fallback to the remote's default branch.
 - `missing` **Multi-repo selection for a new worktree (WorktreeRepositoriesControl)** (common). A project is exactly one git repository (`project.open` resolves `--show-toplevel`, repository.rs).
 - `missing` **Adding repositories to a running worktree thread** (niche). No multi-repo projects.
@@ -625,7 +621,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Multi-repo Git actions (Repositories block)** (common). Single-repo projects only.
 - `missing` **"Git actions" visibility preference** (core). The commit row is always shown once the worktree is ready; thread details has no item toggles (details.rs).
 - `missing` **Automatically pull default branch** (common). No background pull.
-- `missing` **Push hooks approval (agent PR creation)** (niche). No agent PR tool.
+- `missing` **Push hooks approval (agent PR creation)** (niche). `create_pull_request` (flow `mcp.create_pull_request`) has no approval for push hooks.
 - `missing` **PR merge conflicts and updating from base** (common). `gh pr view` reads a pull request's state, checks and review only (flow `worktree.pull-request-status`): mergeability and conflicts are not read, and nothing updates the branch from its base.
 - `done` **Stash and discard** (niche). Matches: neither app offers stash or discard; undo is rewind with files (`thread.rewind`).
 - `missing` **Git error classification** (niche). Git failures carry raw stderr or the library error in the message (`CommandStatus` and `Repository*` errors, repository.rs).
@@ -678,7 +674,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 
 ### Pull requests: list, detail and review
 
-- `missing` **Pull requests page (route and layout)** (core). No pull request surface; the sidebar footer has settings only.
+- `missing` **Pull requests page (route and layout)** (core). No pull requests page; the sidebar footer has settings and usage only.
 - `missing` **List search and query qualifiers** (core). No PR list.
 - `missing` **State, involvement, provider and sort controls** (core). No PR list.
 - `missing` **Filters menu** (common). No PR list.
@@ -830,20 +826,20 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Open in editor row** (core). split row `details-editor` "Open in NAME" plus `details-editors` chooser that only sets the preference (details.rs; flow `app.details`). Missing: editor icons, ⌘O hint, "No installed editors found" (the row disappears instead), "Opened in NAME" announcement.
 - `missing` **Project scripts row** (core). no project scripts (only `mikage.toml` setup commands, flow `worktree.setup`).
 - `partial` **Branch row** (core). `details-branch` shows the branch the thread is on with its commits ahead of and behind its upstream (`↑2 ↓1`), or `Detached HEAD`, and opens a picker that switches to a local branch or creates one (details.rs, component/branches.rs; flows `app.branches`, `worktree.switch`). Missing: remote refs, PR checkout, copying the name from the row (the thread menu's `Copy other` has it).
-- `missing` **Linked pull request rows** (core). no git-host integration.
+- `partial` **Linked pull request rows** (core). `details-pull-request` shows `#N TITLE`, its state and its checks, and opens its URL (component/details.rs; flows `app.details`, `worktree.pull-request-status`). Missing: the detail panel, the tooltip, the trailing quick actions and watching.
 - `missing` **Linked issue rows** (common). no issue trackers (issue trackers come after GitHub, see the [roadmap](roadmap.md#deliberately-last)).
 - `partial` **Git actions row** (common). `details-commit` split control: "Commit, push & PR" / "Commit & push" / "Commit" / "Create PR" / "Push" / the phase, chevron "Commit…", "Commit on new branch…", "Push", "Pull" and "Create PR", failure line (details.rs; flows `worktree.commit`, `worktree.sync`, `worktree.pull-request`). Missing: Cancel, "Initialize Git", off-by-default visibility.
 - `done` **Changes row** (core). `details-changes`: file icon, "Changes", "Uncommitted"/"Committed", +N in `diff.add` and −N, toggles the diff panel (details.rs; flows `app.details`, `diff.changes`). Differences: shows "Committed" instead of "vs BASE", no breakdown tooltip.
 - `missing` **Repositories section** (common). threads are single-repository.
 - `missing` **Servers section** (common). no port discovery.
-- `missing` **Automations section** (common). no scheduled tasks (see [roadmap milestone 22](roadmap.md#22-scheduled-tasks-and-webhooks)).
+- `missing` **Automations section** (common). Automations exist (`app.automations`), but thread details do not list the thread's own.
 - `missing` **Lineage and Side chats sections** (common). child threads nest in the sidebar (crates/mikage-ui/src/state.rs `lineage`; flow `task.delegate`) but the card has no Lineage or Side chats section.
 - `partial` **Agent tasks block** (niche). the agent's plan renders inline in the transcript ("Plan · 1 of 3 done", crates/mikage-ui/src/component/plan.rs), not in the card.
 - `missing` **Usage limits block** (common). Thread details show the machine's CPU, memory and disk instead (`app.details`, design README §18); limits are on the Usage page.
 - `different` **Context window block** (common). The thread's context window is a ring in the composer, beside the model, instead of a row in the details (flow `app.composer.context`).
 - `missing` **Machine load block** (common). no host telemetry.
 - `missing` **Host pressure indicator and grading** (common). no host telemetry.
-- `missing` **Composer usage-limits banner** (niche). no usage data.
+- `missing` **Composer usage-limits banner** (niche). Limits show on the Usage page (`app.usage`) and a limited run ends in a card (`app.limit`); nothing sits above the composer.
 
 ### Diff panel
 
@@ -980,7 +976,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Separate preview window (PiP)** (common). no browser.
 - `missing` **Annotations sent to the agent** (core). no browser.
 - `missing` **Screenshot and recording** (common). no browser.
-- `missing` **Agent-driven browsing** (core). `mikage-tools` exposes only delegate_task, list_threads, read_thread, send_message and cancel_task (crates/mikage-tools/src).
+- `missing` **Agent-driven browsing** (core). None of mikage's tools (`registry` in crates/mikage-tools/src/lib.rs) drives a browser.
 - `missing` **History and favicons** (common). no browser.
 - `missing` **Profiles and cookie import** (common). no browser.
 - `missing` **Browser settings page** (common). no browser.
@@ -1024,8 +1020,8 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 - `partial` **Settings dialog** (core). A modal 40 in from the top and bottom, at most 1280 wide and centred with at least 40 at the sides (80 at 1440 wide), over a scrim with a 240-wide nav, a `Settings / PANE` breadcrumb, a close button, Escape, ⌘, and the sidebar footer button (`app.settings`; `crates/mikage-ui/src/component/settings.rs`, `crates/mikage-ui/src/view.rs`, `crates/mikage-ui/src/component/sidebar.rs`). Missing: the nav search box, the panes mikage has no feature behind (`crates/mikage-ui/src/pane.rs` has General, Appearance, Keybindings, Providers, Tools, Threads, Worktrees, Archive and About), nav groups, detail pages (Diagnostics, licenses), the close tooltip "Close (Esc)" and the icon rail below 48rem. A URL per pane does not apply (native app). Measured: radius 16, black with an 8% ring; 32-tall 14/500 nav items, selected at 3% white; a 48-tall header.
 - `partial` **Settings search** (common). The palette finds settings rows by name, pane or "Settings" and opens the pane (`app.palette`; `crates/mikage-ui/src/state.rs`). Missing: the `/` or ⌘F search box in the settings nav, results in place of the nav, Enter that scrolls to the row, "No settings found".
-- `missing` **Scope sentence** (core). No server or project settings exist, so nothing is scoped; the only settings are device-local (`crates/mikage-ui/src/preferences.rs`).
-- `missing` **Setting inheritance popover** (core). No layered settings exist.
+- `partial` **Scope sentence** (core). Settings → Threads and Worktrees start with a project picker, `threads-scope` and `worktrees-scope`, that turns each change into an override (flows `app.settings`, `app.settings.worktrees`). Missing: the sentence, a scope on the other panes, and environments.
+- `missing` **Setting inheritance popover** (core). Values resolve from project, then global, then the default (`settings.configure`), and `Start from remote` reads `Overridden for this project.` or `Inherited from All projects.` (`app.settings.worktrees`); no popover lists the tiers.
 - `missing` **Per-row reset** (common). No row knows its default.
 - `missing` **Restore device defaults** (common). No reset for `settings.json`.
 - `missing` **Managed policy locks** (niche). No policy file or locked rows.
@@ -1040,7 +1036,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `partial` **Project order** (common). The sidebar orders by recency with pinned threads first (`app.sidebar`). Missing: the Created at and Manual orders and the setting.
 - `missing` **Working section** (common). The sidebar has no fold for working threads; the closest is the `Inbox` view with Needs you / Working / Recent lanes (`app.inbox`).
 - `partial` **Confirmations** (common). Deleting a thread asks first (`delete-dialog`, `app.sidebar.triage`). Settling is immediate (`app.sidebar.settle`), ⌘W closes a terminal without asking (`crates/mikage-ui/src/component/terminals.rs`), and there is no unpin or archive confirmation.
-- `missing` **Show usage consumed** (niche). No usage bars exist.
+- `missing` **Show usage consumed** (niche). The limit bars show what is left (`app.usage`); no switch fills them the other way.
 - `missing` **Language** (common). All copy is English literals in the view code.
 - `missing` **Time format** (common). Stamps use fixed formats (`crates/mikage-ui/src/component/stamp.rs`).
 
@@ -1100,9 +1096,9 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Snooze options** (common). The snooze presets are fixed (snooze_choice.rs); no settings for them.
 - `missing` **Usage limits** (common). Reported limits are recorded and shown (`run.quota`), and a thread can resume or sleep until the reset (`app.limit`), but there are no settings for them.
 - `partial` **Auto-settle** (core). Settings → Threads › Settling has `Settle inactive threads`, on at 7 days, per project too (`thread.settle-inactive`, `app.settings`). Missing: the merged-thread and keep-with-a-PR settings.
-- `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); no generated text.
+- `partial` **Text generation model** (common). `text.harness` picks the harness (`mikage config`) and `Text generation model` on its provider card the model (flows `harness.text`, `app.settings.providers`). Missing: one model picker for both.
 - `done` **Suggest next prompt** (niche). The switch in Settings → Threads › Text generation, on by default, per project too (`text.suggestions`, `app.settings`).
-- `missing` **Thread title instructions and response streaming** (niche). Titles are not generated; output always streams live (`run.stream`).
+- `missing` **Thread title instructions and response streaming** (niche). No setting adds instructions to the title prompt (`thread.title`); output always streams live (`run.stream`).
 - `missing` **Compact idle threads** (niche). No compaction control; harnesses compact on their own.
 
 ### Agents panes (brief)
@@ -1117,7 +1113,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 - `partial` **Projects list** (core). Projects appear grouped in the sidebar and in the hero project menu (`app.sidebar`, `app.project.open`). Missing: a Projects pane listing each project with path, the import row and Default actions.
 - `partial` **Add project** (core). ⌘O and the palette's `Sources` page, not Settings, add a project: `Open folder…` through the native dialog, `New project` (a folder, a repository and its first commit) and `Clone from URL` (flows `app.project.open`, `project.open`, `project.create`, `project.clone`); `No project` scratch threads (`project.scratch`). Missing: the "GitHub repository" clone.
-- `missing` **Project page** (core). Projects are named after the repository directory and cannot be renamed, pinned, archived or given per-project defaults (`project.open`; no project command beyond `OpenProject` in `crates/mikage-protocol/src/command.rs`).
+- `missing` **Project page** (core). Projects are named after the repository directory and cannot be renamed, pinned or archived; their defaults are set from the panes with a project picker (`settings.configure`).
 - `missing` **Project icon picker** (common). Projects show an automatic monogram chip only.
 - `partial` **Remove project** (core). See **Remove project** under Projects.
 - `missing` **Project actions (scripts)** (core). Only `mikage.toml` `setup` commands, which run once when a worktree is created (`worktree.setup`, `crates/mikage-orchestration/src/setup_command.rs`). No named actions, top-bar runner, keybindings, preview URL, run-on-settle or stop-on-settle.
@@ -1132,7 +1128,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### Worktrees and cleanup
 
-- `missing` **Worktree location** (core). Worktrees always go to `DIR/worktrees/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`, `:345`).
+- `missing` **Worktree location** (core). Worktrees always go to `DIR/worktrees/THREAD` (crates/mikage-orchestration/src/worktrees.rs).
 - `done` **Start new worktrees from remote** (common). Settings → Worktrees › Creation has `Start from remote`, on by default, per project too (`worktree.start-from-remote`, `app.settings.worktrees`).
 - `missing` **Worktree submodules** (niche). `git worktree add` does not populate submodules.
 - `partial` **Worktree branch naming** (common). `Branch prefix` (`worktree.branch-prefix`, default `mikage`) and a name made from the thread's title (`crates/mikage-protocol/src/branch_prefix.rs`, `worktree.branch-name`). Missing: the mode picker, a semantic prefix chosen by a model, and custom instructions.
@@ -1142,8 +1138,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Scheduled tasks
 
 - `different` **Scheduled tasks list and empty state** (core). By design (etc/design/README.md §18) the view follows agent-first automations rather than the reference app: the sidebar's `Scheduled` row and the palette's `Open scheduled tasks` open a heading and one line, the prompt box, then with none three template rows under `Recommended` (glyph, title, request, `+`), else `Tasks` with `Active`, `Paused` and `All` pills (`Active` first) over one quiet row per automation the pill keeps (title, schedule in words, next run or `Running now`, a skipped mark and the project; paused rows muted) with `…` on hover. No enable switch and no `New task` (crates/mikage-ui/src/component/automations.rs; flow `app.automations`).
-- `different` **Creating tasks** (core). By design (etc/design/README.md §18) an automation is created and changed only through an agent: the hero's composer, with its model picker, permission chip and a project menu that includes `No project`, starts a thread in the chosen project (or none) with the picked harness, model and mode, whose agent sets it up with `create_automation`, passing those options so runs use them, and confirms the schedule; pressing a row opens the automation's thread, the one it was set up in and every run posts in (started anew when it was closed), whose agent changes it with `update_automation` (flows `app.automations`, `mcp.create_automation`, `mcp.update_automation`). The reference app's `New task` form is not in the app.
-- `different` **Task form** (core). By design (etc/design/README.md §18) there is no form: agents change automations with `update_automation`, and `mikage automation edit` changes them from the CLI (flows `app.automations`, `cli.automation`).
+- `different` **Task form** (core). By design (etc/design/README.md §18) an automation is created and changed only through an agent: the hero's composer, with its model picker, permission chip and a project menu that includes `No project`, starts a thread in the chosen project (or none) with the picked harness, model and mode, whose agent sets it up with `create_automation`, passing those options so runs use them, and confirms the schedule; pressing a row opens the automation's thread, the one it was set up in and every run posts in (started anew when it was closed), whose agent changes it with `update_automation` (flows `app.automations`, `mcp.create_automation`, `mcp.update_automation`). There is no form; `mikage automation edit` changes automations from the CLI (flow `cli.automation`).
 - `different` **Destination** (core). Every run posts in the automation's own thread, the one it was set up in, which fixes the project and harness; a thread is started for it only when it has none or it was closed (`automation.fire`). There is no new thread per run.
 - `different` **Workspace** (core). Runs share the automation's thread and its worktree; a thread the automation starts gets a fresh worktree of the project (`automation.fire`). There is no choice of running in the project's checkout or a chosen branch.
 - `partial` **Schedule types** (core). At a time (time and weekdays, saved as cron), once (an RFC 3339 time), every interval (minutes) and raw cron, evaluated in server time (`automation.create`, `automation.fire`). Missing: webhooks and a date and time picker for once.
@@ -1174,7 +1169,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 - `missing` **Provider update checks** (common). Probes record the installed version only (`harness.probe`); ACP adapters launched with `npx -y` fetch their package on start (`server.harness-config`).
 - `different` **Continue threads after restarts** (common). After a restart running runs fail with `server restarted` and sessions end, by design (AGENTS.md invariant 5, `server.recover`); queued runs stay queued. mikage does not resume interrupted turns.
-- `missing` **Background activity** (niche). Probes run once at startup and after a non-ready session; no power policy.
+- `missing` **Background activity** (niche). Harnesses are probed again every `harness.reprobe` minutes (`harness.probe`); no power policy.
 - `done` **Keep awake while agents work** (common). The switch in Settings › General › Maintenance, `agents.keep-awake` (default on), also reached by `mikage config` and `configure_settings` (`server.keep-awake`, `app.settings`).
 - `done` **Artifacts and logs retention** (niche). `Delete old logs` in Settings › General › Maintenance, Off or 1 to 3650 days (`logs.delete-old`, 30 at first where the reference starts Off), deletes the logs of sessions that ended that long ago (`server.logs`, `app.settings`). mikage keeps no browser artifacts to delete.
 - `partial` **Cleanup now** (niche). Worktree cleanup has Delete now (`app.settings.worktrees`) and `mikage cleanup` (`cli.cleanup`). Old logs go when `serve` starts and once a day, and `mikage cleanup --logs` lists what would go (`server.logs`). Missing: Delete now and a Last run report for logs.
@@ -1199,7 +1194,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Data import and export
 
 - `missing` **Import projects and their threads** (common). No import of agent history.
-- `missing` **Theme export and import** (niche). No themes to export.
+- `partial` **Theme export and import** (niche). `Add theme` imports theme files (component/themes.rs; flow `app.settings`). Missing: export, and VS Code or pasted JSON.
 - `missing` **Browser cookie import** (niche). No in-app browser.
 - `done` **No export of threads or settings** (niche). Everything lives in `DIR` (`mikage.redb`, `token`, `secrets.json`, `logs`); the store migrates older schemas forward on open, in one write transaction (`crates/mikage-storage/src/store.rs`; `server.recover`, `app.connect`). There is no thread export either.
 
@@ -1217,7 +1212,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `partial` **Server lifecycle stream and heartbeat** (core). `Subscription` reconnects with 1–30 s backoff and resubscribes after the last applied sequence (`server.subscribe`, crates/mikage-client/src/subscription.rs); every connection opens with a `hello` carrying the build fingerprint, pid and version (`server.auth`); the app replaces a server of another build that it started (its pid is in `DATA/serve.pid`), and when another build answers that it did not start, at launch or on reconnect, the banner names which side to update: "The mikage server is an older build than this app. Restart it to connect." or "…a newer build than this app. Update the app to connect." (`app.connect`, `server.subscribe`); the footer shows Connected/Offline (crates/mikage-ui/src/component/sidebar.rs). The server pings every 15 s and the client drops a connection that delivers no frame for 30 s, so a half-open socket after sleep or a network change goes Offline (`server.subscribe`, `app.offline`). Missing: no server-config/lifecycle stream (harness config changes), and the `hello` version is not shown.
 - `different` **Continue threads after restarts** (common). AGENTS.md invariant 5: after a restart running runs fail with `server restarted`, approvals expire and sessions end (`server.recover`, orchestrator.rs). Auto-resume would change that invariant; `run.handoff` and `app.retry` cover the manual path.
 - `done` **Keep awake while agents work** (common). `serve` runs `caffeinate -i` while a run is running and `agents.keep-awake` is on, in a process group that ends with it (`server.keep-awake`, `Orchestrator::keep_awake`). macOS only.
-- `missing` **Background activity profiles** (common). mikage's background work is small: harness probes at startup and after a non-ready session (`harness.probe`) and worktree change polling every second (crates/mikage-orchestration/src/timing.rs `poll`). Nothing pauses on idle clients, a locked host or battery.
+- `missing` **Background activity profiles** (common). mikage's background work is small: harness probes every `harness.reprobe` minutes (`harness.probe`) and worktree change polling every second (crates/mikage-orchestration/src/timing.rs `poll`). Nothing pauses on idle clients, a locked host or battery.
 - `missing` **Host resource pressure notices** (common). No memory/disk/load sampling; nothing in the sidebar.
 
 ### Transport: WebSocket RPC and HTTP
@@ -1350,5 +1345,5 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `missing` **OOM protection (Linux)** (niche). None.
 - `partial` **Self-update** (core). The app says when a release is newer and how to get it for the way this copy was installed. On macOS a copy from the disk image installs it from About: it downloads the release's `.app.zip`, accepts it only if `latest.json` is signed by a key built into the app and names its size and SHA-256, swaps the bundle and restarts, and puts the old copy back if the new one does not open (`app.update`, upgrade.rs, public_key.rs). A Homebrew or Cargo copy shows the command to run, and Linux gets `Download`, which opens the release page (`app.settings.about`). Missing: Linux, updating without being asked, and the CLI updating itself. Releases are still signed ad hoc (`bin/package`), so macOS's own check of the developer needs Developer ID signing and notarization.
 - `partial` **Provider CLI updates** (common). `claude-code` and `codex` run through `npx -y @agentclientprotocol/…` adapters (`server.harness-config`), and probes record each agent's version (`harness.probe`). No check against the latest release, no Update now / Update all, no automatic updates.
-- `missing` **Settings scope selector** (common). Settings are per app; there are no per-project or per-environment settings to scope.
+- `partial` **Settings scope selector** (common). Threads and Worktrees settings have a project picker (`app.settings`, `app.settings.worktrees`); there are no environments to scope.
 - `partial` **About page** (common). Settings → About: the version and build, the update check, links and folders (`app.settings.about`). Missing: the mobile app and welcome page rows, Legal, the update track and the CLI command row.

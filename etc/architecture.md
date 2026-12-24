@@ -85,9 +85,8 @@ probed on start and on each change for its models, options and sign-in state.
 
 mikage adds tools to agents only over MCP. Each session gets its own bearer
 token for the MCP listener, revoked when the session ends. The tools
-(`mikage-tools`) let an agent delegate a task to a new thread and cancel it,
-fork, message, list, read and triage threads, list and remove projects, commit
-changes and open a pull request, and create, list and update automations.
+(`mikage-tools`, listed by `registry` in its `lib.rs`) let an agent work with
+threads, tasks, projects, commits, pull requests, automations and settings.
 The user's own MCP servers (`mcp.NAME.*` settings) go to every new session
 beside mikage's; only a person can add or change one.
 
@@ -163,15 +162,5 @@ The data directory
 Layers
 ------
 
-```
-protocol <- storage, provider, client, mcp
-protocol, provider <- provider-acp, provider-pi
-protocol, provider, storage, prompts <- orchestration
-protocol, orchestration <- server
-protocol, orchestration, prompts, mcp <- tools
-protocol, prompts, client <- ui <- desktop, web
-```
-
-The root binary wires everything together. Orchestration's `fixture` feature
-and the tests add a few more edges, listed in [AGENTS.md](../AGENTS.md); no
-other dependency between crates is allowed.
+The root binary wires everything together. The dependencies allowed between
+crates are listed under Layers in [AGENTS.md](../AGENTS.md).

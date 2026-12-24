@@ -60,15 +60,14 @@ change (invariant 2) and the app, server and demo share it (invariant 3).
   lowercase dotted namespaces (`thread.`, `harness.`, `appearance`,
   `theme.`, `agents.`), so theme keys such as `theme.dark.accent` fit
   the same shape.
-- **`Definition`** is declared once per key, as a constant: the key
+- **`Definition`** is declared once per key, in `setting_kind.rs`: the key
   pattern, `Kind`, default, allowed scopes, `Risk`, `Pane`, label and
-  description. `Definition::ALL` is the schema the CLI prints, the MCP
-  `settings` tool returns and generated panes render.
-- **`Kind`** checks values: `Bool`, `Days` (or `off`), `Harness`, `List`,
-  `Minutes`, `Secret` (only `true` in the log; the text goes to `DATA/secrets.json`),
-  `Text`, `Url` (`http://` or `https://`) and `Variable` (text that may be empty) today; `Enum`, `Color`
-  and `Chords` arrive with the keys that need them. `SettingValue` is a
-  boolean, an integer, text or a list of text in JSON.
+  description. `Definition::all` is the schema the CLI prints, the MCP
+  `list_settings` tool returns and generated panes render.
+- **`Kind`** checks values; `kind.rs` lists the kinds. A `Secret` is only `true`
+  in the log; the text goes to `DATA/secrets.json`. `Enum`, `Color` and `Chords`
+  arrive with the keys that need them. `SettingValue` is a boolean, an integer,
+  text or a list of text in JSON.
 - **`Scope`** is `global` or `project:ID` today. `device:ID` arrives in
   C3 and `thread:ID` in C9; both are new variants of a string, not new
   stored shapes.
@@ -111,11 +110,11 @@ Three surfaces, one path
   `log` (C2, flow
   `cli.config`), later `undo` (C8). A run with `MIKAGE_MCP_TOKEN` set
   acts as that agent session, never as the owner.
-- **Agents (MCP)**: `settings` returns definitions, resolved values and
-  sources; `configure {changes, reason}` returns `applied` or
-  `{approval: ID}`. Today `list_settings` and `configure_settings`
-  (flows `mcp.list_settings`, `mcp.configure_settings`) refuse `Owner`
-  keys, and refuse `Ask` keys until C5. The schema stays out of the instructions to keep tool
+- **Agents (MCP)**: `list_settings` returns definitions, resolved values and
+  sources, and `configure_settings` changes them (flows `mcp.list_settings`,
+  `mcp.configure_settings`). It refuses `Owner` keys, and
+  `Ask` keys until C5, when it takes a `reason` and returns `applied` or
+  `{approval: ID}`. The schema stays out of the instructions to keep tool
   definitions small. An agent's default scope is its thread's project.
 
 Safety
@@ -130,13 +129,13 @@ never asked.
 | `Ask` | change once the owner approves | a mode default that widens (`Access::within`; narrowing is `Free`), `agents.max-mode` (the ceiling for agent-started work), `agents.configure` (whether `Free` keys need approval too), every `harness.NAME.*` but its label, delegation limits, startup keys, worktree rules that delete |
 | `Owner` | never; `` setting `KEY` can be changed only by a person `` | secret values (C7), every `mcp.NAME.*` key: an MCP server is a command the agent would run outside its approvals |
 
-- **Approvals**: `configure` on an `Ask` key commits an approval on the
+- **Approvals**: `configure_settings` on an `Ask` key commits an approval on the
   calling session, shown in the transcript and the Inbox with the old and new
   values. It expires with the turn or session (invariant 6). Allowing it
   commits the changes with the agent as actor and wakes the thread with the
   outcome, so the tool call never blocks.
 - **Automations and delegated children** carry the ceiling of whoever created
-  them, and their `configure` calls follow the same rules: an unattended run
+  them, and their `configure_settings` calls follow the same rules: an unattended run
   can only queue approvals.
 - **The token**: an agent that can read `DATA/token` skips every rule here.
   Harness children must not inherit a path to it, and the docs say that a
@@ -154,7 +153,7 @@ Milestones
 | C1 | Registry core: `SettingKey`, `SettingValue`, `Scope`, `Definition`, `Kind`; `setting-changed` replacing `settings-configured` (migration 14); resolution with source; the three existing keys ported. Done | M | 4 | change `settings.configure` | `state/tests.rs::settings`, `state/tests.rs::errors`, `formats` |
 | C2 | `mikage config` with `list`, `get`, `set`, `unset`, `schema` and `log`. Done | S | 4 | add `cli.config` | `tests/config.rs::config` |
 | C3 | Shared preferences move to the log: appearance, send key, diff options, editor (device scope); `DeviceId` in `hello`; first-paint cache | M | 4 | change `app.settings` | UI unit: a change from elsewhere restyles; scene |
-| C4 | MCP `settings` and `configure` for `Free` keys; `actor` (migration); `Owner` refusal; `expected`. Partly done: `list_settings` and `configure_settings` with the `Owner` refusal; no `actor` or `expected` | M | 4 | add `mcp.settings`, `mcp.configure` | `mikage-tools` unit tests |
+| C4 | MCP `list_settings` and `configure_settings` for `Free` keys, with the `Owner` refusal (done); `actor` (migration); `expected` | M | 4 | add `mcp.list_settings`, `mcp.configure_settings` | `mikage-tools` unit tests |
 | C5 | `Ask` approvals: an approval kind for settings (migration), the widening check, wake on outcome, `agents.max-mode` | M | 4 and 1 | add `approval.configure`; change `task.delegate` | `Fixture`: nothing commits before allow; expiry; widening asks, narrowing does not |
 | C6 | Generated panes, scope switcher, Reset, search; Chat, Worktrees and Keybindings panes from the schema | M | 4 and 13 | change `app.settings` | scenes; UI unit: a generated row sends `configure-settings` |
 | C7 | Harnesses as keys: `harness.NAME.*`, `secrets.json`, live reload and re-probe, `mikage config import harnesses.toml` (`serve` refuses to start while the file exists). Done | L | 5 | change `server.harness-config`, `app.settings.providers` | `orchestrator/tests.rs::configure_harnesses`, `tests/config.rs::config` (import) |

@@ -16,6 +16,7 @@ Sections: [Verification layers](#verification-layers) ·
 [Harnesses and models](#harnesses-and-models) ·
 [Approvals and questions](#approvals-and-questions) ·
 [Delegation and tasks](#delegation-and-tasks) ·
+[Automations](#automations) ·
 [MCP tools](#mcp-tools) ·
 [Worktrees and diffs](#worktrees-and-diffs) ·
 [Desktop app](#desktop-app)
@@ -33,7 +34,7 @@ Each entry has:
 Verification layers
 -------------------
 
-1. **unit**: white-box tests inside the crates, run with `cargo test
+1. **unit**: white-box tests inside the crates, run with `cargo nextest run
    --workspace` (CI runs them on Linux and macOS). Orchestrator tests use
    `Fixture` in `crates/mikage-orchestration/src/fixture.rs`, whose harnesses
    `foo` and `bar` run the fake agent below and `auth` runs it failing
@@ -223,8 +224,9 @@ A script is a JSON array of timed steps that target element keys:
 ]
 ```
 
-`tap` presses an element, `move` hovers it, `type` enters text into the focused
-field, and `key` presses a named key (`Enter`, `Escape`, `Up`, `Down`, `Tab`,
+`tap` presses an element, `double-click` and `secondary-click` click it those
+ways, `move` hovers it, `drag` pulls it by `dx` and `dy` over `dur` seconds,
+`type` enters text into the focused field, and `key` presses a named key (`Enter`, `Escape`, `Up`, `Down`, `Tab`,
 `Backspace` or a character); `"cmd": true` is Command on macOS, `"shift": true`
 adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 `--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
@@ -3177,29 +3179,18 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-protocol/src/state/tests.rs::apply`
 
-**`settings.configure`** Save defaults for new threads.
+**`settings.configure`** Change settings.
 
 Behaviour:
 
 - `configure-settings {changes}` records one `setting-changed {key, scope,
-  value?}` per change, all in one commit. Keys come from one registry
-  (`Definition::ALL`, [configuration](configuration.md)): `thread.harness`
-  (the default harness), `harness.NAME.option.ID` (a default for one option
-  of that harness), `harness.reprobe` (`harness.probe`'s re-check
-  interval, in minutes), the harness configuration keys
-  (`server.harness-config`) and `harness.NAME.favorites` and
-  `harness.NAME.hidden`, the model picker's favourite and hidden models
-  (`app.picker`), the worktree cleanup rules (`worktree.cleanup`),
-  `thread.settle-inactive` (`thread.settle-inactive`),
-  `worktree.start-from-remote` (`worktree.start-from-remote`),
-  `worktree.branch-prefix` (`worktree.branch-name`),
-  `agents.keep-awake` (`server.keep-awake`) and `logs.delete-old`
-  (`server.logs`).
+  value?}` per change, all in one commit. The keys, with their defaults and
+  scopes, are one registry (`Definition::all`, [configuration](configuration.md)),
+  which `mikage config schema` prints.
   `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
 - A value resolves from the project's override, else all projects, else the
-  key's default: `claude-code`, the agent's own current value, five
-  minutes, seven days, thirty days. A harness's option defaults merge the same way, option by option.
+  key's default. A harness's option defaults merge the same way, option by option.
   Resolution reports the scope a value came from, or none for the default.
 - New threads use them: the hero (`app.picker`), `send`
   without a harness on a thread that has none (`cli.thread-send`, `cli.run`),
@@ -7532,7 +7523,6 @@ Coverage:
 - `crates/mikage-ui/src/component/task.rs::label`
 - `crates/mikage-ui/src/component/elapsed.rs::prose`
 - `crates/mikage-ui/src/state/tests.rs::replayed_timing`
-- `crates/mikage-ui/src/state.rs::toggle`
 - `crates/mikage-ui/src/state/tests.rs::copied`
 - `crates/mikage-ui/src/state/tests.rs::locate`
 - `crates/mikage-ui/src/state/tests.rs::quote`
