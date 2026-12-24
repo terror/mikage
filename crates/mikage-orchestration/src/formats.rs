@@ -3,32 +3,106 @@ use {
   mikage_protocol::{
     ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, CompactionState,
     ConfigOption, ConfigValue, ContextWindow, Cost, Job, JobKind, PlanEntry,
-    PlanStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Reduction, Retry,
-    RetryState, Scope, SettingValue, SlashCommand, StopReason, Support, Tokens,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
+    PlanStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Reduction,
+    ResponseKind, Retry, RetryState, Scope, SettingValue, SlashCommand,
+    StopReason, Support, Tokens, ToolCallStatus, ToolContent, ToolDetail,
+    ToolKind, Usage,
   },
   mikage_storage::Receipt,
-  std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
+  serde_json::json,
+  std::{env, fmt::Debug, fs, iter, num::NonZeroU32, str::FromStr},
+  strum::IntoEnumIterator,
 };
 
+type Names = BTreeSet<String>;
+
 #[track_caller]
-fn assert_covered<T: Serialize + VariantNames>(samples: &[T]) {
+fn assert_covered(events: &[Event], effects: &[Effect]) {
+  let mut names = Names::new();
+
+  for event in events {
+    collect_names("event", &serde_json::to_value(event).unwrap(), &mut names);
+  }
+
+  for effect in effects {
+    collect_names("effect", &serde_json::to_value(effect).unwrap(), &mut names);
+  }
+
+  collect_names(
+    "run-queued",
+    &json!({ "origin": Origin::default() }),
+    &mut names,
+  );
+
+  let missing = [
+    ("approval-resolved.response", ApprovalResponse::VARIANTS),
+    ("auth.kind", AuthKind::VARIANTS),
+    ("clone-progressed.stage", CloneStage::VARIANTS),
+    ("compaction.state", CompactionState::VARIANTS),
+    ("detail.content", ToolContent::VARIANTS),
+    ("detail.kind", ToolKind::VARIANTS),
+    ("effect.type", Effect::VARIANTS),
+    ("entries.status", PlanStatus::VARIANTS),
+    ("entry.outcome", CleanupOutcome::VARIANTS),
+    ("event.type", Event::VARIANTS),
+    ("item-updated.item", Item::VARIANTS),
+    ("jobs.kind", JobKind::VARIANTS),
+    ("options.category", Category::VARIANTS),
+    ("options.kind", ApprovalOptionKind::VARIANTS),
+    ("pools.state", QuotaState::VARIANTS),
+    ("probe.status", ProbeStatus::VARIANTS),
+    ("probe.support", Support::VARIANTS),
+    ("retry.state", RetryState::VARIANTS),
+    ("run-completed.stop_reason", StopReason::VARIANTS),
+    ("run-queued.origin", Origin::VARIANTS),
+    ("session-started.capabilities", Capability::VARIANTS),
+    ("spec.schedule", Schedule::VARIANTS),
+    ("status.review", ReviewDecision::VARIANTS),
+    ("status.state", PullRequestState::VARIANTS),
+    ("task-ended.state", TaskOutcome::VARIANTS),
+    ("tool-call.status", ToolCallStatus::VARIANTS),
+    ("worktree-commit-phase.phase", CommitPhase::VARIANTS),
+    ("worktree-progressed.stage", WorktreeStage::VARIANTS),
+    ("worktree-syncing.sync", SyncKind::VARIANTS),
+  ]
+  .into_iter()
+  .flat_map(|(field, variants)| {
+    variants
+      .iter()
+      .map(move |variant| format!("{field}: {variant}"))
+  })
+  .filter(|name| !names.contains(name))
+  .collect::<Vec<String>>();
+
   assert_eq!(
-    samples
-      .iter()
-      .map(|sample| {
-        serde_json::to_value(sample).unwrap()["type"]
-          .as_str()
-          .unwrap()
-          .to_owned()
-      })
-      .collect::<BTreeSet<String>>(),
-    T::VARIANTS
-      .iter()
-      .map(|variant| (*variant).to_owned())
-      .collect::<BTreeSet<String>>(),
+    missing,
+    Vec::<String>::new(),
     "every variant needs a sample in `crates/mikage-orchestration/src/formats.rs`",
   );
+}
+
+fn collect_names(parent: &str, value: &Value, names: &mut Names) {
+  match value {
+    Value::Array(values) => {
+      for value in values {
+        collect_names(parent, value, names);
+      }
+    }
+    Value::Object(object) => {
+      let tag = object.get("type").and_then(Value::as_str);
+
+      for (key, value) in object {
+        for parent in iter::once(parent).chain(tag) {
+          names.extend(
+            variants(value).map(|variant| format!("{parent}.{key}: {variant}")),
+          );
+        }
+
+        collect_names(key, value, names);
+      }
+    }
+    Value::Bool(_) | Value::Null | Value::Number(_) | Value::String(_) => {}
+  }
 }
 
 fn config_option() -> ConfigOption {
@@ -83,9 +157,19 @@ fn fixtures() -> Utf8PathBuf {
 fn formats() {
   let (events, effects) = samples();
 
-  assert_covered(&events);
+  assert_covered(&events, &effects);
 
-  assert_covered(&effects);
+  let responses = responses();
+
+  assert_eq!(
+    responses
+      .iter()
+      .map(ResponseKind::from)
+      .collect::<Vec<ResponseKind>>(),
+    ResponseKind::iter()
+      .filter(|kind| kind.kept())
+      .collect::<Vec<ResponseKind>>(),
+  );
 
   let actual = events
     .iter()
@@ -96,7 +180,7 @@ fn formats() {
         .map(|effect| serde_json::to_string(effect).unwrap()),
     )
     .chain(
-      responses()
+      responses
         .iter()
         .map(|response| Receipt::new(id(1), response).response),
     )
@@ -149,7 +233,6 @@ fn responses() -> Vec<Response> {
       run: id(1),
       thread: id(2),
     },
-    Response::CloneStarted { clone: id(1) },
     Response::Delegated {
       run: id(1),
       task: id(2),
@@ -320,6 +403,10 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       thread,
     },
     Event::WorktreeCommitPhase {
+      phase: CommitPhase::Queued,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
       phase: CommitPhase::Generating,
       thread,
     },
@@ -353,6 +440,10 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
     Event::WorktreeSyncing {
       sync: SyncKind::Pull,
+      thread,
+    },
+    Event::WorktreeSyncing {
+      sync: SyncKind::Push,
       thread,
     },
     Event::WorktreeCommitPhase {
@@ -400,7 +491,44 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       id: session,
       options: vec![config_option()],
     },
+    Event::SessionConfigured {
+      id: session,
+      options: [
+        Category::Mode,
+        Category::Model,
+        Category::ModelConfig,
+        Category::Speed,
+        Category::ThoughtLevel,
+        Category::Unknown("unknown".into()),
+      ]
+      .map(|category| ConfigOption {
+        category: Some(category),
+        ..config_option()
+      })
+      .to_vec(),
+    },
   ]);
+
+  events.extend(Publish::iter().map(|publish| Event::WorktreeCommitting {
+    message: None,
+    publish,
+    thread,
+  }));
+
+  events.extend(
+    [
+      (PullRequestState::Closed, ReviewDecision::Approved),
+      (PullRequestState::Merged, ReviewDecision::Required),
+    ]
+    .map(|(state, review)| Event::PullRequestChanged {
+      status: PullRequestStatus {
+        checks: Checks::default(),
+        review: Some(review),
+        state,
+      },
+      thread,
+    }),
+  );
 
   events.extend(
     [
@@ -572,6 +700,14 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       run: id(3),
     }),
   );
+
+  events.extend(transcript().items().iter().cloned().map(|item| {
+    Event::ItemUpdated {
+      index: 0,
+      item,
+      run: id(3),
+    }
+  }));
 
   events.extend([
     Event::RunFailed {
@@ -973,34 +1109,44 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     }),
   );
 
-  events.extend([
-    Event::CleanupStarted {
-      entries: [
-        CleanupOutcome::Failed {
-          message: "foo".into(),
-        },
-        CleanupOutcome::Kept {
-          reason: "bar".into(),
-        },
-      ]
-      .map(|outcome| CleanupEntry {
+  events.extend([Event::CleanupStarted {
+    entries: [
+      CleanupOutcome::Failed {
+        message: "foo".into(),
+      },
+      CleanupOutcome::Kept {
+        reason: "bar".into(),
+      },
+    ]
+    .map(|outcome| CleanupEntry {
+      outcome,
+      path: "/foo".into(),
+      thread,
+    })
+    .into(),
+    id: id(1),
+    threads: vec![thread],
+  }]);
+
+  events.extend(
+    [
+      CleanupOutcome::Failed {
+        message: "foo".into(),
+      },
+      CleanupOutcome::Kept {
+        reason: "bar".into(),
+      },
+      CleanupOutcome::Removed { bytes: 1 },
+    ]
+    .map(|outcome| Event::WorktreeCleaned {
+      cleanup: id(1),
+      entry: CleanupEntry {
         outcome,
         path: "/foo".into(),
         thread,
-      })
-      .into(),
-      id: id(1),
-      threads: vec![thread],
-    },
-    Event::WorktreeCleaned {
-      cleanup: id(1),
-      entry: CleanupEntry {
-        outcome: CleanupOutcome::Removed { bytes: 1 },
-        path: "/foo".into(),
-        thread,
       },
-    },
-  ]);
+    }),
+  );
 
   events.extend([
     Event::CloneStarted {
@@ -1012,6 +1158,26 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       id: id(1),
       percent: Some(5),
       stage: CloneStage::Receiving,
+    },
+    Event::CloneProgressed {
+      id: id(1),
+      percent: None,
+      stage: CloneStage::CheckingOut,
+    },
+    Event::CloneProgressed {
+      id: id(1),
+      percent: None,
+      stage: CloneStage::Connecting,
+    },
+    Event::CloneProgressed {
+      id: id(1),
+      percent: None,
+      stage: CloneStage::Counting,
+    },
+    Event::CloneProgressed {
+      id: id(1),
+      percent: None,
+      stage: CloneStage::Resolving,
     },
     Event::CloneFailed {
       id: id(1),
@@ -1164,4 +1330,15 @@ fn transcript() -> Transcript {
       title: "bar".into(),
     },
   ])
+}
+
+fn variants(value: &Value) -> Box<dyn Iterator<Item = &str> + '_> {
+  match value {
+    Value::Array(values) => Box::new(values.iter().flat_map(variants)),
+    Value::Object(object) => {
+      Box::new(object.get("type").and_then(Value::as_str).into_iter())
+    }
+    Value::String(variant) => Box::new(iter::once(variant.as_str())),
+    Value::Bool(_) | Value::Null | Value::Number(_) => Box::new(iter::empty()),
+  }
 }

@@ -18,7 +18,7 @@ e2e:
 
 [group: 'test']
 bless:
-  MIKAGE_BLESS=1 cargo nextest run -p mikage-orchestration formats
+  MIKAGE_BLESS=1 cargo nextest run -p mikage-orchestration -p mikage-storage formats migration::tests::names
 
 [group: 'dev']
 build:

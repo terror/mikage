@@ -97,19 +97,48 @@ impl Migration {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {
+    super::*,
+    std::{env, fs},
+  };
 
   #[test]
   fn names() {
+    let names = migrations::MIGRATIONS
+      .iter()
+      .map(Migration::name)
+      .collect::<Vec<&str>>();
+
     let mut seen = HashSet::new();
 
     assert_eq!(
-      migrations::MIGRATIONS
+      names
         .iter()
-        .map(Migration::name)
+        .copied()
         .filter(|name| !seen.insert(*name))
         .collect::<Vec<&str>>(),
       Vec::<&str>::new(),
     );
+
+    let fixture = Utf8Path::new(env!("CARGO_MANIFEST_DIR"))
+      .join("fixtures")
+      .join("migrations.txt");
+
+    let blessed = fs::read_to_string(&fixture).unwrap();
+
+    let blessed = blessed.lines().collect::<Vec<&str>>();
+
+    assert!(
+      names.starts_with(&blessed),
+      "migrations are only ever added after the ones in `{fixture}`\n\
+      blessed: {blessed:?}\n\
+      actual: {names:?}",
+    );
+
+    if env::var_os("MIKAGE_BLESS").is_some() {
+      fs::write(&fixture, names.join("\n") + "\n").unwrap();
+    } else {
+      assert_eq!(names, blessed, "run `just bless` to add the new names");
+    }
   }
 }

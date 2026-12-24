@@ -9,6 +9,11 @@ pub struct Receipt {
 impl Receipt {
   #[must_use]
   pub fn new(command: CommandId, response: &Response) -> Self {
+    debug_assert!(
+      ResponseKind::from(response).kept(),
+      "{response:?} is not kept in receipts",
+    );
+
     Self {
       command,
       response: serde_json::to_string(response).unwrap(),

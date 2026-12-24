@@ -1,7 +1,10 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(
+  Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize, VariantNames,
+)]
 #[serde(rename_all = "kebab-case")]
+#[strum(serialize_all = "kebab-case")]
 pub enum ToolKind {
   Delete,
   Edit,
