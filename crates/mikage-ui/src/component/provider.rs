@@ -2,7 +2,7 @@ use super::*;
 
 const INPUT: f32 = 280.0;
 
-pub(crate) const NAME: f32 = 176.0;
+const NAME: f32 = 176.0;
 
 const VARIABLES: [&str; 2] = [
   "Variables",
@@ -10,7 +10,7 @@ const VARIABLES: [&str; 2] = [
    values stay on the server, out of the event log.",
 ];
 
-pub(crate) fn add(theme: &Theme, key: String, label: &'static str) -> El {
+fn add(theme: &Theme, key: String, label: &'static str) -> El {
   Button::new(key, label)
     .variant(ButtonVariant::Outline)
     .build(theme)
@@ -37,7 +37,7 @@ where
       .child(
         input(
           theme,
-          format!("{prefix}/arg-{index}"),
+          &format!("{prefix}/arg-{index}"),
           "Argument",
           arg,
           "",
@@ -241,7 +241,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
       "Shown in the provider list and the model picker.",
       input(
         theme,
-        "instance-label".into(),
+        "instance-label",
         "Display name",
         &draft.label,
         &harness.to_string(),
@@ -260,7 +260,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
        the harness's default applies.",
       input(
         theme,
-        "instance-text-model".into(),
+        "instance-text-model",
         "Text generation model",
         &draft.text_model,
         "Default",
@@ -316,7 +316,14 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
       [
         program(theme, "instance", draft, &lens, info),
         arguments(theme, "instance", draft, &lens),
-        variables(theme, "instance", draft, &lens, VARIABLES),
+        variables(
+          theme,
+          "instance",
+          draft,
+          &lens,
+          &VariableSpec::VARIABLE,
+          VARIABLES,
+        ),
         model,
       ],
     ))
@@ -337,30 +344,28 @@ where
   [
     program(theme, prefix, draft, lens, info),
     arguments(theme, prefix, draft, lens),
-    variables(theme, prefix, draft, lens, VARIABLES),
+    variables(
+      theme,
+      prefix,
+      draft,
+      lens,
+      &VariableSpec::VARIABLE,
+      VARIABLES,
+    ),
   ]
 }
 
 pub(crate) fn input(
   theme: &Theme,
-  key: String,
+  key: &str,
   label: &str,
   edit: &TextEdit,
   placeholder: &str,
   lens: impl for<'a> Fn(&'a mut State) -> Option<&'a mut TextEdit> + 'static,
 ) -> El {
-  let p = theme.palette;
-
-  field::field(theme).w(INPUT).child(
-    text_input(edit, typography::UI)
-      .single_line()
-      .key(key)
-      .label(label.to_owned())
-      .placeholder(placeholder.to_owned(), p.ink_tertiary)
-      .color(p.ink)
-      .flex_w()
-      .on_edit_opt(lens),
-  )
+  field::field(theme)
+    .w(INPUT)
+    .child(field::input(theme, key, label, edit, placeholder).on_edit_opt(lens))
 }
 
 pub(crate) fn lens<L>(lens: L) -> L
@@ -486,7 +491,7 @@ where
     "The executable to run, a name on PATH or a path.",
     input(
       theme,
-      format!("{prefix}/program"),
+      &format!("{prefix}/program"),
       "Binary path",
       &draft.program,
       if info.program.is_empty() {
@@ -499,7 +504,7 @@ where
   )
 }
 
-pub(crate) fn remove(theme: &Theme, key: String) -> El {
+fn remove(theme: &Theme, key: String) -> El {
   icon_button::icon_button(theme, key, &glyph::CROSS, 28.0, "Remove")
 }
 
@@ -508,6 +513,7 @@ pub(crate) fn variables<L>(
   prefix: &str,
   draft: &Instance,
   lens: &L,
+  spec: &VariableSpec,
   [title, description]: [&str; 2],
 ) -> El
 where
@@ -516,15 +522,17 @@ where
   let p = theme.palette;
 
   let rows = draft.variables.iter().enumerate().map(|(index, variable)| {
+    let key = format!("{prefix}/{}-{index}", spec.key);
+
     let name = {
       let lens = lens.clone();
 
       input(
         theme,
-        format!("{prefix}/variable-{index}/name"),
-        "Variable name",
+        &format!("{key}/name"),
+        spec.label,
         &variable.name,
-        "NAME",
+        spec.placeholder,
         move |s: &mut State| Some(&mut lens(s)?.variable(index).name),
       )
       .w(NAME)
@@ -533,10 +541,12 @@ where
     let value = if variable.secret {
       let lens = lens.clone();
 
+      let [field, label] = spec.secret;
+
       field::field(theme).flex_w().child(
         secret_input(&variable.hidden, typography::UI)
-          .key(format!("{prefix}/variable-{index}/secret"))
-          .label("Secret value")
+          .key(format!("{key}/{field}"))
+          .label(label)
           .placeholder("Stored on the server".to_owned(), p.ink_tertiary)
           .color(p.ink)
           .flex_w()
@@ -549,7 +559,7 @@ where
 
       input(
         theme,
-        format!("{prefix}/variable-{index}/value"),
+        &format!("{key}/value"),
         "Variable value",
         &variable.value,
         "Value",
@@ -558,12 +568,12 @@ where
       .flex_w()
     };
 
-    let secret = {
+    let secret = spec.toggle.then(|| {
       let lens = lens.clone();
 
       settings::choice(
         theme,
-        format!("{prefix}/variable-{index}/toggle"),
+        format!("{key}/toggle"),
         "Secret",
         variable.secret,
       )
@@ -573,7 +583,7 @@ where
           instance.variable(index).toggle();
         }
       })
-    };
+    });
 
     let drop = lens.clone();
 
@@ -583,21 +593,21 @@ where
       .center_y()
       .child(name)
       .child(value)
-      .child(secret)
-      .child(
-        remove(theme, format!("{prefix}/variable-{index}/remove")).on_press(
-          move |s: &mut State| {
-            if let Some(instance) = drop(s)
-              && index < instance.variables.len()
-            {
-              instance.variables.remove(index);
-            }
-          },
-        ),
-      )
+      .children(secret)
+      .child(remove(theme, format!("{key}/remove")).on_press(
+        move |s: &mut State| {
+          if let Some(instance) = drop(s)
+            && index < instance.variables.len()
+          {
+            instance.variables.remove(index);
+          }
+        },
+      ))
   });
 
   let push = lens.clone();
+
+  let secret = !spec.toggle;
 
   block(
     theme,
@@ -608,10 +618,13 @@ where
       .gap(space::SPACE_2)
       .children(rows)
       .child(row().child(
-        add(theme, format!("{prefix}/add-variable"), "Add variable").on_press(
+        add(theme, format!("{prefix}/add-{}", spec.key), spec.add).on_press(
           move |s: &mut State| {
             if let Some(instance) = push(s) {
-              instance.variables.push(Variable::default());
+              instance.variables.push(Variable {
+                secret,
+                ..Variable::default()
+              });
             }
           },
         ),

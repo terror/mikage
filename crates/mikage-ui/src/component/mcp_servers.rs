@@ -41,7 +41,7 @@ pub(crate) fn form(
          Lowercase letters, digits, - and _.",
         provider::input(
           theme,
-          "mcp-form/name".into(),
+          "mcp-form/name",
           "Name",
           &form.name,
           "e.g. docs",
@@ -65,7 +65,7 @@ pub(crate) fn form(
         "The executable to run, a name on PATH or a path.",
         provider::input(
           theme,
-          "mcp-form/command".into(),
+          "mcp-form/command",
           "Command",
           &form.instance.program,
           "npx",
@@ -80,6 +80,7 @@ pub(crate) fn form(
         "mcp-form",
         &form.instance,
         &lens,
+        &VariableSpec::VARIABLE,
         [
           "Environment variables",
           "Settings for the server's process. Secret values stay on the \
@@ -94,14 +95,25 @@ pub(crate) fn form(
         "The server's streamable HTTP address.",
         provider::input(
           theme,
-          "mcp-form/url".into(),
+          "mcp-form/url",
           "URL",
           &form.url,
           "https://",
           |s: &mut State| Some(&mut s.overlays.form_mut::<McpForm>()?.url),
         ),
       ),
-      headers(theme, form),
+      provider::variables(
+        theme,
+        "mcp-form",
+        &form.instance,
+        &lens,
+        &VariableSpec::HEADER,
+        [
+          "Headers",
+          "Sent with every request, such as Authorization. Values stay on the \
+           server, out of the event log.",
+        ],
+      ),
     ],
   };
 
@@ -164,90 +176,6 @@ pub(crate) fn form(
       )
       .children(error),
     [dialog::cancel(theme, "mcp-form"), save],
-  )
-}
-
-fn headers(theme: &Theme, form: &McpForm) -> El {
-  let p = theme.palette;
-
-  let rows =
-    form
-      .instance
-      .variables
-      .iter()
-      .enumerate()
-      .map(|(index, variable)| {
-        let name = provider::input(
-          theme,
-          format!("mcp-form/header-{index}/name"),
-          "Header name",
-          &variable.name,
-          "Authorization",
-          move |s: &mut State| {
-            Some(
-              &mut s
-                .overlays
-                .form_mut::<McpForm>()?
-                .instance
-                .variable(index)
-                .name,
-            )
-          },
-        )
-        .w(provider::NAME);
-
-        let value = field::field(theme).flex_w().child(
-          secret_input(&variable.hidden, typography::UI)
-            .key(format!("mcp-form/header-{index}/value"))
-            .label("Header value")
-            .placeholder("Stored on the server".to_owned(), p.ink_tertiary)
-            .color(p.ink)
-            .flex_w()
-            .on_secret_edit_opt(move |s: &mut State| {
-              Some(
-                &mut s
-                  .overlays
-                  .form_mut::<McpForm>()?
-                  .instance
-                  .variable(index)
-                  .hidden,
-              )
-            }),
-        );
-
-        row()
-          .w_full()
-          .gap(space::SPACE_2)
-          .center_y()
-          .child(name)
-          .child(value)
-          .child(
-            provider::remove(theme, format!("mcp-form/header-{index}/remove"))
-              .on_press(move |s: &mut State| {
-                if let Some(form) = s.overlays.form_mut::<McpForm>()
-                  && index < form.instance.variables.len()
-                {
-                  form.instance.variables.remove(index);
-                }
-              }),
-          )
-      });
-
-  provider::block(
-    theme,
-    "Headers",
-    "Sent with every request, such as Authorization. Values stay on the \
-     server, out of the event log.",
-    col().w_full().gap(space::SPACE_2).children(rows).child(
-      row().child(
-        provider::add(theme, "mcp-form/add-header".into(), "Add header")
-          .on_press(|s: &mut State| {
-            if let Some(form) = s.overlays.form_mut::<McpForm>() {
-              form.instance.variables.push(Variable::stored(""));
-            }
-          }),
-      ),
-    ),
   )
 }
 

@@ -107,31 +107,26 @@ fn prefix(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
     "/thread-title"
   };
 
-  let input = text_input(&edit, typography::UI)
-    .single_line()
-    .key("branch-prefix")
-    .label(definition.label)
-    .placeholder("No prefix", p.ink_tertiary)
-    .color(p.ink)
-    .flex_w()
-    .on_edit({
-      let current = current.clone();
+  let input =
+    field::input(theme, "branch-prefix", definition.label, &edit, "No prefix")
+      .on_edit({
+        let current = current.clone();
 
-      move |s: &mut State| {
-        let id = (layer, SettingKey::BranchPrefix);
+        move |s: &mut State| {
+          let id = (layer, SettingKey::BranchPrefix);
 
-        if s.days.get(&id).is_some_and(|edit| !edit.focused) {
-          s.days.clear();
+          if s.days.get(&id).is_some_and(|edit| !edit.focused) {
+            s.days.clear();
+          }
+
+          s.days.entry(id, || TextEdit::new(current.clone()))
         }
+      })
+      .on_submit({
+        let current = current.clone();
 
-        s.days.entry(id, || TextEdit::new(current.clone()))
-      }
-    })
-    .on_submit({
-      let current = current.clone();
-
-      move |s: &mut State, _: &mut Tx| prefixed(s, layer, &current)
-    });
+        move |s: &mut State, _: &mut Tx| prefixed(s, layer, &current)
+      });
 
   settings::setting(
     theme,

@@ -31,26 +31,6 @@ impl McpForm {
       });
     };
 
-    let mut seen = BTreeSet::new();
-
-    let mut named = |variable: &Variable, valid: fn(&str) -> bool, kind| {
-      let name = variable.name.text.trim();
-
-      if name.is_empty() {
-        return Ok(None);
-      }
-
-      if !valid(name) {
-        return Err(format!("`{name}` is not a {kind}."));
-      }
-
-      if !seen.insert(name.to_owned()) {
-        return Err(format!("`{name}` is set twice."));
-      }
-
-      Ok(Some(name.to_owned()))
-    };
-
     match self.kind {
       McpKind::Command => {
         let none =
@@ -82,13 +62,7 @@ impl McpForm {
           );
         }
 
-        let args = self
-          .instance
-          .args
-          .iter()
-          .map(|arg| arg.text.clone())
-          .filter(|arg| !arg.is_empty())
-          .collect::<Vec<String>>();
+        let args = self.instance.arguments();
 
         if args != saved_args {
           set(
@@ -99,70 +73,21 @@ impl McpForm {
           );
         }
 
-        for variable in &self.instance.variables {
-          let Some(name) = named(
-            variable,
-            SettingKey::variable,
-            "variable name: use letters, digits and _",
-          )?
-          else {
-            continue;
-          };
+        Variable::changes(
+          &self.instance.variables,
+          &VariableSpec::VARIABLE,
+          (&saved_env, &saved_secrets),
+          |variable, secret| {
+            let server = server.clone();
 
-          let env = SettingKey::McpEnv {
-            server: server.clone(),
-            variable: name.clone(),
-          };
-
-          let secret = SettingKey::McpSecret {
-            server: server.clone(),
-            variable: name.clone(),
-          };
-
-          if variable.secret {
-            let value = variable.hidden.expose_secret(str::to_owned);
-
-            if !value.is_empty() {
-              set(secret, Some(value.into()));
-            } else if !saved_secrets.contains(&name) {
-              return Err(format!("Enter a value for `{name}`."));
+            if secret {
+              SettingKey::McpSecret { server, variable }
+            } else {
+              SettingKey::McpEnv { server, variable }
             }
-
-            if saved_env.contains_key(&name) {
-              set(env, None);
-            }
-          } else {
-            if saved_env.get(&name) != Some(&variable.value.text) {
-              set(env, Some(variable.value.text.clone().into()));
-            }
-
-            if saved_secrets.contains(&name) {
-              set(secret, None);
-            }
-          }
-        }
-
-        for variable in saved_env.keys().filter(|name| !seen.contains(*name)) {
-          set(
-            SettingKey::McpEnv {
-              server: server.clone(),
-              variable: variable.clone(),
-            },
-            None,
-          );
-        }
-
-        for variable in
-          saved_secrets.iter().filter(|name| !seen.contains(*name))
-        {
-          set(
-            SettingKey::McpSecret {
-              server: server.clone(),
-              variable: variable.clone(),
-            },
-            None,
-          );
-        }
+          },
+          &mut set,
+        )?;
       }
       McpKind::Url => {
         let (saved_headers, saved_url) = match saved {
@@ -189,41 +114,16 @@ impl McpForm {
           );
         }
 
-        for variable in &self.instance.variables {
-          let Some(name) = named(
-            variable,
-            SettingKey::header,
-            "header name: use letters, digits, - and _",
-          )?
-          else {
-            continue;
-          };
-
-          let value = variable.hidden.expose_secret(str::to_owned);
-
-          if !value.is_empty() {
-            set(
-              SettingKey::McpHeader {
-                header: name,
-                server: server.clone(),
-              },
-              Some(value.into()),
-            );
-          } else if !saved_headers.contains(&name) {
-            return Err(format!("Enter a value for `{name}`."));
-          }
-        }
-
-        for header in saved_headers.iter().filter(|name| !seen.contains(*name))
-        {
-          set(
-            SettingKey::McpHeader {
-              header: header.clone(),
-              server: server.clone(),
-            },
-            None,
-          );
-        }
+        Variable::changes(
+          &self.instance.variables,
+          &VariableSpec::HEADER,
+          (&BTreeMap::new(), &saved_headers),
+          |header, _| SettingKey::McpHeader {
+            header,
+            server: server.clone(),
+          },
+          &mut set,
+        )?;
       }
     }
 
