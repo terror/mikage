@@ -1156,6 +1156,48 @@ fn resize() {
 }
 
 #[test]
+fn sidebar_titlebar() {
+  #[track_caller]
+  fn case(size: TextSize, width: f32, brand: &[&str]) {
+    let mut app = TestApp::scene(|s| {
+      scene::hero(s);
+      s.preferences.sidebar_width = width;
+      s.preferences.text_size = size;
+    });
+
+    app.runtime.set_titlebar_inset(80.0);
+
+    app.frame().runtime.frame(5.0);
+
+    let elements = app.runtime.elements();
+
+    let end = |key: &str| {
+      let [left, _, width, _] = elements
+        .iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .unwrap()
+        .rect;
+
+      left + width
+    };
+
+    assert!(
+      end("hide-sidebar") <= end("sidebar"),
+      "{} > {}",
+      end("hide-sidebar"),
+      end("sidebar"),
+    );
+
+    assert_eq!(app.texts("sidebar-titlebar"), brand);
+  }
+
+  case(TextSize::Medium, 256.0, &["mikage"]);
+  case(TextSize::Medium, 208.0, &[]);
+  case(TextSize::Smaller, 256.0, &[]);
+  case(TextSize::Smaller, 208.0, &[]);
+}
+
+#[test]
 fn inbox() {
   let title = |app: &TestApp, thread: Option<ThreadId>| {
     app.state().model.threads()[&thread.unwrap()].title.clone()

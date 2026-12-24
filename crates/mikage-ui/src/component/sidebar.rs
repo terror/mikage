@@ -4,11 +4,15 @@ const BADGE: f32 = 14.0;
 
 const CARD: f32 = 280.0;
 
+const CONTROL: f32 = 28.0;
+
 const DRAFT: &str = "Unsent draft";
 
 const ICON: f32 = 16.0;
 
 const INDENT: f32 = 12.0;
+
+const LOGO: f32 = 16.0;
 
 pub(crate) const COLLAPSE: f32 = 0.25;
 
@@ -23,6 +27,8 @@ const REST: Duration = Duration::from_millis(600);
 pub(crate) const ROOM: f32 = 640.0;
 
 pub(crate) const WIDTH: f32 = 256.0;
+
+const WORDMARK: f32 = 49.0;
 
 pub(crate) fn badge(theme: &Theme, project: Option<&Project>) -> El {
   let p = theme.palette;
@@ -802,7 +808,7 @@ fn scope(s: &State, theme: &Theme) -> El {
 
   el()
     .key("project-scope")
-    .size(28.0, 28.0)
+    .size(CONTROL, CONTROL)
     .center()
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
@@ -941,6 +947,10 @@ pub(crate) fn sidebar(
 
   let hinting = s.hinting();
 
+  let lead = (inset + space::SPACE_3).max(space::SPACE_4);
+
+  let room = width - lead - CONTROL * 3.0 - space::SPACE_1_5;
+
   let list = col()
     .key("threads")
     .role("list")
@@ -1032,25 +1042,29 @@ pub(crate) fn sidebar(
         .key("sidebar-titlebar")
         .w_full()
         .h(header::HEIGHT)
-        .pl(inset + space::SPACE_4)
-        .pr(space::SPACE_2)
-        .gap(space::SPACE_2)
+        .pl(lead)
+        .pr(space::SPACE_1_5)
         .center_y()
         .window_drag()
-        .child(logo::logo(16.0, p.ink_strong, p.bg_sidebar, p.logo_cheek))
-        .child(
+        .children(
+          (room >= LOGO).then(|| {
+            logo::logo(LOGO, p.ink_strong, p.bg_sidebar, p.logo_cheek)
+          }),
+        )
+        .children((room >= LOGO + space::SPACE_2 + WORDMARK).then(|| {
           text("mikage")
             .font(typography::ROW_STRONG)
             .color(p.ink_secondary)
-            .grow(1.0),
-        )
+            .ml(space::SPACE_2)
+        }))
+        .child(el().grow(1.0))
         .child(scope(s, theme))
         .child(
           icon_button::icon_button(
             theme,
             "search",
             &glyph::SEARCH,
-            28.0,
+            CONTROL,
             &s.keymap.help(Action::OpenPalette, "Search"),
           )
           .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
@@ -1060,7 +1074,7 @@ pub(crate) fn sidebar(
             theme,
             "hide-sidebar",
             &glyph::SIDEBAR,
-            28.0,
+            CONTROL,
             &s.keymap.help(Action::ToggleSidebar, "Hide sidebar"),
           )
           .on_press(|s: &mut State| s.toggle_sidebar()),
