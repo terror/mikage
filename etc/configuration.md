@@ -111,7 +111,8 @@ Three surfaces, one path
   `cli.config`), later `undo` (C8). A run with `MIKAGE_MCP_TOKEN` set
   acts as that agent session, never as the owner.
 - **Agents (MCP)**: `list_settings` returns definitions, resolved values and
-  sources, and `configure_settings` changes them (flows `mcp.list_settings`,
+  sources, without the values that can hold a secret, and `configure_settings`
+  changes them (flows `mcp.list_settings`,
   `mcp.configure_settings`). It refuses `Owner` keys, and
   `Ask` keys until C5, when it takes a `reason` and returns `applied` or
   `{approval: ID}`. The schema stays out of the instructions to keep tool

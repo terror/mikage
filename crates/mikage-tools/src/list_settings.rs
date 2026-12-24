@@ -21,7 +21,7 @@ pub(crate) struct HarnessSummary {
   base: Option<String>,
   builtin: bool,
   enabled: bool,
-  env: BTreeMap<String, String>,
+  env: Vec<String>,
   label: String,
   name: String,
   program: String,
@@ -41,8 +41,50 @@ pub(crate) struct Output {
 pub(crate) struct Setting {
   key: String,
   source: String,
-  #[schemars(with = "serde_json::Value")]
-  value: SettingValue,
+  #[schemars(with = "Option<serde_json::Value>")]
+  #[serde(skip_serializing_if = "Option::is_none")]
+  value: Option<SettingValue>,
+}
+
+impl Setting {
+  fn hidden(key: &SettingKey) -> bool {
+    match key {
+      SettingKey::Env { .. }
+      | SettingKey::McpArgs { .. }
+      | SettingKey::McpEnv { .. }
+      | SettingKey::McpHeader { .. }
+      | SettingKey::McpSecret { .. }
+      | SettingKey::McpUrl { .. }
+      | SettingKey::Secret { .. } => true,
+      SettingKey::Args { .. }
+      | SettingKey::Base { .. }
+      | SettingKey::BranchPrefix
+      | SettingKey::Cleanup
+      | SettingKey::DeleteInactive
+      | SettingKey::DeleteLogs
+      | SettingKey::DeleteMerged
+      | SettingKey::DeleteUnchanged
+      | SettingKey::Enabled { .. }
+      | SettingKey::Favorites { .. }
+      | SettingKey::Harness
+      | SettingKey::Hidden { .. }
+      | SettingKey::Keep
+      | SettingKey::KeepAwake
+      | SettingKey::Label { .. }
+      | SettingKey::McpCommand { .. }
+      | SettingKey::McpEnabled { .. }
+      | SettingKey::Option { .. }
+      | SettingKey::Program { .. }
+      | SettingKey::Reprobe
+      | SettingKey::SettleInactive
+      | SettingKey::StartFromRemote
+      | SettingKey::Suggestions
+      | SettingKey::Summaries
+      | SettingKey::TextHarness
+      | SettingKey::TextModel { .. }
+      | SettingKey::Titles => false,
+    }
+  }
 }
 
 pub(crate) struct ListSettings(pub(crate) Gate);
@@ -83,7 +125,7 @@ impl ListSettings {
           base: harness.base.map(|base| base.to_string()),
           builtin: harness.builtin,
           enabled: harness.enabled,
-          env: harness.env,
+          env: harness.env.into_keys().collect(),
           label: harness.label,
           name: harness.name.to_string(),
           program: harness.program,
@@ -99,7 +141,7 @@ impl ListSettings {
           source: resolved
             .source
             .map_or_else(|| "default".into(), |scope| scope.to_string()),
-          value: resolved.value,
+          value: (!Setting::hidden(&key)).then_some(resolved.value),
         })
         .collect(),
     }
@@ -110,7 +152,9 @@ impl TypedTool for ListSettings {
   const DESCRIPTION: &'static str = "List mikage's settings: every key a \
     setting can have with its kind, scopes and risk, the values that apply \
     in this project and where each comes from, and the configured harnesses \
-    with their program, arguments, environment and status.";
+    with their program, arguments, environment variable names and status. A \
+    setting without a value is set, but can hold a secret, so its value is \
+    hidden.";
 
   const NAME: &'static str = "list_settings";
 
@@ -130,5 +174,91 @@ impl TypedTool for ListSettings {
     _arguments: Arguments,
   ) -> impl Future<Output = Result<Output, Infallible>> + Send {
     future::ready(Ok(self.list(&caller)))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, mikage_orchestration::Fixture};
+
+  #[tokio::test]
+  async fn hidden() {
+    let fixture =
+      Fixture::with_harnesses(vec![Fixture::harness("foo", &[("BAR", "baz")])]);
+
+    let caller = parent(&fixture).await;
+
+    fixture
+      .configure(
+        [
+          ("harness.foo.env.QUX", "baz".into()),
+          ("harness.foo.label", "bar".into()),
+          ("harness.foo.secret.BOB", "baz".into()),
+          ("mcp.bar.header.Foo", "baz".into()),
+          ("mcp.bar.url", "https://foo:baz@bar/baz?foo=baz".into()),
+          ("mcp.foo.args", vec!["baz".to_owned()].into()),
+          ("mcp.foo.command", "bar".into()),
+          ("mcp.foo.enabled", SettingValue::Bool(false)),
+          ("mcp.foo.env.BAR", "baz".into()),
+          ("mcp.foo.secret.BOB", "baz".into()),
+        ]
+        .into_iter()
+        .map(|(key, value)| Change {
+          key: key.parse().unwrap(),
+          scope: Scope::Global,
+          value: Some(value),
+        })
+        .collect(),
+      )
+      .await;
+
+    let output = call(
+      &ListSettings(Gate::new(&fixture.orchestrator)),
+      caller,
+      serde_json::json!({}),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+      output["harnesses"][0]["env"],
+      serde_json::json!(["BAR", "QUX"]),
+    );
+
+    assert_eq!(
+      output["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|setting| setting["source"] == "global")
+        .collect::<Vec<&serde_json::Value>>(),
+      [
+        &serde_json::json!({"key": "harness.foo.env.QUX", "source": "global"}),
+        &serde_json::json!({
+          "key": "harness.foo.label",
+          "source": "global",
+          "value": "bar",
+        }),
+        &serde_json::json!({"key": "mcp.foo.args", "source": "global"}),
+        &serde_json::json!({
+          "key": "mcp.foo.command",
+          "source": "global",
+          "value": "bar",
+        }),
+        &serde_json::json!({
+          "key": "mcp.foo.enabled",
+          "source": "global",
+          "value": false,
+        }),
+        &serde_json::json!({"key": "mcp.foo.env.BAR", "source": "global"}),
+        &serde_json::json!({"key": "mcp.bar.header.Foo", "source": "global"}),
+        &serde_json::json!({"key": "mcp.foo.secret.BOB", "source": "global"}),
+        &serde_json::json!({"key": "mcp.bar.url", "source": "global"}),
+        &serde_json::json!({
+          "key": "harness.foo.secret.BOB",
+          "source": "global",
+        }),
+      ],
+    );
   }
 }
