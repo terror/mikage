@@ -36,6 +36,17 @@ impl Transcript {
     &self.0
   }
 
+  pub fn messages(&self) -> impl DoubleEndedIterator<Item = &str> {
+    self.0.iter().filter_map(|item| match item {
+      Item::Message { text } => Some(text.as_str()),
+      Item::Compaction { .. }
+      | Item::Plan { .. }
+      | Item::Retry(_)
+      | Item::Thought { .. }
+      | Item::ToolCall { .. } => None,
+    })
+  }
+
   pub fn push(&mut self, event: AgentEvent) -> Option<usize> {
     let last = self.0.len().checked_sub(1);
 

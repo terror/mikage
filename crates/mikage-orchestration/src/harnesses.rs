@@ -81,13 +81,10 @@ impl Harnesses {
       Ok(Commit::new().events(event))
     });
 
-    if let Err(error) = recorded {
-      eprintln!(
-        "error: failed to record the check of harness `{}`: {}",
-        harness.name,
-        ErrorChain(&error)
-      );
-    }
+    recorded.report(format_args!(
+      "record the check of harness `{}`",
+      harness.name
+    ));
   }
 
   pub(crate) fn configure(self: &Arc<Self>, changes: Vec<Change>) -> Result {

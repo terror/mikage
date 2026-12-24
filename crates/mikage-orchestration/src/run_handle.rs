@@ -99,19 +99,7 @@ impl<'a> RunHandle<'a> {
   }
 
   fn said(run: &Run) -> String {
-    run
-      .transcript
-      .items()
-      .iter()
-      .filter_map(|item| match item {
-        Item::Message { text } => Some(text.as_str()),
-        Item::Compaction { .. }
-        | Item::Plan { .. }
-        | Item::Retry(_)
-        | Item::Thought { .. }
-        | Item::ToolCall { .. } => None,
-      })
-      .collect::<String>()
+    run.transcript.messages().collect::<String>()
   }
 
   #[track_caller]

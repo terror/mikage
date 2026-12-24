@@ -22,7 +22,10 @@ pub(crate) enum Subcommand {
   Cleanup(cleanup::Cleanup),
   #[command(about = "Read and change settings", name = "config")]
   Config(config::Config),
-  #[command(about = "Proxy the mikage MCP server over standard I/O")]
+  #[command(
+    about = "Proxy the mikage MCP server over standard I/O",
+    name = Mcp::BRIDGE
+  )]
   McpBridge(mcp_bridge::McpBridge),
   #[command(about = "Manage projects", name = "project")]
   Project(project::Projects),

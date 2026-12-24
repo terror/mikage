@@ -78,13 +78,8 @@ impl ListThreads {
           .runs_of(id)
           .rev()
           .filter(|(_, run)| !run.rewound)
-          .flat_map(|(_, run)| run.transcript.items().iter().rev())
-          .find_map(|item| match item {
-            Item::Message { text } => {
-              Some(text.chars().take(Self::LAST_MESSAGE).collect())
-            }
-            _ => None,
-          });
+          .find_map(|(_, run)| run.transcript.messages().next_back())
+          .map(|text| text.chars().take(Self::LAST_MESSAGE).collect());
 
         let task = state
           .tasks()

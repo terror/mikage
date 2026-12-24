@@ -5,7 +5,7 @@ use {
     Attachment, AutomationId, AutomationSpec, CleanupId, ClientMessage,
     Command, HEARTBEAT, HarnessInfo, HarnessName, Hello, Notification,
     Placement, ProjectId, PromptTextError, Response, RunId, SendMode,
-    ServerMessage, Skew, ThreadId,
+    ServerMessage, Skew, TOKEN_FILE, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
