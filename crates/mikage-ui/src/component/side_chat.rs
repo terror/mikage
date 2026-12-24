@@ -74,7 +74,7 @@ fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
     (false, false, written) => SendState::new(
       written,
       running.is_some(),
-      running.is_some_and(|run| s.stopping(run, now)),
+      running.is_some_and(|run| s.activity.stopping(run, now)),
     ),
   };
 
@@ -162,7 +162,10 @@ pub(crate) fn escape(
     return true;
   }
 
-  if let Some(run) = s.running(thread).filter(|run| !s.stopping(*run, now)) {
+  if let Some(run) = s
+    .running(thread)
+    .filter(|run| !s.activity.stopping(*run, now))
+  {
     s.stop(run, now);
     return true;
   }

@@ -59,6 +59,7 @@ use {
     draft::Draft,
     draft_key::DraftKey,
     drawer::Drawer,
+    drawers::Drawers,
     editor::Editor,
     editor_spec::EditorSpec,
     entry::Entry,
@@ -126,6 +127,7 @@ use {
     project_source::ProjectSource,
     prompt::Prompt,
     provider_action::ProviderAction,
+    provider_settings::ProviderSettings,
     pty::Pty,
     quote::Quote,
     quoted_line::QuotedLine,
@@ -147,6 +149,7 @@ use {
     review_prompt::ReviewPrompt,
     rival::Rival,
     row::Row,
+    run_activity::RunActivity,
     said::Said,
     scope::Scope,
     searched::Searched,
@@ -154,6 +157,7 @@ use {
     send_key::SendKey,
     settled::Settled,
     shelf::Shelf,
+    signals::Signals,
     site::Site,
     slot::Slot,
     snippet::Snippet,
@@ -434,6 +438,7 @@ mod draft_key;
 #[cfg(not(target_arch = "wasm32"))]
 mod drafts;
 mod drawer;
+mod drawers;
 mod editor;
 mod editor_spec;
 mod entry;
@@ -520,6 +525,7 @@ mod preferences;
 mod project_source;
 mod prompt;
 mod provider_action;
+mod provider_settings;
 mod pty;
 #[cfg(not(target_arch = "wasm32"))]
 mod public_key;
@@ -547,6 +553,7 @@ mod review_comment;
 mod review_prompt;
 mod rival;
 mod row;
+mod run_activity;
 mod said;
 #[cfg(not(target_arch = "wasm32"))]
 mod saved;
@@ -559,6 +566,7 @@ mod settled;
 mod shelf;
 #[cfg(not(target_arch = "wasm32"))]
 mod shrunk;
+mod signals;
 mod site;
 mod slot;
 mod snippet;

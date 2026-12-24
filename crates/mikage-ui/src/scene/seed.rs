@@ -274,7 +274,7 @@ pub(super) fn populate(s: &mut State) -> Demo {
     );
   }
 
-  s.streams.insert(reconnect_run, items.into());
+  s.activity.stream(reconnect_run, items.into());
 
   apply(
     s,
@@ -363,12 +363,12 @@ pub(super) fn populate(s: &mut State) -> Demo {
   )
   .play(s, now);
 
-  s.streams.insert(
+  s.activity.stream(
     bench_run,
     vec![thought("A 50k log should replay in well under a second.")].into(),
   );
 
-  s.streams.insert(
+  s.activity.stream(
     sidebar_run,
     vec![
       thought("Rows need a stable key per thread so Reorder can track them."),
@@ -449,8 +449,9 @@ pub(super) fn populate(s: &mut State) -> Demo {
     .map(|(id, _)| id)
     .collect::<Vec<ApprovalId>>();
 
-  s.asked
-    .extend(asked.into_iter().map(|id| (id, now - 34 * SECOND)));
+  for approval in asked {
+    s.activity.ask(approval, now - 34 * SECOND);
+  }
 
   let read = s
     .model

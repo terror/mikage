@@ -165,7 +165,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     return false;
   };
 
-  if s.stopping(run, now) {
+  if s.activity.stopping(run, now) {
     return false;
   }
 
@@ -254,7 +254,8 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 fn paste_inline(s: &State, tx: &mut Tx) -> bool {
   let composing = composing(s, tx);
 
-  if composing.is_none() && (tx.text_focused() || s.terminal.is_some()) {
+  if composing.is_none() && (tx.text_focused() || s.drawers.focused().is_some())
+  {
     return false;
   }
 

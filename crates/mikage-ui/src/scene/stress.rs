@@ -289,7 +289,7 @@ fn stress_thread(s: &mut State) -> SessionId {
 
   let live = Turn::new(session, STRESS_TITLES[4], 5 * MINUTE).play(s, now);
 
-  s.streams.insert(
+  s.activity.stream(
     live,
     vec![
       Item::Plan {

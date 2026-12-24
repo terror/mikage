@@ -250,7 +250,7 @@ pub(crate) fn compaction(s: &mut State) {
   )
   .play(s, now);
 
-  s.streams.insert(
+  s.activity.stream(
     run,
     vec![
       tool(ToolCallStatus::Completed, "Run cargo bench"),
@@ -548,7 +548,7 @@ pub(crate) fn multiline(s: &mut State) {
     )
   };
 
-  s.streams.insert(
+  s.activity.stream(
     run,
     vec![
       thought("Pull the last day of stories from the Algolia API."),
@@ -628,7 +628,7 @@ pub(crate) fn readme(s: &mut State) {
     .position(|item| matches!(item, Item::ToolCall { id, .. } if id == "edit"))
     .unwrap();
 
-  s.streams.insert(run, items.into());
+  s.activity.stream(run, items.into());
 
   s.expanded.insert(format!("run-{run}/change-{edit}"));
 
@@ -735,7 +735,7 @@ pub(crate) fn retry(s: &mut State) {
   let run = Turn::new(session, "Try the upgrade steps again.", 30 * SECOND)
     .play(s, now);
 
-  s.streams.insert(
+  s.activity.stream(
     run,
     vec![
       tool(ToolCallStatus::Completed, "Read docs/upgrading.md"),
@@ -1006,7 +1006,7 @@ pub(crate) fn tasks(s: &mut State) {
 
   let (_, working, _) = ids[0];
 
-  s.streams.insert(
+  s.activity.stream(
     working,
     vec![
       thought("Replay spends most of its time in allocation."),
@@ -1061,7 +1061,7 @@ pub(crate) fn tools(s: &mut State) {
 
   let run = s.model.running(thread).map(|(id, _)| id).unwrap();
 
-  s.streams.insert(
+  s.activity.stream(
     run,
     vec![
       thought("Rows need a stable key per thread so Reorder can track them."),

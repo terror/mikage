@@ -238,7 +238,7 @@ fn editor(
     (false, false, _) => SendState::new(
       draft && answerable.is_none(),
       running.is_some(),
-      running.is_some_and(|run| s.stopping(run, now)),
+      running.is_some_and(|run| s.activity.stopping(run, now)),
     ),
   };
 

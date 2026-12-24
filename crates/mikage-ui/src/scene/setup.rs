@@ -171,7 +171,7 @@ pub(crate) fn setup(s: &mut State) {
     .chain(installing(thread)),
   );
 
-  s.tails.insert(
+  s.activity.set_tail(
     thread,
     [
       "Downloaded serde v1.0.228",

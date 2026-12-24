@@ -681,7 +681,7 @@ fn alerts() {
     };
 
     assert_eq!(
-      (state.alerts, state.chimes),
+      (state.signals.alerts, state.signals.chimes),
       (
         posts.then_some(alert).into_iter().collect(),
         sounds.then_some(Sound::Input).into_iter().collect(),
@@ -1452,7 +1452,7 @@ fn triage() {
 
   drawer.add(Terminal::canned(1, ""));
 
-  state.drawers.insert(second, drawer);
+  *state.drawers.entry(second) = drawer;
 
   for dialog in [
     Dialog::Confirm(Confirm::CloseTerminal {
@@ -1473,11 +1473,11 @@ fn triage() {
   state.overlays.dialog =
     Some(Dialog::Confirm(Confirm::DeleteThreads(vec![second])));
 
-  state.drawers.insert(second, Drawer::default());
+  *state.drawers.entry(second) = Drawer::default();
 
   state.commit_messages.insert(second, TextEdit::new("foo"));
 
-  state.tails.insert(second, Vec::new());
+  state.activity.set_tail(second, Vec::new());
 
   state.deliver(Event::ThreadDeleted { id: second });
 
@@ -1487,11 +1487,11 @@ fn triage() {
 
   assert!(!state.drafts.contains_key(&DraftKey::Thread(second)));
 
-  assert!(state.drawers.is_empty());
+  assert!(state.drawers.get(second).is_none());
 
   assert!(state.commit_messages.is_empty());
 
-  assert!(state.tails.is_empty());
+  assert_eq!(state.activity.tail(second), None);
 
   state.deliver(Event::ThreadDeleted { id: first });
 
@@ -2136,8 +2136,6 @@ fn providers() {
 
   let bar = "bar".parse::<HarnessName>().unwrap();
 
-  assert_eq!(state.provider, Some(bar.clone()));
-
   for change in added
     .into_iter()
     .chain([change("harness.bar.option.model", Some("baz".into()))])
@@ -2146,6 +2144,8 @@ fn providers() {
   }
 
   state.list_harnesses();
+
+  assert_eq!(state.selected_provider().unwrap().name, bar);
 
   *state.edit_instance(&bar).variable(0) = Variable {
     hidden: SecretInput::new("quux"),
@@ -2342,6 +2342,8 @@ fn receive() {
 
   let run = RunId::generate();
 
+  let queued = Run::queued(thread, String::new());
+
   state.receive(
     Message::Notification(Notification::Update(Update {
       event: AgentEvent::MessageChunk { text: "foo".into() },
@@ -2352,7 +2354,7 @@ fn receive() {
   );
 
   assert_eq!(
-    state.streams[&run].items(),
+    state.activity.transcript(run, &queued).items(),
     [Item::Message { text: "foo".into() }],
   );
 
@@ -2366,7 +2368,7 @@ fn receive() {
   );
 
   assert_eq!(
-    state.streams[&run].items(),
+    state.activity.transcript(run, &queued).items(),
     [Item::Message { text: "bar".into() }],
   );
 
@@ -3674,23 +3676,23 @@ fn stopping() {
 
   state.stop(run, 0);
 
-  assert_eq!(state.stopping, HashMap::new());
+  assert!(!state.activity.stopping(run, 0));
 
-  state.stopping.insert(run, 0);
+  state.activity.stop(run, 0);
 
-  assert!(state.stopping(run, STOP_TIMEOUT - 1));
+  assert!(state.activity.stopping(run, RunActivity::STOP_TIMEOUT - 1));
 
-  assert!(!state.stopping(run, STOP_TIMEOUT));
+  assert!(!state.activity.stopping(run, RunActivity::STOP_TIMEOUT));
 
-  assert!(!state.ignored(run, STOP_TIMEOUT - 1));
+  assert!(!state.activity.ignored(run, RunActivity::STOP_TIMEOUT - 1));
 
-  assert!(state.ignored(run, STOP_TIMEOUT));
+  assert!(state.activity.ignored(run, RunActivity::STOP_TIMEOUT));
 
   state.reply(Command::Stop { run }, Err("foo".into()));
 
-  assert_eq!(state.stopping, HashMap::new());
+  assert!(!state.activity.stopping(run, 0));
 
-  state.stopping.insert(run, 0);
+  state.activity.stop(run, 0);
 
   state.deliver(Event::RunCompleted {
     id: run,
@@ -3698,7 +3700,7 @@ fn stopping() {
     transcript: Transcript::default(),
   });
 
-  assert_eq!(state.stopping, HashMap::new());
+  assert!(!state.activity.stopping(run, 0));
 }
 
 #[test]

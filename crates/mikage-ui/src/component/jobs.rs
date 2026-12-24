@@ -34,7 +34,7 @@ impl<'a> Jobs<'a> {
       return None;
     }
 
-    if s.ending.contains(&session) {
+    if s.activity.ending(session) {
       return Some(
         text("Stopping…")
           .font(typography::LABEL)

@@ -338,7 +338,7 @@ pub(crate) fn provider_edit(s: &mut State) {
 
   s.list_harnesses();
 
-  s.select_provider(harness.clone());
+  s.provider_settings.select(harness.clone());
 
   s.edit_instance(&harness).program = TextEdit::new("/opt/claude/bin/claude");
 }

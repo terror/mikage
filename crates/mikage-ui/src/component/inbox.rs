@@ -73,8 +73,8 @@ fn item(
         pending
           .map_or_else(String::new, |(_, approval)| approval.title.clone()),
         pending
-          .and_then(|(id, _)| s.asked.get(&id))
-          .map(|asked| Elapsed::between(*asked, now).clock()),
+          .and_then(|(id, _)| s.activity.asked(id))
+          .map(|asked| Elapsed::between(asked, now).clock()),
       )
     }
     Status::Working | Status::Unknown => (

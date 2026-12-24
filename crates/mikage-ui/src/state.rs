@@ -11,25 +11,20 @@ const OFFLINE: &str = "Not connected to the mikage server.";
 const REWIND_BUSY: &str =
   "Interrupt the current turn before reverting checkpoints.";
 
-const STOP_TIMEOUT: i64 = 10_000;
-
 const UNTITLED: &str = "Thread title cannot be empty.";
 
 pub(crate) struct State {
-  pub(crate) alerts: Vec<Alert>,
-  pub(crate) asked: HashMap<ApprovalId, i64>,
+  pub(crate) activity: RunActivity,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) attachments: Option<Attachments>,
   pub(crate) automation_draft: AutomationDraft,
   pub(crate) automation_filter: AutomationFilter,
-  pub(crate) badge: u32,
   pub(crate) batch: Batch,
   pub(crate) behind: bool,
   pub(crate) branches: HashMap<ProjectId, Listing<Branches>>,
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) card: Card,
   pub(crate) checked: Option<i64>,
-  pub(crate) chimes: Vec<Sound>,
   pub(crate) choices: Choices,
   pub(crate) cite: Option<String>,
   pub(crate) clock: WallClock,
@@ -47,10 +42,9 @@ pub(crate) struct State {
   pub(crate) drafts: BTreeMap<DraftKey, Draft>,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) drafts_saved: Option<Saved<Drafts>>,
-  pub(crate) drawers: HashMap<ThreadId, Drawer>,
+  pub(crate) drawers: Drawers,
   pub(crate) drop_ring: Visibility,
   pub(crate) editors: Vec<Editor>,
-  pub(crate) ending: HashSet<SessionId>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) file: FilePanel,
@@ -65,7 +59,6 @@ pub(crate) struct State {
   pub(crate) history: History,
   pub(crate) hold: Hold,
   pub(crate) install: Install,
-  pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) keymap: Keymap,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) keymap_saved: Option<Saved<Keymap>>,
@@ -84,7 +77,7 @@ pub(crate) struct State {
   pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences_saved: Option<Saved<Preferences>>,
-  pub(crate) provider: Option<HarnessName>,
+  pub(crate) provider_settings: ProviderSettings,
   pub(crate) rebind: Option<Rebind>,
   pub(crate) recalled: Option<(ThreadId, usize)>,
   pub(crate) receiver: mpsc::Receiver<Message>,
@@ -92,7 +85,6 @@ pub(crate) struct State {
   relisting: Option<ProjectId>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
-  pub(crate) rewinding: HashSet<RunId>,
   sampled: Option<i64>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) selection: Selection,
@@ -100,23 +92,17 @@ pub(crate) struct State {
   pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
   pub(crate) sides: HashMap<ThreadId, ThreadId>,
+  signals: Signals,
   pub(crate) skipped: HashSet<RunId>,
   pub(crate) slash: Highlight,
   pub(crate) snoozed: Visibility,
-  pub(crate) sounds: HashMap<Sound, Player>,
-  pub(crate) stopping: HashMap<RunId, i64>,
-  pub(crate) streams: HashMap<RunId, Transcript>,
-  pub(crate) tails: HashMap<ThreadId, Vec<String>>,
-  pub(crate) terminal: Option<u32>,
   pub(crate) thumbnails: Thumbnails,
-  pub(crate) title: String,
   toggled: BTreeMap<SettingKey, Vec<String>>,
   pub(crate) triage: TriageLog,
   pub(crate) uninstalled: Visibility,
   pub(crate) updater: Option<Box<dyn Updater>>,
   pub(crate) updates: Updates,
   pub(crate) version: Version,
-  pub(crate) viewing: HashSet<RunId>,
   pub(crate) waker: Option<Waker>,
   pub(crate) window: WindowFocus,
 }
@@ -163,9 +149,8 @@ impl State {
     let data = self.model.runs().get(&run)?;
 
     self
-      .streams
-      .get(&run)
-      .unwrap_or(&data.transcript)
+      .activity
+      .transcript(run, data)
       .items()
       .iter()
       .rev()
@@ -1355,10 +1340,10 @@ impl State {
       })
       .collect::<Vec<mikage_protocol::Change>>();
 
-    self.instance.clear();
+    self.provider_settings.discard();
 
     if action == ProviderAction::Remove {
-      self.provider = None;
+      self.provider_settings.deselect();
     }
 
     self.configure_settings(changes);
@@ -1508,7 +1493,7 @@ impl State {
       reason,
     };
     self.machine = None;
-    self.viewing.clear();
+    self.activity.disconnect();
   }
 
   pub(crate) fn dismiss(&mut self) {
@@ -1607,15 +1592,12 @@ impl State {
   }
 
   pub(crate) fn drawer(&self) -> Option<&Drawer> {
-    self
-      .thread()
-      .and_then(|thread| self.drawers.get(&thread))
-      .filter(|drawer| drawer.visibility == Visibility::Shown)
+    self.thread().and_then(|thread| self.drawers.shown(thread))
   }
 
   pub(crate) fn drawer_mut(&mut self) -> Option<&mut Drawer> {
     let thread = self.thread()?;
-    self.drawers.get_mut(&thread)
+    self.drawers.get_mut(thread)
   }
 
   pub(crate) fn drop_folders(&mut self, paths: &[PathBuf]) {
@@ -1674,7 +1656,7 @@ impl State {
     &mut self,
     harness: &HarnessName,
   ) -> &mut Instance {
-    self.instance.entry(harness.clone(), || {
+    self.provider_settings.edit(harness, || {
       self
         .harnesses
         .iter()
@@ -1779,7 +1761,7 @@ impl State {
 
   pub(crate) fn end(&mut self, session: SessionId) {
     if self.run(Command::EndSession { session }) {
-      self.ending.insert(session);
+      self.activity.end(session);
     }
   }
 
@@ -2128,14 +2110,10 @@ impl State {
   }
 
   pub(crate) fn focus_terminal(&mut self, id: u32, focused: bool) {
-    if focused {
-      self.terminal = Some(id);
+    self.drawers.focus(id, focused);
 
-      if let Some(drawer) = self.drawer_mut() {
-        drawer.activate(id);
-      }
-    } else if self.terminal == Some(id) {
-      self.terminal = None;
+    if focused {
+      self.activate_terminal(id);
     }
   }
 
@@ -2189,23 +2167,17 @@ impl State {
 
     let thread = |id: &ThreadId| model.threads().contains_key(id);
 
-    self.asked.retain(|id, _| approval(id));
+    self.activity.forget(model);
     self.branches.retain(|id, _| project(id));
     self.cloned.retain(project);
     self.commit_messages.retain(|id, _| thread(id));
-    self.drawers.retain(|id, _| thread(id));
-    self.ending.retain(|id| model.sessions().contains_key(id));
+    self.drawers.forget(model);
     self.files.retain(|(id, checkout), _| {
       project(id) && checkout.as_ref().is_none_or(thread)
     });
     self.history.forget(|selection| selection.exists(model));
-    self.rewinding.retain(run);
     self.sides.retain(|id, side| thread(id) && thread(side));
     self.skipped.retain(run);
-    self.stopping.retain(|id, _| run(id));
-    self.streams.retain(|id, _| run(id));
-    self.tails.retain(|id, _| thread(id));
-    self.viewing.retain(run);
 
     if self.connection.remote().is_none() {
       return;
@@ -2309,7 +2281,7 @@ impl State {
 
   pub(crate) fn hinting(&self) -> bool {
     self.hold == Hold::Hinting
-      && self.terminal.is_none()
+      && self.drawers.focused().is_none()
       && self.reaches(Area::Navigation)
   }
 
@@ -2389,13 +2361,6 @@ impl State {
 
   pub(crate) fn idle(&self, thread: ThreadId) -> bool {
     self.model.threads().contains_key(&thread) && !self.model.active(thread)
-  }
-
-  pub(crate) fn ignored(&self, run: RunId, now: i64) -> bool {
-    self
-      .stopping
-      .get(&run)
-      .is_some_and(|at| now - at >= STOP_TIMEOUT)
   }
 
   pub(crate) fn inspect(&mut self) {
@@ -2676,12 +2641,6 @@ impl State {
     self.inspecting() && self.diff.maximized
   }
 
-  pub(crate) fn measure_terminals(&mut self, cell: f32) {
-    for drawer in self.drawers.values_mut() {
-      drawer.measure(cell);
-    }
-  }
-
   pub(crate) fn mention(&self, at: Selection) -> Option<&str> {
     let text = &self.draft_in(at).text.text;
 
@@ -2817,20 +2776,17 @@ impl State {
     let (sender, receiver) = mpsc::channel();
 
     Self {
-      alerts: Vec::new(),
-      asked: HashMap::new(),
+      activity: RunActivity::default(),
       #[cfg(not(target_arch = "wasm32"))]
       attachments: None,
       automation_draft: AutomationDraft::default(),
       automation_filter: AutomationFilter::default(),
-      badge: 0,
       batch: Batch::default(),
       behind: false,
       branches: HashMap::new(),
       builtins: Vec::new(),
       card: Card::Hidden,
       checked: None,
-      chimes: Vec::new(),
       choices: Choices::default(),
       cite: None,
       clock: WallClock::default(),
@@ -2848,11 +2804,10 @@ impl State {
       drafts: BTreeMap::new(),
       #[cfg(not(target_arch = "wasm32"))]
       drafts_saved: None,
-      drawers: HashMap::new(),
+      drawers: Drawers::default(),
       drop_ring: Visibility::Hidden,
       editors: Vec::new(),
       error: None,
-      ending: HashSet::new(),
       expanded: HashSet::new(),
       file: FilePanel::default(),
       files: HashMap::new(),
@@ -2864,7 +2819,6 @@ impl State {
       front: Surface::default(),
       gallery: Gallery::default(),
       install: Install::default(),
-      instance: Slot::default(),
       keymap: Keymap::default(),
       #[cfg(not(target_arch = "wasm32"))]
       keymap_saved: None,
@@ -2886,7 +2840,7 @@ impl State {
       preferences: Preferences::default(),
       #[cfg(not(target_arch = "wasm32"))]
       preferences_saved: None,
-      provider: None,
+      provider_settings: ProviderSettings::default(),
       rebind: None,
       recalled: None,
       receiver,
@@ -2894,7 +2848,6 @@ impl State {
       relisting: None,
       renaming: None,
       resizing: None,
-      rewinding: HashSet::new(),
       sampled: None,
       scrolled: Live::new(0.0),
       settled: Visibility::Hidden,
@@ -2902,23 +2855,17 @@ impl State {
       sender,
       settings_project: None,
       sides: HashMap::new(),
+      signals: Signals::default(),
       skipped: HashSet::new(),
       slash: Highlight::default(),
       snoozed: Visibility::Hidden,
-      sounds: HashMap::new(),
-      stopping: HashMap::new(),
-      streams: HashMap::new(),
-      tails: HashMap::new(),
-      terminal: None,
       thumbnails: Thumbnails::default(),
-      title: Self::NAME.into(),
       toggled: BTreeMap::new(),
       triage: TriageLog::default(),
       uninstalled: Visibility::Hidden,
       updater: None,
       updates: Updates::default(),
       version: Version::running(),
-      viewing: HashSet::new(),
       waker: None,
       window: WindowFocus::Focused,
     }
@@ -3203,7 +3150,7 @@ impl State {
   pub(crate) fn open_terminal(&mut self, split: Option<Split>) -> Option<u32> {
     let thread = self.thread()?;
 
-    let drawer = self.drawers.entry(thread).or_default();
+    let drawer = self.drawers.entry(thread);
 
     if split.is_some() && !drawer.splittable() {
       return None;
@@ -3213,7 +3160,7 @@ impl State {
 
     let terminal = self.launch(thread, id)?;
 
-    let drawer = self.drawers.get_mut(&thread)?;
+    let drawer = self.drawers.entry(thread);
 
     match split {
       Some(split) => drawer.split(terminal, split),
@@ -3290,7 +3237,7 @@ impl State {
   }
 
   pub(crate) fn paste(&mut self, content: &ClipboardContent) -> bool {
-    if let Some(id) = self.terminal
+    if let Some(id) = self.drawers.focused()
       && let Some(terminal) =
         self.drawer_mut().and_then(|drawer| drawer.terminal_mut(id))
     {
@@ -3587,9 +3534,7 @@ impl State {
       changed = true;
     }
 
-    for drawer in self.drawers.values_mut() {
-      changed |= drawer.pump();
-    }
+    changed |= self.drawers.pump();
 
     changed |= self.thumbnails.landed();
 
@@ -3670,38 +3615,11 @@ impl State {
       tx.wake_after_key(Self::SAMPLE, wait);
     }
 
-    for alert in self.alerts.drain(..) {
-      alert.post();
-    }
-
-    for sound in self.chimes.drain(..) {
-      if cfg!(not(target_arch = "wasm32")) {
-        self
-          .sounds
-          .entry(sound)
-          .or_insert_with(|| sound.player())
-          .play();
-      }
-    }
-
     changed |= self.triage.expire(now, tx);
 
     changed |= Timed::expire(&mut self.pasted, now, tx);
 
-    let badge = self.attention();
-
-    if badge != self.badge {
-      self.badge = badge;
-      rune::taskbar::set_badge((badge > 0).then_some(AppBadge::Count(badge)))
-        .ok();
-    }
-
-    let title = self.title();
-
-    if title != self.title {
-      tx.set_title(title.clone());
-      self.title = title;
-    }
+    self.signals.send(self.attention(), self.title(), tx);
 
     if let Some(Modal::Viewer(Viewer {
       player: Some(player),
@@ -4083,14 +4001,6 @@ impl State {
           self.error = Some(error.to_string());
         }
 
-        if let Event::WorktreeAdded { thread, .. }
-        | Event::WorktreeCancelled { thread }
-        | Event::WorktreeFailed { thread, .. }
-        | Event::WorktreeSetup { thread, .. } = record.event
-        {
-          self.tails.remove(&thread);
-        }
-
         if let Event::SettingChanged { key, value, .. } = &record.event {
           self.list_harnesses();
           self.settle_toggle(key, value.as_ref());
@@ -4137,9 +4047,9 @@ impl State {
           && let Some(run) = self.model.unread(id)
         {
           if [self.thread(), self.side_chat()].contains(&Some(id)) {
-            self.viewing.insert(run);
+            self.activity.view(run);
           } else {
-            self.viewing.remove(&run);
+            self.activity.unview(run);
           }
         }
 
@@ -4163,17 +4073,13 @@ impl State {
         }
       }
       Message::Notification(Notification::SetupTail(tail)) => {
-        self.tails.insert(tail.thread, tail.lines);
+        self.activity.set_tail(tail.thread, tail.lines);
       }
       Message::Notification(Notification::Tail(tail)) => {
-        self.streams.insert(tail.run, tail.transcript);
+        self.activity.stream(tail.run, tail.transcript);
       }
       Message::Notification(Notification::Update(update)) => {
-        self
-          .streams
-          .entry(update.run)
-          .or_default()
-          .push(update.event);
+        self.activity.push(update.run, update.event);
       }
       Message::Permission { mode, permission } => {
         if self.consent == Consent::Asked(mode) {
@@ -4222,17 +4128,10 @@ impl State {
   }
 
   fn record(&mut self, event: &Event, at: Option<Timestamp>, now: i64) {
-    if let Some(id) = event.ends_run() {
-      self.stopping.remove(&id);
-      self.streams.remove(&id);
-    }
-
-    if let Event::SessionEnded { id } = event {
-      self.ending.remove(id);
-    }
+    self.activity.record(event);
 
     if let Event::ThreadRewound { run, thread } = event
-      && self.rewinding.remove(run)
+      && self.activity.rewound(*run)
       && let Some(data) = self.model.runs().get(run)
     {
       let prompt = Prompt {
@@ -4256,19 +4155,13 @@ impl State {
     }
 
     if let Event::ApprovalRequested { id, .. } = event {
-      self.asked.insert(*id, now);
+      self.activity.ask(*id, now);
     }
 
     if let Some(alert) = Alert::new(&self.model, event) {
-      let mode = self.preferences.notifications;
-
-      if mode.sounds() {
-        self.chimes.push(alert.sound);
-      }
-
-      if mode.notifies() && self.window == WindowFocus::Blurred {
-        self.alerts.push(alert);
-      }
+      self
+        .signals
+        .alert(alert, self.preferences.notifications, self.window);
     }
   }
 
@@ -4356,7 +4249,7 @@ impl State {
         }
       }
       Command::Cancel { run } | Command::Stop { run } => {
-        self.stopping.remove(&run);
+        self.activity.stopped(run);
         self.error = Some(error);
       }
       Command::ConfigureSettings { changes } => {
@@ -4385,7 +4278,7 @@ impl State {
         self.refuse_edit(run, prompt, &error);
       }
       Command::EndSession { session } => {
-        self.ending.remove(&session);
+        self.activity.ended(session);
         self.error = Some(error);
       }
       Command::Files { project, thread } => {
@@ -4419,7 +4312,7 @@ impl State {
         self.unsent(key, prompt, &error);
       }
       Command::Rewind { run, .. } => {
-        self.rewinding.remove(&run);
+        self.activity.rewound(run);
         self.error = Some(error);
       }
       Command::Send {
@@ -4974,7 +4867,7 @@ impl State {
     self.overlays.dialog = None;
 
     if self.run(Command::Rewind { files, run }) {
-      self.rewinding.insert(run);
+      self.activity.rewind(run);
       tx.focus("composer", false);
     }
   }
@@ -5172,7 +5065,7 @@ impl State {
   }
 
   pub(crate) fn save_instance(&mut self) {
-    let Some((harness, mut instance)) = self.instance.take() else {
+    let Some((harness, mut instance)) = self.provider_settings.take() else {
       return;
     };
 
@@ -5183,7 +5076,7 @@ impl State {
       self.submit_form(&mut instance);
     }
 
-    self.instance.set(harness, instance);
+    self.provider_settings.put(harness, instance);
   }
 
   pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
@@ -5286,14 +5179,6 @@ impl State {
     }
   }
 
-  pub(crate) fn select_provider(&mut self, harness: HarnessName) {
-    if self.provider.as_ref() != Some(&harness) {
-      self.instance.clear();
-    }
-
-    self.provider = Some(harness);
-  }
-
   fn selected(&self, at: Selection) -> Option<(HarnessName, String)> {
     let (options, config) = self.options(at);
 
@@ -5303,13 +5188,7 @@ impl State {
   }
 
   pub(crate) fn selected_provider(&self) -> Option<&HarnessInfo> {
-    self
-      .provider
-      .as_ref()
-      .and_then(|provider| {
-        self.harnesses.iter().find(|info| info.name == *provider)
-      })
-      .or_else(|| self.harnesses.first())
+    self.provider_settings.selected(&self.harnesses)
   }
 
   pub(crate) fn send(
@@ -5471,13 +5350,10 @@ impl State {
       }
     }
 
-    let settled = self
-      .selected_provider()
-      .map(|info| info.name.clone())
-      .and_then(|harness| self.instance.get_mut(&harness))
-      .map_or(Settled::NotMine, |instance| {
-        instance.settle(command, refusal)
-      });
+    let settled =
+      self
+        .provider_settings
+        .settle(&self.harnesses, command, refusal);
 
     if settled != Settled::NotMine {
       return settled;
@@ -5764,7 +5640,7 @@ impl State {
   fn show(&mut self, selection: Selection) {
     for thread in [self.thread(), self.side_chat()].into_iter().flatten() {
       if let Some(run) = self.model.unread(thread) {
-        self.viewing.remove(&run);
+        self.activity.unview(run);
       }
     }
 
@@ -5834,11 +5710,9 @@ impl State {
   pub(crate) fn show_terminal(&mut self) -> Option<u32> {
     let thread = self.thread()?;
 
-    match self.drawers.get(&thread) {
-      Some(drawer) if drawer.visibility == Visibility::Shown => {
-        Some(drawer.active)
-      }
-      _ => self.toggle_terminal(),
+    match self.drawers.shown(thread) {
+      Some(drawer) => Some(drawer.active),
+      None => self.toggle_terminal(),
     }
   }
 
@@ -5967,20 +5841,13 @@ impl State {
   }
 
   pub(crate) fn stop(&mut self, run: RunId, now: i64) {
-    if self.stopping(run, now) {
+    if self.activity.stopping(run, now) {
       return;
     }
 
     if self.run(Command::Stop { run }) {
-      self.stopping.insert(run, now);
+      self.activity.stop(run, now);
     }
-  }
-
-  pub(crate) fn stopping(&self, run: RunId, now: i64) -> bool {
-    self
-      .stopping
-      .get(&run)
-      .is_some_and(|at| now - at < STOP_TIMEOUT)
   }
 
   pub(crate) fn submit(&mut self, at: Selection, alternate: bool, tx: &mut Tx) {
@@ -6354,7 +6221,7 @@ impl State {
         self
           .model
           .pending_approvals()
-          .filter_map(|(id, _)| self.asked.get(&id).copied()),
+          .filter_map(|(id, _)| self.activity.asked(id)),
       )
       .chain(
         self
@@ -6523,7 +6390,7 @@ impl State {
   pub(crate) fn toggle_terminal(&mut self) -> Option<u32> {
     let thread = self.thread()?;
 
-    let drawer = self.drawers.entry(thread).or_default();
+    let drawer = self.drawers.entry(thread);
 
     match drawer.visibility {
       Visibility::Hidden if drawer.groups.is_empty() => {
@@ -6551,13 +6418,7 @@ impl State {
   fn tool(&self, run: RunId, index: usize) -> Option<&[ToolContent]> {
     let data = self.model.runs().get(&run).filter(|run| !run.rewound)?;
 
-    match self
-      .streams
-      .get(&run)
-      .unwrap_or(&data.transcript)
-      .items()
-      .get(index)?
-    {
+    match self.activity.transcript(run, data).items().get(index)? {
       Item::ToolCall { detail, .. } => Some(&detail.content),
       Item::Compaction { .. }
       | Item::Message { .. }
@@ -6797,7 +6658,7 @@ impl State {
 
     for thread in [self.thread(), self.side_chat()].into_iter().flatten() {
       if let Some(run) = self.model.unread(thread)
-        && self.viewing.insert(run)
+        && self.activity.view(run)
       {
         self.run(Command::ViewThread { run, thread });
       }

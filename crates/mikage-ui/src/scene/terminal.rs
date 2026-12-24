@@ -15,7 +15,7 @@ pub(crate) fn terminal(s: &mut State) {
   );
 
   s.drawers
-    .get_mut(&thread)
+    .get_mut(thread)
     .unwrap()
     .terminal_mut(id)
     .unwrap()
@@ -117,12 +117,7 @@ pub(crate) fn terminal_scrollback(s: &mut State) {
     .next()
     .unwrap();
 
-  let terminal = s
-    .drawers
-    .get_mut(&thread)
-    .unwrap()
-    .terminal_mut(id)
-    .unwrap();
+  let terminal = s.drawers.get_mut(thread).unwrap().terminal_mut(id).unwrap();
 
   terminal.resize([1200.0, Drawer::HEIGHT - 1.0], Terminal::CELL_WIDTH);
 

@@ -1538,11 +1538,11 @@ fn working(
   elapsed: Option<Elapsed>,
   now: i64,
 ) -> El {
-  let ignored = s.ignored(id, now);
+  let ignored = s.activity.ignored(id, now);
 
   let label = if ignored {
     "Not responding to stop".to_owned()
-  } else if s.stopping(id, now) {
+  } else if s.activity.stopping(id, now) {
     "Stopping…".to_owned()
   } else {
     elapsed.map_or_else(
