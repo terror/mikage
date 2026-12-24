@@ -513,7 +513,7 @@ around the composer's text shows the text cursor.
 
 ```
 256 ────────────────────────────────
- 52  ● ● ●  (o_o) mikage      ≡ ⌕ ▤    title bar: logo, name, projects, search ⌘K, hide sidebar ⌘B
+ 52  ● ● ●  (o_o)             ≡ ⌕ ▤    title bar: logo, projects, search ⌘K, hide sidebar ⌘B
  32  ✎ New thread                      new thread ⌘N
  32  ⊡ Inbox                     2     count = needs you; ⌘I
  32  ◷ Scheduled                       scheduled prompts
@@ -1194,7 +1194,7 @@ the name.
 - Colours: body `ink.strong`, eyes = the ground it sits on, cheeks `logo.cheek`. Never
   recoloured, outlined or placed on a fill other than a ground.
 - Clear space: 25% of the size on every side. Below 16, drop the shadow and cheeks.
-- Wordmark: "mikage", lowercase, `ui-strong` in the sidebar, `display` on the about screen.
+- Wordmark: "mikage", lowercase, `display` on the about screen. The sidebar shows the logo alone.
 - Blinking and sleeping need the eyes as separate elements over the body (`El::cycle` or timed
   `scale_motion`) **[helper]**; ship the static mark first.
 
