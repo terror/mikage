@@ -374,9 +374,7 @@ pub(crate) fn inspector(
 
     let files = col()
       .key("inspector-patches")
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0)
+      .flex_w()
       .h_full()
       .min_h(0.0)
       .pt(space::SPACE_3)
@@ -412,13 +410,7 @@ pub(crate) fn inspector(
         .build(s, theme.kit),
       );
 
-    row()
-      .w_full()
-      .grow(1.0)
-      .shrink()
-      .min_h(0.0)
-      .child(files)
-      .children(tree)
+    row().w_full().flex_h().child(files).children(tree)
   };
 
   let (maximize, maximize_help) = if s.diff.maximized {
@@ -430,7 +422,7 @@ pub(crate) fn inspector(
   let panel = col().key(KEY);
 
   let panel = if s.diff.maximized {
-    panel.grow(1.0).shrink().min_w(0.0)
+    panel.flex_w()
   } else {
     panel.w(width)
   };

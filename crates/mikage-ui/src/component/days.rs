@@ -101,9 +101,7 @@ pub(crate) fn days(
             .key(format!("{id}-days"))
             .label("Days")
             .color(p.ink)
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
+            .flex_w()
             .on_edit({
               let key = key.clone();
 

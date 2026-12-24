@@ -51,9 +51,7 @@ pub(crate) fn bar(s: &State, theme: &Theme, width: f32) -> Option<El> {
               .color(p.ink)
               .truncate()
               .pl(space::SPACE_1)
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
+              .flex_w(),
           )
           .children(
             Bulk::offers(s, &threads)

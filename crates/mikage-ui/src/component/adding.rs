@@ -267,9 +267,7 @@ fn tile(
       text(label.to_owned())
         .font(typography::UI)
         .color(p.ink)
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
+        .flex_w(),
     )
     .children(
       selected.then(|| icon(&glyph::CHECK, 14.0).color(theme.palette.ink)),

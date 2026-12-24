@@ -388,9 +388,7 @@ pub(crate) fn fresh(s: &State, theme: &Theme, at: Selection) -> Option<El> {
       .child(icon(&glyph::ERASER, 14.0).color(p.ink_tertiary))
       .child(
         col()
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
+          .flex_w()
           .child(
             text("Your next message starts a fresh session")
               .font(typography::UI)
@@ -477,9 +475,7 @@ pub(crate) fn menu(s: &State, theme: &Theme, at: Selection) -> Option<El> {
           .font(typography::CAPTION)
           .color(p.ink_secondary)
           .truncate_fade()
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
+          .flex_w()
           .help(detail),
       )
       .on_press(move |s: &mut State, tx: &mut Tx| {
@@ -630,9 +626,7 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
       text(detail.clone())
         .font(typography::CAPTION)
         .color(p.ink_tertiary)
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .truncate_fade()
         .help(detail)
     },
@@ -914,18 +908,14 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       .child(
         row()
           .h(24.0)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
+          .flex_w()
           .center_y()
           .child(
             text(line::flatten(&message))
               .font(typography::UI)
               .color(p.ink)
               .truncate_fade()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0)
+              .flex_w()
               .help(message),
           )
           .children((!moves.is_empty()).then(|| {
@@ -1191,9 +1181,7 @@ pub(crate) fn staged(
               .font(typography::CAPTION)
               .color(p.ink_tertiary)
               .truncate_fade()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
+              .flex_w(),
           )
           .child(remove(theme, at, index, attachment))
       }))

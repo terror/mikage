@@ -7,9 +7,7 @@ const MAX_WIDTH: f32 = 1280.0;
 pub(crate) fn body(narrow: bool, padding: f32, content: El) -> El {
   col()
     .w_full()
-    .grow(1.0)
-    .shrink()
-    .min_h(0.0)
+    .flex_h()
     .px(if narrow {
       space::SPACE_4
     } else {

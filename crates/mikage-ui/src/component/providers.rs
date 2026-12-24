@@ -86,21 +86,15 @@ fn card(s: &State, theme: &Theme, info: &HarnessInfo, selected: bool) -> El {
     20.0,
   ))
   .child(
-    col()
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0)
-      .gap(space::SPACE_1)
-      .child(title)
-      .child(
-        text(line.clone())
-          .key(format!("provider-{harness}/status"))
-          .font(typography::CAPTION)
-          .color(p.ink_secondary)
-          .w_full()
-          .truncate_fade()
-          .help(line),
-      ),
+    col().flex_w().gap(space::SPACE_1).child(title).child(
+      text(line.clone())
+        .key(format!("provider-{harness}/status"))
+        .font(typography::CAPTION)
+        .color(p.ink_secondary)
+        .w_full()
+        .truncate_fade()
+        .help(line),
+    ),
   )
   .child(toggle)
 }
@@ -193,13 +187,10 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
           .w(LIST)
           .clip_rounded(radius::LG),
         )
-        .children(selected.map(|info| {
-          col()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .child(provider::card(s, theme, info))
-        })),
+        .children(
+          selected
+            .map(|info| col().flex_w().child(provider::card(s, theme, info))),
+        ),
     )
 }
 
@@ -260,9 +251,7 @@ pub(crate) fn sign_in(
       text(detail)
         .font(typography::CAPTION)
         .color(p.ink_tertiary)
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .wrap(),
     )
     .child(button)

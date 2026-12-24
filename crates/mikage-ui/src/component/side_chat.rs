@@ -127,9 +127,7 @@ fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
         .items_end()
         .child(
           col()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
+            .flex_w()
             .py(space::SPACE_1)
             .children(composer::staged(s, theme, at))
             .child(auto_grow(field, 1, 9))

@@ -426,7 +426,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
         .gap(space::SPACE_2)
         .center_y()
         .child(icon(&glyph::SEARCH, 14.0).color(p.ink_tertiary))
-        .child(el().grow(1.0).shrink().min_w(0.0).child(field)),
+        .child(el().flex_w().child(field)),
     )
     .child(el().w_full().px(space::SPACE_3).child(hairline(p.line)))
     .child(
@@ -773,9 +773,7 @@ fn setting(
     .press_fill(p.fill_press)
     .child(
       col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .child(
           text(option.name.clone())
             .font(typography::CAPTION)

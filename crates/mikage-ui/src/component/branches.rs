@@ -89,9 +89,7 @@ fn choice(
       .font(typography::UI)
       .color(ink)
       .truncate_middle()
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0),
+      .flex_w(),
   )
   .children(
     badge
@@ -256,7 +254,7 @@ pub(crate) fn menu(s: &State, theme: &Theme, picker: &BranchPicker) -> El {
         .gap(space::SPACE_2)
         .center_y()
         .child(icon(glyph, 14.0).color(p.ink_tertiary))
-        .child(el().grow(1.0).shrink().min_w(0.0).child(field)),
+        .child(el().flex_w().child(field)),
     )
     .child(hairline(p.line))
     .child(

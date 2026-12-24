@@ -50,9 +50,7 @@ fn card(s: &State, theme: &Theme, skin: &Skin) -> El {
             .font(typography::ROW_STRONG)
             .color(p.ink)
             .truncate_fade()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
+            .flex_w(),
         )
         .children(skin.looks.iter().map(|look| {
           dot(p, look.palette.bg_page, DOT).center().child(
@@ -126,9 +124,7 @@ fn preview(p: &Palette) -> El {
     .child(el().w(1.0).h_full().fill(p.line))
     .child(
       col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .h_full()
         .px(space::SPACE_2)
         .py(space::SPACE_2_5)

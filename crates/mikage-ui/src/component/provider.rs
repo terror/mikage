@@ -182,9 +182,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
       text(info.label.clone())
         .font(TextStyle::new(16.0, 600.0).lh(24.0))
         .color(p.ink)
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .truncate_fade(),
     )
     .children(
@@ -294,9 +292,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
           .key("instance-error")
           .font(typography::CAPTION)
           .color(p.danger)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
+          .flex_w()
           .wrap_anywhere(),
       )
       .child(
@@ -367,9 +363,7 @@ pub(crate) fn input(
       .label(label.to_owned())
       .placeholder(placeholder.to_owned(), p.ink_tertiary)
       .color(p.ink)
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0)
+      .flex_w()
       .on_edit_opt(lens),
   )
 }
@@ -432,9 +426,7 @@ fn models(s: &State, theme: &Theme, harness: &HarnessName) -> El {
         text(value.value.clone())
           .font(typography::MONO_SM)
           .color(p.ink_tertiary)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
+          .flex_w()
           .truncate_fade(),
       )
       .child(toggle)
@@ -546,15 +538,13 @@ where
     let value = if variable.secret {
       let lens = lens.clone();
 
-      field::field(theme).grow(1.0).shrink().min_w(0.0).child(
+      field::field(theme).flex_w().child(
         secret_input(&variable.hidden, typography::UI)
           .key(format!("{prefix}/variable-{index}/secret"))
           .label("Secret value")
           .placeholder("Stored on the server".to_owned(), p.ink_tertiary)
           .color(p.ink)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
+          .flex_w()
           .on_secret_edit_opt(move |s: &mut State| {
             Some(&mut lens(s)?.variable(index).hidden)
           }),
@@ -570,9 +560,7 @@ where
         "Value",
         move |s: &mut State| Some(&mut lens(s)?.variable(index).value),
       )
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0)
+      .flex_w()
     };
 
     let secret = {

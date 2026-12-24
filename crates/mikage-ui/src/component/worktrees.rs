@@ -112,9 +112,7 @@ fn prefix(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
     .label(definition.label)
     .placeholder("No prefix", p.ink_tertiary)
     .color(p.ink)
-    .grow(1.0)
-    .shrink()
-    .min_w(0.0)
+    .flex_w()
     .on_edit({
       let current = current.clone();
 

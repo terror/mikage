@@ -195,15 +195,13 @@ fn headers(theme: &Theme, form: &McpForm) -> El {
         )
         .w(provider::NAME);
 
-        let value = field::field(theme).grow(1.0).shrink().min_w(0.0).child(
+        let value = field::field(theme).flex_w().child(
           secret_input(&variable.hidden, typography::UI)
             .key(format!("mcp-form/header-{index}/value"))
             .label("Header value")
             .placeholder("Stored on the server".to_owned(), p.ink_tertiary)
             .color(p.ink)
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
+            .flex_w()
             .on_secret_edit_opt(move |s: &mut State| {
               Some(
                 &mut s
@@ -371,9 +369,7 @@ fn server(theme: &Theme, info: &McpServerInfo) -> El {
     .center_y()
     .child(
       col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .gap(space::SPACE_1)
         .child(
           text(name.to_string())

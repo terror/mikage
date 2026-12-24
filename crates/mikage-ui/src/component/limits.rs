@@ -240,14 +240,12 @@ fn row_for(theme: &Theme, meter: &QuotaMeter, now: i64) -> El {
             .font(typography::UI)
             .color(p.ink_secondary)
             .truncate_fade()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
+            .flex_w(),
         )
         .child(text(value).font(NUMBERS).color(p.ink)),
     )
     .child(
-      el().grow(1.0).shrink().min_w(0.0).children(
+      el().flex_w().children(
         limit
           .left
           .map(|_| gauge(theme, limit, 6.0).help(help(&label, limit, meter))),

@@ -169,9 +169,7 @@ fn field(theme: &Theme, name: &str, value: &str, tag: Option<&str>) -> El {
         .font(typography::UI_STRONG)
         .color(p.ink)
         .truncate_middle()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
+        .flex_w(),
     )
     .children(tag.map(|tag| {
       text(tag.to_owned())
@@ -223,9 +221,7 @@ fn file(theme: &Theme, change: &FileChange, included: bool) -> El {
         .font(typography::MONO)
         .color(if included { p.ink } else { p.ink_tertiary })
         .truncate_middle()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
+        .flex_w(),
     )
     .child(stat)
     .on_press(move |s: &mut State| {

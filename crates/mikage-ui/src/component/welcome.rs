@@ -153,9 +153,7 @@ fn line(
     )
     .child(
       row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .children(detail.map(|detail| detail.shrink().min_w(0.0))),
     )
 }
@@ -320,49 +318,43 @@ pub(crate) fn welcome(s: &State, theme: &Theme) -> El {
       ),
     );
 
-  col()
-    .w_full()
-    .grow(1.0)
-    .shrink()
-    .min_h(0.0)
-    .scroll(ScrollSpec::default())
-    .child(
-      col()
-        .w_full()
-        .px(space::SPACE_6)
-        .py(space::SPACE_10)
-        .items_center()
-        .child(
-          col()
-            .key("empty")
-            .w_full()
-            .max_w(WIDTH)
-            .gap(space::SPACE_8)
-            .child(
-              col()
-                .w_full()
-                .px(space::SPACE_3)
-                .child(logo::logo(48.0, p.ink_strong, p.bg_page, p.logo_cheek))
-                .child(
-                  text("Point me at a folder.")
-                    .font(typography::DISPLAY)
-                    .color(p.ink_strong)
-                    .mt(space::SPACE_5),
-                )
-                .children(summary.map(|(lead, rest)| {
-                  row()
-                    .key("agents-summary")
-                    .w_full()
-                    .flex_wrap()
-                    .mt(space::SPACE_1)
-                    .child(text(lead).font(typography::BODY).color(p.ink))
-                    .child(
-                      text(rest).font(typography::BODY).color(p.ink_secondary),
-                    )
-                })),
-            )
-            .children(listed)
-            .child(section(theme, "Projects", None, sources)),
-        ),
-    )
+  col().w_full().flex_h().scroll(ScrollSpec::default()).child(
+    col()
+      .w_full()
+      .px(space::SPACE_6)
+      .py(space::SPACE_10)
+      .items_center()
+      .child(
+        col()
+          .key("empty")
+          .w_full()
+          .max_w(WIDTH)
+          .gap(space::SPACE_8)
+          .child(
+            col()
+              .w_full()
+              .px(space::SPACE_3)
+              .child(logo::logo(48.0, p.ink_strong, p.bg_page, p.logo_cheek))
+              .child(
+                text("Point me at a folder.")
+                  .font(typography::DISPLAY)
+                  .color(p.ink_strong)
+                  .mt(space::SPACE_5),
+              )
+              .children(summary.map(|(lead, rest)| {
+                row()
+                  .key("agents-summary")
+                  .w_full()
+                  .flex_wrap()
+                  .mt(space::SPACE_1)
+                  .child(text(lead).font(typography::BODY).color(p.ink))
+                  .child(
+                    text(rest).font(typography::BODY).color(p.ink_secondary),
+                  )
+              })),
+          )
+          .children(listed)
+          .child(section(theme, "Projects", None, sources)),
+      ),
+  )
 }
