@@ -3,7 +3,17 @@ use {
   indoc::{formatdoc, indoc},
   mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
   rune::{ClipboardContent, FileDialogError, FileDialogs},
-  std::assert_matches,
+  rune_update::{
+    model::{Payload, StagePhase},
+    platform::{Report, StageStep},
+    store::StoreData,
+    trust::{SequenceState, public_key_from_secret},
+  },
+  std::{
+    assert_matches,
+    io::{PipeReader, Read, Write},
+    sync::atomic::{self, AtomicBool},
+  },
   tempfile::TempDir,
 };
 
@@ -15,6 +25,111 @@ impl Remote for Foo {
   }
 
   fn request(&self, _: Request, _: Outbox) {}
+}
+
+struct Served {
+  manifest: Manifest,
+  payload: Mutex<Option<PipeReader>>,
+}
+
+impl transport::Transport for Served {
+  fn get(
+    &self,
+    request: &HttpRequest,
+  ) -> std::result::Result<HttpResponse, TransportError> {
+    if request.url == Manifest::FEED {
+      return transport::Transport::get(&self.manifest, request);
+    }
+
+    let body = match self.payload.lock().unwrap().take() {
+      Some(pipe) => Box::new(pipe) as Box<dyn Read + Send>,
+      None => Box::new(io::Cursor::new(Manifest::PAYLOAD)),
+    };
+
+    Ok(HttpResponse {
+      body,
+      headers: Vec::new(),
+      status: 200,
+    })
+  }
+}
+
+struct Staging {
+  directory: TempDir,
+  engine: Arc<UpdateEngine>,
+  found: Mutex<Option<Payload>>,
+  installed: Arc<AtomicBool>,
+}
+
+impl Platform for Staging {
+  fn check(
+    &self,
+  ) -> std::result::Result<Option<rune_update::machine::Target>, String> {
+    let outcome = self
+      .engine
+      .check_feed_required(
+        TargetPlatform {
+          arch: TargetArch::Aarch64,
+          install: InstallKind::MacosApp,
+          os: TargetOs::Macos,
+        },
+        &[],
+      )
+      .map_err(|error| error.to_string())?;
+
+    let FeedOutcome::Available(candidate) = outcome else {
+      return Ok(None);
+    };
+
+    *self.found.lock().unwrap() = candidate.offer.payload.clone();
+
+    Ok(Some(rune_update::machine::Target::Restart(
+      candidate.offer.version.clone(),
+    )))
+  }
+
+  fn install(&self) -> std::result::Result<(), String> {
+    if self.installed.swap(true, atomic::Ordering::Relaxed) {
+      return Err("foo".into());
+    }
+
+    Ok(())
+  }
+
+  fn install_on_quit(&self) {
+    self.installed.store(true, atomic::Ordering::Relaxed);
+  }
+
+  fn stage(&self, report: Report<'_>) -> std::result::Result<(), String> {
+    let payload = self.found.lock().unwrap().clone().unwrap();
+
+    self
+      .engine
+      .download_verified_payload(
+        &payload,
+        self.directory.path(),
+        "foo",
+        |phase| {
+          if let StagePhase::Downloading {
+            downloaded,
+            total: Some(total),
+          } = phase
+          {
+            report(StageStep::Downloading { delta: false }, downloaded, total);
+          }
+        },
+      )
+      .map(|_| ())
+      .map_err(|error| error.to_string())
+  }
+
+  fn supports_install_on_quit(&self) -> bool {
+    true
+  }
+
+  fn version(&self) -> &str {
+    &self.engine.config().current_version
+  }
 }
 
 impl State {
@@ -2399,8 +2514,8 @@ fn updates() {
     state.check(now);
 
     assert_eq!(
-      (state.updates, state.preferences.update_checked),
-      (Updates::Checking, Some(now)),
+      (&state.updates, state.preferences.update_checked),
+      (&Updates::Checking, Some(now)),
     );
 
     assert!(!state.due(now + State::DAY));
@@ -2423,8 +2538,8 @@ fn updates() {
   check(&mut state, Some("1.3.0"), 1);
 
   assert_eq!(
-    (state.updates, state.update()),
-    (Updates::Checked, Some(version("1.3.0"))),
+    (&state.updates, state.update()),
+    (&Updates::Checked, Some(version("1.3.0"))),
   );
 
   assert!(!state.due(State::DAY));
@@ -2444,9 +2559,318 @@ fn updates() {
   check(&mut state, None, 2);
 
   assert_eq!(
-    (state.updates, state.preferences.latest_release),
-    (Updates::Idle, Some(version("1.3.0"))),
+    (&state.updates, state.preferences.latest_release),
+    (&Updates::Idle, Some(version("1.3.0"))),
   );
+}
+
+#[test]
+fn upgrading() {
+  const SEED: [u8; 32] = [1; 32];
+
+  type Rig = (TestApp, Arc<AtomicBool>, io::PipeWriter, mpsc::Receiver<()>);
+
+  fn version(text: &str) -> Version {
+    text.parse().unwrap()
+  }
+
+  fn rig(
+    blocked: Option<&'static str>,
+    manifest: Manifest,
+    scene: fn(&mut State),
+    seen: Option<u64>,
+  ) -> Rig {
+    let (reader, writer) = io::pipe().unwrap();
+
+    let (sender, wakes) = mpsc::channel();
+
+    let installed = Arc::new(AtomicBool::new(false));
+
+    let config = Upgrade::config(
+      &[PublicKey(public_key_from_secret(&SEED))],
+      version("1.2.3"),
+    );
+
+    let store = Arc::new(MemoryUpdateStore::new(StoreData {
+      last_sequence: seen.map(|last_sequence| SequenceState {
+        last_digest: String::new(),
+        last_sequence,
+      }),
+      ..StoreData::default()
+    }));
+
+    let engine = Upgrade::engine(
+      &config,
+      Manifest::FEED,
+      store.clone(),
+      Arc::new(Served {
+        manifest,
+        payload: Mutex::new(Some(reader)),
+      }),
+    );
+
+    let platform = {
+      let engine = engine.clone();
+      let installed = installed.clone();
+
+      move || {
+        Some(Arc::new(Staging {
+          directory: TempDir::new().unwrap(),
+          engine,
+          found: Mutex::default(),
+          installed,
+        }) as Arc<dyn Platform>)
+      }
+    };
+
+    let upgrade = Upgrade::new(
+      Box::new(move || blocked.map(Into::into)),
+      &config,
+      engine,
+      Box::new(platform),
+      store,
+      Arc::new(move || {
+        sender.send(()).ok();
+      }),
+    );
+
+    let app = TestApp::scene(|s| {
+      scene(s);
+      s.modal = Some(Modal::Settings(Pane::About));
+      s.preferences.latest_release = Some(version("1.3.0"));
+      s.updater = Some(Box::new(upgrade));
+      s.version = version("1.2.3");
+    });
+
+    (app, installed, writer, wakes)
+  }
+
+  #[track_caller]
+  fn case(install: Install, mode: Mode, expected: bool) {
+    let state = State {
+      install,
+      mode,
+      ..State::new()
+    };
+
+    let (mut app, ..) =
+      rig(None, Manifest::signed(None, 1, "1.3.0"), |_| {}, None);
+
+    let updater = state.upgrade(|| app.runtime.state.updater.take());
+
+    assert_eq!(updater.is_some(), expected);
+  }
+
+  #[track_caller]
+  fn until(
+    app: &mut TestApp,
+    wakes: &mpsc::Receiver<()>,
+    done: impl Fn(&TestApp) -> bool,
+  ) {
+    while !done(app) {
+      wakes.recv().unwrap();
+      app.poll();
+    }
+  }
+
+  #[track_caller]
+  fn refused(
+    blocked: Option<&'static str>,
+    manifest: Manifest,
+    seen: Option<u64>,
+    expected: &str,
+  ) {
+    let (mut app, _, _, wakes) = rig(blocked, manifest, |_| {}, seen);
+
+    app.press("about-update");
+
+    until(&mut app, &wakes, |app| {
+      matches!(app.state().updates, Updates::Refused(_))
+    });
+
+    app.says(expected).says("Download");
+
+    let state = &mut app.runtime.state;
+
+    state.preferences.update_check = UpdateCheck::Manual;
+    state.releases = Some(Arc::new(Canned(Some(version("1.3.0")))));
+
+    state.check(0);
+
+    app.poll();
+
+    assert_eq!(app.state().updates, Updates::Checked);
+
+    app.says("Update 1.3.0 available.");
+  }
+
+  let (mut app, installed, mut payload, wakes) = rig(
+    None,
+    Manifest::signed(Some(&SEED), 2, "1.3.0"),
+    |_| {},
+    Some(1),
+  );
+
+  app.says("Update 1.3.0 available.").press("about-update");
+
+  payload.write_all(b"f").unwrap();
+
+  until(&mut app, &wakes, |app| {
+    app.state().updates
+      == Updates::Downloading {
+        percent: Some(33),
+        version: version("1.3.0"),
+      }
+  });
+
+  app
+    .says("Downloading 1.3.0… 33%")
+    .says("Cancel")
+    .press("about-update");
+
+  drop(payload);
+
+  until(&mut app, &wakes, |app| {
+    app.state().updates == Updates::Checked
+  });
+
+  app.says("Update 1.3.0 available.").press("about-update");
+
+  until(&mut app, &wakes, |app| {
+    app.state().updates == Updates::Ready(version("1.3.0"))
+  });
+
+  app
+    .says("1.3.0 is ready.")
+    .says("Restart to update")
+    .press("about-update")
+    .says("Restarting into 1.3.0…");
+
+  until(&mut app, &wakes, |app| app.runtime.shell_request.is_some());
+
+  assert!(installed.load(atomic::Ordering::Relaxed));
+
+  let (mut app, installed, mut payload, wakes) = rig(
+    None,
+    Manifest::signed(Some(&SEED), 1, "1.3.0"),
+    scene::demo,
+    None,
+  );
+
+  app.press("about-update");
+
+  payload.write_all(b"foo").unwrap();
+
+  drop(payload);
+
+  until(&mut app, &wakes, |app| {
+    app.state().updates == Updates::Ready(version("1.3.0"))
+  });
+
+  app
+    .requests([Request::Command(Command::Machine)])
+    .press("about-update")
+    .says("Restart and stop 3 running conversations?")
+    .press("restart-cancel")
+    .absent("restart-dialog")
+    .says("1.3.0 is ready.")
+    .press("about-update")
+    .press("restart-confirm")
+    .says("Restarting into 1.3.0…");
+
+  until(&mut app, &wakes, |app| app.runtime.shell_request.is_some());
+
+  assert!(installed.load(atomic::Ordering::Relaxed));
+
+  let (mut app, installed, payload, wakes) = rig(
+    None,
+    Manifest::signed(Some(&SEED), 1, "1.3.0"),
+    |_| {},
+    None,
+  );
+
+  app
+    .press("about-update")
+    .says("Downloading 1.3.0…")
+    .press("about-update")
+    .says("Update 1.3.0 available.")
+    .press("about-update")
+    .says("Downloading 1.3.0…");
+
+  drop(payload);
+
+  until(&mut app, &wakes, |app| {
+    app.state().updates == Updates::Ready(version("1.3.0"))
+  });
+
+  installed.store(true, atomic::Ordering::Relaxed);
+
+  app.press("about-update");
+
+  until(&mut app, &wakes, |app| {
+    matches!(app.state().updates, Updates::Refused(_))
+  });
+
+  app
+    .says("The update could not be installed: foo.")
+    .says("Download");
+
+  let (mut app, installed, mut payload, wakes) = rig(
+    None,
+    Manifest::signed(Some(&SEED), 1, "1.3.0"),
+    |_| {},
+    None,
+  );
+
+  app.press("about-update");
+
+  payload.write_all(b"foo").unwrap();
+
+  drop(payload);
+
+  until(&mut app, &wakes, |app| {
+    app.state().updates == Updates::Ready(version("1.3.0"))
+  });
+
+  app.runtime.state.updater.as_mut().unwrap().quit();
+
+  assert!(!installed.load(atomic::Ordering::Relaxed));
+
+  refused(
+    None,
+    Manifest::signed(None, 1, "1.3.0"),
+    None,
+    "The update could not be installed: manifest is missing required Ed25519 \
+     signature.",
+  );
+
+  refused(
+    None,
+    Manifest::signed(Some(&[2; 32]), 1, "1.3.0"),
+    None,
+    "The update could not be installed: Ed25519 signature verification \
+     failed against all trusted public keys.",
+  );
+
+  refused(
+    None,
+    Manifest::signed(Some(&SEED), 1, "1.3.0"),
+    Some(2),
+    "The update could not be installed: release sequence rollback rejected \
+     (1 < 2).",
+  );
+
+  refused(
+    Some("foo"),
+    Manifest::signed(Some(&SEED), 1, "1.3.0"),
+    None,
+    "foo",
+  );
+
+  case(Install::Direct, Mode::Live, true);
+  case(Install::Direct, Mode::Scene, false);
+  case(Install::Homebrew, Mode::Live, false);
+  case(Install::Cargo, Mode::Live, false);
 }
 
 #[test]

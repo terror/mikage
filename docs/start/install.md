@@ -45,10 +45,17 @@ about you or your work: not your version, not your machine, not an account.
 button. Turn **Check for updates automatically** off there to stop the daily
 check; the button still works.
 
-mikage never installs an update by itself. **Download** in About opens the new
-release, which you install the same way as the first one. If Homebrew or Cargo
-installed your copy, About shows the command to run instead, with a button that
-copies it:
+mikage never installs an update by itself. On a Mac, a copy you dragged out of
+the disk image can install one when you ask: **Update** in About downloads the
+new release and checks it against a key built into the app, and **Restart to
+update** switches to it. Conversations that are running stop when it restarts,
+and it asks first. This works from the release after 0.6.0 on; 0.6.0 and older
+copies open the release page instead, as does a copy that sits where it cannot
+be replaced, such as one opened straight from the disk image.
+
+On Linux, **Download** in About opens the new release, which you install the
+same way as the first one. If Homebrew or Cargo installed your copy, About
+shows the command to run instead, with a button that copies it:
 
 ```sh
 brew upgrade terror/tap/mikage

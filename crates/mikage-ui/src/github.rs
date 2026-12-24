@@ -5,43 +5,36 @@ pub(crate) struct Github {
 }
 
 impl Github {
-  const AGENT: &str = "mikage";
+  pub(crate) const AGENT: &str = "mikage";
 
   const LATEST: &str =
     "https://api.github.com/repos/terror/mikage/releases/latest";
 
   const TIMEOUT: Duration = Duration::from_secs(10);
 
-  async fn fetch(&self) -> Result<Version> {
-    let context = error::ReleaseRequest { url: &self.url };
+  fn get(&self) -> Result<Version> {
+    let response = transport::Transport::get(
+      &UreqTransport::new(),
+      &HttpRequest {
+        headers: vec![("User-Agent".into(), Self::AGENT.into())],
+        timeout: Some(Self::TIMEOUT),
+        url: self.url.clone(),
+      },
+    )
+    .context(error::ReleaseRequest { url: &self.url })?;
 
-    let body = reqwest::Client::builder()
-      .user_agent(Self::AGENT)
-      .timeout(Self::TIMEOUT)
-      .build()
-      .context(context)?
-      .get(&self.url)
-      .send()
-      .await
-      .context(context)?
-      .error_for_status()
-      .context(context)?
-      .bytes()
-      .await
-      .context(context)?;
+    ensure!(
+      response.status == 200,
+      error::ReleaseStatus {
+        status: response.status,
+        url: &self.url,
+      },
+    );
 
-    serde_json::from_slice::<Value>(&body)
+    serde_json::from_reader::<_, Value>(response.body)
       .ok()
       .and_then(|release| release.get("tag_name")?.as_str()?.parse().ok())
       .context(error::ReleaseTag { url: &self.url })
-  }
-
-  fn get(&self) -> Result<Version> {
-    tokio::runtime::Builder::new_current_thread()
-      .enable_all()
-      .build()
-      .context(error::Runtime)?
-      .block_on(self.fetch())
   }
 }
 
@@ -116,13 +109,13 @@ mod tests {
       assert_eq!(
         request,
         [
+          "Connection: keep-alive".into(),
           "GET /foo HTTP/1.1".into(),
-          "accept: */*".into(),
           format!(
-            "host: {}",
+            "Host: {}",
             url.trim_start_matches("http://").trim_end_matches("/foo"),
           ),
-          "user-agent: mikage".into(),
+          "User-Agent: mikage".into(),
         ],
       );
     }
@@ -139,7 +132,7 @@ mod tests {
 
     case(
       "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n",
-      Err("failed to ask `URL` for the latest release"),
+      Err("release feed `URL` answered with status 404"),
     );
   }
 }

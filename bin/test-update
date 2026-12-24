@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ $(uname) != Darwin ]]; then
+  echo 'mikage updates itself only on macOS' >&2
+  exit 1
+fi
+
+bundle_id=io.github.terror.mikage
+next=9.9.9
+work=$(mktemp -d)
+caches=$work/home/Library/Caches/$bundle_id/Updates
+
+case $(uname -m) in
+  arm64) arch=aarch64 ;;
+  *) arch=x86_64 ;;
+esac
+
+cleanup() {
+  kill "${server:-}" 2>/dev/null || true
+  pkill -f "$work/" 2>/dev/null || true
+  rm -rf "$work"
+}
+
+trap cleanup EXIT
+
+bundle() {
+  local contents=$work/$1/Mikage.app/Contents
+
+  mkdir -p "$contents/MacOS"
+  cp target/debug/mikage target/debug/mikage-desktop "$contents/MacOS"
+  cp crates/mikage-desktop/assets/Info.plist "$contents"
+  plutil -replace CFBundleShortVersionString -string "$2" "$contents/Info.plist"
+  plutil -replace CFBundleVersion -string "$2" "$contents/Info.plist"
+  codesign --force --sign - "$contents/MacOS/mikage"
+  codesign --force --sign - "$work/$1/Mikage.app"
+}
+
+free() {
+  python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+}
+
+installed() {
+  [[ $(plutil -extract CFBundleShortVersionString raw "$work/old/Mikage.app/Contents/Info.plist") == "$next" ]]
+}
+
+launch() {
+  HOME=$work/home \
+    MIKAGE_ADDRESS=127.0.0.1:$address \
+    MIKAGE_CONFIG=$work/config \
+    MIKAGE_DATA=$work/data \
+    MIKAGE_HARNESSES=$work/harnesses.toml \
+    MIKAGE_UPDATE_FEED=http://127.0.0.1:$port/latest.json \
+    MIKAGE_UPDATE_PUBLIC_KEY=$key \
+    MIKAGE_UPDATE_RESTART=$1 \
+    "$work/old/Mikage.app/Contents/MacOS/mikage-desktop" &
+  app=$!
+}
+
+quitted() {
+  ! kill -0 "$app" 2>/dev/null
+}
+
+relaunched() {
+  jq --exit-status '.ok and .marks_delta_us["helper.ready_frame"] != null' "$caches/apply-timing.json" >/dev/null 2>&1
+}
+
+await() {
+  for _ in $(seq 120); do
+    if "${@:2}"; then
+      return
+    fi
+
+    sleep 0.5
+  done
+
+  echo "timed out waiting for $1" >&2
+  cat "$caches"/apply.log "$caches"/apply-error.json 2>/dev/null >&2 || true
+  exit 1
+}
+
+cargo build --package mikage --package mikage-desktop
+
+current=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
+
+bundle old "$current"
+bundle new "$next"
+
+mkdir -p "$work/config" "$work/feed" "$work/home"
+
+echo '{"update-check": "manual"}' > "$work/config/settings.json"
+touch "$work/harnesses.toml"
+
+ditto -c -k --keepParent "$work/new/Mikage.app" "$work/feed/mikage.app.zip"
+
+key=$(bin/sign keygen --out "$work/seed" | awk '$1 == "public_key_hex:" { print $2 }')
+
+address=$(free)
+port=$(free)
+
+bin/sign manifest \
+  --app mikage \
+  --artifact desktop \
+  --channel stable \
+  --key-file "$work/seed" \
+  --out "$work/feed/latest.json" \
+  --sequence 1 \
+  --target "darwin-$arch=$work/feed/mikage.app.zip@http://127.0.0.1:$port/mikage.app.zip" \
+  --version "$next"
+
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$work/feed" >/dev/null 2>&1 &
+server=$!
+
+launch 0
+
+await 'the update to be downloaded' test -f "$caches/staged-bundle.json"
+
+osascript -e "tell application \"$work/old/Mikage.app\" to quit"
+
+await 'the app to quit' quitted
+
+if installed; then
+  echo "quitting installed $next" >&2
+  exit 1
+fi
+
+echo "downloaded $next, and quitting left $current in place"
+
+launch 1
+
+await 'the update to be installed by a restart' installed
+await 'the new version to open' relaunched
+
+echo "updated to $next by a restart"

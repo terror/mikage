@@ -162,12 +162,40 @@ fn version(s: &State, theme: &Theme) -> El {
 
   let command = update.and_then(|version| s.install.command(version));
 
-  let description = match (update, &command) {
-    (Some(version), Some(command)) => {
+  let description = match (update, &command, &s.updates) {
+    (Some(version), Some(command), _) => {
       format!("Update {version} available. Run this to install it:\n{command}")
     }
-    (Some(version), None) => format!("Update {version} available."),
-    (None, _) => "Current version of the application.".into(),
+    (
+      _,
+      None,
+      Updates::Downloading {
+        percent: Some(percent),
+        version,
+      },
+    ) => format!("Downloading {version}… {percent}%"),
+    (
+      _,
+      None,
+      Updates::Downloading {
+        percent: None,
+        version,
+      },
+    ) => format!("Downloading {version}…"),
+    (_, None, Updates::Ready(version)) => format!("{version} is ready."),
+    (Some(_), None, Updates::Refused(reason)) => reason.clone(),
+    (_, None, Updates::Restarting(version)) => {
+      format!("Restarting into {version}…")
+    }
+    (Some(version), None, _) => format!("Update {version} available."),
+    (None, _, _) => "Current version of the application.".into(),
+  };
+
+  let primary = |label: &str| {
+    Button::new(KEY, label)
+      .size(ButtonSize::Sm)
+      .variant(ButtonVariant::Primary)
+      .build(theme)
   };
 
   let check = |label: &str| {
@@ -176,7 +204,7 @@ fn version(s: &State, theme: &Theme) -> El {
     })
   };
 
-  let control = match (update, s.updates) {
+  let control = match (update, &s.updates) {
     (Some(_), _) if let Some(command) = command => self::copy(
       s,
       theme,
@@ -185,20 +213,30 @@ fn version(s: &State, theme: &Theme) -> El {
       ButtonVariant::Primary,
       command,
     ),
-    (Some(version), _) => Button::new(KEY, "Download")
-      .size(ButtonSize::Sm)
-      .variant(ButtonVariant::Primary)
-      .build(theme)
-      .on_press(move |_: &mut State, tx: &mut Tx| {
+    (_, Updates::Downloading { .. }) => {
+      button(theme, KEY.into(), "Cancel").on_press(State::cancel_update)
+    }
+    (_, Updates::Ready(_)) => {
+      primary("Restart to update").on_press(State::restart)
+    }
+    (_, Updates::Restarting(_)) => el(),
+    (Some(_), Updates::Checked | Updates::Checking | Updates::Idle)
+      if s.updater.is_some() =>
+    {
+      primary("Update").on_press(State::download)
+    }
+    (Some(version), _) => {
+      primary("Download").on_press(move |_: &mut State, tx: &mut Tx| {
         tx.open_url(&version.release()).ok();
-      }),
+      })
+    }
     (None, _) if s.releases.is_none() => el(),
     (None, Updates::Checked) => check("Up to date"),
     (None, Updates::Checking) => text("Checking…")
       .key(KEY)
       .font(typography::UI)
       .color(p.ink_tertiary),
-    (None, Updates::Idle) => check("Check for updates"),
+    (None, Updates::Idle | Updates::Refused(_)) => check("Check for updates"),
   };
 
   settings::setting(

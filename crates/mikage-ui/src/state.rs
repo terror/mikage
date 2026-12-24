@@ -112,6 +112,7 @@ pub(crate) struct State {
   pub(crate) title: String,
   pub(crate) undo: Option<(Undo, i64)>,
   pub(crate) uninstalled: Visibility,
+  pub(crate) updater: Option<Box<dyn Updater>>,
   pub(crate) updates: Updates,
   pub(crate) version: Version,
   pub(crate) viewing: HashSet<RunId>,
@@ -635,6 +636,15 @@ impl State {
     }
   }
 
+  pub(crate) fn busy(&self) -> usize {
+    self
+      .model
+      .threads()
+      .keys()
+      .filter(|thread| self.running(**thread).is_some())
+      .count()
+  }
+
   pub(crate) fn cancel_comment(&mut self, tx: &mut Tx) {
     let Some(thread) = self.thread() else {
       return;
@@ -660,6 +670,14 @@ impl State {
     self.draft_in_mut(thread).text.focused |= edit.text.focused;
 
     true
+  }
+
+  pub(crate) fn cancel_update(&mut self, tx: &mut Tx) {
+    if let Some(updater) = &mut self.updater {
+      updater.cancel();
+    }
+
+    self.updated(tx);
   }
 
   pub(crate) fn catalog(&self, harness: &HarnessName) -> &[ConfigOption] {
@@ -698,7 +716,16 @@ impl State {
     }
 
     self.preferences.update_checked = Some(now);
-    self.updates = Updates::Checking;
+
+    if let Updates::Refused(_) = self.updates
+      && let Some(updater) = &mut self.updater
+    {
+      updater.cancel();
+    }
+
+    if !self.updates.installing() {
+      self.updates = Updates::Checking;
+    }
 
     releases.latest(self.outbox());
   }
@@ -1269,6 +1296,7 @@ impl State {
           project,
         });
       }
+      Confirm::Restart => self.relaunch(tx),
     }
   }
 
@@ -1493,6 +1521,16 @@ impl State {
         }
       }
     }
+  }
+
+  pub(crate) fn download(&mut self, tx: &mut Tx) {
+    if let Some(version) = self.update()
+      && let Some(updater) = &mut self.updater
+    {
+      updater.download(version);
+    }
+
+    self.updated(tx);
   }
 
   pub(crate) fn draft_in(&self, thread: ThreadId) -> &Draft {
@@ -2849,6 +2887,7 @@ impl State {
       title: Self::NAME.into(),
       undo: None,
       uninstalled: Visibility::Hidden,
+      updater: None,
       updates: Updates::default(),
       version: Version::running(),
       viewing: HashSet::new(),
@@ -3465,6 +3504,8 @@ impl State {
 
     self.hold = hold;
 
+    changed |= self.updated(tx);
+
     while let Ok(message) = self.receiver.try_recv() {
       let unasked = matches!(
         &message,
@@ -3786,6 +3827,10 @@ impl State {
   pub(crate) fn quit(&mut self, _: &mut Tx) {
     self.persist();
     self.flush_drafts();
+
+    if let Some(updater) = &mut self.updater {
+      updater.quit();
+    }
   }
 
   pub(crate) fn quote(&mut self, thread: ThreadId, text: &str) {
@@ -3974,11 +4019,19 @@ impl State {
         self.builtins = harnesses;
         self.list_harnesses();
       }
-      Message::Latest(Some(latest)) => {
-        self.preferences.latest_release = Some(latest);
-        self.updates = Updates::Checked;
+      Message::Latest(latest) => {
+        if let Some(latest) = latest {
+          self.preferences.latest_release = Some(latest);
+        }
+
+        if !self.updates.installing() {
+          self.updates = if latest.is_some() {
+            Updates::Checked
+          } else {
+            Updates::Idle
+          };
+        }
       }
-      Message::Latest(None) => self.updates = Updates::Idle,
       Message::Mismatch(skew) => self.disconnected(skew.into()),
       Message::Notification(Notification::Event(record)) => {
         self.record(&record, now);
@@ -4414,6 +4467,14 @@ impl State {
       .into()
   }
 
+  fn relaunch(&mut self, tx: &mut Tx) {
+    if let Some(updater) = &mut self.updater {
+      updater.restart();
+    }
+
+    self.updated(tx);
+  }
+
   pub(crate) fn removable(&self, project: ProjectId) -> bool {
     self.model.projects().contains_key(&project)
       && !self
@@ -4685,6 +4746,14 @@ impl State {
     self.resolve(id, ApprovalResponse::Selected { option });
 
     true
+  }
+
+  pub(crate) fn restart(&mut self, tx: &mut Tx) {
+    if self.busy() == 0 {
+      self.relaunch(tx);
+    } else {
+      self.dialog = Some(Dialog::Confirm(Confirm::Restart));
+    }
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -5543,6 +5612,16 @@ impl State {
       match Install::locate() {
         Ok(install) => self.install = install,
         Err(error) => self.error = Some(error.to_string()),
+      }
+
+      #[cfg(target_os = "macos")]
+      {
+        let (version, waker) = (self.version, self.waker.clone());
+
+        self.updater = self.upgrade(|| {
+          Upgrade::start(version, waker?)
+            .map(|upgrade| Box::new(upgrade) as Box<dyn Updater>)
+        });
       }
 
       self.releases = Some(Arc::new(Github::default()));
@@ -6588,6 +6667,40 @@ impl State {
     if updated {
       self.cancel_edit(thread);
     }
+  }
+
+  pub(crate) fn updated(&mut self, tx: &mut Tx) -> bool {
+    let Some(updater) = &mut self.updater else {
+      return false;
+    };
+
+    let next = match updater.poll() {
+      Some(next) => next,
+      None if self.updates.installing() => Updates::Checked,
+      None => self.updates.clone(),
+    };
+
+    if updater.leaving() {
+      tx.quit();
+    }
+
+    let changed = next != self.updates;
+
+    self.updates = next;
+
+    changed
+  }
+
+  #[cfg(any(target_os = "macos", test))]
+  pub(crate) fn upgrade(
+    &self,
+    start: impl FnOnce() -> Option<Box<dyn Updater>>,
+  ) -> Option<Box<dyn Updater>> {
+    if self.install != Install::Direct || self.mode != Mode::Live {
+      return None;
+    }
+
+    start()
   }
 
   pub(crate) fn usage_mut(&mut self) -> Option<&mut UsageView> {

@@ -1275,7 +1275,35 @@ fn unsettle(theme: &Theme, id: ThreadId) -> El {
 }
 
 fn update(s: &State, theme: &Theme) -> Option<El> {
-  let version = s.update()?;
+  let (label, help) = match (&s.updates, s.update()) {
+    (
+      Updates::Downloading {
+        percent: Some(percent),
+        version,
+      },
+      _,
+    ) => (
+      format!("Downloading {percent}%"),
+      format!("Downloading {version}"),
+    ),
+    (
+      Updates::Downloading {
+        percent: None,
+        version,
+      },
+      _,
+    ) => ("Downloading…".into(), format!("Downloading {version}")),
+    (Updates::Ready(version), _) => {
+      ("Restart to update".into(), format!("{version} is ready"))
+    }
+    (Updates::Restarting(version), _) => {
+      ("Restarting…".into(), format!("Restarting into {version}"))
+    }
+    (_, Some(version)) => {
+      ("Update".into(), format!("Update {version} available"))
+    }
+    (_, None) => return None,
+  };
 
   if s.undoing(unix_ms()).is_some() {
     return None;
@@ -1293,9 +1321,9 @@ fn update(s: &State, theme: &Theme) -> Option<El> {
       .fill(p.primary)
       .hover_fill(p.primary_hover)
       .press_fill(p.primary_press)
-      .label("Update available")
-      .help(format!("Update {version} available"))
-      .child(text("Update").font(typography::LABEL).color(p.on_primary))
+      .label(help.clone())
+      .help(help)
+      .child(text(label).font(typography::LABEL).color(p.on_primary))
       .on_press(|s: &mut State| {
         s.modal = Some(Modal::Settings(Pane::About));
       }),

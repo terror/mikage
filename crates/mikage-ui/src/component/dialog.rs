@@ -5,10 +5,7 @@ pub(crate) const CONFIRM: f32 = 448.0;
 pub(crate) const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
 
 pub(crate) fn cancel(theme: &Theme, key: &str) -> El {
-  Button::new(format!("{key}-cancel"), "Cancel")
-    .variant(ButtonVariant::Outline)
-    .build(theme)
-    .on_press(|s: &mut State| s.dialog = None)
+  dismiss(theme, key, "Cancel")
 }
 
 fn confirm(
@@ -160,6 +157,18 @@ fn confirm(
         "Remove",
       )
     }
+    Confirm::Restart => (
+      "restart",
+      CONFIRM,
+      match s.busy() {
+        1 => "Restart and stop 1 running conversation?".to_owned(),
+        count => format!("Restart and stop {count} running conversations?"),
+      },
+      "The new version restarts the server, which ends the turns that are \
+       running. Their history is kept, and you can send to them again."
+        .to_owned(),
+      "Restart",
+    ),
   };
 
   let variant =
@@ -169,6 +178,12 @@ fn confirm(
       ButtonVariant::Danger
     };
 
+  let dismiss = if *confirm == Confirm::Restart {
+    "Not now"
+  } else {
+    "Cancel"
+  };
+
   let confirm = confirm.clone();
 
   Some(shell(
@@ -177,7 +192,7 @@ fn confirm(
     [width, window],
     heading(theme, &title, &body),
     [
-      cancel(theme, key),
+      self::dismiss(theme, key, dismiss),
       Button::new(format!("{key}-confirm"), action)
         .variant(variant)
         .build(theme)
@@ -186,6 +201,13 @@ fn confirm(
         }),
     ],
   ))
+}
+
+fn dismiss(theme: &Theme, key: &str, label: &str) -> El {
+  Button::new(format!("{key}-cancel"), label)
+    .variant(ButtonVariant::Outline)
+    .build(theme)
+    .on_press(|s: &mut State| s.dialog = None)
 }
 
 pub(crate) fn dialog(

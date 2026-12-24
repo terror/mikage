@@ -32,7 +32,22 @@ crates are published. Whoever holds the seed can sign an update, so it is
 never printed, passed on a command line or committed.
 
 There are two keys. The primary signs every release; the spare exists so the
-primary can be replaced.
+primary can be replaced. The app trusts the public half of both, which are
+the two constants in `crates/mikage-ui/src/public_key.rs`, primary first.
+After signing, the release job runs the Linux `mikage-desktop` it just built
+with `--verify-update dist/latest.json`, which fails unless the primary key
+signed the manifest for both Macs. A secret that is not the primary key's
+seed therefore stops the release before anything is published. The apps
+already installed must trust a key before it signs: to move to the spare, put
+it first and change the secret; to move to a new key, ship a release that
+lists it second, then do the same.
+
+`just test-update` runs a whole update on a Mac without any of this: it
+builds two bundles, signs a local feed with a key it makes for the run, has
+the app download the newer one, checks that quitting leaves the old one in
+place and that a restart installs the new one, all in temporary directories.
+It opens the app twice. Run it after changing `Upgrade`, `mikage_ui::handoff`,
+`bin/package` or `bin/manifest`.
 
 The manifest's sequence is `major * 1000000 + minor * 1000 + patch`, so it
 grows with every release. Never replace the assets of a published release: a

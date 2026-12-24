@@ -130,6 +130,7 @@ use {
     rebind::Rebind,
     refusal::Refusal,
     region::Region,
+    rehearsal::Rehearsal,
     releases::Releases,
     remote::Remote,
     rename::Rename,
@@ -185,6 +186,7 @@ use {
     timing::Timing,
     undo::Undo,
     update_check::UpdateCheck,
+    updater::Updater,
     updates::Updates,
     usage_view::UsageView,
     variable::Variable,
@@ -278,11 +280,13 @@ use {
     error::Error,
     github::Github,
     keymap_file::KeymapFile,
+    manifest::Manifest,
     menu::Menu,
     menu_bar::MenuBar,
     menu_row::MenuRow,
     pasted::Pasted,
     pasted_text::PastedText,
+    public_key::PublicKey,
     saved::Saved,
     shrunk::Shrunk,
     socket::Socket,
@@ -292,7 +296,19 @@ use {
   mikage_protocol::{AttachmentError, AttachmentId, Hello},
   rune::{
     AppHandle, ClipboardImage, ImageLimits, MenuItem, RasterFormat,
-    encode_jpeg_rgb8, probe_raster_with_format, raster_rgba_contain,
+    encode_jpeg_rgb8, handoff::Handoff, probe_raster_with_format,
+    raster_rgba_contain,
+  },
+  rune_update::{
+    config::UpdaterConfig,
+    engine::UpdateEngine,
+    feed::{FeedOutcome, StaticJsonFeed},
+    model::{InstallKind, TargetArch, TargetOs, TargetPlatform},
+    store::MemoryUpdateStore,
+    transport::{
+      self, HttpRequest, HttpResponse, TransportError, UreqTransport,
+    },
+    trust::{MacTeamPolicy, SignatureMode, TrustPolicy},
   },
   serde::de::DeserializeOwned,
   serde_json::Map,
@@ -305,7 +321,7 @@ use {
     io,
     net::SocketAddr,
     os::unix::{ffi::OsStringExt, process::CommandExt},
-    process::{self, Stdio},
+    process::{self, ExitCode, Stdio},
     str::FromStr,
   },
   tokio::runtime::Handle,
@@ -313,6 +329,28 @@ use {
 
 #[cfg(test)]
 use self::{recorder::Recorder, recording::Recording, test_app::TestApp};
+
+#[cfg(target_os = "macos")]
+use rune_update::{
+  hooks::DefaultHooks,
+  macos::{
+    MacPlatform, MacUpdateConfig, bundle::check_replaceable,
+    bundle_root_from_exe, receipt::default_updates_dir,
+  },
+  policy::{self, StartInputs},
+  store::FileUpdateStore,
+};
+
+#[cfg(any(target_os = "macos", test))]
+use {
+  self::upgrade::Upgrade,
+  rune_update::{
+    machine::View,
+    platform::Platform,
+    service::{Answer, MakePlatform, Ticket, UpdaterService},
+    store::UpdateStore,
+  },
+};
 
 mod action;
 mod action_spec;
@@ -411,6 +449,8 @@ mod linked;
 mod listing;
 mod location;
 mod logo;
+#[cfg(not(target_arch = "wasm32"))]
+mod manifest;
 mod mcp_form;
 mod mcp_kind;
 mod mention;
@@ -453,6 +493,8 @@ mod project_source;
 mod prompt;
 mod provider_action;
 mod pty;
+#[cfg(not(target_arch = "wasm32"))]
+mod public_key;
 mod quote;
 mod quoted_line;
 mod rail;
@@ -465,6 +507,7 @@ mod recorder;
 mod recording;
 mod refusal;
 mod region;
+mod rehearsal;
 mod releases;
 mod remote;
 mod rename;
@@ -513,7 +556,10 @@ mod thumbnails;
 mod timing;
 mod undo;
 mod update_check;
+mod updater;
 mod updates;
+#[cfg(any(target_os = "macos", test))]
+mod upgrade;
 mod usage_view;
 mod variable;
 mod version;
@@ -533,6 +579,13 @@ type Result<T = (), E = Error> = std::result::Result<T, E>;
 pub use observer::observe;
 
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn handoff() {
+  rune_update::apply::run_if_asked(|| None);
+
+  Handoff::new().init();
+}
 
 pub fn run() {
   let app = App::new(AppSpec::<State> {
@@ -597,4 +650,19 @@ fn unix_ms() -> i64 {
     .ok()
     .and_then(|duration| i64::try_from(duration.as_millis()).ok())
     .unwrap_or_default()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn verify(manifest: &Path) -> ExitCode {
+  let result = std::fs::read(manifest)
+    .context(error::ManifestRead { path: manifest })
+    .and_then(|manifest| Manifest(manifest).verify(PublicKey::TRUSTED[0]));
+
+  match result {
+    Ok(()) => ExitCode::SUCCESS,
+    Err(error) => {
+      eprintln!("error: {error}");
+      ExitCode::FAILURE
+    }
+  }
 }

@@ -27,13 +27,14 @@ serde_json.workspace = true
 
 [dev-dependencies]
 indoc.workspace = true
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", default-features = false, features = ["ed25519-sign"] }
 tempfile.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ghostty-vt = { version = "0.9.0", default-features = false }
 mikage-client.workspace = true
 portable-pty = "0.9.0"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 rune = { workspace = true, features = ["jpeg-encode", "native-file-dialog"] }
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", version = "0.0.1", default-features = false, features = ["in-app", "net", "ed25519"] }
 snafu.workspace = true
 tokio.workspace = true

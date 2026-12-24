@@ -241,7 +241,8 @@ still takes its mode from `--theme dark` or `--theme light`.
 A run against a server asks GitHub for the latest release like any launch
 (`app.settings.about`). `{"update-check": "manual"}` in
 `$MIKAGE_CONFIG/settings.json` keeps it off the network, which is how
-`Server::new` starts the app. Scenes and the demo never ask.
+`Server::new` starts the app. Scenes and the demo never ask, and no run
+with `MIKAGE_CONFIG` or `MIKAGE_DATA` set can update the app (`app.update`).
 
 Server and storage
 ------------------
@@ -6770,7 +6771,8 @@ Behaviour:
   `MAJOR.MINOR.PATCH`) says nothing, leaves `Check for updates`, and is not
   repeated until the next day or the next press.
 - A newer release makes the row read `Update VERSION available.` and turns
-  `about-update` into `Download`, which opens that release's page on GitHub.
+  `about-update` into `Download`, which opens that release's page on GitHub,
+  or into `Update` in a copy that can install it (`app.update`).
   It also shows `update` (`Update`) in the sidebar footer, left of the
   connection dot, which opens Settings at About; the pill gives way to
   `undo-notice` (`app.sidebar.triage`) while that shows.
@@ -6784,8 +6786,7 @@ Behaviour:
   an app bundle, while Homebrew has a `Caskroom/mikage` folder under
   `/opt/homebrew` or `/usr/local`, it is Homebrew's cask (`brew upgrade
   terror/tap/mikage`); anywhere else it was downloaded.
-  The app never downloads or replaces itself: a release is signed ad hoc, so
-  nothing could tell a genuine download from another.
+  Such a copy never downloads or replaces itself.
 - `update-check` (`Check for updates automatically`), on by default, turns
   the daily request off; `Check for updates` still asks.
 - `settings.json` keeps `update-check` (`daily` or `manual`),
@@ -6801,6 +6802,7 @@ Behaviour:
 Verify: `--scene about`, `--scene about-command` (a Homebrew copy with an
 update); UI script: tap `about-update`; the row reads `Update VERSION
 available.`; tap `settings-close`, tap `update`; Settings opens at About.
+The scenes of a copy that installs the update are under `app.update`.
 
 Coverage:
 
@@ -6815,6 +6817,85 @@ Coverage:
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/menu_bar.rs::model` (the menu item, disabled without
   a release feed)
+
+**`app.update`** Install a newer release from About, on macOS.
+
+Behaviour:
+
+- A copy of `Mikage.app` that came from the disk image can replace itself:
+  on macOS, running from a `.app` bundle, installed by neither Homebrew nor
+  Cargo (`app.settings.about`). A release build of such a copy starts Rune's
+  updater service (`Upgrade`, `crates/mikage-ui/src/upgrade.rs`). Homebrew
+  and Cargo copies, Linux, scenes, the demo (`MIKAGE_DEMO=1`), the web build,
+  headless runs and any run with `MIKAGE_CONFIG`, `MIKAGE_DATA` or
+  `RUNE_DIRS_ROOT` set start none and keep `Download` or their command.
+- Nothing is downloaded until `about-update` (`Update`) is pressed, and
+  nothing restarts until `Restart to update` is. The daily check stays the
+  one in `app.settings.about`; the service makes no request of its own.
+- `Update` asks
+  `https://github.com/terror/mikage/releases/latest/download/latest.json`
+  for the release's manifest, with `User-Agent: mikage` and nothing about the
+  app's version, the machine or the user, then downloads this Mac's
+  `.app.zip` from the address the manifest names. The row reads
+  `Downloading VERSION…`, then `Downloading VERSION… 42%`, and
+  `about-update` is `Cancel`, which stops the request or the download and
+  returns to `Update VERSION available.`
+- The manifest is used only if one of the two public keys in
+  `crates/mikage-ui/src/public_key.rs` signed it for this app, artifact and
+  channel, and its sequence is not below the last one this copy accepted; the
+  archive only if its size and SHA-256 are the ones the manifest signed. The
+  release page's address is still built from the version.
+- A verified archive is unpacked under
+  `~/Library/Caches/io.github.terror.mikage/Updates`, or beside the app when
+  that is on another volume. The row reads `VERSION is ready.` and
+  `about-update` is `Restart to update`. Quitting instead leaves the app as
+  it is; the next launch offers `Update` again, which finds the archive
+  already there.
+- `Restart to update` quits the app, swaps the bundle and opens the new one.
+  If the new copy does not open, the old one is put back. While any thread
+  has a running run it first asks `Restart and stop N running
+  conversations?` with `restart-confirm` (`Restart`) and `restart-cancel`
+  (`Not now`): the new app replaces the server it started (`app.connect`),
+  which ends those turns. The dialog closes by itself once none is running.
+  The row reads `Restarting into VERSION…`.
+- When the copy cannot be replaced (opened from the disk image or a
+  quarantined folder, or its folder is not writable), the manifest or the
+  archive is refused or cannot be fetched, or the new copy did not start, the
+  row gives the reason in one line, such as `Move mikage to Applications so
+  it can update itself.`, and `about-update` is `Download`, which opens the
+  release page. The next check for updates, daily or asked for, offers
+  `Update` again.
+- The sidebar's `update` pill follows along: `Update`, `Downloading…`,
+  `Downloading 42%`, `Restart to update`, `Restarting…`. It always opens
+  Settings at About.
+- `defaults write io.github.terror.mikage DisableUpdates -bool true` turns
+  the service off; `Update` then says so and offers `Download`.
+- A debug build starts the service only when `MIKAGE_UPDATE_FEED` (the
+  manifest's address) and `MIKAGE_UPDATE_PUBLIC_KEY` (64 hex digits) are
+  set, and then checks and downloads by itself, and restarts by itself with
+  `MIKAGE_UPDATE_RESTART=1`, which is how `bin/test-update` runs a whole
+  update against a local feed.
+
+Verify: `--scene about-update`, `about-downloading`, `about-ready`,
+`about-restart` and `about-refused`. In `about-update`, UI script: tap
+`about-update`; the row counts up to `VERSION is ready.`; tap
+`about-update`, then `restart-cancel`. A real update: `just test-update`
+on a Mac, which builds two bundles, signs a local feed with a new key, and
+has the app download the newer one, keep the old one when it quits, and
+install the new one by a restart.
+
+Coverage:
+
+- `crates/mikage-ui/src/state/tests.rs::upgrading` (the whole path with
+  Rune's service, a fake platform and transport: download, progress, cancel
+  before and during the download, ready, quitting without installing, restart
+  with and without running runs and one that fails, and a manifest that is
+  unsigned, signed by another key or older than one already seen; which
+  copies get a service)
+- `crates/mikage-ui/src/public_key.rs::trusted` (the two keys, pinned)
+- `crates/mikage-ui/src/manifest.rs::verify` (what the release workflow
+  runs against `latest.json`)
+- The bundle swap and relaunch themselves: none (`just test-update`).
 
 **`app.settings.providers`** See every harness's health in Settings, and add,
 turn on and configure harnesses.

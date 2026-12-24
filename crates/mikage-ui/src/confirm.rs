@@ -22,4 +22,5 @@ pub(crate) enum Confirm {
     thread: ThreadId,
   },
   RemoveProject(ProjectId),
+  Restart,
 }

@@ -152,6 +152,11 @@ const READ_OUTPUT: &str = "\
 pub(crate) const SCENES: &[Scene] = &[
   ("about", |s| detached(s, about)),
   ("about-command", |s| detached(s, about_command)),
+  ("about-downloading", |s| detached(s, about_downloading)),
+  ("about-ready", |s| detached(s, about_ready)),
+  ("about-refused", |s| detached(s, about_refused)),
+  ("about-restart", |s| detached(s, about_restart)),
+  ("about-update", |s| detached(s, about_update)),
   ("add-project", |s| detached(s, add_project)),
   ("approval", |s| detached(s, approval)),
   ("archive", |s| detached(s, archive)),
@@ -1102,6 +1107,37 @@ pub(crate) fn about_command(s: &mut State) {
   s.install = Install::Homebrew;
 
   s.preferences.latest_release = Some(s.version.next());
+}
+
+fn about_downloading(s: &mut State) {
+  upgrade(s, |version| {
+    Some(Updates::Downloading {
+      percent: Some(42),
+      version,
+    })
+  });
+}
+
+fn about_ready(s: &mut State) {
+  upgrade(s, |version| Some(Updates::Ready(version)));
+}
+
+fn about_refused(s: &mut State) {
+  upgrade(s, |_| {
+    Some(Updates::Refused(
+      "Move mikage to Applications so it can update itself.".into(),
+    ))
+  });
+}
+
+fn about_restart(s: &mut State) {
+  about_ready(s);
+
+  s.dialog = Some(Dialog::Confirm(Confirm::Restart));
+}
+
+fn about_update(s: &mut State) {
+  upgrade(s, |_| None);
 }
 
 pub(crate) fn add_project(s: &mut State) {
@@ -4755,6 +4791,21 @@ pub(crate) fn turn(s: &mut State) {
   let thread = s.thread().unwrap();
 
   s.preferences.pick(thread, Scope::Latest);
+}
+
+fn upgrade(s: &mut State, updates: fn(Version) -> Option<Updates>) {
+  about(s);
+
+  let updates = updates(s.version.next());
+
+  s.preferences.latest_release = Some(s.version.next());
+
+  s.updater = Some(Box::new(Rehearsal {
+    playing: false,
+    updates: updates.clone(),
+  }));
+
+  s.updates = updates.unwrap_or(Updates::Checked);
 }
 
 pub(crate) fn usage(s: &mut State) {

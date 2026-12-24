@@ -81,8 +81,12 @@ this only when the user asked to publish, not just to prepare.
 - Follow the Release workflow with `gh run watch`. If it fails, report the
   failing job; do not move or delete the tag.
 - The release job signs the update manifest with the `MIKAGE_UPDATE_KEY`
-  secret (`CONTRIBUTING`, Signing). If it fails at `Manifest`, nothing was
-  published: once the secret is right, `gh run rerun --failed`.
+  secret (`CONTRIBUTING`, Signing), then has the released app check it
+  against the primary public key in `crates/mikage-ui/src/public_key.rs`. If
+  it fails at `Manifest` or `Verify Manifest`, nothing was published: once
+  the secret is right, `gh run rerun --failed`. A manifest signed by another
+  key is ignored by every installed copy, so never replace the secret without
+  shipping the new public key first.
 - Done when `gh release view X.Y.Z` lists a `.dmg` and an `.app.zip` for each
   Mac target, a `.tar.gz` for every target and `latest.json`, crates.io shows
   the version, and `curl -fsSL
