@@ -32,4 +32,9 @@ pub(crate) enum Message {
     error: String,
     prompt: Prompt,
   },
+  Visited {
+    command: Command,
+    from: Selection,
+    result: Result<Response, String>,
+  },
 }

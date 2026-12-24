@@ -155,7 +155,10 @@ impl Form for Dialog {
 
   fn submission(&self, s: &State) -> Result<Submission, String> {
     match self {
-      Self::AddProject(form) => form.command().map(Submission::Command),
+      Self::AddProject(form) => form.command().map(match form.kind {
+        AddKind::Clone => Submission::Command,
+        AddKind::New => Submission::Visit,
+      }),
       Self::AddProvider(form) => form.submission(&s.builtins),
       Self::Commit(dialog) => dialog.submission(),
       Self::Confirm(_) | Self::Rewind(_) => Ok(Submission::Nothing),

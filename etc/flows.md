@@ -7261,9 +7261,9 @@ Behaviour:
 - `automation-submit` (or the send key in the box) starts a thread in that
   project (`thread.create`) with the harness and options picked in the box,
   as the hero applies its picks, and its attachments, and opens it unless you
-  have left the view. When the thread can't be created the request returns to
-  the box; when a later step fails it goes into the new thread's composer, without
-  the instructions. The first prompt is the request, a blank line, then
+  have left the view. When the server refuses the thread, or a later step in
+  it, the request returns to the box without the instructions, above anything
+  typed there since. The first prompt is the request, a blank line, then
   instructions: set it up with `create_automation` (`mcp.create_automation`), runs post in this thread,
   where the user changes it by talking to the agent, pass the picked
   harness and options (`Pass harness: "NAME" and options: {…}`, the
@@ -7318,6 +7318,8 @@ Coverage:
 - `crates/mikage-ui/src/state/tests.rs::automation` (setting up with the picked
   harness and options, no project, and opening the automation's thread or
   asking the server for one)
+- `crates/mikage-ui/src/state/tests.rs::unsent` (a refused request returns to the
+  box, above newer text)
 - `crates/mikage-ui/src/view/tests.rs::nav` (the picker opens from the box)
 - `crates/mikage-ui/src/component/automations.rs::words`
 - `crates/mikage-ui/src/component/automations.rs::upcoming`
@@ -7777,8 +7779,10 @@ Behaviour: `run-ID/fork` (`Fork from this response`) on a finished run of
 the selected thread, `Fork from last response` in the thread menu
 (`app.thread-menu`) and the palette (`app.palette`), and `/fork` in the
 composer (`app.composer.slash`) fork the thread (`thread.fork`) and select
-the fork. A fork's transcript shows the inherited
-runs, then `forked-from` (`Forked from conversation`) with
+the fork, unless by then you are elsewhere or typing in a dialog: the app
+moves for the answer to a request (a fork, an opened project, an automation's
+thread or `Run now`) only if you are where you asked for it. A fork's
+transcript shows the inherited runs, then `forked-from` (`Forked from conversation`) with
 `forked-from/open` (`Open source conversation`), then its own runs; the
 source shows `fork-ID` (`Conversation fork`) with `fork-ID/open` (`Open
 fork`) after the forked run. The browser demo forks in memory.
@@ -7791,6 +7795,8 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::thread_menu` (the menu item)
 - `crates/mikage-ui/src/view/tests.rs::fork` (the button on a run with only tool
   calls)
+- `crates/mikage-ui/src/state/tests.rs::visited` (the fork is selected only for a
+  person who stayed)
 - `crates/mikage-ui/src/view/tests.rs::builtins` (`/fork`)
 - the lineage rows: none (scenes only)
 

@@ -858,8 +858,11 @@ fn automation() {
           .into(),
       },
     }),
-    Request::Scratch { select: false },
-    Request::Command(Command::OpenAutomation { automation }),
+    Request::Command(Command::OpenScratch),
+    Request::Visit {
+      command: Command::OpenAutomation { automation },
+      from: Selection::Thread(main),
+    },
   ]);
 }
 
@@ -1613,6 +1616,60 @@ fn bulk() {
 }
 
 #[test]
+fn visited() {
+  #[track_caller]
+  fn case(meanwhile: impl FnOnce(&mut State, ThreadId), stays: bool) {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    meanwhile(&mut state, thread);
+
+    let fork = ThreadId::generate();
+
+    let expected = if stays {
+      state.selection
+    } else {
+      Selection::Thread(fork)
+    };
+
+    state.receive(
+      Message::Visited {
+        command: Command::ForkThread {
+          maker: None,
+          run: None,
+          thread,
+        },
+        from: Selection::Thread(thread),
+        result: Ok(Response::ThreadCreated { thread: fork }),
+      },
+      0,
+    );
+
+    assert_eq!(state.selection, expected);
+  }
+
+  case(|_, _| {}, false);
+
+  case(|state, _| state.select(Selection::Inbox), true);
+
+  case(
+    |state, thread| {
+      let branch = state.model.threads()[&thread].branch.clone();
+
+      let mut dialog = CommitDialog::new(branch, thread);
+
+      dialog.message.insert("foo");
+
+      state.overlays.dialog = Some(Dialog::Commit(dialog));
+    },
+    true,
+  );
+}
+
+#[test]
 fn unsent() {
   let mut state = State::new();
 
@@ -1715,33 +1772,28 @@ fn unsent() {
 
   assert_eq!(state.selection, Selection::Automations);
 
-  for (selection, draft) in [
-    (Selection::Automations, DraftKey::Automation),
-    (Selection::Thread(main), DraftKey::Thread(main)),
-  ] {
-    state.select(selection);
+  state.composed_mut().text = TextEdit::new("baz");
 
-    *state.composed_mut() = Draft::default();
-
-    state.receive(
-      Message::Unsent {
-        draft,
-        error: "bar".into(),
-        prompt: Prompt {
-          attachments: Vec::new(),
-          fresh: false,
-          text: AutomationDraft::setup(
-            "foo",
-            &"bar".parse().unwrap(),
-            &BTreeMap::new(),
-          ),
-        },
+  state.receive(
+    Message::Unsent {
+      draft: DraftKey::Automation.created(main),
+      error: "bar".into(),
+      prompt: Prompt {
+        attachments: Vec::new(),
+        fresh: false,
+        text: AutomationDraft::setup(
+          "foo",
+          &"bar".parse().unwrap(),
+          &BTreeMap::new(),
+        ),
       },
-      0,
-    );
+    },
+    0,
+  );
 
-    assert_eq!(state.composed().text.text, "foo");
-  }
+  assert_eq!(state.composed().text.text, "foo\n\nbaz");
+
+  assert_eq!(DraftKey::Hero.created(main), DraftKey::Thread(main));
 
   state.select(Selection::None);
 

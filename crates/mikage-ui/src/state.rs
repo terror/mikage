@@ -445,7 +445,7 @@ impl State {
       project.map_or(Destination::Scratch, Destination::Project);
 
     if project.is_none() && self.model.scratch().is_none() {
-      self.request(Request::Scratch { select: false });
+      self.run(Command::OpenScratch);
     }
   }
 
@@ -561,7 +561,7 @@ impl State {
     match result {
       Ok(Some(path)) => {
         if let Ok(root) = Utf8PathBuf::try_from(path) {
-          self.run(Command::OpenProject { root });
+          self.visit(Command::OpenProject { root });
         }
       }
       Ok(None) => {}
@@ -1592,7 +1592,7 @@ impl State {
 
     for folder in folders {
       if let Ok(root) = Utf8PathBuf::try_from(folder.clone()) {
-        self.run(Command::OpenProject { root });
+        self.visit(Command::OpenProject { root });
       }
     }
 
@@ -2206,7 +2206,7 @@ impl State {
   }
 
   pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) -> bool {
-    self.run(Command::ForkThread {
+    self.visit(Command::ForkThread {
       maker: None,
       run,
       thread,
@@ -2975,7 +2975,7 @@ impl State {
     match self.model.home(automation) {
       Some(thread) => self.select(Selection::Thread(thread)),
       None => {
-        self.run(Command::OpenAutomation { automation: id });
+        self.visit(Command::OpenAutomation { automation: id });
       }
     }
   }
@@ -3545,13 +3545,15 @@ impl State {
         tx.animated();
       }
 
-      let hero = matches!(
-        message,
-        Message::Reply {
-          result: Ok(Response::ProjectOpened { .. }),
-          ..
-        } | Message::Select(Selection::Project(_)),
-      );
+      let hero = if let Message::Visited {
+        result: Ok(Response::ProjectOpened { project }),
+        ..
+      } = message
+      {
+        Some(Selection::Project(project))
+      } else {
+        None
+      };
 
       let rename = matches!(
         message,
@@ -3570,7 +3572,7 @@ impl State {
         self.rename(thread, place, tx);
       }
 
-      if hero {
+      if hero == Some(self.selection) {
         tx.focus_when_shown("composer", false);
       }
 
@@ -4205,6 +4207,21 @@ impl State {
         error,
         prompt,
       } => self.unsent(draft, prompt, &error),
+      Message::Visited {
+        command,
+        from,
+        result,
+      } => {
+        let opened = result.as_ref().ok().and_then(Selection::opened);
+
+        self.reply(command, result);
+
+        if self.remains(from)
+          && let Some(opened) = opened
+        {
+          self.select(opened);
+        }
+      }
     }
   }
 
@@ -4507,6 +4524,15 @@ impl State {
     }
   }
 
+  fn remains(&self, from: Selection) -> bool {
+    self.selection == from
+      && self
+        .overlays
+        .dialog
+        .as_ref()
+        .is_none_or(|dialog| !dialog.typed())
+  }
+
   pub(crate) fn removable(&self, project: ProjectId) -> bool {
     self.model.projects().contains_key(&project)
       && !self
@@ -4708,18 +4734,9 @@ impl State {
       (
         Command::StartSideChat { thread, .. },
         Response::ThreadCreated { thread: side },
-      ) => {
+      ) if self.model.threads().contains_key(&thread) => {
         self.sides.insert(thread, side);
         self.view();
-      }
-      (
-        _,
-        Response::AutomationOpened { thread }
-        | Response::AutomationTriggered { thread, .. }
-        | Response::ThreadCreated { thread },
-      ) => self.select(Selection::Thread(thread)),
-      (_, Response::ProjectOpened { project }) => {
-        self.select(Selection::Project(project));
       }
       _ => {}
     }
@@ -5855,7 +5872,7 @@ impl State {
     match self.model.scratch() {
       Some(project) => self.select(Selection::Project(project)),
       None => {
-        self.request(Request::Scratch { select: true });
+        self.visit(Command::OpenScratch);
       }
     }
   }
@@ -6048,6 +6065,9 @@ impl State {
       }
       Submission::Snooze { threads, until } => {
         self.send_bulk(Bulk::Snooze, &threads, Some(until))
+      }
+      Submission::Visit(command) => {
+        self.visit(command.clone()).then(|| command.into())
       }
     };
 
@@ -6669,17 +6689,18 @@ impl State {
     self.error = Some(Self::unsent_notice(error));
 
     let prompt = match (key, AutomationDraft::request(&prompt.text)) {
+      (DraftKey::Automation, Some(request)) => Prompt {
+        text: request.into(),
+        ..prompt
+      },
       (
         DraftKey::Answer(_)
         | DraftKey::Automation
         | DraftKey::Hero
+        | DraftKey::Queued(_)
         | DraftKey::Thread(_),
-        Some(request),
-      ) => Prompt {
-        text: request.into(),
-        ..prompt
-      },
-      (DraftKey::Queued(_), _) | (_, None) => prompt,
+        _,
+      ) => prompt,
     };
 
     self.give_back(key, Draft::from(prompt));
@@ -6788,6 +6809,13 @@ impl State {
       .chain(shelved(self.snoozed, Shelf::Snoozed))
       .chain(shelved(self.settled, Shelf::Settled))
       .collect()
+  }
+
+  pub(crate) fn visit(&mut self, command: Command) -> bool {
+    self.request(Request::Visit {
+      command,
+      from: self.selection,
+    })
   }
 
   pub(crate) fn waiting(&self) -> Vec<ThreadId> {

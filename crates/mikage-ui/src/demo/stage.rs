@@ -384,6 +384,17 @@ impl Stage {
     self.promote(self.model.sessions()[&session].thread, now)
   }
 
+  fn execute(
+    &mut self,
+    command: Command,
+    now: i64,
+  ) -> (std::result::Result<Response, String>, Option<Wake>) {
+    match self.run(command, now) {
+      Ok((response, wake)) => (Ok(response), wake),
+      Err(refusal) => (Err(refusal.to_string()), None),
+    }
+  }
+
   pub(crate) fn flush(&mut self, run: RunId, now: i64) {
     let items = self
       .streams
@@ -443,10 +454,7 @@ impl Stage {
 
     match request {
       Request::Command(command) => {
-        let (result, wake) = match self.run(command.clone(), now) {
-          Ok((response, wake)) => (Ok(response), wake),
-          Err(refusal) => (Err(refusal.to_string()), None),
-        };
+        let (result, wake) = self.execute(command.clone(), now);
 
         self.outbox.send(Message::Reply { command, result });
 
@@ -465,9 +473,16 @@ impl Stage {
           None
         })
       }
-      Request::Scratch { select } => {
-        self.scratch(select, now);
-        None
+      Request::Visit { command, from } => {
+        let (result, wake) = self.execute(command.clone(), now);
+
+        self.outbox.send(Message::Visited {
+          command,
+          from,
+          result,
+        });
+
+        wake
       }
     }
   }
@@ -933,7 +948,6 @@ impl Stage {
       | Command::Delegate { .. }
       | Command::Harnesses
       | Command::Message { .. }
-      | Command::OpenScratch
       | Command::ResumeLimited { .. }
       | Command::UpdateAutomation { .. } => {
         Err("not available in the demo".into())
@@ -973,6 +987,9 @@ impl Stage {
       Command::OpenAutomation { automation } => self
         .home(automation, now)
         .map(|thread| (Response::AutomationOpened { thread }, None)),
+      Command::OpenScratch => self
+        .scratch(now)
+        .map(|project| (Response::ProjectOpened { project }, None)),
       Command::PauseAutomation { automation, paused } => {
         self.pause(automation, paused, now).map(done)
       }
@@ -1096,24 +1113,22 @@ impl Stage {
     );
   }
 
-  fn scratch(&mut self, select: bool, now: i64) {
-    let id = self.model.scratch().or_else(|| {
-      let id = ProjectId::generate();
-
-      self
-        .emit(
-          Event::ScratchCreated {
-            id,
-            root: "/scratch".into(),
-          },
-          now,
-        )
-        .then_some(id)
-    });
-
-    if let Some(id) = id.filter(|_| select) {
-      self.outbox.send(Message::Select(Selection::Project(id)));
+  fn scratch(&mut self, now: i64) -> Result<ProjectId> {
+    if let Some(id) = self.model.scratch() {
+      return Ok(id);
     }
+
+    let id = ProjectId::generate();
+
+    self.record(
+      Event::ScratchCreated {
+        id,
+        root: "/scratch".into(),
+      },
+      now,
+    )?;
+
+    Ok(id)
   }
 
   fn send(
