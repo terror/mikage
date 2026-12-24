@@ -40,12 +40,16 @@ static SKINS: LazyLock<Vec<Skin>> = LazyLock::new(|| {
 });
 
 pub(crate) struct Gallery {
+  #[cfg(not(target_arch = "wasm32"))]
+  dir: Option<Utf8PathBuf>,
   pub(crate) skins: Vec<Skin>,
 }
 
 impl Default for Gallery {
   fn default() -> Self {
     Self {
+      #[cfg(not(target_arch = "wasm32"))]
+      dir: None,
       skins: SKINS.clone(),
     }
   }
@@ -55,7 +59,11 @@ impl Gallery {
   pub(crate) const INK: &str = "ink";
 
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) fn add(&mut self, dir: &Utf8Path, path: &Utf8Path) -> Result {
+  pub(crate) fn add(&mut self, path: &Utf8Path) -> Result {
+    let Some(dir) = &self.dir else {
+      return Ok(());
+    };
+
     let json = ThemeFile::read(path)?;
 
     let skin = ThemeFile::parse(path, &json)?;
@@ -90,6 +98,8 @@ impl Gallery {
 
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn load(&mut self, dir: &Utf8Path) -> Result {
+    self.dir = Some(dir.into());
+
     let context = error::ConfigRead {
       name: "themes",
       path: dir,
@@ -168,11 +178,11 @@ mod tests {
 
     write(&picked, "Foo", "{}");
 
-    gallery.add(&dir, &picked).unwrap();
+    gallery.add(&picked).unwrap();
 
     let json = write(&picked, "Foo", r##"{ "ink.strong": "#ffeedd" }"##);
 
-    gallery.add(&dir, &picked).unwrap();
+    gallery.add(&picked).unwrap();
 
     let saved = dir.join("foo.json");
 
@@ -181,7 +191,7 @@ mod tests {
     write(&picked, "Bar", "{}");
 
     assert_eq!(
-      gallery.add(&dir, &picked).unwrap_err().to_string(),
+      gallery.add(&picked).unwrap_err().to_string(),
       format!("another theme is already saved at `{saved}`"),
     );
 

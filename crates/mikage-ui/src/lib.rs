@@ -283,6 +283,7 @@ use {
     menu_row::MenuRow,
     pasted::Pasted,
     pasted_text::PastedText,
+    saved::Saved,
     shrunk::Shrunk,
     socket::Socket,
     theme::{hex_color::HexColor, theme_file::ThemeFile},
@@ -475,6 +476,8 @@ mod review_prompt;
 mod rival;
 mod row;
 mod said;
+#[cfg(not(target_arch = "wasm32"))]
+mod saved;
 mod scene;
 mod scope;
 mod searched;

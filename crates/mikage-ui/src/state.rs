@@ -84,7 +84,7 @@ pub(crate) struct State {
   popover: Option<Popover>,
   pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) preferences_saved: Option<(Utf8PathBuf, Preferences)>,
+  pub(crate) preferences_saved: Option<Saved<Preferences>>,
   pub(crate) provider: Option<HarnessName>,
   pub(crate) rebind: Option<Rebind>,
   pub(crate) recalled: Option<(ThreadId, usize)>,
@@ -575,9 +575,7 @@ impl State {
     };
 
     if let Some(path) = path
-      && let Some((settings, _)) = &self.preferences_saved
-      && let Err(error) =
-        self.gallery.add(&settings.with_file_name("themes"), &path)
+      && let Err(error) = self.gallery.add(&path)
     {
       self.error = Some(error.to_string());
     }
@@ -2380,7 +2378,7 @@ impl State {
     let worktree = self.model.threads().get(&thread)?.worktree.clone();
 
     #[cfg(not(target_arch = "wasm32"))]
-    if self.mode == Mode::Live {
+    if self.mode != Mode::Scene {
       return match Terminal::spawn(id, &worktree, self.waker.clone()) {
         Ok(terminal) => Some(terminal),
         Err(error) => {
@@ -3279,23 +3277,15 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn persist(&mut self) {
-    let Some((path, saved)) = &mut self.preferences_saved else {
-      return;
-    };
-
     if self.resizing.is_some() {
       return;
     }
 
-    if *saved == self.preferences {
-      return;
-    }
-
-    if let Err(error) = self.preferences.save(path) {
+    if let Some(saved) = &mut self.preferences_saved
+      && let Err(error) = saved.save(&self.preferences)
+    {
       self.error = Some(error.to_string());
     }
-
-    saved.clone_from(&self.preferences);
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -4699,21 +4689,26 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn restore(&mut self, path: Utf8PathBuf) {
-    match Preferences::load(&path, &self.preferences) {
-      Ok(Some(preferences)) => {
-        self.diff.configure(&preferences);
-        self.file.configure(&preferences);
-        self.preferences = preferences;
+    let themes = path.with_file_name("themes");
+
+    match Saved::load(path, &self.preferences) {
+      Ok(saved) => {
+        self.preferences.clone_from(saved.value());
+        self.diff.configure(&self.preferences);
+        self.file.configure(&self.preferences);
+        self.preferences_saved = match self.mode {
+          Mode::Demo | Mode::Scene => None,
+          Mode::Live => Some(saved),
+        };
       }
-      Ok(None) => {}
-      Err(error) => self.error = Some(error.to_string()),
+      Err(error) => {
+        self.error = Some(format!("{error}; settings will not be saved"));
+      }
     }
 
-    if let Err(error) = self.gallery.load(&path.with_file_name("themes")) {
+    if let Err(error) = self.gallery.load(&themes) {
       self.error.get_or_insert(error.to_string());
     }
-
-    self.preferences_saved = Some((path, self.preferences.clone()));
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -5501,6 +5496,11 @@ impl State {
 
     self.editors = Editor::installed();
 
+    if cfg!(target_arch = "wasm32") || std::env::var_os("MIKAGE_DEMO").is_some()
+    {
+      self.mode = Mode::Demo;
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     match Preferences::path() {
       Ok(path) => self.restore(path),
@@ -5522,7 +5522,7 @@ impl State {
     Demo::start(outbox);
 
     #[cfg(not(target_arch = "wasm32"))]
-    if env::var_os("MIKAGE_DEMO").is_some() {
+    if self.mode == Mode::Demo {
       Demo::start(outbox);
     } else {
       match Attachments::load() {
