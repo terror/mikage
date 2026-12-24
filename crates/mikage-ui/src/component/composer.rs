@@ -118,7 +118,7 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
       return Some(
         chip("List branches again".into())
           .help("Branches could not be listed")
-          .on_press(move |s: &mut State| s.list_branches(project)),
+          .on_press(move |s: &mut State| s.relist_branches(project)),
       );
     }
     Listing::Loading => return None,

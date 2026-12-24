@@ -91,6 +91,7 @@ pub(crate) struct State {
   pub(crate) recalled: Option<(ThreadId, usize)>,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) releases: Option<Arc<dyn Releases>>,
+  relisting: Option<ProjectId>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
   pub(crate) rewinding: HashSet<RunId>,
@@ -112,6 +113,7 @@ pub(crate) struct State {
   pub(crate) thumbnails: Thumbnails,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) title: String,
+  toggled: BTreeMap<SettingKey, Vec<String>>,
   pub(crate) undo: Option<(Undo, i64)>,
   pub(crate) uninstalled: Visibility,
   pub(crate) updater: Option<Box<dyn Updater>>,
@@ -2427,7 +2429,7 @@ impl State {
       .collect()
   }
 
-  pub(crate) fn list_branches(&mut self, project: ProjectId) {
+  fn list_branches(&mut self, project: ProjectId) {
     self.branches.insert(project, Listing::Loading);
 
     self.run(Command::Branches {
@@ -2862,6 +2864,7 @@ impl State {
       recalled: None,
       receiver,
       releases: None,
+      relisting: None,
       renaming: None,
       resizing: None,
       rewinding: HashSet::new(),
@@ -2883,6 +2886,7 @@ impl State {
       thumbnails: Thumbnails::default(),
       timings: HashMap::new(),
       title: Self::NAME.into(),
+      toggled: BTreeMap::new(),
       undo: None,
       uninstalled: Visibility::Hidden,
       updater: None,
@@ -3554,6 +3558,8 @@ impl State {
 
     changed |= self.thumbnails.landed();
 
+    self.settle_batch();
+
     self.settle_dialog();
 
     self.settle_rename();
@@ -4063,8 +4069,9 @@ impl State {
           self.tails.remove(&thread);
         }
 
-        if matches!(record.event, Event::SettingChanged { .. }) {
+        if let Event::SettingChanged { key, value, .. } = &record.event {
           self.list_harnesses();
+          self.settle_toggle(key, value.as_ref());
         }
 
         if let Some((thread, project)) = deleted {
@@ -4089,12 +4096,6 @@ impl State {
         }
 
         self.settle_dialog();
-
-        if !self.batch.is_empty() {
-          let visible = self.visible();
-
-          self.batch.retain(|thread| visible.contains(&thread));
-        }
 
         if let Event::CloneFinished { project, .. } = record.event
           && self.connection.remote().is_some()
@@ -4334,10 +4335,20 @@ impl State {
         thread: None,
       } => {
         self.branches.insert(project, Listing::Failed);
-        self.error = Some(error);
+
+        if self.relisting.take_if(|asked| *asked == project).is_some() {
+          self.error = Some(error);
+        }
       }
       Command::Cancel { run } | Command::Stop { run } => {
         self.stopping.remove(&run);
+        self.error = Some(error);
+      }
+      Command::ConfigureSettings { changes } => {
+        for change in changes {
+          self.settle_toggle(&change.key, change.value.as_ref());
+        }
+
         self.error = Some(error);
       }
       Command::Diff { options, thread } => {
@@ -4434,7 +4445,6 @@ impl State {
       | Command::CloseThread { .. }
       | Command::Commit { .. }
       | Command::Configure { .. }
-      | Command::ConfigureSettings { .. }
       | Command::CreateAutomation { .. }
       | Command::CreateBranch { .. }
       | Command::CreateProject { .. }
@@ -4489,6 +4499,11 @@ impl State {
     }
 
     self.updated(tx);
+  }
+
+  pub(crate) fn relist_branches(&mut self, project: ProjectId) {
+    self.relisting = Some(project);
+    self.list_branches(project);
   }
 
   pub(crate) fn removable(&self, project: ProjectId) -> bool {
@@ -4654,15 +4669,13 @@ impl State {
           occupied,
         });
 
-        match thread {
-          Some(thread) => {
-            if let Some(picker) = self.branch_picker_of(thread) {
-              picker.listing = listing;
-            }
+        if let Some(thread) = thread {
+          if let Some(picker) = self.branch_picker_of(thread) {
+            picker.listing = listing;
           }
-          None => {
-            self.branches.insert(project, listing);
-          }
+        } else {
+          self.relisting.take_if(|asked| *asked == project);
+          self.branches.insert(project, listing);
         }
       }
       (
@@ -5447,6 +5460,16 @@ impl State {
     }
   }
 
+  fn settle_batch(&mut self) {
+    if self.batch.is_empty() {
+      return;
+    }
+
+    let visible = self.visible();
+
+    self.batch.retain(|thread| visible.contains(&thread));
+  }
+
   fn settle_cursor(&mut self) {
     let waiting = self.waiting();
 
@@ -5534,6 +5557,14 @@ impl State {
 
     if self.file.thread == Some(thread) {
       self.file.place(review);
+    }
+  }
+
+  fn settle_toggle(&mut self, key: &SettingKey, value: Option<&SettingValue>) {
+    let list = value.and_then(SettingValue::list).unwrap_or_default();
+
+    if self.toggled.get(key).is_some_and(|toggled| toggled == list) {
+      self.toggled.remove(key);
     }
   }
 
@@ -6379,7 +6410,11 @@ impl State {
   }
 
   fn toggle_listed(&mut self, key: SettingKey, model: String) {
-    let mut list = self.model.settings().list(&key).to_vec();
+    let mut list = self
+      .toggled
+      .get(&key)
+      .map_or_else(|| self.model.settings().list(&key), Vec::as_slice)
+      .to_vec();
 
     if let Some(index) = list.iter().position(|listed| *listed == model) {
       list.remove(index);
@@ -6387,11 +6422,15 @@ impl State {
       list.push(model);
     }
 
-    self.configure_settings(vec![mikage_protocol::Change {
-      key,
+    let sent = self.configure_settings(vec![mikage_protocol::Change {
+      key: key.clone(),
       scope: mikage_protocol::Scope::Global,
-      value: (!list.is_empty()).then(|| list.into()),
+      value: (!list.is_empty()).then(|| list.clone().into()),
     }]);
+
+    if sent {
+      self.toggled.insert(key, list);
+    }
   }
 
   pub(crate) fn toggle_mcp_server(&mut self, server: &McpName) {

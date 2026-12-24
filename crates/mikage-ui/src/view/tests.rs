@@ -554,19 +554,41 @@ fn picker() {
     BTreeMap::from([("speed".into(), "fast".into())]),
   );
 
-  let favorite = change(
-    SettingKey::Favorites {
-      harness: "claude-code".parse().unwrap(),
-    },
-    vec!["sonnet".to_owned()].into(),
-  );
+  let favorites = |models: &[&str]| {
+    change(
+      SettingKey::Favorites {
+        harness: "claude-code".parse().unwrap(),
+      },
+      models
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<String>>()
+        .into(),
+    )
+  };
+
+  let configure = |models: &[&str]| Command::ConfigureSettings {
+    changes: vec![favorites(models)],
+  };
 
   app
     .press("star-claude-code-sonnet")
-    .requests([Request::Command(Command::ConfigureSettings {
-      changes: vec![favorite.clone()],
-    })])
-    .event(favorite.into())
+    .press("star-claude-code-opus")
+    .requests([
+      Request::Command(configure(&["sonnet"])),
+      Request::Command(configure(&["sonnet", "opus"])),
+    ])
+    .event(favorites(&["sonnet"]).into())
+    .press("star-claude-code-opus")
+    .requests([Request::Command(configure(&["sonnet"]))])
+    .event(favorites(&["sonnet", "opus"]).into())
+    .event(favorites(&["sonnet"]).into())
+    .press("star-claude-code-opus")
+    .requests([Request::Command(configure(&["sonnet", "opus"]))])
+    .reply(configure(&["sonnet", "opus"]), Err("foo".into()))
+    .error("foo")
+    .press("star-claude-code-opus")
+    .requests([Request::Command(configure(&["sonnet", "opus"]))])
     .press("rail-favorites");
 
   assert_eq!(
@@ -2567,13 +2589,25 @@ fn branches_listed_again() {
     thread: None,
   };
 
+  let list = || Request::Command(command.clone());
+
+  let refusal = || Err("foo".into());
+
   app
     .poll()
-    .requests([Request::Command(command.clone())])
-    .reply(command.clone(), Err("foo".into()))
+    .requests([list()])
+    .reply(command.clone(), refusal())
+    .absent("banner")
+    .update(|s, _| s.focus(true))
+    .requests([list()])
+    .reply(command.clone(), refusal())
+    .absent("banner")
+    .press("branch")
+    .requests([list()])
+    .reply(command.clone(), refusal())
     .error("foo")
     .press("branch")
-    .requests([Request::Command(command)]);
+    .requests([list()]);
 }
 
 #[test]
@@ -4154,6 +4188,21 @@ fn multi_select() {
   app.key(Key::Escape).absent("bulk-bar");
 
   assert_eq!(app.state().selection, Selection::Thread(open));
+
+  let site = app.project("site");
+
+  hold(&mut app, Mods::CMD);
+
+  app.press(row(1)).shown("bulk-bar");
+
+  hold(&mut app, Mods::NONE);
+
+  app
+    .update(|s, _| s.scope_sidebar(Some(site)))
+    .poll()
+    .requests([Request::Command(Command::Machine)])
+    .update(|s, _| s.scope_sidebar(None))
+    .absent("bulk-bar");
 
   app
     .update(|_, tx| tx.focus(row(1), true))
