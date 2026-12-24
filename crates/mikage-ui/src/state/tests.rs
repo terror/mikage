@@ -1365,21 +1365,19 @@ fn triage() {
 
   state.select(Selection::Thread(first));
 
+  state.clock.now = || 0;
+
   state.triage(Bulk::Archive, &[first]);
 
   assert_eq!(state.selection, Selection::Thread(second));
 
-  let (_, at) = state.undo.clone().unwrap();
+  assert!(state.undo(Undo::DURATION - 1));
 
-  assert!(state.undo(at + Undo::DURATION - 1));
-
-  assert!(!state.undo(at));
+  assert!(!state.undo(0));
 
   state.bulk(Bulk::Snooze, &[first], Some(Timestamp::from(1)));
 
-  let (_, at) = state.undo.clone().unwrap();
-
-  assert!(!state.undo(at + Undo::DURATION));
+  assert!(!state.undo(Undo::DURATION));
 
   state.receive(
     Message::Reply {

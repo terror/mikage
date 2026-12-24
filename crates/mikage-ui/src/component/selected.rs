@@ -95,7 +95,7 @@ fn button(theme: &Theme, bulk: Bulk, threads: Vec<ThreadId>) -> El {
     let threads = threads.clone();
 
     tx.popup_menu(
-      triage::snooze_menu(unix_ms()),
+      triage::snooze_menu(s.clock.now()),
       &key,
       move |s: &mut State, picked, tx| {
         if let Some(picked) = picked {
@@ -107,6 +107,8 @@ fn button(theme: &Theme, bulk: Bulk, threads: Vec<ThreadId>) -> El {
 }
 
 pub(crate) fn menu(s: &State, threads: &[ThreadId]) -> PopupMenu {
+  let now = s.clock.now();
+
   Bulk::offers(s, threads)
     .iter()
     .fold(PopupMenu::new(), |menu, offer| {
@@ -116,17 +118,17 @@ pub(crate) fn menu(s: &State, threads: &[ThreadId]) -> PopupMenu {
 
       match bulk {
         Bulk::Archive | Bulk::Unarchive => {
-          triage::offer(menu.separator(), None, offer, &title)
+          triage::offer(menu.separator(), None, offer, &title, now)
         }
         Bulk::Delete => {
-          triage::offer(menu, None, offer, &format!("{title}\u{2026}"))
+          triage::offer(menu, None, offer, &format!("{title}\u{2026}"), now)
         }
         Bulk::Pin
         | Bulk::Settle
         | Bulk::Snooze
         | Bulk::Unpin
         | Bulk::Unsettle
-        | Bulk::Wake => triage::offer(menu, None, offer, &title),
+        | Bulk::Wake => triage::offer(menu, None, offer, &title, now),
       }
     })
 }

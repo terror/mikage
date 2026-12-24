@@ -1122,7 +1122,7 @@ pub(crate) fn send(
       .label("Stop")
       .help("Stop  esc")
       .child(square())
-      .on_press(move |s: &mut State| s.stop(run, unix_ms())),
+      .on_press(move |s: &mut State| s.stop(run, s.clock.now())),
     (SendState::Stop | SendState::Stopping, _) => button
       .key("stop")
       .fill(p.primary)

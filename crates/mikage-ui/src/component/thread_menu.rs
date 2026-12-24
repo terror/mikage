@@ -31,7 +31,13 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
   }
 
   let offer = |menu: PopupMenu, offer: &(Bulk, Vec<ThreadId>)| {
-    triage::offer(menu, Some(&s.keymap), offer, &offer.0.title(place))
+    triage::offer(
+      menu,
+      Some(&s.keymap),
+      offer,
+      &offer.0.title(place),
+      s.clock.now(),
+    )
   };
 
   let (disposal, triage) = Bulk::offers(s, &[id])

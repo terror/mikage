@@ -108,7 +108,7 @@ fn card(s: &State, theme: &Theme, info: &HarnessInfo, selected: bool) -> El {
 pub(crate) fn providers(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let now = unix_ms();
+  let now = s.clock.now();
 
   let checking = s
     .model
@@ -230,7 +230,7 @@ pub(crate) fn sign_in(
       )
     }
     AuthKind::Terminal { command } => {
-      let label = if s.copied(&key, unix_ms()) {
+      let label = if s.copied(&key, s.clock.now()) {
         "Copied"
       } else {
         "Copy command"
@@ -243,7 +243,7 @@ pub(crate) fn sign_in(
           .variant(ButtonVariant::Outline)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
-            let now = unix_ms();
+            let now = s.clock.now();
             tx.copy(command.clone());
             tx.wake_at_unix(now + State::COPIED);
             s.copied = Some((key.clone(), now));

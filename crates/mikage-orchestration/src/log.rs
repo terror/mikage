@@ -355,8 +355,11 @@ mod tests {
       })
       .unwrap();
 
-    let Claim { id, .. } =
-      log.store().claim(Timestamp::now()).unwrap().unwrap();
+    let Claim { id, .. } = log
+      .store()
+      .claim("2100-01-01T00:00:00Z".parse().unwrap())
+      .unwrap()
+      .unwrap();
 
     log
       .settle(vec![Event::CloneFinished { id: clone, project }], &id)

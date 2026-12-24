@@ -269,7 +269,7 @@ fn compact_row(
 fn count(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  let board = s.board(unix_ms());
+  let board = s.board(s.clock.now());
 
   let waiting = board
     .iter()
@@ -374,7 +374,7 @@ fn footer(s: &State, theme: &Theme) -> El {
         }),
       )
       .child(el().grow(1.0))
-      .children(triage::undo(s, theme, unix_ms()))
+      .children(triage::undo(s, theme, s.clock.now()))
       .children(update(s, theme))
       .child(
         row()
@@ -737,9 +737,9 @@ fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
       (&glyph::CLOCK, 12.0),
       "Snooze thread",
     )
-    .on_press(move |_: &mut State, tx: &mut Tx| {
+    .on_press(move |s: &mut State, tx: &mut Tx| {
       tx.popup_menu(
-        triage::snooze_menu(unix_ms()),
+        triage::snooze_menu(s.clock.now()),
         &anchor,
         move |s: &mut State, picked, tx| {
           if let Some(picked) = picked {
@@ -1308,7 +1308,7 @@ fn update(s: &State, theme: &Theme) -> Option<El> {
     (_, None) => return None,
   };
 
-  if s.undoing(unix_ms()).is_some() {
+  if s.undoing(s.clock.now()).is_some() {
     return None;
   }
 

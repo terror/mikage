@@ -5,7 +5,7 @@ const WIDTH: f32 = 720.0;
 pub(crate) fn automations(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let now = unix_ms();
+  let now = s.clock.now();
 
   let automations = s.model.automations();
 

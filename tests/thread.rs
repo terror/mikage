@@ -130,7 +130,7 @@ fn commit() {
 
   Server::git(
     repository.parent().unwrap(),
-    &["init", "-q", "--bare", "remote"],
+    &["init", "-q", "--bare", "--initial-branch=main", "remote"],
   );
 
   for args in [

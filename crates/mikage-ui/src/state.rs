@@ -1852,7 +1852,7 @@ impl State {
           .collect();
       }
       Some(Page::Snooze) => {
-        return SnoozeChoice::local(unix_ms())
+        return SnoozeChoice::local(self.clock.now())
           .into_iter()
           .filter(|choice| matches(&choice.label))
           .map(|choice| Entry::Snooze(choice.until))
@@ -2463,13 +2463,21 @@ impl State {
       .collect()
   }
 
-  fn list_branches(&mut self, project: ProjectId) {
-    self.branches.insert(project, Listing::Loading);
-
-    self.run(Command::Branches {
+  fn list_branches(&mut self, project: ProjectId) -> bool {
+    let listed = self.run(Command::Branches {
       project,
       thread: None,
     });
+
+    let listing = if listed {
+      Listing::Loading
+    } else {
+      Listing::Failed
+    };
+
+    self.branches.insert(project, listing);
+
+    listed
   }
 
   pub(crate) fn list_changes(&mut self) {
@@ -3307,7 +3315,7 @@ impl State {
       Pasted::LargeText(text) => (
         PastedText::FILE,
         text.0.as_bytes(),
-        Some((text.notice(), unix_ms())),
+        Some((text.notice(), self.clock.now())),
       ),
     };
 
@@ -3516,7 +3524,7 @@ impl State {
   }
 
   pub(crate) fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
-    let now = unix_ms();
+    let now = self.clock.now();
 
     let mut changed = self.hint(TooltipEvent::Tick { now: clock }, tx);
 
@@ -4496,8 +4504,9 @@ impl State {
   }
 
   pub(crate) fn relist_branches(&mut self, project: ProjectId) {
-    self.relisting = Some(project);
-    self.list_branches(project);
+    if self.list_branches(project) {
+      self.relisting = Some(project);
+    }
   }
 
   pub(crate) fn removable(&self, project: ProjectId) -> bool {
@@ -5283,7 +5292,7 @@ impl State {
     }
 
     if let Some(undo) = bulk.undo(self, &targets) {
-      self.undo = Some((undo, unix_ms()));
+      self.undo = Some((undo, self.clock.now()));
     }
 
     if threads.iter().any(|thread| self.batch.contains(*thread)) {
@@ -5603,7 +5612,7 @@ impl State {
     }
 
     self.connection = Connection::Booting(Boot::Connecting);
-    self.launched = unix_ms();
+    self.launched = self.clock.now();
 
     let outbox = self.outbox();
 

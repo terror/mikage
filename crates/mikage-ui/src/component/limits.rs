@@ -115,7 +115,7 @@ pub(crate) fn label(meter: &QuotaMeter) -> String {
 pub(crate) fn limits(s: &State, view: &UsageView, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let now = unix_ms();
+  let now = s.clock.now();
 
   let harnesses = s
     .model

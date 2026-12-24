@@ -122,7 +122,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         s.select(Selection::Thread(thread));
         true
       }),
-    Reserved::Undo => !tx.text_focused() && s.undo(unix_ms()),
+    Reserved::Undo => !tx.text_focused() && s.undo(s.clock.now()),
   }
 }
 
@@ -503,7 +503,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     (Key::End | Key::Home | Key::PageDown | Key::PageUp, false) => {
       scroll(s, &event.key, tx)
     }
-    (Key::Escape, false) => escape(s, unix_ms(), tx),
+    (Key::Escape, false) => escape(s, s.clock.now(), tx),
     (Key::Text(text), false)
       if !typing
         && s.thread().is_some()

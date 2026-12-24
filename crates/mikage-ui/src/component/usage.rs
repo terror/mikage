@@ -1105,7 +1105,7 @@ pub(crate) fn usage(
 
   let narrow = width < sidebar::NARROW;
 
-  let now = unix_ms();
+  let now = s.clock.now();
 
   let offset = LocalTime::at(now).offset;
 

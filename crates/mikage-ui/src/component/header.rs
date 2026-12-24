@@ -73,7 +73,7 @@ pub(crate) fn header(
   if s.selection == Selection::Inbox {
     crumb = crumb.child(text("Inbox").font(typography::UI_STRONG).color(p.ink));
 
-    let board = s.board(unix_ms());
+    let board = s.board(s.clock.now());
 
     let count =
       |lane: Lane| board.iter().filter(|(other, ..)| *other == lane).count();
