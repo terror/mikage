@@ -294,7 +294,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
     .map(|option| option.chosen(config));
 
   let field = text_input(&picker.search, typography::BODY)
-    .key("model-search")
+    .key(Picker::FIELD)
     .label("Search models")
     .placeholder("Search models...", p.ink_tertiary)
     .color(p.ink)

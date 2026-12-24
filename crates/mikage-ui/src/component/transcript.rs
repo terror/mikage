@@ -97,11 +97,7 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         .on_press(move |s: &mut State, tx: &mut Tx| {
           tx.instant();
 
-          tx.keep_on_screen(if open {
-            toggle.clone()
-          } else {
-            format!("run-{run}")
-          });
+          tx.keep_on_screen(if open { toggle.clone() } else { run_key(run) });
 
           s.toggle(&toggle);
         }),
@@ -285,7 +281,7 @@ fn code(
             )
             .on_press(move |s: &mut State, tx: &mut Tx| {
               if let Some(id) = s.run_in_terminal(&source) {
-                tx.focus(format!("terminal-{id}"), false);
+                tx.focus(terminals::pane_key(id), false);
               }
             })
           }),
@@ -752,7 +748,7 @@ pub(crate) fn pane(
 
   Some(
     col()
-      .key("side-transcript")
+      .key(side_chat::TRANSCRIPT)
       .w_full()
       .px(space::SPACE_4)
       .pt(space::SPACE_4)
@@ -1040,7 +1036,7 @@ fn run(
   };
 
   col()
-    .key(format!("run-{id}"))
+    .key(run_key(id))
     .w_full()
     .on_layout_tx(move |s: &mut State, [_, top, _, _], tx: &mut Tx| {
       if !s.minimap.place(id, top) {
@@ -1271,6 +1267,10 @@ fn reply(
     .hover_group()
     .child(answer)
     .child(meta(s, theme, thread, id, Some(text), now))
+}
+
+pub(crate) fn run_key(run: RunId) -> String {
+  format!("run-{run}")
 }
 
 pub(crate) fn said(s: &State) -> Vec<Said<'_>> {

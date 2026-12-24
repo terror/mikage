@@ -771,17 +771,11 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
       })
   });
 
-  let menu = col()
-    .key("usage-providers-menu")
+  let menu = popover::surface(theme, "usage-providers-menu")
     .w(240.0)
     .padding(space::SPACE_1)
     .gap(space::SPACE_0_5)
-    .radius(radius::LG)
-    .fill(p.surface_float)
-    .elevate(&shadow::pop(theme.palette))
     .anchored("usage-providers", Side::Bottom, Align::Start, 6.0)
-    .cursor(Cursor::Default)
-    .on_press(|_: &mut State| {})
     .children(rows);
 
   let scrim = popover::scrim("usage-providers", |s, _| {

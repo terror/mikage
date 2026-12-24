@@ -10,6 +10,8 @@ pub(crate) struct Picker {
 }
 
 impl Picker {
+  pub(crate) const FIELD: &str = "model-search";
+
   pub(crate) const MORE: &str = "picker-more";
 
   pub(crate) fn favorites(&self) -> bool {

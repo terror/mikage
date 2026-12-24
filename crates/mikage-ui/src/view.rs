@@ -206,7 +206,8 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
       return true;
     }
 
-    if tx.focus_within("inspector-files") && s.diff.state.selection().is_some()
+    if tx.focus_within(Surface::Diff.key())
+      && s.diff.state.selection().is_some()
     {
       return false;
     }
@@ -502,7 +503,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     (Key::Enter, false) => {
       let focused = s
         .approval()
-        .is_some_and(|id| tx.focus_within(&format!("approval-{id}")));
+        .is_some_and(|id| tx.focus_within(&approval::key(id)));
 
       front == Layer::Page
         && (tx.focused().is_none() || focused)

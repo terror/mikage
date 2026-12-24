@@ -237,15 +237,9 @@ pub(crate) fn menu(s: &State, theme: &Theme, picker: &BranchPicker) -> El {
     choice(theme, picker, row, index == highlighted, dimmed)
   });
 
-  col()
-    .key("branch-menu")
+  popover::surface(theme, "branch-menu")
     .w(details::WIDTH - space::SPACE_2 * 2.0)
-    .radius(radius::LG)
-    .fill(p.surface_float)
-    .elevate(&shadow::pop(theme.palette))
     .anchored(anchor, Side::Bottom, Align::Start, 6.0)
-    .cursor(Cursor::Default)
-    .on_press(|_: &mut State| {})
     .child(
       row()
         .w_full()

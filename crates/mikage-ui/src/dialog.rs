@@ -56,7 +56,7 @@ impl Dialog {
         (Some(_), McpKind::Command) => "mcp-form/command",
         (Some(_), McpKind::Url) => "mcp-form/url",
       }),
-      Self::Snooze(_) => Some("snooze-date"),
+      Self::Snooze(_) => Some(SnoozeForm::FIELD),
     }
   }
 

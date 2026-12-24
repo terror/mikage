@@ -61,7 +61,7 @@ pub(crate) fn approval(
     });
 
   col()
-    .key(format!("approval-{id}"))
+    .key(key(id))
     .w_full()
     .px(space::SPACE_4)
     .py(space::SPACE_3)
@@ -108,6 +108,10 @@ pub(crate) fn approval(
     )
 }
 
+pub(crate) fn asked_key(id: ApprovalId) -> String {
+  format!("approval-{id}/asked")
+}
+
 fn heading(approval: &Approval) -> String {
   match approval.detail.kind {
     ToolKind::Delete | ToolKind::Edit | ToolKind::Move => {
@@ -119,6 +123,10 @@ fn heading(approval: &Approval) -> String {
       approval.title.clone()
     }
   }
+}
+
+pub(crate) fn key(id: ApprovalId) -> String {
+  format!("approval-{id}")
 }
 
 fn more(theme: &Theme, id: ApprovalId, approval: &Approval) -> El {
@@ -289,7 +297,7 @@ pub(crate) fn question(
 pub(crate) fn requested(theme: &Theme, id: ApprovalId) -> El {
   let p = theme.palette;
 
-  let key = format!("approval-{id}/asked");
+  let key = asked_key(id);
 
   row()
     .key(key.clone())
@@ -328,7 +336,7 @@ fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
     .child(auto_grow(field, 1, 6))
     .child(
       row().w_full().justify_end().child(
-        Button::new(format!("question-{id}/submit"), "Submit")
+        Button::new(submit_key(id), "Submit")
           .size(ButtonSize::Md)
           .variant(ButtonVariant::Primary)
           .keys(["↩"])
@@ -374,6 +382,10 @@ pub(crate) fn subject(s: &State, approval: &Approval) -> Option<String> {
       None
     }
   }
+}
+
+pub(crate) fn submit_key(id: ApprovalId) -> String {
+  format!("question-{id}/submit")
 }
 
 #[cfg(test)]

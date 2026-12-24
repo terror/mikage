@@ -47,8 +47,6 @@ fn choice(
 }
 
 pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
-  let p = theme.palette;
-
   let project = project(s)?;
 
   let checkout = s.placement(project) == Placement::Checkout;
@@ -63,17 +61,11 @@ pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
     None => format!("Your own files in {root}"),
   };
 
-  let menu = col()
-    .key("placement-menu")
+  let menu = popover::surface(theme, "placement-menu")
     .w(WIDTH)
     .padding(space::SPACE_1)
     .gap(space::SPACE_0_5)
-    .radius(radius::LG)
-    .fill(p.surface_float)
-    .elevate(&shadow::pop(theme.palette))
     .anchored("placement", Side::Top, Align::Start, 6.0)
-    .cursor(Cursor::Default)
-    .on_press(|_: &mut State| {})
     .child(
       choice(
         theme,

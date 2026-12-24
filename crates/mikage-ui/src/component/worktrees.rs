@@ -173,17 +173,8 @@ fn prefixed(s: &mut State, scope: mikage_protocol::Scope, current: &str) {
   }
 
   if saved != current {
-    set(s, scope, key, Some(value));
+    s.change_setting(scope, key, Some(value));
   }
-}
-
-pub(crate) fn set(
-  s: &mut State,
-  scope: mikage_protocol::Scope,
-  key: SettingKey,
-  value: Option<SettingValue>,
-) {
-  s.configure_settings(vec![mikage_protocol::Change { key, scope, value }]);
 }
 
 pub(crate) fn toggle(
@@ -200,7 +191,7 @@ pub(crate) fn toggle(
     definition.description,
     switch::switch(theme, definition.key.into(), on, definition.label)
       .on_press(move |s: &mut State| {
-        set(s, scope, key.clone(), Some(SettingValue::Bool(!on)));
+        s.change_setting(scope, key.clone(), Some(SettingValue::Bool(!on)));
       }),
   )
 }
@@ -242,8 +233,7 @@ pub(crate) fn worktrees(s: &State, theme: &Theme, now: i64) -> El {
           .map(|(id, title, _)| (id.into(), title.into(), id == mode))
           .collect(),
         move |s: &mut State, picked| {
-          set(
-            s,
+          s.change_setting(
             layer,
             SettingKey::Cleanup,
             picked
@@ -273,7 +263,11 @@ pub(crate) fn worktrees(s: &State, theme: &Theme, now: i64) -> El {
         .map(|keep| (keep.to_string(), keep.name().into(), keep == rules.keep))
         .collect(),
       move |s: &mut State, picked| {
-        set(s, layer, SettingKey::Keep, picked.map(SettingValue::from));
+        s.change_setting(
+          layer,
+          SettingKey::Keep,
+          picked.map(SettingValue::from),
+        );
       },
     ),
   );

@@ -22,7 +22,7 @@ fn commit(
   }
 
   if value != SettingValue::Integer(current) {
-    set(s, scope, key, Some(value));
+    s.change_setting(scope, key, Some(value));
   }
 }
 
@@ -60,7 +60,7 @@ pub(crate) fn days(
 
         move |s: &mut State| {
           s.days.clear();
-          set(s, scope, key.clone(), next.clone());
+          s.change_setting(scope, key.clone(), next.clone());
         }
       });
 
@@ -117,13 +117,4 @@ pub(crate) fn days(
         .child(text("days").font(typography::UI).color(p.ink_tertiary)),
     )
     .child(toggle)
-}
-
-fn set(
-  s: &mut State,
-  scope: mikage_protocol::Scope,
-  key: SettingKey,
-  value: Option<SettingValue>,
-) {
-  s.configure_settings(vec![mikage_protocol::Change { key, scope, value }]);
 }

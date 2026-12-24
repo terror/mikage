@@ -40,3 +40,13 @@ pub(crate) fn scrim(key: &str, close: fn(&mut State, &mut Tx)) -> El {
     .cursor(Cursor::Default)
     .on_press(close)
 }
+
+pub(crate) fn surface(theme: &Theme, key: &str) -> El {
+  col()
+    .key(key)
+    .radius(radius::LG)
+    .fill(theme.palette.surface_float)
+    .elevate(&shadow::pop(theme.palette))
+    .cursor(Cursor::Default)
+    .on_press(|_: &mut State| {})
+}

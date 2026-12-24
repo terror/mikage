@@ -13,6 +13,8 @@ impl SnoozeForm {
 
   pub(crate) const ERROR: &str = "Choose a valid date and time in the future.";
 
+  pub(crate) const FIELD: &str = "snooze-date";
+
   const LATER: i64 = 3_600_000;
 
   fn date(&self) -> Option<(i64, i64, i64)> {

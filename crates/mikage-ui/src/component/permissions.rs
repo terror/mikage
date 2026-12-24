@@ -62,17 +62,11 @@ pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
       })
   });
 
-  let menu = col()
-    .key("permissions-menu")
+  let menu = popover::surface(theme, "permissions-menu")
     .w(WIDTH)
     .padding(space::SPACE_3)
     .gap(space::SPACE_2)
-    .radius(radius::LG)
-    .fill(p.surface_float)
-    .elevate(&shadow::pop(theme.palette))
     .anchored("permissions", Side::Top, Align::End, 6.0)
-    .cursor(Cursor::Default)
-    .on_press(|_: &mut State| {})
     .child(
       text("Permissions")
         .font(typography::CAPTION)

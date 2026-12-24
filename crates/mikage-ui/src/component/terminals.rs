@@ -190,7 +190,7 @@ pub(crate) fn drawer(
 }
 
 pub(crate) fn focus(tx: &mut Tx, id: u32) {
-  tx.focus_when_shown(format!("terminal-{id}"), false);
+  tx.focus_when_shown(pane_key(id), false);
 }
 
 fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -468,7 +468,7 @@ fn pane(s: &State, theme: &Theme, terminal: &Terminal) -> El {
     .map_or_default(|find| terminal.marks(theme, find, &content));
 
   let screen = el()
-    .key(format!("terminal-{id}"))
+    .key(pane_key(id))
     .w_full()
     .h_full()
     .padding(Terminal::PADDING)
@@ -535,6 +535,10 @@ fn pane(s: &State, theme: &Theme, terminal: &Terminal) -> El {
         .justify_end()
         .child(bar.max_w_full())
     }))
+}
+
+pub(crate) fn pane_key(id: u32) -> String {
+  format!("terminal-{id}")
 }
 
 fn toolbar(s: &State, theme: &Theme, drawer: &Drawer) -> El {

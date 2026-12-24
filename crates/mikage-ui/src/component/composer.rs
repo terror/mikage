@@ -287,7 +287,7 @@ fn editor(
   };
 
   let answer = question.filter(|(_, input)| *input).map(|(id, _)| {
-    Button::new(format!("question-{id}/submit"), "Submit")
+    Button::new(approval::submit_key(id), "Submit")
       .variant(ButtonVariant::Primary)
       .build(theme)
       .on_press(|s: &mut State, tx: &mut Tx| {
