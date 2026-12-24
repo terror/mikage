@@ -1,5 +1,17 @@
 use super::*;
 
+macro_rules! tokens {
+  {
+    $type:ty;
+    $($name:ident = $token:literal, $value:expr;)*
+  } => {
+    $(pub(crate) const $name: $type = $value;)*
+
+    #[cfg(test)]
+    pub(crate) const ALL: &[(&str, $type)] = &[$(($token, $name)),*];
+  };
+}
+
 pub(crate) mod ansi;
 pub(crate) mod color;
 pub(crate) mod drop_shadow;
@@ -119,7 +131,6 @@ mod tests {
       "shadow.none" => Vec::new(),
       "shadow.overlay" => shadow::overlay(&p).to_vec(),
       "shadow.pop" => shadow::pop(&p).to_vec(),
-      "shadow.press" => shadow::press(dark).to_vec(),
       "shadow.ring" => vec![shadow::ring(p.line_strong)],
       "shadow.well" => vec![shadow::well(p.line)],
       _ => panic!("unknown shadow token `{name}`"),

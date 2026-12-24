@@ -232,8 +232,7 @@ content, not status; it is the one place green appears.
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `diff.add` / `diff.del` | #7fcf9a / #f0928a | #1a7040 / #b0362d | gutter numbers, bars, counts, and line text in transcript diffs |
-| `diff.add.wash` / `diff.del.wash` | 8% of the tint | 6% of the tint | line backgrounds; diff panel text keeps its syntax colours |
-| `diff.word` | #ffffff24 | #0000001a | changed words inside a line |
+| `diff.add.wash` / `diff.del.wash` | 8% of the tint | 6% of the tint | line backgrounds, with changed words in another 10% of the tint; diff panel text keeps its syntax colours |
 
 Counts read `+12 −3` in `mono-sm`: `+12` in `diff.add`, `−3` in `diff.del`, in the diff
 panel, the details sidebar and on edit rows in the transcript. Always use the real minus sign
@@ -303,7 +302,6 @@ A 4pt grid with half steps for optical fixes.
 | `space-8` | 32 | below each prompt, between runs |
 | `space-10` | 40 | transcript top padding, bottom fade height |
 | `space-12` | 48 | room between the last run and the composer |
-| `space-20` | 80 | hero offsets on tall windows |
 
 ### 6.2 Radius
 
@@ -347,7 +345,6 @@ dark surface reads as lit from above. Light mode has no top edge.
 | `shadow.float` | 0 8 16 #0000004d, 0 4 8 #0000004d | 0 8 16 #0000000a, 0 4 8 #00000014 | composer and status strip, jump-to-latest |
 | `shadow.pop` | 0 12 24 #00000066, 0 6 12 #0000004d | 0 12 24 #0000000f, 0 6 12 #00000014 | menus, popovers, toasts, floating inspector, overlay sidebar |
 | `shadow.overlay` | 0 16 32 #00000080, 0 8 16 #0000004d | 0 16 32 #00000014, 0 8 16 #00000014 | command palette, dialogs |
-| `shadow.press` | inset 0 1 0 #00000033 | inset 0 1 0 #00000014 | pressed primary |
 
 `tokens.json` holds each as a CSS `box-shadow` list (`x y blur spread colour`), which
 `rune_kit::css::box_shadows` parses **[ok]**; each layer is one `El::box_shadow(Shadow { .. })`
@@ -1009,7 +1006,7 @@ All text buttons are pills (`radius-full`) with `ui-strong` labels, `motion.hove
 
 | Variant | Rest | Hover | Press | Use | rune-kit |
 |---|---|---|---|---|---|
-| primary | `primary` fill, `on-primary` text | `primary.hover` | `primary.press` + `shadow.press` | the one main action on a surface | `ButtonVariant::Contrast` |
+| primary | `primary` fill, `on-primary` text | `primary.hover` | `primary.press` | the one main action on a surface | `ButtonVariant::Contrast` |
 | outline | `shadow.ring`, `ink` text | `fill.hover` | `fill.press` | the second choice | `Outline` |
 | ghost | none, `ink` text | `fill.hover` | `fill.press` | the third choice, toolbars | `Ghost` |
 | quiet | none, `ink.secondary` text | `fill.hover`, `ink` | `fill.press` | low-stakes actions in rows | `GhostMuted` |
