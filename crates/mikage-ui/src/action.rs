@@ -294,6 +294,11 @@ impl Action {
     }
   }
 
+  pub(crate) fn blocked(self, s: &State) -> Option<&'static str> {
+    (self == Self::ToggleDetails && !s.details_fit(s.frame))
+      .then_some("Widen the window to show details")
+  }
+
   fn clip(self, thread: Option<ThreadId>, s: &State) -> Option<String> {
     let thread = thread?;
 
@@ -456,12 +461,16 @@ impl Action {
     s: &mut State,
     tx: &mut Tx,
   ) -> bool {
-    self.available(thread, s) && self.act(thread, s, tx).is_some()
+    self.ready(thread, s) && self.act(thread, s, tx).is_some()
   }
 
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn pick(self, s: &mut State, tx: &mut Tx) -> bool {
     s.reaches(self.spec().area) && self.perform(s.thread(), s, tx)
+  }
+
+  pub(crate) fn ready(self, thread: Option<ThreadId>, s: &State) -> bool {
+    self.available(thread, s) && self.blocked(s).is_none()
   }
 
   fn removal(s: &State) -> Option<ProjectId> {

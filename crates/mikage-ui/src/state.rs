@@ -724,6 +724,12 @@ impl State {
   }
 
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
+    if let Entry::Action(action) = entry
+      && action.blocked(self).is_some()
+    {
+      return;
+    }
+
     let palette = self.overlays.palette.take();
 
     match entry {
@@ -1395,15 +1401,17 @@ impl State {
   }
 
   pub(crate) fn detailed(&self, frame: Frame) -> bool {
-    let Frame::Wide { width } = frame else {
-      return false;
-    };
-
-    let shown = self
+    self
       .thread()
       .is_some_and(|thread| self.model.threads().contains_key(&thread))
       && self.preferences.details == Visibility::Shown
-      && !self.maximized();
+      && self.details_fit(frame)
+  }
+
+  pub(crate) fn details_fit(&self, frame: Frame) -> bool {
+    let Frame::Wide { width } = frame else {
+      return false;
+    };
 
     let sidebar = match self.preferences.sidebar {
       Visibility::Hidden => 0.0,
@@ -1416,7 +1424,7 @@ impl State {
       0.0
     };
 
-    shown && width - sidebar - aside >= details::ROOM
+    !self.maximized() && width - sidebar - aside >= details::ROOM
   }
 
   pub(crate) fn details_shown(&self) -> bool {

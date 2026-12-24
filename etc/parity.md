@@ -810,9 +810,9 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 
 ### Thread details card
 
-- `partial` **Thread details card** (core). A full-height sidebar 280 wide between the chat and the diff panel, on `bg_sidebar` (crates/mikage-ui/src/component/details.rs; crates/mikage-ui/src/view.rs; flow `app.details`), a departure listed in design README §18. Missing: popover fallback (it is simply hidden when the main column is under 996, view.rs), rendering suppressed in embedded views (n/a today).
-- `partial` **Inline placement geometry** (core). width 280 (=17.5rem), docked, so the chat lane narrows by its width (view.rs); shown only when the main column is ≥996; the rows scroll when they do not fit. Missing: the 640-of-chat fit rule against real lane width.
-- `missing` **Popover placement** (core). below 996 the card is not shown at all (crates/mikage-ui/src/view.rs).
+- `partial` **Thread details card** (core). A full-height sidebar 280 wide between the chat and the diff panel, on `bg_sidebar` (crates/mikage-ui/src/component/details.rs; crates/mikage-ui/src/view.rs; flow `app.details`), a departure listed in design README §18. Missing: popover fallback (it is simply hidden when the main column is under 940, view.rs), rendering suppressed in embedded views (n/a today).
+- `partial` **Inline placement geometry** (core). width 280 (=17.5rem), docked, so the chat lane narrows by its width (view.rs); shown only when the main column is ≥940; the rows scroll when they do not fit. Missing: the 640-of-chat fit rule against real lane width.
+- `missing` **Popover placement** (core). below 940 the card is not shown at all (crates/mikage-ui/src/view.rs).
 - `partial` **Toggle thread details** (core). `toggle-details` button and palette "Toggle thread details" (crates/mikage-ui/src/component/header.rs, crates/mikage-ui/src/action.rs). Missing: ⇧⌘B (action.rs lists no keys), focusing the card on open and returning focus on close, tooltip with shortcut.
 - `partial` **Per-thread open state** (common). one global `details` visibility saved in `settings.json` (crates/mikage-ui/src/preferences.rs, crates/mikage-ui/src/state.rs). Not per thread.
 - `missing` **Responsive density** (common). the card has one fixed layout.

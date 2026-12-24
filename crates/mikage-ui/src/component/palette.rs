@@ -99,11 +99,23 @@ fn item(
 ) -> El {
   let p = theme.palette;
 
+  let blocked = if let Entry::Action(action) = entry {
+    action.blocked(s)
+  } else {
+    None
+  };
+
+  let (glyph, ink) = if blocked.is_some() {
+    (p.ink_disabled, p.ink_disabled)
+  } else {
+    (p.ink_secondary, p.ink)
+  };
+
   let (leading, title, inline, detail, trailing, keys) = match *entry {
     Entry::Action(action) => (
-      Some(icon(action.spec().glyph, 16.0).color(p.ink_secondary)),
+      Some(icon(action.spec().glyph, 16.0).color(glyph)),
       action.name(s),
-      action.detail(s),
+      blocked.map(Into::into).or_else(|| action.detail(s)),
       None,
       None,
       s.keymap.keys(action),
@@ -398,7 +410,7 @@ fn item(
 
   let entry = entry.clone();
 
-  selectable::selectable(
+  let item = selectable::selectable(
     row()
       .key(format!("palette-{index}"))
       .w_full()
@@ -427,7 +439,7 @@ fn item(
           .child(
             text(title)
               .font(typography::BODY)
-              .color(p.ink)
+              .color(ink)
               .truncate_fade()
               .shrink()
               .min_w(0.0),
@@ -446,8 +458,13 @@ fn item(
   )
   .children(trailing)
   .children((!keys.is_empty()).then(|| keycap::keycap(theme, &keys)))
-  .children(chevron)
-  .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry.clone(), tx))
+  .children(chevron);
+
+  if blocked.is_some() {
+    return item.disabled(true);
+  }
+
+  item.on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry.clone(), tx))
 }
 
 pub(crate) fn palette(
