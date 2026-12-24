@@ -128,12 +128,14 @@ mod tests {
   async fn registry() {
     let fixture = Fixture::default();
 
+    let tools = super::registry(&fixture.orchestrator)
+      .definitions(Exposure::Direct)
+      .into_iter()
+      .map(|tool| tool.name.to_string())
+      .collect::<Vec<String>>();
+
     assert_eq!(
-      super::registry(&fixture.orchestrator)
-        .definitions(Exposure::Direct)
-        .into_iter()
-        .map(|tool| tool.name.to_string())
-        .collect::<Vec<String>>(),
+      tools,
       [
         "add_project",
         "cancel_task",
@@ -153,6 +155,16 @@ mod tests {
         "triage_thread",
         "update_automation",
       ],
+    );
+
+    let instructions = super::instructions(Exposure::Direct);
+
+    assert_eq!(
+      tools
+        .into_iter()
+        .filter(|tool| !instructions.contains(tool))
+        .collect::<Vec<String>>(),
+      Vec::<String>::new(),
     );
   }
 }
