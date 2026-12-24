@@ -42,7 +42,7 @@ pub(crate) struct State {
   pub(crate) dismissed: Option<String>,
   pub(crate) drafts: BTreeMap<DraftKey, Draft>,
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) drafts_saved: Option<(Utf8PathBuf, Drafts)>,
+  pub(crate) drafts_saved: Option<Saved<Drafts>>,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) drafts_unsaved: Option<(Drafts, i64)>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
@@ -65,8 +65,8 @@ pub(crate) struct State {
   pub(crate) install: Install,
   pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) keymap: Keymap,
-  pub(crate) keymap_problems: Vec<String>,
-  pub(crate) keymap_saved: Option<(Utf8PathBuf, Keymap)>,
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) keymap_saved: Option<Saved<Keymap>>,
   pub(crate) launched: i64,
   pub(crate) link: Option<Link>,
   pub(crate) linked: Option<Linked>,
@@ -2109,12 +2109,12 @@ impl State {
   fn flush_drafts(&mut self) {
     let current = Drafts::of(self);
 
-    if self
-      .drafts_saved
-      .as_ref()
-      .is_some_and(|(_, saved)| *saved != current)
+    self.drafts_unsaved = None;
+
+    if let Some(saved) = &mut self.drafts_saved
+      && let Err(error) = saved.save(&current)
     {
-      self.write_drafts(current);
+      self.error = Some(error.to_string());
     }
   }
 
@@ -2528,6 +2528,30 @@ impl State {
     }
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn load<T: Clone + ConfigFile + PartialEq>(
+    &mut self,
+    path: Utf8PathBuf,
+    base: T,
+  ) -> (T, Option<Saved<T>>) {
+    match Saved::load(path, &base) {
+      Ok(saved) => (saved.value().clone(), self.mode.saves().then_some(saved)),
+      Err(error) => {
+        self.error = Some(
+          self
+            .error
+            .take()
+            .into_iter()
+            .chain([format!("{error}; {} will not be saved", T::NAME)])
+            .collect::<Vec<String>>()
+            .join("\n"),
+        );
+
+        (base, None)
+      }
+    }
+  }
+
   fn load_changes(
     &mut self,
     thread: ThreadId,
@@ -2837,7 +2861,7 @@ impl State {
       install: Install::default(),
       instance: Slot::default(),
       keymap: Keymap::default(),
-      keymap_problems: Vec::new(),
+      #[cfg(not(target_arch = "wasm32"))]
       keymap_saved: None,
       launched: 0,
       link: None,
@@ -3329,13 +3353,13 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn persist_drafts(&mut self, now: i64) -> bool {
-    let Some((_, saved)) = &self.drafts_saved else {
+    let Some(saved) = &self.drafts_saved else {
       return false;
     };
 
     let current = Drafts::of(self);
 
-    if *saved == current {
+    if *saved.value() == current {
       self.drafts_unsaved = None;
       return false;
     }
@@ -3350,27 +3374,18 @@ impl State {
       return true;
     }
 
-    self.write_drafts(current);
+    self.flush_drafts();
 
     false
   }
 
   #[cfg(not(target_arch = "wasm32"))]
   fn persist_keymap(&mut self) {
-    let Some((path, saved)) = &mut self.keymap_saved else {
-      return;
-    };
-
-    if *saved == self.keymap {
-      return;
+    if let Some(saved) = &mut self.keymap_saved
+      && let Err(error) = saved.save(&self.keymap)
+    {
+      self.error = Some(error.to_string());
     }
-
-    match self.keymap.save(path) {
-      Ok(()) => self.keymap_problems.clear(),
-      Err(error) => self.error = Some(error.to_string()),
-    }
-
-    saved.clone_from(&self.keymap);
   }
 
   pub(crate) fn pick(&mut self, thread: ThreadId, index: usize) -> bool {
@@ -4760,46 +4775,31 @@ impl State {
   fn restore(&mut self, path: Utf8PathBuf) {
     let themes = path.with_file_name("themes");
 
-    match Saved::load(path, &self.preferences) {
-      Ok(saved) => {
-        self.preferences.clone_from(saved.value());
-        self.diff.configure(&self.preferences);
-        self.file.configure(&self.preferences);
-        self.preferences_saved = match self.mode {
-          Mode::Demo | Mode::Scene => None,
-          Mode::Live => Some(saved),
-        };
-      }
-      Err(error) => {
-        self.error = Some(format!("{error}; settings will not be saved"));
-      }
-    }
+    let preferences = self.preferences.clone();
 
-    if let Err(error) = self.gallery.load(&themes) {
+    (self.preferences, self.preferences_saved) = self.load(path, preferences);
+
+    self.diff.configure(&self.preferences);
+
+    self.file.configure(&self.preferences);
+
+    if let Err(error) = self.gallery.load(&themes, self.mode) {
       self.error.get_or_insert(error.to_string());
     }
   }
 
   #[cfg(not(target_arch = "wasm32"))]
   fn restore_drafts(&mut self, path: Utf8PathBuf) {
-    match Drafts::load(&path, &Drafts::of(self)) {
-      Ok(Some(drafts)) => drafts.apply(self),
-      Ok(None) => {}
-      Err(error) => self.error = Some(error.to_string()),
-    }
+    let (drafts, saved) = self.load(path, Drafts::of(self));
 
-    self.drafts_saved = Some((path, Drafts::of(self)));
+    drafts.apply(self);
+
+    self.drafts_saved = saved;
   }
 
   #[cfg(not(target_arch = "wasm32"))]
   fn restore_keymap(&mut self, path: Utf8PathBuf) {
-    let (keymap, problems) = Keymap::load(&path);
-
-    self.keymap = keymap;
-
-    self.keymap_problems = problems;
-
-    self.keymap_saved = Some((path, self.keymap.clone()));
+    (self.keymap, self.keymap_saved) = self.load(path, Keymap::default());
   }
 
   fn resume_comment(&mut self, tx: &mut Tx) {
@@ -5577,7 +5577,7 @@ impl State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    match KeymapFile::path() {
+    match Keymap::path() {
       Ok(path) => self.restore_keymap(path),
       Err(error) => self.error = Some(error.to_string()),
     }
@@ -6059,7 +6059,7 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn sweep(&mut self, now: i64) {
-    let (Some(attachments), Some((path, _)), None) =
+    let (Some(attachments), Some(saved), None) =
       (&self.attachments, &self.drafts_saved, &self.error)
     else {
       return;
@@ -6068,7 +6068,7 @@ impl State {
     let swept = attachments.sweep(now, || {
       let current = Drafts::of(self);
 
-      let saved = Drafts::load(path, &current)?;
+      let saved = Drafts::load(saved.path(), &current)?;
 
       let runs = self.model.runs().values();
 
@@ -6787,21 +6787,6 @@ impl State {
       .parse()
       .map_err(|error| self.error = Some(Self::unsent_notice(&error)))
       .ok()
-  }
-
-  #[cfg(not(target_arch = "wasm32"))]
-  fn write_drafts(&mut self, drafts: Drafts) {
-    let Some((path, _)) = self.drafts_saved.take() else {
-      return;
-    };
-
-    if let Err(error) = drafts.save(&path) {
-      self.error = Some(error.to_string());
-    }
-
-    self.drafts_saved = Some((path, drafts));
-
-    self.drafts_unsaved = None;
   }
 }
 

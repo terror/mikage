@@ -279,7 +279,6 @@ use {
     drafts::Drafts,
     error::Error,
     github::Github,
-    keymap_file::KeymapFile,
     manifest::Manifest,
     menu::Menu,
     menu_bar::MenuBar,
@@ -439,8 +438,6 @@ mod install;
 mod instance;
 mod jump;
 mod keymap;
-#[cfg(not(target_arch = "wasm32"))]
-mod keymap_file;
 mod lane;
 mod launch;
 mod layer;

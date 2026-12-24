@@ -60,29 +60,29 @@ impl Gallery {
 
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn add(&mut self, path: &Utf8Path) -> Result {
-    let Some(dir) = &self.dir else {
-      return Ok(());
-    };
-
     let json = ThemeFile::read(path)?;
 
     let skin = ThemeFile::parse(path, &json)?;
 
-    let destination = dir.join(&skin.id);
+    if let Some(dir) = &self.dir {
+      let destination = dir.join(&skin.id);
 
-    let taken = destination.exists()
-      && ThemeFile::load(&destination).is_ok_and(|old| old.name != skin.name);
+      if destination.exists() {
+        ensure!(
+          ThemeFile::load(&destination)?.name == skin.name,
+          error::ThemeTaken { path: destination },
+        );
+      }
 
-    ensure!(!taken, error::ThemeTaken { path: destination });
+      let context = error::ConfigWrite {
+        name: ThemeFile::NAME,
+        path: &destination,
+      };
 
-    let context = error::ConfigWrite {
-      name: ThemeFile::NAME,
-      path: &destination,
-    };
+      std::fs::create_dir_all(dir).context(context)?;
 
-    std::fs::create_dir_all(dir).context(context)?;
-
-    std::fs::write(&destination, json).context(context)?;
+      std::fs::write(&destination, json).context(context)?;
+    }
 
     self.insert(skin);
 
@@ -97,8 +97,8 @@ impl Gallery {
   }
 
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) fn load(&mut self, dir: &Utf8Path) -> Result {
-    self.dir = Some(dir.into());
+  pub(crate) fn load(&mut self, dir: &Utf8Path, mode: Mode) -> Result {
+    self.dir = mode.saves().then(|| dir.into());
 
     let context = error::ConfigRead {
       name: "themes",
@@ -172,7 +172,7 @@ mod tests {
 
     let built_in = gallery.skins.len();
 
-    gallery.load(&dir).unwrap();
+    gallery.load(&dir, Mode::Live).unwrap();
 
     let picked = root.join("foo.json");
 
@@ -201,7 +201,10 @@ mod tests {
       write(&broken, "Bar", colors);
 
       assert_eq!(
-        Gallery::default().load(&dir).unwrap_err().to_string(),
+        Gallery::default()
+          .load(&dir, Mode::Live)
+          .unwrap_err()
+          .to_string(),
         expected,
       );
     };
@@ -219,9 +222,26 @@ mod tests {
       ),
     );
 
+    write(&picked.with_file_name("bar.json"), "Bar", "{}");
+
     let mut gallery = Gallery::default();
 
-    gallery.load(&dir).unwrap_err();
+    gallery.load(&dir, Mode::Live).unwrap_err();
+
+    let kept = std::fs::read_to_string(&broken).unwrap();
+
+    assert_eq!(
+      gallery
+        .add(&picked.with_file_name("bar.json"))
+        .unwrap_err()
+        .to_string(),
+      format!(
+        "failed to parse theme `{broken}`: invalid color `baz`, expected \
+         `#rrggbb` or `#rrggbbaa` at line 6 column 36"
+      ),
+    );
+
+    assert_eq!(std::fs::read_to_string(&broken).unwrap(), kept);
 
     assert_eq!(
       gallery.skins[built_in..]

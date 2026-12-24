@@ -308,7 +308,13 @@ pub(crate) fn group(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {
 fn keybindings(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let notice = (!s.keymap_problems.is_empty()).then(|| {
+  #[cfg(not(target_arch = "wasm32"))]
+  let path = s.keymap_saved.as_ref().map(Saved::path);
+
+  #[cfg(target_arch = "wasm32")]
+  let path = None::<&Utf8Path>;
+
+  let notice = (!s.keymap.problems.is_empty()).then(|| {
     col()
       .key("keybindings-notice")
       .w_full()
@@ -323,13 +329,13 @@ fn keybindings(s: &State, theme: &Theme) -> El {
           .color(p.ink)
           .wrap(),
       )
-      .children(s.keymap_saved.as_ref().map(|(path, _)| {
+      .children(path.map(|path| {
         text(path.to_string())
           .font(typography::MONO_SM)
           .color(p.ink_secondary)
           .wrap()
       }))
-      .children(s.keymap_problems.iter().map(|problem| {
+      .children(s.keymap.problems.iter().map(|problem| {
         text(problem.clone())
           .font(typography::CAPTION)
           .color(p.danger)
@@ -337,9 +343,9 @@ fn keybindings(s: &State, theme: &Theme) -> El {
       }))
   });
 
-  let saved = s.keymap_saved.as_ref().map_or_else(
+  let saved = path.map_or_else(
     || "Click a shortcut, then press the new keys.".into(),
-    |(path, _)| {
+    |path| {
       format!("Click a shortcut, then press the new keys. Saved in {path}.")
     },
   );

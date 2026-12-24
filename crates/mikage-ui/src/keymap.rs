@@ -1,7 +1,83 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Keymap(Vec<(Action, Binding)>);
+#[cfg_attr(
+  not(target_arch = "wasm32"),
+  derive(Deserialize, Serialize),
+  serde(
+    from = "BTreeMap<String, Option<String>>",
+    into = "BTreeMap<String, Option<String>>"
+  )
+)]
+pub(crate) struct Keymap {
+  bindings: Vec<(Action, Binding)>,
+  pub(crate) problems: Vec<String>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl ConfigFile for Keymap {
+  const FILE: &'static str = "keybindings.json";
+
+  const NAME: &'static str = "keybindings";
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl From<BTreeMap<String, Option<String>>> for Keymap {
+  fn from(file: BTreeMap<String, Option<String>>) -> Self {
+    let mut keymap = Self::default();
+
+    let mut problems = Vec::new();
+
+    for (command, key) in file {
+      match Self::read(&command, key.as_deref()) {
+        Ok((action, binding)) => keymap.set(action, binding),
+        Err(problem) => problems.push(problem),
+      }
+    }
+
+    while let Some((action, binding, holder)) =
+      keymap.bindings.iter().find_map(|(action, binding)| {
+        keymap
+          .holder(*action, *binding)
+          .map(|holder| (*action, *binding, holder))
+      })
+    {
+      problems.push(format!(
+        "`{}`: `{}` is already used by `{}`",
+        action.id(),
+        binding
+          .chords(action)
+          .iter()
+          .map(ToString::to_string)
+          .collect::<Vec<String>>()
+          .join(", "),
+        holder.id(),
+      ));
+
+      keymap.set(action, Binding::Default);
+    }
+
+    Self { problems, ..keymap }
+  }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl From<Keymap> for BTreeMap<String, Option<String>> {
+  fn from(keymap: Keymap) -> Self {
+    keymap
+      .bindings
+      .into_iter()
+      .map(|(action, binding)| {
+        let key = match binding {
+          Binding::Default | Binding::Unassigned => None,
+          Binding::Key(chord) => Some(chord.to_string()),
+        };
+
+        (action.id().to_owned(), key)
+      })
+      .collect()
+  }
+}
 
 impl Keymap {
   pub(crate) fn action(&self, chord: Chord) -> Option<Action> {
@@ -12,7 +88,7 @@ impl Keymap {
 
   pub(crate) fn binding(&self, action: Action) -> Binding {
     self
-      .0
+      .bindings
       .iter()
       .find(|(bound, _)| *bound == action)
       .map_or(Binding::Default, |(_, binding)| *binding)
@@ -46,7 +122,7 @@ impl Keymap {
   }
 
   pub(crate) fn is_default(&self) -> bool {
-    self.0.is_empty()
+    self.bindings.is_empty()
   }
 
   pub(crate) fn item(
@@ -75,56 +151,6 @@ impl Keymap {
   }
 
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) fn load(path: &Utf8Path) -> (Self, Vec<String>) {
-    let file = match KeymapFile::load(path, &KeymapFile::default()) {
-      Ok(file) => file.unwrap_or_default(),
-      Err(error) => {
-        let problem = match std::error::Error::source(&error) {
-          Some(source) => format!("{error}: {source}"),
-          None => error.to_string(),
-        };
-
-        return (Self::default(), vec![problem]);
-      }
-    };
-
-    let mut keymap = Self::default();
-
-    let mut problems = Vec::new();
-
-    for (command, key) in &file.0 {
-      match Self::read(command, key.as_deref()) {
-        Ok((action, binding)) => keymap.set(action, binding),
-        Err(problem) => problems.push(problem),
-      }
-    }
-
-    while let Some((action, binding, holder)) =
-      keymap.0.iter().find_map(|(action, binding)| {
-        keymap
-          .holder(*action, *binding)
-          .map(|holder| (*action, *binding, holder))
-      })
-    {
-      problems.push(format!(
-        "`{}`: `{}` is already used by `{}`",
-        action.id(),
-        binding
-          .chords(action)
-          .iter()
-          .map(ToString::to_string)
-          .collect::<Vec<String>>()
-          .join(", "),
-        holder.id(),
-      ));
-
-      keymap.set(action, Binding::Default);
-    }
-
-    (keymap, problems)
-  }
-
-  #[cfg(not(target_arch = "wasm32"))]
   fn read(
     command: &str,
     key: Option<&str>,
@@ -147,38 +173,21 @@ impl Keymap {
     }
   }
 
-  #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) fn save(&self, path: &Utf8Path) -> Result {
-    KeymapFile(
-      self
-        .0
-        .iter()
-        .map(|(action, binding)| {
-          let key = match binding {
-            Binding::Default | Binding::Unassigned => None,
-            Binding::Key(chord) => Some(chord.to_string()),
-          };
-
-          (action.id().to_owned(), key)
-        })
-        .collect(),
-    )
-    .save(path)
-  }
-
   pub(crate) fn set(&mut self, action: Action, binding: Binding) {
-    self.0.retain(|(bound, _)| *bound != action);
+    self.bindings.retain(|(bound, _)| *bound != action);
+
+    self.problems.clear();
 
     if binding.chords(action) != action.spec().chords {
-      self.0.push((action, binding));
-      self.0.sort_by_key(|(action, _)| action.id());
+      self.bindings.push((action, binding));
+      self.bindings.sort_by_key(|(action, _)| action.id());
     }
   }
 }
 
 #[cfg(test)]
 mod tests {
-  use {super::*, tempfile::TempDir};
+  use super::*;
 
   #[test]
   fn defaults() {
@@ -258,23 +267,12 @@ mod tests {
   fn load() {
     #[track_caller]
     fn case(json: &str, expected: &[(Action, Binding)], problems: &[&str]) {
-      let dir = TempDir::new().unwrap();
-
-      let path = Utf8Path::from_path(dir.path()).unwrap().join("foo.json");
-
-      std::fs::write(&path, json).unwrap();
-
-      let (keymap, actual) = Keymap::load(&path);
-
       assert_eq!(
-        (keymap.0.as_slice(), actual),
-        (
-          expected,
-          problems
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<String>>(),
-        ),
+        serde_json::from_str::<Keymap>(json).unwrap(),
+        Keymap {
+          bindings: expected.into(),
+          problems: problems.iter().map(ToString::to_string).collect(),
+        },
       );
     }
 

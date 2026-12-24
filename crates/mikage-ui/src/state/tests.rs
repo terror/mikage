@@ -2484,6 +2484,27 @@ fn persist() {
 
   assert_eq!(demo.preferences, restored.preferences);
 
+  let theme = path.with_file_name("bar.json");
+
+  std::fs::write(
+    &theme,
+    r##"{
+      "name": "Bar",
+      "appearance": "dark",
+      "canvas": "#101010",
+      "accent": "#80c0ff"
+    }"##,
+  )
+  .unwrap();
+
+  demo.browsed_theme(Ok(Some(theme.into())));
+
+  assert_eq!(demo.error, None);
+
+  assert!(demo.gallery.skin("bar.json").is_some());
+
+  assert!(!path.with_file_name("themes").exists());
+
   kept(demo, &path);
 
   std::fs::write(&path, "foo").unwrap();
@@ -2875,6 +2896,19 @@ fn upgrading() {
 
 #[test]
 fn persist_keymap() {
+  #[track_caller]
+  fn kept(mut state: State, path: &Utf8Path) {
+    let json = std::fs::read_to_string(path).unwrap();
+
+    state.bind(Action::OpenUsage, Binding::Default);
+
+    state.bind(Action::OpenInbox, Binding::Unassigned);
+
+    state.persist_keymap();
+
+    assert_eq!(std::fs::read_to_string(path).unwrap(), json);
+  }
+
   let dir = TempDir::new().unwrap();
 
   let path = Utf8Path::from_path(dir.path()).unwrap().join("foo.json");
@@ -2909,42 +2943,61 @@ fn persist_keymap() {
 
   assert_eq!(restored.keymap, saved.keymap);
 
+  let mut demo = State::new();
+
+  demo.mode = Mode::Demo;
+
+  demo.restore_keymap(path.clone());
+
+  assert_eq!(demo.keymap, saved.keymap);
+
+  kept(demo, &path);
+
+  std::fs::write(&path, r#"{"foo": null}"#).unwrap();
+
+  let mut unknown = State::new();
+
+  unknown.restore_keymap(path.clone());
+
+  unknown.persist_keymap();
+
+  assert_eq!(unknown.keymap.problems, ["unknown command `foo`"]);
+
+  assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"foo": null}"#);
+
+  unknown.bind(Action::OpenUsage, Binding::Unassigned);
+
+  unknown.persist_keymap();
+
+  assert_eq!(unknown.keymap.problems, Vec::<String>::new());
+
+  assert_eq!(
+    std::fs::read_to_string(&path).unwrap(),
+    indoc! {r#"
+      {
+        "open-usage": null
+      }
+    "#},
+  );
+
   std::fs::write(&path, "foo").unwrap();
 
   let mut broken = State::new();
 
+  broken.error = Some("bar".into());
+
   broken.restore_keymap(path.clone());
 
-  assert_eq!(
-    (&broken.keymap, broken.keymap_problems.as_slice()),
-    (
-      &Keymap::default(),
-      [format!(
-        "failed to parse keybindings `{path}`: expected ident at line 1 \
-         column 2",
-      )]
-      .as_slice(),
-    ),
-  );
-
-  broken.bind(Action::OpenUsage, Binding::Unassigned);
-
-  broken.persist_keymap();
+  assert_eq!(broken.keymap, Keymap::default());
 
   assert_eq!(
-    (
-      broken.keymap_problems.as_slice(),
-      std::fs::read_to_string(&path).unwrap().as_str(),
-    ),
-    (
-      [].as_slice(),
-      indoc! {r#"
-        {
-          "open-usage": null
-        }
-      "#},
-    ),
+    broken.error,
+    Some(format!(
+      "bar\nfailed to parse keybindings `{path}`; keybindings will not be saved"
+    )),
   );
+
+  kept(broken, &path);
 }
 
 #[test]
@@ -3074,9 +3127,17 @@ fn persist_drafts() {
 
   broken.restore_drafts(path.clone());
 
+  broken.composed_mut().text = TextEdit::new("bar");
+
+  broken.quit(&mut Tx::default());
+
+  assert_eq!(std::fs::read_to_string(&path).unwrap(), "foo");
+
   assert_eq!(
     broken.error,
-    Some(format!("failed to parse drafts `{path}`"))
+    Some(format!(
+      "failed to parse drafts `{path}`; drafts will not be saved"
+    )),
   );
 }
 

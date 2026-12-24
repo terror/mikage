@@ -12,6 +12,10 @@ impl<T: Clone + ConfigFile + PartialEq> Saved<T> {
     Ok(Self { path, value })
   }
 
+  pub(crate) fn path(&self) -> &Utf8Path {
+    &self.path
+  }
+
   pub(crate) fn save(&mut self, value: &T) -> Result {
     if self.value == *value {
       return Ok(());

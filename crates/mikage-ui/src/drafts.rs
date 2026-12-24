@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Drafts {
   pub(crate) comments: BTreeMap<ThreadId, Vec<ReviewComment>>,
   pub(crate) hero: Option<Prompt>,
