@@ -615,6 +615,10 @@ fn watch() {
 
   server.wait(run, &Turn::running("wait"));
 
+  server.send(thread, "limit");
+
+  server.send(thread, "foo");
+
   let watch = server
     .cli("thread")
     .arg("watch")

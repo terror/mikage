@@ -29,7 +29,7 @@ impl Watch {
       }
     }
 
-    while remote.running(self.thread).is_some() {
+    while remote.busy(self.thread) {
       match remote.subscription.next().await {
         Feed::Connected(_)
         | Feed::Disconnected

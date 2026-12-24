@@ -1013,8 +1013,10 @@ Coverage:
 Behaviour:
 
 - Prints the streamed assistant text of the thread's in-flight runs, then
-  follows new message chunks until the thread has no queued or running run,
-  prints a newline and exits 0. With no active run it exits at once.
+  follows new message chunks until the thread has no running run and no queued
+  run that will start: none is queued, or its queue is paused (`run.resume`).
+  Then it prints a newline and exits 0. With nothing running or about to start
+  it exits at once.
 - `--json` prints one JSON line per server message: the thread's tails, every
   event (events are not filtered by thread), and the thread's updates.
 - When the server restarts or drops it, it reconnects (`server.subscribe`) and
@@ -1028,7 +1030,8 @@ exits.
 Coverage:
 
 - `tests/restart.rs::watch` (`--json` across a restart mid-run)
-- `tests/thread.rs::watch` (a turn that has gone quiet)
+- `tests/thread.rs::watch` (a turn that has gone quiet, then a queue paused
+  at a usage limit)
 - `tests/restart.rs::restart`, `tests/ui.rs::send` and `tests/ui.rs::transcript`
   use it to wait for a run
 
@@ -1258,7 +1261,10 @@ Behaviour:
   a question takes the text; anything else, including a blank line, declines.
   Several approvals open at once are asked one after another, oldest first.
 - Ctrl-C cancels the run, also at the approval prompt. An approval answered
-  elsewhere stops waiting for its answer.
+  elsewhere stops waiting for its answer. A Ctrl-C that arrives after the run
+  settled, or an answer to an approval that was answered elsewhere or expired
+  a moment before, is ignored: the result is still printed and the session
+  ended.
 - When the run ends it ends the session and prints `STOP_REASON: WORKTREE` (for
   example `EndTurn: DIR/worktrees/ID`) or `cancelled`. A failed run prints
   `error: run failed: MESSAGE` on its own line and exits 1.
@@ -1277,6 +1283,8 @@ Coverage:
 - `tests/run.rs::approvals` (two open at once)
 - `tests/run.rs::run` (a turn with no approvals)
 - `tests/run.rs::interrupt` (Ctrl-C at the approval prompt)
+- `tests/run.rs::settled` (a Ctrl-C and an answer that arrive after the
+  approval was answered elsewhere and the run settled)
 - `tests/run.rs::errors` (no thread left behind, and a failed run)
 - `src/subcommand/run.rs::response` (parsing the answer typed at the approval
   prompt)

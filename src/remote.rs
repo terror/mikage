@@ -13,6 +13,23 @@ impl Remote {
     self.state.pending(thread).next().map(|(id, _)| id)
   }
 
+  pub(crate) fn busy(&self, thread: ThreadId) -> bool {
+    let held = self
+      .state
+      .threads()
+      .get(&thread)
+      .is_some_and(|thread| thread.queue() == QueueState::Paused);
+
+    self.state.runs_of(thread).any(|(_, run)| match run.state {
+      RunState::Cancelled
+      | RunState::Completed { .. }
+      | RunState::Failed { .. }
+      | RunState::Limited { .. } => false,
+      RunState::Queued => !held,
+      RunState::Running => true,
+    })
+  }
+
   pub(crate) async fn connect(
     server: SocketAddr,
     data: &Utf8Path,

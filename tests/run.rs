@@ -93,7 +93,7 @@ fn interrupt() {
   let thread = server.only_thread();
 
   run
-    .interrupt()
+    .signal("INT")
     .reads(&format!(
       "\nCancelled: {}\n",
       server.worktree(thread).display(),
@@ -120,4 +120,37 @@ fn run() {
   );
 
   server.lists(&format!("{thread}  idle     baz\n"));
+}
+
+#[test]
+fn settled() {
+  let server = Server::new();
+
+  let run = server
+    .cli("run")
+    .arg("ask")
+    .spawn()
+    .reads("ask\nbar\n  1. Allow\n  2. Reject\nchoice (blank to decline): ")
+    .signal("STOP");
+
+  let thread = server.only_thread();
+
+  server
+    .cli("thread")
+    .arg("approve")
+    .arg(&thread)
+    .arg("allow")
+    .success();
+
+  server.wait(server.last_run(thread), &Turn::completed("ask"));
+
+  run
+    .write("1\n")
+    .signal("INT")
+    .signal("CONT")
+    .reads(&format!(
+      "\nEndTurn: {}\n",
+      server.worktree(thread).display(),
+    ))
+    .success();
 }
