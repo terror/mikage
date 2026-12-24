@@ -32,14 +32,14 @@ Summary
 | [Git](#git) | 20 | 61 | 118 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 62 | 97 | 1 | 1 | 197 |
 | [Settings](#settings) | 9 | 36 | 67 | 7 | 0 | 119 |
-| [Platform](#platform) | 10 | 31 | 40 | 10 | 15 | 106 |
-| **Total** | 155 | 346 | 398 | 25 | 35 | 959 |
+| [Platform](#platform) | 10 | 30 | 41 | 10 | 15 | 106 |
+| **Total** | 155 | 345 | 399 | 25 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 80 | 207 | 91 | 8 | 3 | 389 |
+| core | 80 | 206 | 92 | 8 | 3 | 389 |
 | common | 58 | 128 | 191 | 9 | 10 | 396 |
 | niche | 17 | 11 | 116 | 8 | 22 | 174 |
 
@@ -1162,7 +1162,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Connections
 
 - `missing` **Environments** (core). The app talks to one server at `MIKAGE_ADDRESS` (`app.connect`); there is no list of machines, no linking and no renaming.
-- `partial` **Sharing & access** (core). Clients authenticate with the bearer token in `DIR/token` (`server.auth`); the WebSocket can bind any `--address` and MCP is loopback-only with per-session tokens (`mcp.listener`, `mcp.credentials`). Missing: the pane (version, network access, MCP URL for outside agents), pairing links, the authorized-clients list and revocation.
+- `partial` **Sharing & access** (core). Clients authenticate with the bearer token in `DIR/token` (`server.auth`); the WebSocket and MCP are loopback-only (`server.serve`), MCP with per-session tokens (`mcp.listener`, `mcp.credentials`). Missing: the pane (version, network access, MCP URL for outside agents), pairing links, the authorized-clients list and revocation.
 - `missing` **Secrets** (niche). No secret providers.
 
 ### Maintenance and diagnostics
@@ -1206,7 +1206,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 ### Server process
 
 - `done` **Single server per data directory** (core). The store holds redb's exclusive lock on `DIR/mikage.redb` while `serve` runs, so a second `serve` on the same data directory fails with ``another mikage server is using `DIR/mikage.redb` `` (f241d3b; flow `server.serve`, `crates/mikage-storage/src/store.rs::lock`). The app attaches to whatever answers on `MIKAGE_ADDRESS`, replaces a server of another build that it started, and shows a notice for one it did not (`app.connect`, crates/mikage-ui/src/backend.rs).
-- `done` **Default port and binding** (core). `serve --address` defaults to loopback `127.0.0.1:7271` (src/lib.rs, src/subcommand/serve.rs) and binds any interface given; `--mcp-address` defaults to `127.0.0.1:0` (src/lib.rs); flow `server.serve`. Differences: no env var for the CLI (the app reads `MIKAGE_ADDRESS`, backend.rs), no automatic fallback port (a taken port fails with ``failed to bind``), no `--lan` shorthand (see LAN pairing).
+- `done` **Default port and binding** (core). `serve --address` defaults to loopback `127.0.0.1:7271` (src/lib.rs, src/subcommand/serve.rs); `--mcp-address` defaults to `127.0.0.1:0` (src/lib.rs); flow `server.serve`. Differences: any address that is not loopback is refused (crates/mikage-protocol/src/loopback.rs), no env var for the CLI (the app reads `MIKAGE_ADDRESS`, backend.rs), no automatic fallback port (a taken port fails with ``failed to bind``), no `--lan` shorthand (see LAN pairing).
 - `partial` **Foreground start opens the browser** (core). mikage has no browser app; the equivalent is "start the server and open the client". The desktop app spawns `mikage serve` when none answers (`app.connect`, backend.rs), and `mikage run` / `thread new` default the repository to the cwd (src/subcommand/run.rs, thread/new.rs). Missing: a `mikage [PATH]` (or `mikage open PATH`) that starts or attaches the server, opens PATH as a project and launches/focuses the desktop app on it; `serve` prints no pairing details.
 - `n/a` **One-time bootstrap secrets over a file descriptor** (niche). The app and server share the `0600` token file in the data directory (`server.auth`, crates/mikage-server/src/token.rs); there is no launch secret to hand over.
 - `partial` **Server lifecycle stream and heartbeat** (core). `Subscription` reconnects with 1–30 s backoff and resubscribes after the last applied sequence (`server.subscribe`, crates/mikage-client/src/subscription.rs); every connection opens with a `hello` carrying the build fingerprint, pid and version (`server.auth`); the app replaces a server of another build that it started (its pid is in `DATA/serve.pid`), and when another build answers that it did not start, at launch or on reconnect, the banner names which side to update: "The mikage server is an older build than this app. Restart it to connect." or "…a newer build than this app. Update the app to connect." (`app.connect`, `server.subscribe`); the footer shows Connected/Offline (crates/mikage-ui/src/component/sidebar.rs). The server pings every 15 s and the client drops a connection that delivers no frame for 30 s, so a half-open socket after sleep or a network change goes Offline (`server.subscribe`, `app.offline`). Missing: no server-config/lifecycle stream (harness config changes), and the `hello` version is not shown.
@@ -1266,7 +1266,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `n/a` **Add a machine without signing in on it** (niche). Connect account flow (hosted relay).
 - `n/a` **Connect diagnostics** (common). Diagnoses the hosted relay's stages; direct routes are covered by Lifecycle heartbeat and Multiple routes.
 - `n/a` **Publish agent activity** (common). Feeds the vendor relay's push and Live Activity service.
-- `partial` **LAN pairing** (core). `serve --address 0.0.0.0:7271` binds any interface and the app honours `MIKAGE_ADDRESS` (backend.rs), but the bearer token must be copied by hand, traffic is plain `ws://`, and the app reads the token from its local data dir, so it cannot hold credentials for a remote host. The MCP listener stays loopback by design (`mcp.listener`).
+- `missing` **LAN pairing** (core). `serve` refuses an address other machines can reach (`server.serve`), because the bearer token would travel over plain `ws://`; the app reads the token from its local data dir, so it cannot hold credentials for a remote host either. The MCP listener stays loopback by design (`mcp.listener`).
 - `missing` **Tailscale HTTPS** (common). No TLS on either listener; the client speaks only `ws://`.
 - `missing` **`<cli> up` setup** (core). None.
 - `missing` **Desktop-managed SSH environments** (common). None; planned as [ideas.md](ideas.md) "Single-binary remotes" (`mikage remote add HOST`, `serve --stdio` over ssh).

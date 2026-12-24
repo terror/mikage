@@ -7,7 +7,7 @@ use {
   },
   mikage_orchestration::{Failure, Notice, Orchestrator, Subscription},
   mikage_protocol::{
-    ClientMessage, ErrorChain, Hello, Response, ServerMessage,
+    ClientMessage, ErrorChain, Hello, Loopback, Response, ServerMessage,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

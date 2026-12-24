@@ -12,11 +12,13 @@ impl Server {
 
   pub async fn bind(
     orchestrator: Orchestrator,
-    address: SocketAddr,
+    address: Loopback,
     token: Token,
     build: &str,
     heartbeat: Duration,
   ) -> Result<Self> {
+    let address = SocketAddr::from(address);
+
     let listener = TcpListener::bind(address)
       .await
       .context(error::Bind { address })?;

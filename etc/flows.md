@@ -263,6 +263,11 @@ Behaviour:
   `--mcp-address` defaults to
   `127.0.0.1:0` (any free port). A taken address fails with `` error: failed to
   bind `ADDRESS` ``.
+- Both addresses must be loopback: `127.0.0.0/8`, `[::1]`, or an IPv4 loopback
+  address mapped into IPv6, which is served as the IPv4 one. The token travels
+  unencrypted, so `serve` refuses any other address before it opens the data
+  directory, with `` refusing to listen on `ADDRESS`, which other machines can
+  reach: use a loopback address such as `127.0.0.1` ``.
 - The server holds a lock on `DIR/mikage.redb` while it runs, so a second
   `serve` on the same data directory fails with `` error: another mikage
   server is using `DIR/mikage.redb` `` instead of sharing the log.
@@ -281,6 +286,8 @@ Coverage:
 - `tests/thread.rs::lifecycle` and every e2e test start `serve` with `--address`
   and `--mcp-address` and wait for `serving MCP on`; the default addresses and
   `failed to bind` have none
+- `crates/mikage-protocol/src/loopback.rs::from_str` (which addresses are
+  refused)
 - `crates/mikage-storage/src/store.rs::lock` (the data directory lock)
 
 **`server.auth`** Authenticate WebSocket clients.
@@ -3823,9 +3830,8 @@ unknown fields are rejected.
 
 Behaviour:
 
-- `serve` binds a streamable HTTP MCP endpoint at `http://ADDRESS/mcp`. A
-  non-loopback `--mcp-address` fails with `` refusing to bind MCP listener to
-  non-loopback `ADDRESS` ``.
+- `serve` binds a streamable HTTP MCP endpoint at `http://ADDRESS/mcp`. It
+  refuses a `--mcp-address` that is not loopback (`server.serve`).
 - A request with an `Origin` header gets 403. A request without a `Bearer` token
   issued to a live session gets 401.
 - A connection that sends no request for 30 seconds, twice the heartbeat, is
