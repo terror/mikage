@@ -30,7 +30,6 @@ impl Step {
       | Error::RunRewound { .. }
       | Error::WorktreeShared { .. } => return matches!(self, Self::Rewind),
       Error::RunNotRunning { .. } => return matches!(self, Self::Stop),
-      Error::RunSteering { .. } => return matches!(self, Self::Move),
       Error::SessionNotLive { .. } => {
         return matches!(self, Self::End | Self::Stop);
       }
@@ -45,7 +44,9 @@ impl Step {
     match error {
       StateError::CommitPending { .. }
       | StateError::WorktreeNotReady { .. } => matches!(self, Self::Commit),
-      StateError::RunMove { .. } => matches!(self, Self::Move),
+      StateError::RunMove { .. } | StateError::RunSteering { .. } => {
+        matches!(self, Self::Move)
+      }
       StateError::RunNotQueued { .. } => {
         matches!(self, Self::Move | Self::Promote)
       }
@@ -410,7 +411,10 @@ impl Round {
         Ok(())
       }
       (Step::Move, _, _) => match queued[..] {
-        [first, .., last] => orchestrator.move_run(last, Some(first)),
+        [first, .., last] => orchestrator.decide(&Command::MoveRun {
+          before: Some(first),
+          run: last,
+        }),
         _ => Ok(()),
       },
       (Step::Promote, _, _) => match queued.last() {

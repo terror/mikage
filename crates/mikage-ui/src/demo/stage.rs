@@ -547,16 +547,6 @@ impl Stage {
       .is_some_and(Thread::paused)
   }
 
-  fn pin(&mut self, pinned: bool, thread: ThreadId, now: i64) {
-    let event = if pinned {
-      Event::ThreadPinned { id: thread }
-    } else {
-      Event::ThreadUnpinned { id: thread }
-    };
-
-    self.emit(event, now);
-  }
-
   fn probe(&mut self, harness: Option<&HarnessName>, now: i64) {
     let probes = self
       .model
@@ -723,10 +713,6 @@ impl Stage {
     self.emit(Event::ProjectRemoved { id: project }, now);
   }
 
-  fn rename(&mut self, thread: ThreadId, title: String, now: i64) {
-    self.emit(Event::ThreadRenamed { id: thread, title }, now);
-  }
-
   fn reopen(&mut self, thread: ThreadId, now: i64) {
     let Some(Thread {
       base,
@@ -865,16 +851,22 @@ impl Stage {
 
   fn run(&mut self, command: Command, now: i64) -> Option<Wake> {
     match command.clone() {
-      Command::ArchiveThread { archived, thread } => {
-        self.emit(
-          if archived {
-            Event::ThreadArchived { id: thread }
-          } else {
-            Event::ThreadUnarchived { id: thread }
-          },
-          now,
-        );
-      }
+      Command::ArchiveThread { .. }
+      | Command::CancelClone { .. }
+      | Command::CancelWorktree { .. }
+      | Command::DeleteAutomation { .. }
+      | Command::MarkUnread { .. }
+      | Command::MoveRun { .. }
+      | Command::PinThread { .. }
+      | Command::RenameThread { .. }
+      | Command::SnoozeThread { .. }
+      | Command::ViewThread { .. } => match self.model.decide(&command) {
+        Ok(Some(event)) => {
+          self.emit(event, now);
+        }
+        Ok(None) => {}
+        Err(refusal) => self.outbox.send(Message::Error(refusal.to_string())),
+      },
       Command::Branches { thread, .. } => {
         let branch = thread
           .and_then(|thread| self.model.threads().get(&thread)?.branch.clone());
@@ -941,9 +933,6 @@ impl Stage {
       | Command::Message { .. }
       | Command::OpenScratch
       | Command::UpdateAutomation { .. } => {}
-      Command::DeleteAutomation { automation } => {
-        self.emit(Event::AutomationDeleted { id: automation }, now);
-      }
       Command::DeleteThread { thread } => self.delete(thread, now),
       Command::Diff { options, thread } => {
         let files = self.diff_files(thread, options.scope);
@@ -955,12 +944,6 @@ impl Stage {
         text,
       } => self.edit(attachments, run, text.to_string(), now),
       Command::EndSession { session } => return self.end(session, now),
-      Command::CancelClone { clone } => {
-        self.emit(Event::CloneCancelled { id: clone }, now);
-      }
-      Command::CancelWorktree { thread } => {
-        self.emit(Event::WorktreeCancelled { thread }, now);
-      }
       Command::CloneProject { root, url } => {
         self.start_clone(command, root, url, now);
       }
@@ -981,12 +964,6 @@ impl Stage {
           machine: script::machine(),
         },
       ),
-      Command::MarkUnread { thread } => {
-        self.emit(Event::ThreadUnread { id: thread }, now);
-      }
-      Command::MoveRun { before, run } => {
-        self.emit(Event::RunMoved { before, id: run }, now);
-      }
       Command::ReadFile { ref path, .. } => {
         let text = script::file(path);
 
@@ -1014,15 +991,11 @@ impl Stage {
       Command::PauseAutomation { automation, paused } => {
         self.pause(automation, paused, now);
       }
-      Command::PinThread { pinned, thread } => self.pin(pinned, thread, now),
       Command::Probe { harness } => self.probe(harness.as_ref(), now),
       Command::Pull { thread } => self.sync(SyncKind::Pull, thread, now),
       Command::Push { thread, .. } => self.sync(SyncKind::Push, thread, now),
       Command::Refresh { thread } => self.refresh(thread, now),
       Command::RemoveProject { project, .. } => self.remove(project, now),
-      Command::RenameThread { thread, title } => {
-        self.rename(thread, title, now);
-      }
       Command::ReopenThread { thread } => self.reopen(thread, now),
       Command::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
@@ -1057,15 +1030,6 @@ impl Stage {
         );
       }
       Command::SignIn { harness, .. } => self.sign_in(harness, now),
-      Command::SnoozeThread { thread, until } => {
-        self.emit(
-          match until {
-            Some(until) => Event::ThreadSnoozed { id: thread, until },
-            None => Event::ThreadWoke { id: thread },
-          },
-          now,
-        );
-      }
       Command::StartSideChat {
         attachments,
         text,
@@ -1087,7 +1051,6 @@ impl Stage {
       }
       Command::SteerRun { run } => return self.steer(run, now),
       Command::Stop { run } => return self.stop(run, now),
-      Command::ViewThread { run, thread } => self.view(run, thread, now),
     }
 
     None
@@ -1804,9 +1767,5 @@ impl Stage {
         run,
         session,
       })));
-  }
-
-  fn view(&mut self, run: RunId, thread: ThreadId, now: i64) {
-    self.emit(Event::ThreadViewed { run, thread }, now);
   }
 }

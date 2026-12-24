@@ -169,4 +169,16 @@ impl<'a> RunHandle<'a> {
       state
     }
   }
+
+  #[track_caller]
+  pub fn view(self) {
+    self
+      .fixture
+      .orchestrator
+      .decide(&Command::ViewThread {
+        run: self.id,
+        thread: self.run().thread,
+      })
+      .unwrap();
+  }
 }

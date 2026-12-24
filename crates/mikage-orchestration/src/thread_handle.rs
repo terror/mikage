@@ -8,6 +8,18 @@ pub struct ThreadHandle<'a> {
 
 impl<'a> ThreadHandle<'a> {
   #[track_caller]
+  pub fn archive(self, archived: bool) {
+    self
+      .fixture
+      .orchestrator
+      .decide(&Command::ArchiveThread {
+        archived,
+        thread: self.id,
+      })
+      .unwrap();
+  }
+
+  #[track_caller]
   pub fn becomes(
     self,
     expected: WorktreeState,

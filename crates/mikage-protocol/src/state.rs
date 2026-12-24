@@ -1005,6 +1005,104 @@ impl State {
     Ok(())
   }
 
+  pub fn decide(&self, command: &Command) -> Result<Option<Event>, StateError> {
+    Ok(Some(match *command {
+      Command::ArchiveThread { archived, thread } => {
+        if archived {
+          Event::ThreadArchived { id: thread }
+        } else {
+          Event::ThreadUnarchived { id: thread }
+        }
+      }
+      Command::CancelClone { clone } => Event::CloneCancelled { id: clone },
+      Command::CancelWorktree { thread } => Event::WorktreeCancelled { thread },
+      Command::DeleteAutomation { automation } => {
+        Event::AutomationDeleted { id: automation }
+      }
+      Command::MarkUnread { thread } => {
+        if self.thread(thread)?.viewed.is_none() {
+          return Ok(None);
+        }
+
+        Event::ThreadUnread { id: thread }
+      }
+      Command::MoveRun { before, run } => {
+        self.unsteered(run)?;
+
+        Event::RunMoved { before, id: run }
+      }
+      Command::PinThread { pinned, thread } => {
+        if pinned {
+          Event::ThreadPinned { id: thread }
+        } else {
+          Event::ThreadUnpinned { id: thread }
+        }
+      }
+      Command::RenameThread { thread, ref title } => Event::ThreadRenamed {
+        id: thread,
+        title: title.trim().into(),
+      },
+      Command::SnoozeThread { thread, until } => match until {
+        Some(until) => Event::ThreadSnoozed { id: thread, until },
+        None => Event::ThreadWoke { id: thread },
+      },
+      Command::ViewThread { run, thread } => {
+        if self.thread(thread)?.viewed == Some(run) {
+          return Ok(None);
+        }
+
+        Event::ThreadViewed { run, thread }
+      }
+      Command::Branches { .. }
+      | Command::Cancel { .. }
+      | Command::Cleanup
+      | Command::CloneProject { .. }
+      | Command::CloseThread { .. }
+      | Command::Commit { .. }
+      | Command::Configure { .. }
+      | Command::ConfigureSettings { .. }
+      | Command::CreateAutomation { .. }
+      | Command::CreateBranch { .. }
+      | Command::CreateProject { .. }
+      | Command::CreateThread { .. }
+      | Command::Delegate { .. }
+      | Command::DeleteThread { .. }
+      | Command::Diff { .. }
+      | Command::EditRun { .. }
+      | Command::EndSession { .. }
+      | Command::Files { .. }
+      | Command::ForkThread { .. }
+      | Command::Harnesses
+      | Command::Machine
+      | Command::Message { .. }
+      | Command::OpenAutomation { .. }
+      | Command::OpenProject { .. }
+      | Command::OpenScratch
+      | Command::PauseAutomation { .. }
+      | Command::Probe { .. }
+      | Command::Pull { .. }
+      | Command::Push { .. }
+      | Command::ReadFile { .. }
+      | Command::Refresh { .. }
+      | Command::RemoveProject { .. }
+      | Command::ReopenThread { .. }
+      | Command::Resolve { .. }
+      | Command::Resume { .. }
+      | Command::ResumeLimited { .. }
+      | Command::Rewind { .. }
+      | Command::RunAutomation { .. }
+      | Command::Send { .. }
+      | Command::SignIn { .. }
+      | Command::StartSideChat { .. }
+      | Command::SteerRun { .. }
+      | Command::Stop { .. }
+      | Command::SwitchBranch { .. }
+      | Command::UpdateAutomation { .. } => {
+        return state_error::CommandUndecided.fail();
+      }
+    }))
+  }
+
   fn end_run(&mut self, id: RunId, state: RunState, reason: &str) {
     if let Some(run) = self.runs.get_mut(id) {
       run.state = state;
@@ -2451,6 +2549,19 @@ impl State {
       .rfind(|(_, run)| !run.state.is_active())
       .map(|(run, _)| run)
       .filter(|run| viewed != Some(*run))
+  }
+
+  pub fn unsteered(&self, id: RunId) -> Result<(), StateError> {
+    let run = self.run(id)?;
+
+    ensure! {
+      run.state != RunState::Queued
+        || !run.steer
+        || self.running(run.thread).is_none(),
+      state_error::RunSteering { id },
+    }
+
+    Ok(())
   }
 
   pub fn usage(&self) -> &[UsageEntry] {

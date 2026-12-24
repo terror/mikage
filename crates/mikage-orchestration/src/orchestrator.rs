@@ -168,14 +168,6 @@ impl Orchestrator {
       })
   }
 
-  fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
-    self.log().append(if archived {
-      Event::ThreadArchived { id }
-    } else {
-      Event::ThreadUnarchived { id }
-    })
-  }
-
   pub async fn cancel(&self, id: RunId) -> Result {
     let run = self.log().decide(|state| {
       let run = state.run(id)?.clone();
@@ -211,10 +203,6 @@ impl Orchestrator {
     self.session(session)?.interrupt(id).ok();
 
     Ok(())
-  }
-
-  fn cancel_clone(&self, id: CloneId) -> Result {
-    self.log().append(Event::CloneCancelled { id })
   }
 
   fn cancel_queue(state: &State, thread: ThreadId) -> Vec<Event> {
@@ -792,6 +780,12 @@ impl Orchestrator {
     })
   }
 
+  pub(crate) fn decide(&self, command: &Command) -> Result {
+    self
+      .log()
+      .commit(|state| Ok(Commit::new().events(state.decide(command)?)))
+  }
+
   async fn decline(&self, session: SessionId) {
     let approvals = self
       .log()
@@ -923,10 +917,6 @@ impl Orchestrator {
     })
   }
 
-  fn delete_automation(&self, id: AutomationId) -> Result {
-    self.log().append(Event::AutomationDeleted { id })
-  }
-
   async fn delete_thread(&self, command: CommandId, id: ThreadId) -> Result {
     let thread = self.log().thread(id)?;
 
@@ -995,20 +985,21 @@ impl Orchestrator {
     request: Command,
   ) -> Result<Response> {
     match request {
-      Command::ArchiveThread { archived, thread } => {
-        self.archive_thread(thread, archived)?;
+      Command::ArchiveThread { .. }
+      | Command::CancelClone { .. }
+      | Command::CancelWorktree { .. }
+      | Command::DeleteAutomation { .. }
+      | Command::MarkUnread { .. }
+      | Command::MoveRun { .. }
+      | Command::PinThread { .. }
+      | Command::RenameThread { .. }
+      | Command::SnoozeThread { .. }
+      | Command::ViewThread { .. } => {
+        self.decide(&request)?;
         Ok(Response::Done)
       }
       Command::Cancel { run } => {
         self.cancel(run).await?;
-        Ok(Response::Done)
-      }
-      Command::CancelClone { clone } => {
-        self.cancel_clone(clone)?;
-        Ok(Response::Done)
-      }
-      Command::CancelWorktree { thread } => {
-        self.log().append(Event::WorktreeCancelled { thread })?;
         Ok(Response::Done)
       }
       Command::Cleanup => Ok(Response::CleanupStarted {
@@ -1129,10 +1120,6 @@ impl Orchestrator {
           workspace,
         },
       ),
-      Command::DeleteAutomation { automation } => {
-        self.delete_automation(automation)?;
-        Ok(Response::Done)
-      }
       Command::DeleteThread { thread } => {
         self.delete_thread(command, thread).await?;
         Ok(Response::Done)
@@ -1171,10 +1158,6 @@ impl Orchestrator {
       Command::Machine => Ok(Response::Machine {
         machine: self.0.monitor.sample(&self.0.data).await?,
       }),
-      Command::MarkUnread { thread } => {
-        self.mark_unread(thread)?;
-        Ok(Response::Done)
-      }
       Command::Message {
         from,
         interrupt,
@@ -1183,10 +1166,6 @@ impl Orchestrator {
       } => Ok(Response::RunQueued {
         run: self.message(command, from, thread, text, interrupt).await?,
       }),
-      Command::MoveRun { before, run } => {
-        self.move_run(run, before)?;
-        Ok(Response::Done)
-      }
       Command::OpenAutomation { automation } => {
         Ok(Response::AutomationOpened {
           thread: self.open_automation(command, automation)?,
@@ -1200,10 +1179,6 @@ impl Orchestrator {
       }),
       Command::PauseAutomation { automation, paused } => {
         self.pause_automation(automation, paused)?;
-        Ok(Response::Done)
-      }
-      Command::PinThread { pinned, thread } => {
-        self.pin_thread(thread, pinned)?;
         Ok(Response::Done)
       }
       Command::Probe { harness } => {
@@ -1233,10 +1208,6 @@ impl Orchestrator {
       }
       Command::RemoveProject { force, project } => {
         self.remove_project(command, project, force).await?;
-        Ok(Response::Done)
-      }
-      Command::RenameThread { thread, title } => {
-        self.rename_thread(thread, &title)?;
         Ok(Response::Done)
       }
       Command::ReopenThread { thread } => {
@@ -1281,16 +1252,8 @@ impl Orchestrator {
           )
           .await?,
       }),
-      Command::ViewThread { run, thread } => {
-        self.view_thread(run, thread)?;
-        Ok(Response::Done)
-      }
       Command::SignIn { harness, method } => {
         self.0.harnesses.sign_in(&harness, &method)?;
-        Ok(Response::Done)
-      }
-      Command::SnoozeThread { thread, until } => {
-        self.snooze_thread(thread, until)?;
         Ok(Response::Done)
       }
       Command::StartSideChat {
@@ -1344,7 +1307,7 @@ impl Orchestrator {
     let prompt = Prompt::new(Origin::User, text, attachments)?;
 
     self.log().commit(|state| {
-      Self::unsteered(state, id)?;
+      state.unsteered(id)?;
 
       Ok(Commit::new().event(prompt.edited(id)))
     })
@@ -2193,14 +2156,6 @@ impl Orchestrator {
     &self.0.log
   }
 
-  fn mark_unread(&self, thread: ThreadId) -> Result {
-    if self.log().thread(thread)?.viewed.is_none() {
-      return Ok(());
-    }
-
-    self.log().append(Event::ThreadUnread { id: thread })
-  }
-
   async fn message(
     &self,
     command: CommandId,
@@ -2225,14 +2180,6 @@ impl Orchestrator {
       Prompt::new(Origin::Agent { thread: from }, text, Vec::new())?.mode(mode);
 
     self.deliver(command, thread, harness, prompt).await
-  }
-
-  pub(crate) fn move_run(&self, id: RunId, before: Option<RunId>) -> Result {
-    self.log().commit(|state| {
-      Self::unsteered(state, id)?;
-
-      Ok(Commit::new().event(Event::RunMoved { before, id }))
-    })
   }
 
   fn next(state: &State) -> Option<Timestamp> {
@@ -2437,14 +2384,6 @@ impl Orchestrator {
     self
       .log()
       .append(Event::WorktreeCommitPhase { phase, thread })
-  }
-
-  fn pin_thread(&self, id: ThreadId, pinned: bool) -> Result {
-    self.log().append(if pinned {
-      Event::ThreadPinned { id }
-    } else {
-      Event::ThreadUnpinned { id }
-    })
   }
 
   pub fn probe(&self) {
@@ -2839,13 +2778,6 @@ impl Orchestrator {
           .event(Event::ProjectRemoved { id })
       })
       .await
-  }
-
-  fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
-    self.log().append(Event::ThreadRenamed {
-      id,
-      title: title.trim().into(),
-    })
   }
 
   pub(crate) fn reopen_thread(
@@ -3350,13 +3282,6 @@ impl Orchestrator {
       next: automation.spec.schedule.advance(due, now, &Local),
       reason,
     }
-  }
-
-  fn snooze_thread(&self, id: ThreadId, until: Option<Timestamp>) -> Result {
-    self.log().append(match until {
-      Some(until) => Event::ThreadSnoozed { id, until },
-      None => Event::ThreadWoke { id },
-    })
   }
 
   pub(crate) fn start(
@@ -4623,19 +4548,6 @@ impl Orchestrator {
     }
   }
 
-  fn unsteered(state: &State, id: RunId) -> Result {
-    let run = state.run(id)?;
-
-    ensure! {
-      run.state != RunState::Queued
-        || !run.steer
-        || state.running(run.thread).is_none(),
-      error::RunSteering { id },
-    }
-
-    Ok(())
-  }
-
   fn untitled(state: &State, id: ThreadId, prompt: &Prompt) -> bool {
     state.threads().get(&id).is_some_and(|thread| {
       let unasked = thread.side_chat() && thread.title == Thread::SIDE_CHAT;
@@ -4700,14 +4612,6 @@ impl Orchestrator {
     }
 
     Ok(())
-  }
-
-  fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
-    if self.log().thread(thread)?.viewed == Some(run) {
-      return Ok(());
-    }
-
-    self.log().append(Event::ThreadViewed { run, thread })
   }
 
   pub async fn wait_task(&self, id: TaskId, timeout: Duration) -> Result<bool> {

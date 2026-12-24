@@ -732,6 +732,54 @@ fn reopen() {
 }
 
 #[test]
+fn decide() {
+  let decided = |history: &History, command: &Command| {
+    history.state().decide(command).unwrap()
+  };
+
+  let history = History::default()
+    .thread("foo")
+    .session()
+    .runs("foo")
+    .steers("bar");
+
+  let (run, thread) = (history.run, history.thread);
+
+  let promote = Command::MoveRun { before: None, run };
+
+  assert_eq!(
+    history.state().decide(&promote).unwrap_err().to_string(),
+    format!("run `{run}` is steering the running run"),
+  );
+
+  let title = " baz ".into();
+
+  assert_eq!(
+    decided(&history, &Command::RenameThread { thread, title }),
+    Some(Event::ThreadRenamed {
+      id: thread,
+      title: "baz".into(),
+    }),
+  );
+
+  let unread = Command::MarkUnread { thread };
+
+  let view = Command::ViewThread { run, thread };
+
+  assert_eq!(decided(&history, &unread), None);
+
+  assert_eq!(decided(&history, &view), Some(viewed(&history)));
+
+  let history = history.event(viewed);
+
+  let forgotten = Event::ThreadUnread { id: thread };
+
+  assert_eq!(decided(&history, &unread), Some(forgotten));
+
+  assert_eq!(decided(&history, &view), None);
+}
+
+#[test]
 fn delete() {
   let history = History::default().thread("bar").queues("foo");
 

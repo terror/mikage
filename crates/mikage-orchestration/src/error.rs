@@ -410,11 +410,6 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
-  #[snafu(display("run `{id}` is steering the running run"))]
-  RunSteering {
-    backtrace: Option<Backtrace>,
-    id: RunId,
-  },
   #[snafu(display("run `{run}` is not in thread `{thread}`"))]
   RunThread {
     backtrace: Option<Backtrace>,
