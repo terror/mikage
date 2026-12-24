@@ -963,9 +963,9 @@ Behaviour:
   the last run was cancelled and `idle` for the rest.
 - `--json` prints an array of thread objects with `id`, `running` and the thread
   fields `base`, `changes`, `config`, `harness`, `parent`, `pinned`, `project`,
-  `state` (`open` or `closed`), `title`, `viewed`, `worktree` and
-  `worktree_state` (`{"type":"adding"}`, `{"type":"setup","command":...}`,
-  `{"type":"ready"}`, `{"type":"cancelled"}` or
+  `setup` (its stages, `worktree.add`), `state` (`open` or `closed`), `title`,
+  `viewed`, `worktree` and `worktree_state` (`{"type":"adding"}`,
+  `{"type":"setup"}`, `{"type":"ready"}`, `{"type":"cancelled"}` or
   `{"type":"failed","message":...}`).
 
 Verify: `t list` after `cli.thread-new` shows `ID  idle     foo`.

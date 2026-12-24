@@ -2,6 +2,7 @@ use {
   super::*,
   crate::state::tests::{change, sends},
   mikage_protocol::SessionState,
+  std::assert_matches,
 };
 
 fn seeded() -> (Stage, mpsc::Receiver<Message>, ThreadId) {
@@ -438,7 +439,7 @@ fn script() {
     (session.since, session.state)
   });
 
-  assert_eq!(old, (None, SessionState::Ended));
+  assert_matches!(old, (None, SessionState::Ended { at: Some(_) }));
 
   assert_eq!(new, (Some(fresh), SessionState::Running));
 

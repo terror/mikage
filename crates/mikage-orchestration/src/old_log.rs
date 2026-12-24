@@ -47,15 +47,16 @@ impl OldLog {
         continue;
       };
 
-      let session = state.sessions().get(&session);
-
-      if session.is_some_and(|session| session.state == SessionState::Running) {
-        continue;
-      }
+      let ended =
+        match state.sessions().get(&session).map(|session| session.state) {
+          Some(SessionState::Ended { at }) => at,
+          Some(SessionState::Running) => continue,
+          None => None,
+        };
 
       let metadata = entry.metadata().context(error::FolderRead { path })?;
 
-      let ended = match session.and_then(|session| session.ended) {
+      let ended = match ended {
         Some(ended) => ended,
         None => DateTime::<Utc>::from(
           metadata.modified().context(error::FolderRead { path })?,

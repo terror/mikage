@@ -233,7 +233,7 @@ pub(crate) fn details(
     WorktreeState::Adding
     | WorktreeState::Cancelled
     | WorktreeState::Failed { .. }
-    | WorktreeState::Setup { .. } => thread.base.is_some(),
+    | WorktreeState::Setup => thread.base.is_some(),
     WorktreeState::Ready | WorktreeState::Removed => true,
   };
 

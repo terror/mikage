@@ -8,14 +8,14 @@ pub enum WorktreeState {
   Failed { message: String },
   Ready,
   Removed,
-  Setup { command: Option<String> },
+  Setup,
 }
 
 impl WorktreeState {
   #[must_use]
   pub fn pending(&self) -> bool {
     match self {
-      Self::Adding | Self::Setup { .. } => true,
+      Self::Adding | Self::Setup => true,
       Self::Cancelled | Self::Failed { .. } | Self::Ready | Self::Removed => {
         false
       }

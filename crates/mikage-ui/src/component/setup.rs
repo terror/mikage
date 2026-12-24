@@ -60,14 +60,14 @@ fn header(theme: &Theme, thread: &Thread, checkout: bool, now: i64) -> El {
       WorktreeState::Adding
       | WorktreeState::Ready
       | WorktreeState::Removed
-      | WorktreeState::Setup { .. },
+      | WorktreeState::Setup,
       false,
     ) => ("Setting up worktree…", None),
     (
       WorktreeState::Adding
       | WorktreeState::Ready
       | WorktreeState::Removed
-      | WorktreeState::Setup { .. },
+      | WorktreeState::Setup,
       true,
     ) => ("Opening checkout…", None),
   };
@@ -111,9 +111,9 @@ pub(crate) fn setup(
   let thread = s.model.threads().get(&id)?;
 
   let message = match &thread.worktree_state {
-    WorktreeState::Adding
-    | WorktreeState::Cancelled
-    | WorktreeState::Setup { .. } => None,
+    WorktreeState::Adding | WorktreeState::Cancelled | WorktreeState::Setup => {
+      None
+    }
     WorktreeState::Failed { message } => Some(message),
     WorktreeState::Ready | WorktreeState::Removed => return None,
   };
