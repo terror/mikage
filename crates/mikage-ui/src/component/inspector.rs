@@ -673,11 +673,14 @@ fn scope(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
   let turns = s.turns(thread);
 
   let turn = |n: usize, run: RunId| match s
-    .timings
+    .model
+    .runs()
     .get(&run)
-    .and_then(|timing| timing.ended)
+    .and_then(Run::finished)
   {
-    Some(ended) => format!("Turn {n} · {}", Stamp::new(ended, now)),
+    Some(finished) => {
+      format!("Turn {n} · {}", Stamp::new(finished.into(), now))
+    }
     None => format!("Turn {n}"),
   };
 

@@ -12,6 +12,8 @@ pub struct Run {
   pub prompt: String,
   pub rewound: bool,
   pub session: Option<SessionId>,
+  #[serde(skip)]
+  pub started: Option<Timestamp>,
   pub state: RunState,
   pub steer: bool,
   pub suggestion: Option<String>,
@@ -40,6 +42,11 @@ impl Run {
             .any(|item| matches!(item, Item::Message { .. }))
       })
       .collect()
+  }
+
+  #[must_use]
+  pub fn finished(&self) -> Option<Timestamp> {
+    self.started.and(self.ended)
   }
 
   #[must_use]
@@ -73,6 +80,7 @@ impl Run {
       prompt,
       rewound: false,
       session: None,
+      started: None,
       state: RunState::Queued,
       steer: false,
       suggestion: None,

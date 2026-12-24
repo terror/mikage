@@ -185,7 +185,6 @@ use {
       typography,
     },
     thumbnails::Thumbnails,
-    timing::Timing,
     undo::Undo,
     update_check::UpdateCheck,
     updater::Updater,
@@ -554,7 +553,6 @@ mod test_app;
 mod text_size;
 mod theme;
 mod thumbnails;
-mod timing;
 mod undo;
 mod update_check;
 mod updater;

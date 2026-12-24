@@ -457,13 +457,13 @@ fn meta(
         || (String::new(), p.ink_secondary),
         |asked| (Elapsed::between(*asked, now).clock(), p.ink_strong),
       ),
-    Status::Working => s
-      .running(id)
-      .and_then(|run| s.timings.get(&run))
-      .map_or_else(
-        || (String::new(), p.ink_secondary),
-        |timing| (timing.elapsed(now).clock(), p.ink_secondary),
-      ),
+    Status::Working => (
+      s.model
+        .running(id)
+        .and_then(|(_, run)| Elapsed::of(run, now))
+        .map_or_else(String::new, Elapsed::clock),
+      p.ink_secondary,
+    ),
     Status::Limited => (
       s.resets(id).filter(|at| *at > now).map_or_else(
         || Elapsed::between(s.active_at(id), now).ago(),

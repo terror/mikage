@@ -13,9 +13,8 @@ const WIDTH: f32 = 880.0;
 pub(crate) fn fresh(s: &State, thread: ThreadId, now: i64) -> bool {
   s.model
     .last_run(thread)
-    .and_then(|(run, _)| s.timings.get(&run))
-    .and_then(|timing| timing.ended)
-    .is_none_or(|ended| now - ended < DAY)
+    .and_then(|(_, run)| run.finished())
+    .is_none_or(|finished| now - i64::from(finished) < DAY)
 }
 
 fn hint(theme: &Theme) -> El {
@@ -84,15 +83,14 @@ fn item(
         .unwrap_or("Thinking")
         .to_owned(),
       run
-        .and_then(|(id, _)| s.timings.get(&id))
-        .map(|timing| timing.elapsed(now).clock()),
+        .and_then(|(_, run)| Elapsed::of(run, now))
+        .map(Elapsed::clock),
     ),
     _ => (
       status.word().to_owned(),
       run
-        .and_then(|(id, _)| s.timings.get(&id))
-        .and_then(|timing| timing.ended)
-        .map(|ended| Elapsed::between(ended, now).ago()),
+        .and_then(|(_, run)| run.finished())
+        .map(|finished| Elapsed::between(finished.into(), now).ago()),
     ),
   };
 

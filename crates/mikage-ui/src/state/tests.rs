@@ -1435,6 +1435,8 @@ fn triage() {
 
   state.drawers.insert(second, Drawer::default());
 
+  state.tails.insert(second, Vec::new());
+
   state.deliver(Event::ThreadDeleted { id: second });
 
   assert!(state.dialog.is_none());
@@ -1445,9 +1447,17 @@ fn triage() {
 
   assert!(state.drawers.is_empty());
 
+  assert!(state.tails.is_empty());
+
   state.deliver(Event::ThreadDeleted { id: first });
 
   assert_eq!(state.selection, Selection::Project(project));
+
+  state.branches.insert(project, Listing::Loading);
+
+  state.deliver(Event::ProjectRemoved { id: project });
+
+  assert!(state.branches.is_empty());
 }
 
 #[test]
@@ -3174,9 +3184,13 @@ fn persist_drafts() {
 
   let mut restored = State::new();
 
-  restored.model = saved.model.clone();
-
   restored.restore_drafts(path.clone());
+
+  restored.deliver(Event::ThreadDeleted {
+    id: ThreadId::generate(),
+  });
+
+  restored.model = saved.model.clone();
 
   assert_eq!(restored.composed().text.text, "baz");
 
@@ -3659,34 +3673,6 @@ fn stopping() {
   });
 
   assert_eq!(state.stopping, HashMap::new());
-}
-
-#[test]
-fn replayed_timing() {
-  let mut state = State::new();
-
-  let id = RunId::generate();
-
-  state.receive(
-    Message::Notification(Notification::Event(Record {
-      at: Some(Timestamp::from(1)),
-      event: Event::RunStarted {
-        id,
-        prompt: "foo".into(),
-        session: SessionId::generate(),
-      },
-      sequence: 1,
-    })),
-    2,
-  );
-
-  assert_eq!(
-    state.timings[&id],
-    Timing {
-      ended: None,
-      started: 1,
-    },
-  );
 }
 
 #[test]

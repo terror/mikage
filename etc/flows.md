@@ -7545,7 +7545,7 @@ Coverage:
 - `crates/mikage-ui/src/component/plan.rs::label`
 - `crates/mikage-ui/src/component/task.rs::label`
 - `crates/mikage-ui/src/component/elapsed.rs::prose`
-- `crates/mikage-ui/src/state/tests.rs::replayed_timing`
+- `crates/mikage-protocol/src/state/tests.rs::run_times`
 - `crates/mikage-ui/src/state/tests.rs::copied`
 - `crates/mikage-ui/src/state/tests.rs::locate`
 - `crates/mikage-ui/src/state/tests.rs::quote`

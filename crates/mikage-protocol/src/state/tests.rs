@@ -277,6 +277,7 @@ fn apply() {
           prompt: "foo".into(),
           rewound: false,
           session: Some(history.session),
+          started: None,
           state: RunState::Completed {
             stop_reason: StopReason::EndTurn,
           },
@@ -925,6 +926,7 @@ fn queue() {
         prompt: "foo".into(),
         rewound: false,
         session: started.then_some(history.session),
+        started: None,
         state: state.clone(),
         steer: false,
         suggestion: None,
@@ -1145,6 +1147,7 @@ fn rewind() {
       prompt: "foo".into(),
       rewound: true,
       session: Some(session),
+      started: None,
       state: RunState::Completed {
         stop_reason: StopReason::EndTurn,
       },
@@ -2067,6 +2070,48 @@ fn settles() {
 
     assert!(state.settles(history.thread, end + 7 * DAY));
   }
+}
+
+#[test]
+fn run_times() {
+  #[track_caller]
+  fn case(events: &[fn(&History) -> Event], expected: [Option<i64>; 3]) {
+    let history = History::default().thread("foo").session().queues("foo");
+
+    let mut state = history.state().clone();
+
+    for (event, at) in events.iter().zip(1..) {
+      state
+        .apply_at(&event(&history), Some(Timestamp::from(at)))
+        .unwrap();
+    }
+
+    let run = &state.runs()[&history.run];
+
+    assert_eq!(
+      [run.started, run.ended, run.finished()],
+      expected.map(|at| at.map(Timestamp::from)),
+    );
+  }
+
+  let cancelled = |history: &History| Event::RunCancelled { id: history.run };
+
+  let completed = |history: &History| Event::RunCompleted {
+    id: history.run,
+    stop_reason: StopReason::Cancelled,
+    transcript: Transcript::default(),
+  };
+
+  let started = |history: &History| Event::RunStarted {
+    id: history.run,
+    prompt: "foo".into(),
+    session: history.session,
+  };
+
+  case(&[started], [Some(1), None, None]);
+  case(&[started, completed], [Some(1), Some(2), Some(2)]);
+  case(&[started, ended], [Some(1), Some(2), Some(2)]);
+  case(&[cancelled], [None, Some(1), None]);
 }
 
 #[test]

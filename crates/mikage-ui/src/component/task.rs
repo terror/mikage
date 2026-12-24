@@ -43,7 +43,11 @@ fn line(s: &State, theme: &Theme, key: String, task: &Task, now: i64) -> El {
       .nowrap()
   };
 
-  let elapsed = s.timings.get(&run).map(|timing| timing.elapsed(now));
+  let elapsed = s
+    .model
+    .runs()
+    .get(&run)
+    .and_then(|run| Elapsed::of(run, now));
 
   row()
     .key(key)

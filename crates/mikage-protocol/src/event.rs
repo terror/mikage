@@ -401,3 +401,16 @@ pub enum Event {
     thread: ThreadId,
   },
 }
+
+impl Event {
+  #[must_use]
+  pub fn ends_run(&self) -> Option<RunId> {
+    match self {
+      Self::RunCancelled { id }
+      | Self::RunCompleted { id, .. }
+      | Self::RunFailed { id, .. }
+      | Self::RunLimited { id, .. } => Some(*id),
+      _ => None,
+    }
+  }
+}

@@ -1,3 +1,5 @@
+use super::*;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Elapsed(pub(crate) u64);
 
@@ -28,6 +30,13 @@ impl Elapsed {
     } else {
       format!("{minutes}:{seconds:02}")
     }
+  }
+
+  pub(crate) fn of(run: &Run, now: i64) -> Option<Self> {
+    Some(Self::between(
+      run.started?.into(),
+      run.ended.map_or(now, i64::from),
+    ))
   }
 
   pub(crate) fn prose(self) -> String {
