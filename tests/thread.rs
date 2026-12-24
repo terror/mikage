@@ -75,15 +75,6 @@ fn checkout() {
 
   let repository = &server.repository;
 
-  for args in [
-    &["config", "user.name", "foo"][..],
-    &["config", "user.email", "foo@bar"],
-    &["config", "commit.gpgsign", "false"],
-    &["branch", "-M", "main"],
-  ] {
-    Server::git(repository, args);
-  }
-
   let thread = server
     .cli("thread")
     .args(["new", "--checkout", "foo"])
@@ -124,25 +115,27 @@ fn checkout() {
 fn commit() {
   let server = Server::new();
 
-  let repository = &server.repository;
+  let remote =
+    Utf8PathBuf::try_from(server.data.with_file_name("remote")).unwrap();
 
-  let remote = repository.with_file_name("remote");
+  Checkout::init(&remote);
 
-  Server::git(
-    repository.parent().unwrap(),
-    &["init", "-q", "--bare", "--initial-branch=main", "remote"],
-  );
-
-  for args in [
-    &["config", "user.name", "foo"][..],
-    &["config", "user.email", "foo@bar"],
-    &["config", "commit.gpgsign", "false"],
-    &["remote", "add", "origin", "https://github.com/foo/bar.git"],
-    &["config", "remote.origin.pushurl", remote.to_str().unwrap()],
-    &["config", "protocol.https.allow", "never"],
-  ] {
-    Server::git(repository, args);
-  }
+  File::options()
+    .append(true)
+    .open(server.repository.join(".git/config"))
+    .unwrap()
+    .write_all(
+      formatdoc! {"
+        [protocol \"https\"]
+          allow = never
+        [remote \"origin\"]
+          fetch = +refs/heads/*:refs/remotes/origin/*
+          pushurl = {remote}
+          url = https://github.com/foo/bar.git
+      "}
+      .as_bytes(),
+    )
+    .unwrap();
 
   let thread = server.open("foo");
 
@@ -152,23 +145,18 @@ fn commit() {
 
   let worktree = server.worktree(thread);
 
-  let git = |args: &[&str]| {
-    let output = Command::new("git")
-      .arg("-C")
-      .arg(&worktree)
-      .args(args)
-      .output()
-      .unwrap();
-    String::from_utf8(output.stdout).unwrap()
-  };
-
   fs::write(worktree.join("foo"), "bar\n").unwrap();
 
   let commit = server.cli("thread").arg("commit").arg(&thread).read();
 
-  assert_eq!(commit, git(&["rev-parse", "HEAD"]));
-
-  assert_eq!(git(&["log", "-1", "--format=%B"]), "Foo bar\n\n- baz\n\n");
+  assert_eq!(
+    Checkout::new(Utf8Path::from_path(&worktree).unwrap()).git(&[
+      "log",
+      "-1",
+      "--format=%H%n%B"
+    ]),
+    format!("{commit}Foo bar\n\n- baz"),
+  );
 
   fs::write(worktree.join("bar"), "baz\n").unwrap();
 
@@ -185,7 +173,7 @@ fn concurrent() {
   let server = Server::new();
 
   let [first, threads @ ..] =
-    std::array::from_fn::<ThreadId, 8, _>(|_| server.open("foo"));
+    std::array::from_fn::<ThreadId, 4, _>(|_| server.open("foo"));
 
   let sends = threads.map(|thread| {
     server

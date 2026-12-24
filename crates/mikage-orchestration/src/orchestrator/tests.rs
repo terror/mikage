@@ -7667,7 +7667,7 @@ fn crashing<F: Future<Output = ()> + Send + 'static>(
 
   Checkout::init(&repository)
     .write(".git/info/exclude", "baz")
-    .write("mikage.toml", "setup = [\"touch baz\"]")
+    .write("mikage.toml", "setup = [\": > baz\"]")
     .commit("foo");
 
   let thread = block_on(async {

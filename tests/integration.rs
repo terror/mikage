@@ -1,10 +1,10 @@
 use {
-  camino::Utf8Path,
+  camino::{Utf8Path, Utf8PathBuf},
   cli::Cli,
   desktop::Desktop,
   indoc::{formatdoc, indoc},
   mikage_client::Client,
-  mikage_orchestration::{Fixture, Timing},
+  mikage_orchestration::{Checkout, Fixture, Timing},
   mikage_protocol::{
     Exposure, Item, Notification, RunId, RunState, SessionId, State,
     StopReason, ThreadId, WorktreeState,

@@ -12,7 +12,7 @@ impl CloneJob<'_> {
   const STEP: u8 = 5;
 
   fn command(&self) -> Command {
-    let mut command = Command::new("git");
+    let mut command = Command::new(&*GIT);
 
     command
       .args(["clone", "--progress", "--no-recurse-submodules", "--"])

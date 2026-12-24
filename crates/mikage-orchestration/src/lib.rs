@@ -2,10 +2,10 @@ use {
   self::{
     clone_job::CloneJob, clone_outcome::CloneOutcome, clone_path::ClonePath,
     command_output::command_output, commit_prompt::CommitPrompt,
-    effect::Effect, gh::Gh, git_error::GitError, github::GitHub, grant::Grant,
-    handoff::Handoff, handoff_turn::HandoffTurn, harnesses::Harnesses,
-    lane::Lane, lanes::Lanes, lease::Lease, live::Live, log::Log,
-    monitor::Monitor, owed::Owed, owned::Owned, position::Position,
+    effect::Effect, gh::Gh, git::GIT, git_error::GitError, github::GitHub,
+    grant::Grant, handoff::Handoff, handoff_turn::HandoffTurn,
+    harnesses::Harnesses, lane::Lane, lanes::Lanes, lease::Lease, live::Live,
+    log::Log, monitor::Monitor, owed::Owed, owned::Owned, position::Position,
     project_file::ProjectFile, prompt::Prompt, publisher::Publisher,
     pull_request_prompt::PullRequestPrompt, report::Report,
     repository::Repository, secret_owner::SecretOwner, secrets::Secrets,
@@ -61,7 +61,7 @@ use {
     process::{self, Stdio},
     str::FromStr,
     string::FromUtf8Error,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     time::{Duration, SystemTime},
   },
   strum::VariantNames,
@@ -108,6 +108,7 @@ mod formats;
 #[cfg(test)]
 mod gate;
 mod gh;
+mod git;
 mod git_error;
 mod github;
 mod grant;

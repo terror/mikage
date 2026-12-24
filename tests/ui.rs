@@ -166,15 +166,17 @@ fn rewind() {
 
   let held = server.open("qux");
 
-  let app = server.launch(
-    &UiScript::new()
-      .tap(format!("thread-{thread}"))
-      .hover(format!("run-{run}/edit"))
-      .tap(format!("run-{run}/edit"))
-      .mark_at("asked", "rewind-files")
-      .tap("rewind-files")
-      .hold(),
-  );
+  let app = server
+    .launch(
+      &UiScript::new()
+        .tap(format!("thread-{thread}"))
+        .hover(format!("run-{run}/edit"))
+        .tap(format!("run-{run}/edit"))
+        .mark_at("asked", "rewind-files")
+        .tap("rewind-files")
+        .hold(),
+    )
+    .mark("asked");
 
   server.until(|state| {
     state.runs().get(&run).filter(|run| run.rewound).map(|_| ())
