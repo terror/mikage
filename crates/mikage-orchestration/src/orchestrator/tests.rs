@@ -9257,6 +9257,11 @@ async fn switch_branch() {
 
   checkout.write("foo", "baz\n").write("qux", "foo\n");
 
+  let unreadable = checkout.path().join("qux");
+
+  std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000))
+    .unwrap();
+
   assert_eq!(
     switch("mikage/foo").await,
     Err(
@@ -9265,6 +9270,9 @@ async fn switch_branch() {
         .into(),
     ),
   );
+
+  std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o644))
+    .unwrap();
 
   assert_eq!(thread.thread().branch.as_deref(), Some("bar"));
 

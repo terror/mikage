@@ -7,6 +7,8 @@ pub(crate) struct CloneJob<'a> {
 }
 
 impl CloneJob<'_> {
+  const OUTPUT: usize = 20;
+
   const STEP: u8 = 5;
 
   fn command(&self) -> Command {
@@ -98,6 +100,8 @@ impl CloneJob<'_> {
             None => messages.push(line.trim().to_owned()),
           }
         }
+
+        messages.drain(..messages.len().saturating_sub(Self::OUTPUT));
       })
       .await
       .context(error::CommandInvoke { command: COMMAND })?;
@@ -200,6 +204,34 @@ mod tests {
         ("SSH_ASKPASS", "false"),
         ("SSH_ASKPASS_REQUIRE", "force"),
       ],
+    );
+  }
+
+  #[tokio::test]
+  async fn failure() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let mut command = Command::new("sh");
+
+    command.args(["-c", "seq 30 >&2; exit 1"]);
+
+    let outcome = CloneJob {
+      root: Utf8Path::from_path(dir.path()).unwrap(),
+      transports: &[],
+      url: &"foo".parse().unwrap(),
+    }
+    .watch(command, std::future::pending(), |_, _| {})
+    .await
+    .unwrap();
+
+    assert_eq!(
+      outcome,
+      CloneOutcome::Failed {
+        message: (11..=30)
+          .map(|line| line.to_string())
+          .collect::<Vec<String>>()
+          .join("\n"),
+      },
     );
   }
 
