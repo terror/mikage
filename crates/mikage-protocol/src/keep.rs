@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, EnumIter, Eq, PartialEq)]
 pub enum Keep {
   Any,
   Tracked,
@@ -43,5 +43,15 @@ impl Display for Keep {
       Self::Tracked => write!(f, "tracked"),
       Self::Uncommitted => write!(f, "uncommitted"),
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn all() {
+    assert!(Keep::iter().all(|keep| Keep::ALL.contains(&keep)));
   }
 }

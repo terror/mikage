@@ -11,7 +11,7 @@ pub(crate) enum Builtin {
 
 impl Builtin {
   pub(crate) const ALL: [Self; 5] =
-    [Self::Model, Self::Side, Self::Btw, Self::Fork, Self::Clear];
+    all![Self::Model, Self::Side, Self::Btw, Self::Fork, Self::Clear];
 
   pub(crate) fn available(self, s: &State) -> bool {
     match self {

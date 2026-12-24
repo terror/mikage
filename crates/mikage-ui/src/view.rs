@@ -87,24 +87,42 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let mods = event.mods;
 
-  let Stroke::Command(key) = chord.key else {
+  let chord = Chord::held(
+    Mods {
+      ctrl: false,
+      ..mods
+    },
+    chord.key,
+  );
+
+  let Some(reserved) = Reserved::of(chord) else {
     return false;
   };
 
-  match (key, mods.alt, mods.shift) {
-    (digit @ '1'..='9', false, false) => s
-      .numbered(digit.to_digit(10).unwrap() as usize - 1)
+  match reserved {
+    Reserved::Edit | Reserved::Menu => false,
+    Reserved::NextMatch | Reserved::PreviousMatch => {
+      let seeking = mods.cmd && s.find().is_some();
+
+      if seeking {
+        s.seek(reserved == Reserved::NextMatch, tx);
+      }
+
+      seeking
+    }
+    Reserved::PasteInline => {
+      !cfg!(target_arch = "wasm32") && paste_inline(s, tx)
+    }
+    Reserved::Thread => reserved
+      .chords()
+      .iter()
+      .position(|numbered| *numbered == chord)
+      .and_then(|index| s.numbered(index))
       .is_some_and(|thread| {
         s.select(Selection::Thread(thread));
         true
       }),
-    ('g', false, shift) if mods.cmd && s.find().is_some() => {
-      s.seek(!shift, tx);
-      true
-    }
-    ('v', false, true) if !cfg!(target_arch = "wasm32") => paste_inline(s, tx),
-    ('z', false, false) if !tx.text_focused() => s.undo(unix_ms()),
-    _ => false,
+    Reserved::Undo => !tx.text_focused() && s.undo(unix_ms()),
   }
 }
 

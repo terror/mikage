@@ -54,7 +54,11 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 48] = [
+  pub(crate) const ALL: [Self; 48] = Self::LISTS.0;
+
+  pub(crate) const COPY_OTHER: [Self; 3] = Self::LISTS.1;
+
+  const LISTS: ([Self; 48], [Self; 3]) = all![
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -102,11 +106,11 @@ impl Action {
     Self::ToggleTerminal,
     Self::ToggleSidebar,
     Self::Page(Page::Scope),
-    Self::ToggleGrouping,
+    Self::ToggleGrouping;
+    Self::CopyThreadId,
+    Self::CopyBranch,
+    Self::CopyPath,
   ];
-
-  pub(crate) const COPY_OTHER: [Self; 3] =
-    [Self::CopyThreadId, Self::CopyBranch, Self::CopyPath];
 
   fn act(
     self,

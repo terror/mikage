@@ -7,7 +7,7 @@ pub(crate) enum ProjectSource {
 }
 
 impl ProjectSource {
-  pub(crate) const ALL: [Self; 3] = [
+  pub(crate) const ALL: [Self; 3] = all![
     Self::Form(AddKind::New),
     Self::Folder,
     Self::Form(AddKind::Clone),

@@ -9,7 +9,7 @@ pub(crate) enum Appearance {
 }
 
 impl Appearance {
-  pub(crate) const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
+  pub(crate) const ALL: [Self; 3] = all![Self::System, Self::Light, Self::Dark];
 
   pub(crate) fn dark(self, system: bool) -> bool {
     match self {

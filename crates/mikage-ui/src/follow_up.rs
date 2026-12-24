@@ -9,7 +9,7 @@ pub(crate) enum FollowUp {
 }
 
 impl FollowUp {
-  pub(crate) const ALL: [Self; 2] = [Self::Steer, Self::Queue];
+  pub(crate) const ALL: [Self; 2] = all![Self::Steer, Self::Queue];
 
   pub(crate) fn name(self) -> &'static str {
     match self {

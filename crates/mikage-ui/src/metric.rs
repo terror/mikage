@@ -7,7 +7,7 @@ pub(crate) enum Metric {
 }
 
 impl Metric {
-  pub(crate) const ALL: [Self; 2] = [Self::Cost, Self::Tokens];
+  pub(crate) const ALL: [Self; 2] = all![Self::Cost, Self::Tokens];
 
   pub(crate) fn key(self) -> &'static str {
     match self {

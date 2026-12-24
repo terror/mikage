@@ -14,7 +14,7 @@ pub(crate) enum Bulk {
 }
 
 impl Bulk {
-  const ALL: [Self; 9] = [
+  const ALL: [Self; 9] = all![
     Self::Archive,
     Self::Delete,
     Self::Pin,

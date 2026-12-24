@@ -137,6 +137,7 @@ use {
     rename::Rename,
     report::Report,
     request::Request,
+    reserved::Reserved,
     review::Review,
     review_comment::ReviewComment,
     review_prompt::ReviewPrompt,
@@ -352,6 +353,16 @@ use {
   },
 };
 
+macro_rules! all {
+  ($($(Self::$variant:ident $(($inner:path))?),+ $(,)?);+) => {{
+    let _: fn(Self) = |value| match value {
+      $($(Self::$variant $(($inner))? => {})+)+
+    };
+
+    ($([$(Self::$variant $(($inner))?),+]),+)
+  }};
+}
+
 mod action;
 mod action_spec;
 mod add_kind;
@@ -512,6 +523,7 @@ mod remote;
 mod rename;
 mod report;
 mod request;
+mod reserved;
 mod review;
 mod review_comment;
 mod review_prompt;
@@ -590,7 +602,7 @@ pub fn run() {
   let app = App::new(AppSpec::<State> {
     min_size: Some((760.0, 520.0)),
     poll: Some(State::poll),
-    scenes: scene::SCENES,
+    scenes: &scene::SCENES,
     setup: Some(State::setup),
     ..AppSpec::new(State::NAME, (1200.0, 800.0), State::new, view::view)
   })
