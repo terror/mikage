@@ -18,7 +18,7 @@ Map
 | `crates/mikage-storage` | `Store`: the redb event log, command receipts and effect outbox, and the migrations that carry stored data forward. |
 | `crates/mikage-provider` | `Driver` and `Session`, the contract every harness adapter meets, its `conformance` test, and `Spawner`, which starts a harness as a process or, in tests, as a task. |
 | `crates/mikage-provider-acp`, `crates/mikage-provider-pi` | Adapters: ACP over stdio, pi over its RPC mode. Native messages become `ProviderEvent`s here and nowhere else. |
-| `crates/mikage-orchestration` | `Orchestrator`, the only writer of the log: sessions, runs, approvals, tasks, worktrees, effects. Its functions are split by area under `orchestrator/`. `Fixture` for tests. |
+| `crates/mikage-orchestration` | `Orchestrator`, the only writer of the log: sessions, runs, approvals, tasks, worktrees, effects. Its functions are split by area under `orchestrator/`; `Publisher` commits, pushes and opens pull requests, and `Writer` generates titles, summaries and suggestions. `Fixture` for tests. |
 | `crates/mikage-prompts` | Every prompt mikage sends to a model or agent, as minijinja templates. |
 | `crates/mikage-mcp`, `crates/mikage-tools` | The MCP listener with per-session tokens, and the tools agents call. |
 | `crates/mikage-server`, `crates/mikage-client` | The WebSocket transport: bearer token, build handshake, subscribe from a sequence. |

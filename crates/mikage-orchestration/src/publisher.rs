@@ -1,6 +1,14 @@
 use super::*;
 
-impl Orchestrator {
+pub(crate) struct Publisher {
+  gh: Mutex<Gh>,
+  harnesses: Arc<Harnesses>,
+  log: Arc<Log>,
+  timing: Timing,
+  worktrees: Arc<Worktrees>,
+}
+
+impl Publisher {
   pub(crate) fn commit_changes(
     &self,
     command: CommandId,
@@ -20,7 +28,7 @@ impl Orchestrator {
       error::NoFilesChosen,
     }
 
-    self.log().commit(|state| {
+    self.log.commit(|state| {
       let current = state.thread(thread)?;
 
       ensure! {
@@ -79,7 +87,6 @@ impl Orchestrator {
     .render();
 
     let message = self
-      .0
       .harnesses
       .write(thread, prompt)
       .await
@@ -92,7 +99,7 @@ impl Orchestrator {
     Ok(message)
   }
 
-  pub(super) async fn commit_worktree(
+  pub(crate) async fn commit_worktree(
     &self,
     id: ThreadId,
     thread: &Thread,
@@ -101,11 +108,11 @@ impl Orchestrator {
     message: Option<&str>,
     publish: Publish,
   ) -> Result<Vec<Event>> {
-    let lease = self.0.worktrees.lease(id).await?;
+    let lease = self.worktrees.lease(id).await?;
 
     let worktree = &thread.worktree;
 
-    let checkout = self.log().read().in_checkout(id);
+    let checkout = self.log.read().in_checkout(id);
 
     let branch = Self::landing(worktree, checkout, agreed, publish).await?;
 
@@ -123,11 +130,11 @@ impl Orchestrator {
       None => repository.remote().await?,
     };
 
-    let gh = self.0.gh.lock().unwrap().clone();
+    let gh = self.gh.lock().unwrap().clone();
 
     let github = GitHub {
       gh: &gh,
-      timeout: self.0.timing.network,
+      timeout: self.timing.network,
       worktree,
     };
 
@@ -194,8 +201,7 @@ impl Orchestrator {
 
       self.phase(id, CommitPhase::Pushing)?;
 
-      Repository::push(worktree, &remote, landing, self.0.timing.network)
-        .await?;
+      Repository::push(worktree, &remote, landing, self.timing.network).await?;
 
       if publish == Publish::PullRequest {
         self
@@ -277,15 +283,30 @@ impl Orchestrator {
     Ok(branch)
   }
 
+  pub(crate) fn new(
+    harnesses: Arc<Harnesses>,
+    log: Arc<Log>,
+    timing: Timing,
+    worktrees: Arc<Worktrees>,
+  ) -> Self {
+    Self {
+      gh: Mutex::new(Gh::program("gh")),
+      harnesses,
+      log,
+      timing,
+      worktrees,
+    }
+  }
+
   fn phase(&self, thread: ThreadId, phase: CommitPhase) -> Result {
     self
-      .log()
+      .log
       .append(Event::WorktreeCommitPhase { phase, thread })
   }
 
   fn prompts(&self, id: ThreadId) -> String {
     self
-      .log()
+      .log
       .read()
       .runs_of(id)
       .filter(|(_, run)| run.origin != Origin::Harness)
@@ -334,7 +355,6 @@ impl Orchestrator {
     .render();
 
     let content = self
-      .0
       .harnesses
       .write(thread, prompt)
       .await
@@ -351,7 +371,7 @@ impl Orchestrator {
       pull_request,
       worktree,
       ..
-    } = self.log().thread(id)?;
+    } = self.log.thread(id)?;
 
     let Some(pull_request) = pull_request else {
       return Ok(());
@@ -361,17 +381,17 @@ impl Orchestrator {
       return Ok(());
     }
 
-    let gh = self.0.gh.lock().unwrap().clone();
+    let gh = self.gh.lock().unwrap().clone();
 
     let github = GitHub {
       gh: &gh,
-      timeout: self.0.timing.fetch,
+      timeout: self.timing.fetch,
       worktree: &worktree,
     };
 
     let status = github.status(&pull_request.url).await?;
 
-    self.log().commit(|state| {
+    self.log.commit(|state| {
       let changed =
         state
           .thread(id)?
@@ -388,9 +408,9 @@ impl Orchestrator {
   }
 
   async fn pull_worktree(&self, id: ThreadId, worktree: &Utf8Path) -> Result {
-    self.log().read().pull_clear(id)?;
+    self.log.read().pull_clear(id)?;
 
-    let lease = self.0.worktrees.lease(id).await?;
+    let lease = self.worktrees.lease(id).await?;
 
     ensure! {
       !Repository::dirty(worktree, None).await?,
@@ -404,7 +424,6 @@ impl Orchestrator {
     self.phase(id, CommitPhase::Pulling)?;
 
     self
-      .0
       .worktrees
       .fetch(&Repository::open(worktree).await?, "HEAD")
       .await?;
@@ -430,7 +449,7 @@ impl Orchestrator {
     worktree: &Utf8Path,
     agreed: Option<&str>,
   ) -> Result {
-    let checkout = self.log().read().in_checkout(id);
+    let checkout = self.log.read().in_checkout(id);
 
     let branch =
       Self::landing(worktree, checkout, agreed, Publish::Push).await?;
@@ -447,33 +466,33 @@ impl Orchestrator {
 
     self.phase(id, CommitPhase::Pushing)?;
 
-    Repository::push(worktree, &remote, landing, self.0.timing.network).await?;
+    Repository::push(worktree, &remote, landing, self.timing.network).await?;
 
     self.sync_pull_request(id).await;
 
     Ok(())
   }
 
-  pub(super) async fn switch_branch(
+  pub(crate) async fn switch_branch(
     &self,
     id: ThreadId,
     branch: &BranchName,
     create: bool,
   ) -> Result {
-    self.log().read().switchable(id)?;
+    self.log.read().switchable(id)?;
 
-    let lease = self.0.worktrees.lease(id).await?;
+    let lease = self.worktrees.lease(id).await?;
 
-    self.log().read().switchable(id)?;
+    self.log.read().switchable(id)?;
 
     let switched = Repository::switch(&lease, branch, create).await;
 
     drop(lease);
 
     let refreshed = if switched.is_ok() && !create {
-      self.0.worktrees.switched(id).await
+      self.worktrees.switched(id).await
     } else {
-      self.0.worktrees.refresh(id).await.map(drop)
+      self.worktrees.refresh(id).await.map(drop)
     };
 
     switched?;
@@ -481,14 +500,14 @@ impl Orchestrator {
     refreshed
   }
 
-  pub(super) fn sync_changes(
+  pub(crate) fn sync_changes(
     &self,
     command: CommandId,
     thread: ThreadId,
     branch: Option<BranchName>,
     sync: SyncKind,
   ) -> Result {
-    self.log().commit(|state| {
+    self.log.commit(|state| {
       let current = state.thread(thread)?;
 
       match sync {
@@ -514,7 +533,7 @@ impl Orchestrator {
     })
   }
 
-  pub(super) async fn sync_pull_request(&self, id: ThreadId) {
+  pub(crate) async fn sync_pull_request(&self, id: ThreadId) {
     match self.pull_request_status(id).await {
       Err(
         Error::CommandStatus { .. }
@@ -527,8 +546,8 @@ impl Orchestrator {
     }
   }
 
-  pub(super) async fn sync_pull_requests(self) {
-    let mut interval = tokio::time::interval(self.0.timing.pull_requests);
+  pub(crate) async fn sync_pull_requests(self: Arc<Self>) {
+    let mut interval = tokio::time::interval(self.timing.pull_requests);
 
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
@@ -536,7 +555,7 @@ impl Orchestrator {
       interval.tick().await;
 
       let threads = self
-        .log()
+        .log
         .read()
         .threads()
         .iter()
@@ -556,7 +575,7 @@ impl Orchestrator {
     }
   }
 
-  pub(super) async fn sync_worktree(
+  pub(crate) async fn sync_worktree(
     &self,
     id: ThreadId,
     worktree: &Utf8Path,
@@ -568,7 +587,7 @@ impl Orchestrator {
       SyncKind::Push => self.push_worktree(id, worktree, agreed).await,
     };
 
-    let refreshed = self.0.worktrees.refresh(id).await;
+    let refreshed = self.worktrees.refresh(id).await;
 
     synced?;
 
@@ -586,7 +605,7 @@ impl Orchestrator {
   }
 
   #[cfg(test)]
-  pub(super) fn use_gh(&self, gh: Gh) {
-    *self.0.gh.lock().unwrap() = gh;
+  pub(crate) fn use_gh(&self, gh: Gh) {
+    *self.gh.lock().unwrap() = gh;
   }
 }

@@ -3192,6 +3192,7 @@ async fn commit_in(
 ) -> std::result::Result<String, String> {
   fixture
     .orchestrator
+    .publisher()
     .commit_changes(
       CommandId::generate(),
       thread.id,
@@ -3871,6 +3872,7 @@ async fn rewind_shared() {
   assert_eq!(rewind().await.unwrap_err().to_string(), message);
 
   orchestrator
+    .publisher()
     .commit_changes(
       CommandId::generate(),
       parent.id,
@@ -7823,6 +7825,7 @@ fn crash_commit() {
         .write("qux", "bar");
 
       orchestrator
+        .publisher()
         .commit_changes(
           CommandId::generate(),
           thread,
@@ -8784,6 +8787,7 @@ async fn network_timeout() {
 
   fixture
     .orchestrator
+    .publisher()
     .use_gh(Gh::new(|_, _| Box::pin(std::future::pending())));
 
   let repository = Checkout::new(&fixture.repository);
@@ -8835,7 +8839,7 @@ async fn legacy_branch() {
 
   let gh = Arc::new(Mutex::new(FakeGh::default()));
 
-  orchestrator.use_gh(FakeGh::gh(gh));
+  orchestrator.publisher().use_gh(FakeGh::gh(gh));
 
   let repository = Checkout::new(&fixture.repository);
 
@@ -8949,7 +8953,7 @@ async fn pull_request_status() {
 
   let gh = Arc::new(Mutex::new(FakeGh::default()));
 
-  orchestrator.use_gh(FakeGh::gh(gh.clone()));
+  orchestrator.publisher().use_gh(FakeGh::gh(gh.clone()));
 
   gh.lock()
     .unwrap()
@@ -9008,13 +9012,13 @@ async fn pull_request_status() {
 
   orchestrator.log().append(opened(first)).unwrap();
 
-  orchestrator.use_gh(Gh::program("/foo"));
+  orchestrator.publisher().use_gh(Gh::program("/foo"));
 
   refresh(first).await;
 
   gh.lock().unwrap().offline = true;
 
-  orchestrator.use_gh(FakeGh::gh(gh.clone()));
+  orchestrator.publisher().use_gh(FakeGh::gh(gh.clone()));
 
   refresh(first).await;
 
@@ -9409,7 +9413,10 @@ async fn pull_request() {
 
   let gh = Arc::new(Mutex::new(FakeGh::default()));
 
-  fixture.orchestrator.use_gh(FakeGh::gh(gh.clone()));
+  fixture
+    .orchestrator
+    .publisher()
+    .use_gh(FakeGh::gh(gh.clone()));
 
   let (local, _) = open(&fixture, "foo").await;
 
@@ -9576,7 +9583,7 @@ async fn pull_request() {
   ] {
     repository.git(&["remote", "set-url", "origin", url]);
 
-    fixture.orchestrator.use_gh(gh);
+    fixture.orchestrator.publisher().use_gh(gh);
 
     assert_eq!(
       publish().await.commit,
@@ -9709,7 +9716,7 @@ async fn queue_summaries() {
 
   orchestrator.serve(None);
 
-  orchestrator.queue_summaries(run);
+  orchestrator.0.writer.queue_summaries(run);
 
   let state = tokio::time::timeout(
     Duration::from_secs(5),
@@ -9758,7 +9765,7 @@ async fn suggest() {
   off.completes().await;
 
   for ended in [cancelled, off] {
-    orchestrator.suggest(ended.id).await.unwrap();
+    orchestrator.0.writer.suggest(ended.id).await.unwrap();
 
     assert_eq!(ended.run().suggestion, None);
   }
@@ -9816,7 +9823,7 @@ fn summarizable() {
     }
 
     assert_eq!(
-      Orchestrator::summarizable(&state, run)
+      Writer::summarizable(&state, run)
         .into_iter()
         .map(|group| (group.start, group.end))
         .collect::<Vec<(usize, usize)>>(),

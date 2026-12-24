@@ -218,7 +218,7 @@ impl Orchestrator {
       .report(format_args!("flush run `{run}`"));
 
     if flushed == Some(true) {
-      self.queue_summaries(run);
+      self.0.writer.queue_summaries(run);
     }
   }
 
@@ -278,7 +278,7 @@ impl Orchestrator {
         Commit::new()
       };
 
-      let titled = user && Self::untitled(state, thread, &prompt);
+      let titled = user && Writer::untitled(state, thread, &prompt);
 
       let (run, queued) = prompt.queued(command, thread, harness.clone());
 

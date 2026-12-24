@@ -2,14 +2,12 @@ use super::*;
 
 mod automations;
 mod projects;
-mod publishing;
 mod runs;
 mod sessions;
 mod tasks;
 #[cfg(test)]
 mod tests;
 mod threads;
-mod writing;
 
 #[derive(Clone)]
 pub struct Orchestrator(Arc<Inner>);
@@ -17,20 +15,20 @@ pub struct Orchestrator(Arc<Inner>);
 struct Inner {
   data: Utf8PathBuf,
   failed: watch::Sender<Option<Failure>>,
-  gh: Mutex<Gh>,
   harnesses: Arc<Harnesses>,
   lanes: Lanes,
   log: Arc<Log>,
   monitor: Monitor,
+  publisher: Arc<Publisher>,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
   sessions: Sessions,
   streams: Streams,
-  summaries: Summaries,
   timing: Timing,
   tools: OnceLock<Option<Arc<dyn ToolServer>>>,
   transports: OnceLock<&'static [Transport]>,
   waiting: Mutex<Vec<Waiter>>,
-  worktrees: Worktrees,
+  worktrees: Arc<Worktrees>,
+  writer: Writer,
 }
 
 impl Orchestrator {
@@ -80,7 +78,7 @@ impl Orchestrator {
         message,
         publish,
         thread,
-      } => Self::done(self.commit_changes(
+      } => Self::done(self.publisher().commit_changes(
         command,
         thread,
         branch.as_ref(),
@@ -144,7 +142,7 @@ impl Orchestrator {
         })
       }
       Command::CreateBranch { branch, thread } => {
-        Self::done(self.switch_branch(thread, &branch, true).await)
+        Self::done(self.publisher().switch_branch(thread, &branch, true).await)
       }
       Command::CreateProject { root } => Ok(Response::ProjectOpened {
         project: self.create_project(&root).await?,
@@ -234,12 +232,17 @@ impl Orchestrator {
       Command::Probe { harness } => {
         Self::done(self.0.harnesses.reprobe(harness.as_ref()))
       }
-      Command::Pull { thread } => {
-        Self::done(self.sync_changes(command, thread, None, SyncKind::Pull))
-      }
-      Command::Push { branch, thread } => {
-        Self::done(self.sync_changes(command, thread, branch, SyncKind::Push))
-      }
+      Command::Pull { thread } => Self::done(self.publisher().sync_changes(
+        command,
+        thread,
+        None,
+        SyncKind::Pull,
+      )),
+      Command::Push { branch, thread } => Self::done(
+        self
+          .publisher()
+          .sync_changes(command, thread, branch, SyncKind::Push),
+      ),
       Command::ReadFile { path, thread } => {
         let worktree = self.log().thread(thread)?.worktree;
 
@@ -250,7 +253,7 @@ impl Orchestrator {
       }
       Command::Refresh { thread } => {
         self.0.worktrees.refresh(thread).await?;
-        self.sync_pull_request(thread).await;
+        self.publisher().sync_pull_request(thread).await;
         Ok(Response::Done)
       }
       Command::RemoveProject { force, project } => {
@@ -311,7 +314,7 @@ impl Orchestrator {
       }
       Command::Stop { run } => Self::done(self.stop(run).await),
       Command::SwitchBranch { branch, thread } => {
-        Self::done(self.switch_branch(thread, &branch, false).await)
+        Self::done(self.publisher().switch_branch(thread, &branch, false).await)
       }
       Command::UpdateAutomation { automation, spec } => {
         Self::done(self.update_automation(automation, spec))
@@ -389,6 +392,7 @@ impl Orchestrator {
         Some((id, thread)),
       ) => {
         let events = self
+          .publisher()
           .commit_worktree(
             id,
             &thread,
@@ -437,6 +441,7 @@ impl Orchestrator {
       }
       (Effect::Sync { branch, sync, .. }, Some((id, thread))) => {
         self
+          .publisher()
           .sync_worktree(id, &thread.worktree, branch.as_deref(), *sync)
           .await
       }
@@ -470,23 +475,28 @@ impl Orchestrator {
       (Effect::StartTurn { harness, .. }, Some((id, _))) => {
         Ok(self.start_turn(id, harness).await)
       }
-      (Effect::Suggest { run, .. }, Some(_)) => self.suggest(*run).await,
+      (Effect::Suggest { run, .. }, Some(_)) => {
+        self.0.writer.suggest(*run).await
+      }
       (Effect::Summarize { run, .. }, Some(_)) => {
-        self.summarize(*run).await.inspect_err(|error| {
+        self.0.writer.summarize(*run).await.inspect_err(|error| {
           eprintln!(
             "error: failed to summarize run `{run}`: {}",
             ErrorChain(&error)
           );
         })
       }
-      (Effect::Title { harness, run, .. }, Some((id, _))) => {
-        self.title(id, harness, *run).await.inspect_err(|error| {
+      (Effect::Title { harness, run, .. }, Some((id, _))) => self
+        .0
+        .writer
+        .title(id, harness, *run)
+        .await
+        .inspect_err(|error| {
           eprintln!(
             "error: failed to title thread `{id}`: {}",
             ErrorChain(&error)
           );
-        })
-      }
+        }),
     }
   }
 
@@ -636,25 +646,33 @@ impl Orchestrator {
 
     let log = Arc::new(Log::open(&data.join(Self::DATABASE))?);
 
-    let harnesses = Harnesses::load(data, builtins, driver, log.clone())?;
+    let harnesses =
+      Arc::new(Harnesses::load(data, builtins, driver, log.clone())?);
+
+    let worktrees = Arc::new(Worktrees::new(data, log.clone(), timing));
 
     Ok(Self(Arc::new(Inner {
       data: data.into(),
       failed: watch::Sender::default(),
-      gh: Mutex::new(Gh::program("gh")),
-      harnesses: Arc::new(harnesses),
+      harnesses: harnesses.clone(),
       lanes: Lanes::default(),
       log: log.clone(),
       monitor: Monitor::default(),
+      publisher: Arc::new(Publisher::new(
+        harnesses.clone(),
+        log.clone(),
+        timing,
+        worktrees.clone(),
+      )),
       rewinding: Mutex::default(),
       sessions: Sessions::default(),
       streams: Streams::new(log.clone()),
-      summaries: Summaries::default(),
       timing,
       tools: OnceLock::new(),
       transports: OnceLock::new(),
       waiting: Mutex::default(),
-      worktrees: Worktrees::new(data, log, timing),
+      worktrees,
+      writer: Writer::new(harnesses, log),
     })))
   }
 
@@ -716,6 +734,10 @@ impl Orchestrator {
     self.0.harnesses.watch();
   }
 
+  pub(crate) fn publisher(&self) -> &Arc<Publisher> {
+    &self.0.publisher
+  }
+
   async fn react(self) {
     let mut state = self.state();
 
@@ -750,8 +772,8 @@ impl Orchestrator {
       .collect::<Vec<(RunId, ThreadId)>>();
 
     for (run, _) in &runs {
-      self.queue_summaries(*run);
-      self.queue_suggestion(*run);
+      self.0.writer.queue_summaries(*run);
+      self.0.writer.queue_suggestion(*run);
     }
 
     let threads = runs
@@ -821,7 +843,7 @@ impl Orchestrator {
 
     self.keep(self.clone().sweep());
 
-    self.keep(self.clone().sync_pull_requests());
+    self.keep(self.publisher().clone().sync_pull_requests());
 
     self.tidy(Timestamp::now());
 
