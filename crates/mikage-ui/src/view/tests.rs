@@ -4610,6 +4610,43 @@ fn arrivals() {
     }
   }
 
+  #[track_caller]
+  fn open(app: &mut TestApp, thread: ThreadId) {
+    app
+      .update(|s, tx| {
+        s.select(Selection::Thread(thread));
+        s.open_commit(tx);
+      })
+      .requests([Request::Command(Command::Diff {
+        options: CommitDialog::options(),
+        thread,
+      })]);
+  }
+
+  #[track_caller]
+  fn kept(then: fn(&mut TestApp, ThreadId), message: &str) {
+    for arrive in ARRIVALS {
+      let mut app = TestApp::scene(scene::demo);
+
+      let thread = app.state().thread().unwrap();
+
+      let other = scene::titled(app.state(), "Profile replay allocations");
+
+      open(&mut app, thread);
+
+      app
+        .types(Key::Text("foo".into()), Mods::default())
+        .update(|s, tx| arrive(s, tx, other))
+        .absent("commit-changes-dialog");
+
+      then(&mut app, thread);
+
+      open(&mut app, thread);
+
+      assert_eq!(app.state().commit_dialog().unwrap().message.text, message);
+    }
+  }
+
   let add = |s: &mut State, tx: &mut Tx| {
     ProjectSource::Form(AddKind::New).open(s, tx);
   };
@@ -4621,6 +4658,44 @@ fn arrivals() {
     |s, _| s.overlays.open(Modal::Settings(Pane::General)),
     "",
     Layer::Page,
+  );
+
+  kept(|_, _| {}, "foo");
+
+  kept(
+    |app, thread| {
+      app.event(Event::WorktreeBranched {
+        branch: Some("bar".into()),
+        remote: None,
+        thread,
+      });
+    },
+    "foo",
+  );
+
+  kept(
+    |app, thread| {
+      open(app, thread);
+
+      app.key(Key::Escape);
+    },
+    "",
+  );
+
+  kept(
+    |app, thread| {
+      app.reply(
+        Command::Commit {
+          branch: None,
+          files: None,
+          message: Some("foo".into()),
+          publish: Publish::Commit,
+          thread,
+        },
+        Ok(Response::Done),
+      );
+    },
+    "",
   );
 
   let mut app = TestApp::scene(scene::demo);

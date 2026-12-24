@@ -34,6 +34,7 @@ pub(crate) struct State {
   pub(crate) cite: Option<String>,
   pub(crate) clock: WallClock,
   pub(crate) cloned: Vec<ProjectId>,
+  pub(crate) commit_messages: HashMap<ThreadId, TextEdit>,
   pub(crate) committing: Vec<Command>,
   pub(crate) connection: Connection,
   pub(crate) consent: Consent,
@@ -2192,6 +2193,7 @@ impl State {
     self.asked.retain(|id, _| approval(id));
     self.branches.retain(|id, _| project(id));
     self.cloned.retain(project);
+    self.commit_messages.retain(|id, _| thread(id));
     self.drawers.retain(|id, _| thread(id));
     self.ending.retain(|id| model.sessions().contains_key(id));
     self.files.retain(|(id, checkout), _| {
@@ -2841,6 +2843,7 @@ impl State {
       cite: None,
       clock: WallClock::default(),
       cloned: Vec::new(),
+      commit_messages: HashMap::new(),
       committing: Vec::new(),
       connection: Connection::Pending,
       consent: Consent::Unasked,
@@ -3075,7 +3078,12 @@ impl State {
 
     self.overlays.popover = None;
 
-    self.open_dialog(Dialog::Commit(CommitDialog::new(branch, thread)), tx);
+    let dialog = CommitDialog {
+      message: self.commit_messages.remove(&thread).unwrap_or_default(),
+      ..CommitDialog::new(branch, thread)
+    };
+
+    self.open_dialog(Dialog::Commit(dialog), tx);
 
     self.list_changes();
   }
@@ -4728,6 +4736,9 @@ impl State {
           self.branches.insert(project, listing);
         }
       }
+      (Command::Commit { thread, .. }, _) => {
+        self.commit_messages.remove(&thread);
+      }
       (
         Command::CreateBranch { thread, .. }
         | Command::SwitchBranch { thread, .. },
@@ -5540,9 +5551,18 @@ impl State {
       .overlays
       .dialog
       .as_ref()
-      .is_some_and(|dialog| !dialog.stands(self))
+      .is_none_or(|dialog| dialog.stands(self))
     {
-      self.overlays.dialog = None;
+      return;
+    }
+
+    if let Some(Dialog::Commit(CommitDialog {
+      message, thread, ..
+    })) = self.overlays.dialog.take()
+      && Dialog::edited(&message)
+      && self.model.threads().contains_key(&thread)
+    {
+      self.commit_messages.insert(thread, message);
     }
   }
 

@@ -7382,7 +7382,7 @@ comes forward and holds the link until it is connected.
   Settings, Usage, the viewer and a dialog. A dialog with typed text stays while
   it still applies: `Add project`, `Add provider`, an MCP server and
   `Custom snooze` over the new page, and the commit dialog when its thread is
-  the one that opens.
+  the one that opens; otherwise its message is kept (`app.commit`).
 
 Verify: `--scene linked-prompt`, `--scene linked-draft`; UI script: a step
 `{"t": 1, "open_url": "mikage://new?prompt=foo"}` delivers a link as macOS
@@ -8024,9 +8024,11 @@ other two is pressed.
 They are dimmed until the files are listed, while none is chosen and while a
 git action runs. The dialog closes when the server accepts the commit; when it
 refuses, `commit-changes-error` shows the refusal under the message and the
-dialog keeps its files and message. Cancel,
-Escape, a click outside, selecting another thread or the worktree changing
-branch closes it.
+dialog keeps its files and message. Cancel, Escape or a click outside closes
+it and drops the message. Another thread opening, from the sidebar, a link or a
+notification, or the worktree changing branch also closes it, but keeps the
+message for the thread's next `Commit…` until the server accepts a commit of
+that thread, the thread is deleted or the app quits.
 
 Verify: `--scene commit` shows the dialog with one file left out, `--scene
 commit-default` the default branch; in the web demo (`MIKAGE_DEMO=1`), click
@@ -8038,6 +8040,7 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::commit` (a failed listing, a file left out, a
   refusal, ⌘↩ commits only)
 - `crates/mikage-ui/src/view/tests.rs::commit_in_checkout` (the default branch)
+- `crates/mikage-ui/src/view/tests.rs::arrivals` (the message kept, and dropped)
 
 **`app.editor`** Open a file in an editor at its line.
 

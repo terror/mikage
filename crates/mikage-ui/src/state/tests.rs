@@ -1437,6 +1437,8 @@ fn triage() {
 
   state.drawers.insert(second, Drawer::default());
 
+  state.commit_messages.insert(second, TextEdit::new("foo"));
+
   state.tails.insert(second, Vec::new());
 
   state.deliver(Event::ThreadDeleted { id: second });
@@ -1448,6 +1450,8 @@ fn triage() {
   assert!(!state.drafts.contains_key(&DraftKey::Thread(second)));
 
   assert!(state.drawers.is_empty());
+
+  assert!(state.commit_messages.is_empty());
 
   assert!(state.tails.is_empty());
 
