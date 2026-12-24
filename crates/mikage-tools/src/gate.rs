@@ -69,6 +69,8 @@ impl Gate {
   ) -> Result<(), ToolError> {
     let ceiling = Ceiling::of(state, caller.session);
 
+    let full = ceiling.as_ref().is_some_and(Ceiling::full);
+
     let automation = |id: AutomationId| {
       state
         .automations()
@@ -91,6 +93,11 @@ impl Gate {
           tool_error::ThreadNotFound {
             id: thread.to_string(),
           },
+        }
+
+        ensure! {
+          full || Self::started(state, *thread, caller.thread),
+          tool_error::ThreadAccess { thread: *thread },
         }
       }
       Command::Commit { thread, .. }
@@ -174,10 +181,7 @@ impl Gate {
       }
       Command::OpenProject { .. } => {}
       Command::RemoveProject { .. } => {
-        ensure! {
-          ceiling.is_some_and(|ceiling| ceiling.full()),
-          tool_error::ProjectAccess,
-        }
+        ensure!(full, tool_error::ProjectAccess);
       }
       Command::UpdateAutomation {
         automation: id,
@@ -278,6 +282,17 @@ impl Gate {
     )
   }
 
+  fn started(state: &State, thread: ThreadId, by: ThreadId) -> bool {
+    std::iter::successors(Some(thread), |thread| {
+      state
+        .threads()
+        .get(thread)
+        .filter(|thread| !thread.side_chat())
+        .and_then(|thread| thread.parent)
+    })
+    .any(|thread| thread == by)
+  }
+
   pub(crate) fn state(&self) -> watch::Receiver<State> {
     self.0.state()
   }
@@ -332,6 +347,102 @@ mod tests {
           .to_string(),
         "only a person can do that",
       );
+    }
+  }
+
+  #[tokio::test]
+  async fn reach() {
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"auto","availableModes":[{"id":"auto","name":"Auto"},{"id":"bypassPermissions","name":"Bypass"}]}"#,
+      )],
+    )]);
+
+    let caller = parent(&fixture).await;
+
+    let caller = Caller {
+      session: fixture.session(caller.thread).await,
+      ..caller
+    };
+
+    let Response::ThreadCreated { thread: side } = fixture
+      .orchestrator
+      .execute(
+        None,
+        Command::StartSideChat {
+          attachments: Vec::new(),
+          text: "".parse().unwrap(),
+          thread: caller.thread,
+        },
+      )
+      .await
+      .unwrap()
+    else {
+      unreachable!()
+    };
+
+    let delegate = async |thread: ThreadId| {
+      fixture.handle(thread).delegate("bar").await.unwrap().1.id
+    };
+
+    let child = delegate(caller.thread).await;
+
+    let started = [caller.thread, child, delegate(child).await];
+
+    let others = [
+      delegate(side).await,
+      fixture.create(caller.project, "bar").await.id,
+      side,
+    ];
+
+    let case = |thread: ThreadId, expected: Result<(), String>| {
+      for command in [
+        Command::ArchiveThread {
+          archived: true,
+          thread,
+        },
+        Command::CloseThread { thread },
+        Command::DeleteThread { thread },
+        Command::ForkThread { run: None, thread },
+        Command::SnoozeThread {
+          thread,
+          until: None,
+        },
+      ] {
+        assert_eq!(
+          Gate::permit(&fixture.state(), &caller, &command)
+            .map_err(|error| error.to_string()),
+          expected,
+          "{command:?}",
+        );
+      }
+    };
+
+    for thread in started {
+      case(thread, Ok(()));
+    }
+
+    for thread in others {
+      case(
+        thread,
+        Err(format!(
+          "thread `{thread}` was not started from this thread, so changing or \
+           forking it needs full access: a person can give this thread full \
+           access or do it instead"
+        )),
+      );
+    }
+
+    fixture
+      .orchestrator
+      .configure(caller.thread, "mode".into(), "bypassPermissions".into())
+      .await
+      .unwrap();
+
+    for thread in started.into_iter().chain(others) {
+      case(thread, Ok(()));
     }
   }
 }

@@ -54,6 +54,12 @@ pub(crate) enum ToolError {
     mode: String,
   },
   #[snafu(display(
+    "thread `{thread}` was not started from this thread, so changing or \
+     forking it needs full access: a person can give this thread full access \
+     or do it instead"
+  ))]
+  ThreadAccess { thread: ThreadId },
+  #[snafu(display(
     "{count} automations run in this thread: pass automation_id"
   ))]
   ThreadAutomations { count: usize },

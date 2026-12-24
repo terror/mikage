@@ -33,6 +33,9 @@ do instead. The keys leave you alone while you're typing.
 
 Not every agent has all four.
 
+An agent can settle, snooze, archive, delete or fork its own thread and the
+threads it started, not the others in your project. Full access lifts that too.
+
 ## Hear about it
 
 mikage can tell you when a thread needs an answer, finishes, fails or runs into

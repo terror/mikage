@@ -10,7 +10,8 @@ pub(crate) struct Arguments {
   )]
   run_id: Option<RunId>,
   #[schemars(
-    description = "A thread id in this project, from list_threads. Omit for \
+    description = "A thread started from this thread, or with full access \
+                   any thread in this project, from list_threads. Omit for \
                    this thread.",
     with = "Option<String>"
   )]
@@ -25,10 +26,12 @@ pub(crate) struct Output {
 pub(crate) struct ForkThread(pub(crate) Gate);
 
 impl TypedTool for ForkThread {
-  const DESCRIPTION: &'static str = "Fork a thread in this project into a \
-    new thread that starts with its conversation up to a finished response, \
-    with the same harness and options and its own worktree at that \
-    response's checkpoint. No turn runs in the fork until it gets a prompt.";
+  const DESCRIPTION: &'static str = "Fork this thread, or a thread started \
+    from it with delegate_task, into a new thread that starts with its \
+    conversation up to a finished response, with the same harness and options \
+    and its own worktree at that response's checkpoint. No turn runs in the \
+    fork until it gets a prompt. Any other thread in this project needs a \
+    session with full access.";
 
   const NAME: &'static str = "fork_thread";
 
