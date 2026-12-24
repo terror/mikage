@@ -299,7 +299,6 @@ fn apply() {
             hint: Some("bar".into()),
             name: "baz".into(),
           }],
-          ended: None,
           harness: "foo".parse().unwrap(),
           jobs: Vec::new(),
           native: Some("bar".into()),
@@ -311,7 +310,7 @@ fn apply() {
             values: Vec::new(),
           }],
           since: None,
-          state: SessionState::Ended,
+          state: SessionState::Ended { at: None },
           thread: history.thread,
         },
       )]
@@ -2506,12 +2505,7 @@ fn worktree() {
 
   assert_eq!(
     (&setup.request, &setup.worktree_state),
-    (
-      &request,
-      &WorktreeState::Setup {
-        command: Some("foo".into()),
-      },
-    ),
+    (&request, &WorktreeState::Setup),
   );
 
   let files = vec![FileChange {
@@ -2736,9 +2730,7 @@ fn setup() {
 
   case(
     &[checking_out, planned, foo, planned],
-    &WorktreeState::Setup {
-      command: Some("foo".into()),
-    },
+    &WorktreeState::Setup,
     Progress::Idle,
     &[
       (None, command("foo"), None, StageStatus::Pending),
@@ -2748,9 +2740,7 @@ fn setup() {
 
   case(
     &[foo, bar],
-    &WorktreeState::Setup {
-      command: Some("bar".into()),
-    },
+    &WorktreeState::Setup,
     Progress::Idle,
     &[
       (Some(2), command("foo"), Some(1), StageStatus::Done),
@@ -2760,7 +2750,7 @@ fn setup() {
 
   case(
     &[checking_out, planned, foo, failed, retried],
-    &WorktreeState::Setup { command: None },
+    &WorktreeState::Setup,
     Progress::Idle,
     &[],
   );

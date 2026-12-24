@@ -1447,7 +1447,7 @@ impl Orchestrator {
         state
           .sessions()
           .get(&id)
-          .is_none_or(|session| session.state == SessionState::Ended)
+          .is_none_or(|session| session.state != SessionState::Running)
       })
       .await;
   }
@@ -2748,7 +2748,7 @@ impl Orchestrator {
       WorktreeState::Adding
       | WorktreeState::Ready
       | WorktreeState::Removed
-      | WorktreeState::Setup { .. } => Ok(Commit::new()),
+      | WorktreeState::Setup => Ok(Commit::new()),
       WorktreeState::Cancelled | WorktreeState::Failed { .. } => Ok(
         Commit::new()
           .effect(Self::adding(state, command, thread)?)

@@ -11,6 +11,7 @@ use {
   },
   mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
   mikage_provider_acp::{Acp, fake::Fake},
+  std::assert_matches,
   tempfile::TempDir,
 };
 
@@ -726,7 +727,10 @@ async fn recover() {
     },
   );
 
-  assert_eq!(state.sessions()[&session].state, SessionState::Ended);
+  assert_matches!(
+    state.sessions()[&session].state,
+    SessionState::Ended { at: Some(_) }
+  );
 
   let message = "server restarted".to_owned();
 
@@ -1749,7 +1753,10 @@ async fn session() {
     },
   );
 
-  assert_eq!(state.sessions()[&session].state, SessionState::Ended);
+  assert_matches!(
+    state.sessions()[&session].state,
+    SessionState::Ended { at: Some(_) }
+  );
 
   assert_eq!(
     state.sessions()[&session].capabilities,
@@ -1840,9 +1847,9 @@ async fn settle_inactive() {
 
   assert_eq!(thread.thread().state, ThreadState::Closed);
 
-  assert_eq!(
+  assert_matches!(
     fixture.state().sessions()[&run.session()].state,
-    SessionState::Ended,
+    SessionState::Ended { at: Some(_) }
   );
 
   let run = thread.send("baz").await;
@@ -1954,7 +1961,10 @@ async fn session_over() {
 
   assert_eq!(state.pending_approvals().count(), 0);
 
-  assert_eq!(state.sessions()[&run.session()].state, SessionState::Ended);
+  assert_matches!(
+    state.sessions()[&run.session()].state,
+    SessionState::Ended { at: Some(_) }
+  );
 }
 
 #[tokio::test]
@@ -3127,7 +3137,7 @@ async fn rewind() {
     state
       .sessions()
       .values()
-      .all(|session| session.state == SessionState::Ended)
+      .all(|session| session.state != SessionState::Running)
   );
 
   assert_eq!(
@@ -6169,9 +6179,9 @@ async fn fresh() {
 
   assert_eq!(state.jobs(thread.id), None);
 
-  assert_eq!(
+  assert_matches!(
     state.sessions()[&first.session()].state,
-    SessionState::Ended
+    SessionState::Ended { at: Some(_) }
   );
 
   let second = thread.send("echo").await;
@@ -6838,9 +6848,9 @@ async fn crash() {
     vec![Item::Message { text: "bar".into() }].into(),
   );
 
-  assert_eq!(
+  assert_matches!(
     fixture.state().sessions()[&run.session()].state,
-    SessionState::Ended,
+    SessionState::Ended { at: Some(_) }
   );
 
   queued.completes().await;
@@ -7315,7 +7325,11 @@ async fn logs() {
       .unwrap();
   }
 
-  let now = orchestrator.log().read().sessions()[&ended].ended.unwrap();
+  let SessionState::Ended { at: Some(now) } =
+    orchestrator.log().read().sessions()[&ended].state
+  else {
+    panic!("session `{ended}` has no end");
+  };
 
   let found = |days: u64| {
     OldLog::find(
@@ -7458,10 +7472,11 @@ async fn setup_of_a_shared_worktree() {
 
   fixture
     .wait(|state| {
-      matches!(
-        state.threads()[&parent.id].worktree_state,
-        WorktreeState::Setup { command: Some(_) },
-      )
+      state.threads()[&parent.id]
+        .setup
+        .stages
+        .iter()
+        .any(|stage| stage.status == StageStatus::Running)
     })
     .await;
 

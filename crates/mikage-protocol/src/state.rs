@@ -446,9 +446,7 @@ impl State {
         thread.setup.begin(StageKind::Command {
           command: command.clone(),
         });
-        thread.worktree_state = WorktreeState::Setup {
-          command: Some(command.clone()),
-        };
+        thread.worktree_state = WorktreeState::Setup;
       }
       Event::WorktreeSynced {
         commit,
@@ -490,7 +488,7 @@ impl State {
     if let Event::SessionEnded { id } = event
       && let Some(session) = self.sessions.get_mut(id)
     {
-      session.ended = at;
+      session.state = SessionState::Ended { at };
     }
 
     if let Event::WorktreeAdded { thread, .. }
@@ -1383,7 +1381,7 @@ impl State {
         WorktreeState::Adding
         | WorktreeState::Ready
         | WorktreeState::Removed
-        | WorktreeState::Setup { .. },
+        | WorktreeState::Setup,
       )
       | None => {}
     }
@@ -1872,7 +1870,7 @@ impl State {
 
     session.jobs = Vec::new();
 
-    session.state = SessionState::Ended;
+    session.state = SessionState::Ended { at: None };
 
     Ok(())
   }
@@ -1910,7 +1908,6 @@ impl State {
       Session {
         capabilities: capabilities.clone(),
         commands: Vec::new(),
-        ended: None,
         harness: harness.clone(),
         jobs: Vec::new(),
         native: native.map(Into::into),
@@ -2483,7 +2480,7 @@ impl State {
       }
       WorktreeState::Cancelled
       | WorktreeState::Failed { .. }
-      | WorktreeState::Setup { .. } => WorktreeState::Setup { command: None },
+      | WorktreeState::Setup => WorktreeState::Setup,
     };
 
     Ok(())
@@ -2887,9 +2884,8 @@ impl State {
     let thread = self.thread_mut(id)?;
 
     match thread.worktree_state {
-      WorktreeState::Adding
-      | WorktreeState::Removed
-      | WorktreeState::Setup { .. } => {}
+      WorktreeState::Adding | WorktreeState::Removed | WorktreeState::Setup => {
+      }
       WorktreeState::Cancelled | WorktreeState::Failed { .. } => {
         return state_error::WorktreeNotAdding { id }.fail();
       }
@@ -2909,14 +2905,14 @@ impl State {
       WorktreeState::Adding
       | WorktreeState::Ready
       | WorktreeState::Removed
-      | WorktreeState::Setup { .. } => {
+      | WorktreeState::Setup => {
         return state_error::WorktreeNotFailed { id }.fail();
       }
     }
 
     thread.setup = Setup::default();
 
-    thread.worktree_state = WorktreeState::Setup { command: None };
+    thread.worktree_state = WorktreeState::Setup;
 
     Ok(())
   }

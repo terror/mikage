@@ -58,7 +58,7 @@ impl Show {
       WorktreeState::Adding
       | WorktreeState::Ready
       | WorktreeState::Removed
-      | WorktreeState::Setup { .. } => {}
+      | WorktreeState::Setup => {}
     }
 
     for (id, run) in remote.state.conversation(self.thread) {

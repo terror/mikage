@@ -653,7 +653,7 @@ impl Round {
       after
         .sessions()
         .values()
-        .all(|session| session.state == SessionState::Ended)
+        .all(|session| session.state != SessionState::Running)
     );
   }
 

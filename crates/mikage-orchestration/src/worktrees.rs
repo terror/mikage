@@ -438,16 +438,14 @@ impl Worktrees {
       WorktreeState::Cancelled
       | WorktreeState::Failed { .. }
       | WorktreeState::Ready => {}
-      WorktreeState::Adding
-      | WorktreeState::Removed
-      | WorktreeState::Setup { .. } => {
+      WorktreeState::Adding | WorktreeState::Removed | WorktreeState::Setup => {
         let prepared = self.prepare(id, &thread, &thread.request).await;
 
         let events = match prepared {
           Err(error)
             if matches!(
               self.log.thread(id)?.worktree_state,
-              WorktreeState::Setup { .. }
+              WorktreeState::Setup
             ) =>
           {
             vec![Self::failed(id, &error)]
@@ -469,7 +467,7 @@ impl Worktrees {
       WorktreeState::Adding
       | WorktreeState::Ready
       | WorktreeState::Removed
-      | WorktreeState::Setup { .. } => Ok(thread),
+      | WorktreeState::Setup => Ok(thread),
     }
   }
 
@@ -845,7 +843,7 @@ impl Worktrees {
 
     if let Some((owned, fresh)) = added {
       let unprepared =
-        fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. });
+        fresh || matches!(thread.worktree_state, WorktreeState::Setup);
 
       let prepared = if unprepared {
         self.setup(id, &owned, &root).await
@@ -1153,7 +1151,7 @@ impl Worktrees {
         WorktreeState::Adding
         | WorktreeState::Ready
         | WorktreeState::Removed
-        | WorktreeState::Setup { .. } => false,
+        | WorktreeState::Setup => false,
       })
   }
 
