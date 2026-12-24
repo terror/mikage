@@ -5,7 +5,9 @@ use {
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
   },
-  mikage_orchestration::{Failure, Notice, Orchestrator, Subscription},
+  mikage_orchestration::{
+    Failure, Notice, Orchestrator, PrivateFile, Subscription,
+  },
   mikage_protocol::{
     ClientMessage, ErrorChain, Hello, Loopback, Response, ServerMessage,
     TOKEN_FILE,
@@ -14,9 +16,8 @@ use {
   std::{
     backtrace::Backtrace,
     fmt::{self, Display, Formatter},
-    io::{self, Write},
+    io,
     net::SocketAddr,
-    os::unix::fs::OpenOptionsExt,
     sync::Arc,
     time::Duration,
   },

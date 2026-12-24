@@ -12,32 +12,11 @@ impl Token {
       Err(error) if error.kind() == io::ErrorKind::NotFound => {
         let token = Uuid::new_v4().simple().to_string();
 
-        let temporary =
-          data.join(format!("{}.{}", TOKEN_FILE, Uuid::new_v4().simple()));
-
         std::fs::create_dir_all(data)
-          .and_then(|()| {
-            std::fs::OpenOptions::new()
-              .create_new(true)
-              .mode(0o600)
-              .write(true)
-              .open(&temporary)
-          })
-          .and_then(|mut file| file.write_all(token.as_bytes()))
-          .context(error::TokenWrite { path: &temporary })?;
+          .and_then(|()| PrivateFile(&path).write(&token))
+          .context(error::TokenWrite { path })?;
 
-        let linked = std::fs::hard_link(&temporary, &path);
-
-        std::fs::remove_file(&temporary)
-          .context(error::TokenWrite { path: &temporary })?;
-
-        match linked {
-          Ok(()) => Ok(Self(token)),
-          Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            Self::load_or_generate(data)
-          }
-          Err(source) => Err(source).context(error::TokenWrite { path }),
-        }
+        Ok(Self(token))
       }
       Err(source) => Err(source).context(error::TokenRead { path }),
     }

@@ -298,7 +298,7 @@ Behaviour:
 
 - On first start the server creates `DIR/token`, and `DIR` if it is missing:
   32 lowercase hex characters, mode `0600`. Later runs reuse it, trimming
-  whitespace. It is written to a temporary file and linked into place, so a
+  whitespace. It is written to a temporary file and renamed into place, so a
   client never reads a partial one.
 - Clients only read the token. The CLI and the app find the server and the
   token the same way (`mikage-client`): a flag, then `MIKAGE_ADDRESS` and
@@ -694,10 +694,11 @@ Behaviour:
   with prompt instructions. `base` on a built-in fails with
   `` harness `NAME` is built in ``, and a base that is not built in with
   `` harness `NAME` is not built in ``.
-- A `secret` key's value goes to `DIR/secrets.json` (mode 0600), never the
-  log: the change is recorded as `true` and the harness gets the variable
-  from the file when it starts. Clearing the key removes it from the file. The
-  file changes only when the log accepts the whole change. A
+- A `secret` key's value goes to `DIR/secrets.json` (mode 0600, written to a
+  temporary file and renamed into place, or into its target when it is a
+  symlink), never the log: the change is recorded as `true` and the harness
+  gets the variable from the file when it starts. Clearing the key removes it
+  from the file. The file changes only when the log accepts the whole change. A
   secret whose value is not text fails with `` setting `KEY` takes the
   secret as text ``.
 - Changes apply at once: each harness whose configuration changed is probed
@@ -6725,7 +6726,11 @@ Behaviour:
   and diff panel's widths (once a drag ends), the diff panel's split, wrap
   and whitespace toggles, and the update check with what it last found
   (`app.settings.about`). A setting missing from the file keeps its default, so
-  a file written before a setting existed still loads. A file that cannot be
+  a file written before a setting existed still loads. A save writes a temporary
+  file beside it and renames it into place, so one that fails leaves the old
+  file as it was; it keeps the file's mode and, when the file is a symlink,
+  replaces its target. `keybindings.json`, `drafts.json` and added themes are
+  saved the same way. A file that cannot be
   read or does not parse shows ``failed to parse settings `PATH`; settings
   will not be saved`` (`failed to read` when it cannot be read) and is left
   exactly as it is: the app runs on the defaults and writes nothing to it until
@@ -6740,6 +6745,7 @@ Verify: `--scene settings`, `--scene themes`, `--scene keybindings`, `--scene th
 Coverage:
 
 - `tests/ui.rs::settings`
+- `crates/mikage-ui/src/utf8_path_ext.rs::replace`
 - `crates/mikage-ui/src/view/tests.rs::settings` (`grouping-flat`, a theme per mode,
   the text size)
 - `crates/mikage-ui/src/view/tests.rs::focus` (keyboard)
