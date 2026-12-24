@@ -7,6 +7,7 @@ pub(crate) struct Settings {
   pub(crate) auth: Option<Utf8PathBuf>,
   pub(crate) category: Option<SessionConfigOptionCategory>,
   pub(crate) error: Option<v1::Error>,
+  pub(crate) ignore: Option<String>,
   pub(crate) initialize: Option<InitializeResponse>,
   pub(crate) modes: Option<SessionModeState>,
   pub(crate) reject: Option<String>,

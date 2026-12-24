@@ -523,6 +523,12 @@ impl Agent {
         return self.prompt(&request.prompt).await;
       }
       ClientRequest::SetSessionConfigOptionRequest(request) => {
+        let value = request.value.as_value_id().map(ToString::to_string);
+
+        if value.is_some() && value == self.settings.ignore {
+          return Ok(());
+        }
+
         let response = self.configure(&request);
         self.respond(id, response).await?;
         return self.work().await;

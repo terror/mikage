@@ -1084,6 +1084,40 @@ async fn abandon() {
   thread.send("baz").await.completes().await;
 
   first.is(&RunState::Cancelled);
+
+  let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+    "foo",
+    &[("FAKE_AGENT_IGNORE", "baz")],
+  )]);
+
+  let orchestrator = &fixture.orchestrator;
+
+  let thread = fixture.start().await;
+
+  let configure = async |value: &str| {
+    orchestrator
+      .configure(thread.id, "foo".into(), value.into())
+      .await
+      .unwrap();
+  };
+
+  let live = |state: &State| state.live_sessions(thread.id).next().is_some();
+
+  configure("baz").await;
+
+  let first = thread.send("baz").await;
+
+  fixture.wait(live).await;
+
+  first.cancel().await;
+
+  fixture.wait(|state| !live(state)).await;
+
+  configure("foo").await;
+
+  thread.send("baz").await.completes().await;
+
+  first.is(&RunState::Cancelled);
 }
 
 #[tokio::test]
