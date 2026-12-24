@@ -26,6 +26,12 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display("failed to write handoff `{path}`"))]
+  HandoffWrite {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to create log file `{path}`"))]
   LogCreate {
     backtrace: Option<Backtrace>,

@@ -1,7 +1,21 @@
-export default function (pi: any) {
-  const url = process.env.MIKAGE_MCP_URL;
+import { readFileSync, rmSync } from "node:fs";
 
-  const token = process.env.MIKAGE_MCP_TOKEN;
+const receive = () => {
+  const path = process.env.MIKAGE_HANDOFF!;
+
+  delete process.env.MIKAGE_HANDOFF;
+
+  const handoff = JSON.parse(readFileSync(path, "utf8"));
+
+  rmSync(path);
+
+  return handoff;
+};
+
+export default function (pi: any) {
+  const { instructions, servers, token, url } = ((
+    globalThis as any
+  ).mikageHandoff ??= receive());
 
   if (url && token) {
     pi.registerMcpServer("mikage", {
@@ -13,19 +27,13 @@ export default function (pi: any) {
     });
   }
 
-  const servers = process.env.MIKAGE_MCP_SERVERS;
-
-  if (servers) {
-    for (const [name, config] of Object.entries(JSON.parse(servers))) {
-      try {
-        pi.registerMcpServer(name, config);
-      } catch (error) {
-        console.error(`mikage: MCP server ${name} was not added: ${error}`);
-      }
+  for (const [name, config] of Object.entries(servers)) {
+    try {
+      pi.registerMcpServer(name, config);
+    } catch (error) {
+      console.error(`mikage: MCP server ${name} was not added: ${error}`);
     }
   }
-
-  const instructions = process.env.MIKAGE_INSTRUCTIONS;
 
   if (instructions) {
     pi.on("before_agent_start", async (event: any) => {

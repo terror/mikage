@@ -9,17 +9,17 @@ use {
     get_available_models::GetAvailableModels,
     get_available_thinking_levels::GetAvailableThinkingLevels,
     get_commands::GetCommands, get_last_assistant_text::GetLastAssistantText,
-    get_state::GetState, image::Image, last_assistant_text::LastAssistantText,
-    message::Message, model::Model, models::Models, pi_command::PiCommand,
-    pi_cost::PiCost, pi_mode::PiMode, pi_session::PiSession,
-    pi_stop_reason::PiStopReason, pi_tool::PiTool, pi_usage::PiUsage,
-    prompt::Prompt, pump::Pump, record::Record, response::Response, role::Role,
-    rpc::Rpc, sending::Sending, set_model::SetModel,
-    set_thinking_level::SetThinkingLevel, spawn::Spawn, state::State,
-    steer::Steer, steer_state::SteerState, thinking_levels::ThinkingLevels,
-    tool_result::ToolResult, update::Update,
+    get_state::GetState, handoff::Handoff, image::Image,
+    last_assistant_text::LastAssistantText, message::Message, model::Model,
+    models::Models, pi_command::PiCommand, pi_cost::PiCost, pi_mode::PiMode,
+    pi_session::PiSession, pi_stop_reason::PiStopReason, pi_tool::PiTool,
+    pi_usage::PiUsage, prompt::Prompt, pump::Pump, record::Record,
+    response::Response, role::Role, rpc::Rpc, sending::Sending,
+    set_model::SetModel, set_thinking_level::SetThinkingLevel, spawn::Spawn,
+    state::State, steer::Steer, steer_state::SteerState,
+    thinking_levels::ThinkingLevels, tool_result::ToolResult, update::Update,
   },
-  camino::Utf8PathBuf,
+  camino::{FromPathBufError, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability, Category,
@@ -29,7 +29,7 @@ use {
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness, Lines,
-    McpServer, OpenSession, Opened, Pending, Reader, Requests, Session,
+    Mcp, McpServer, OpenSession, Opened, Pending, Reader, Requests, Session,
     Spawner, Stderr, Supervisor, Turn, TurnInput, TurnOutcome, Turns, Worker,
     Writer, command_line,
   },
@@ -42,8 +42,11 @@ use {
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, VecDeque},
-    fs::File,
-    future, io, mem,
+    fs::{File, Permissions},
+    future,
+    io::{self, Write},
+    mem,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::Path,
     pin::Pin,
     str::FromStr,
@@ -85,6 +88,7 @@ mod get_available_thinking_levels;
 mod get_commands;
 mod get_last_assistant_text;
 mod get_state;
+mod handoff;
 mod image;
 mod last_assistant_text;
 mod message;

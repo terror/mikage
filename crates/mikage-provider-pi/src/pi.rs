@@ -16,8 +16,6 @@ impl Pi {
 
   const PROBE_TIMEOUT: Duration = Duration::from_mins(1);
 
-  const SERVERS: &'static str = "MIKAGE_MCP_SERVERS";
-
   const TEXT: [&'static str; 4] =
     ["--no-session", "--offline", "--no-extensions", "--no-tools"];
 
@@ -85,41 +83,6 @@ impl Pi {
     };
 
     model.into_iter().chain([thinking, mode]).collect()
-  }
-
-  #[must_use]
-  fn env(request: &OpenSession) -> BTreeMap<String, String> {
-    let servers = (!request.servers.is_empty()).then(|| {
-      let servers = request
-        .servers
-        .iter()
-        .map(|server| match server {
-          McpServer::Http { headers, name, url } => (
-            name.to_string(),
-            serde_json::json!({"headers": headers, "url": url}),
-          ),
-          McpServer::Stdio {
-            args,
-            command,
-            env,
-            name,
-          } => (
-            name.to_string(),
-            serde_json::json!({"args": args, "command": command, "env": env}),
-          ),
-        })
-        .collect::<serde_json::Map<String, Value>>();
-
-      (Self::SERVERS.to_owned(), Value::Object(servers).to_string())
-    });
-
-    request
-      .mcp
-      .as_ref()
-      .map_or_default(mikage_provider::Mcp::env)
-      .into_iter()
-      .chain(servers)
-      .collect()
   }
 
   pub fn new(spawner: Spawner) -> Self {
@@ -292,6 +255,8 @@ impl Pi {
       path: request.log.clone(),
     })?;
 
+    let handoff = Handoff::new(request.mcp.as_ref(), &request.servers)?;
+
     let args = ["--extension".into(), extension.to_string()]
       .into_iter()
       .chain(
@@ -305,7 +270,7 @@ impl Pi {
     let (rpc, records) = Rpc::spawn(Spawn {
       args,
       cwd: request.cwd.as_std_path(),
-      env: Self::env(&request),
+      env: handoff.env(),
       harness: &request.harness,
       spawner: &self.spawner,
       stderr: Stderr::File(log),
@@ -436,6 +401,7 @@ mod tests {
     mikage_provider::{
       DriverKind, Exchange, Instructions, ProviderEvent, Versions,
     },
+    std::{ffi::OsStr, path::PathBuf},
     tempfile::TempDir,
   };
 
@@ -560,38 +526,6 @@ mod tests {
     case("éa", "éa");
   }
 
-  #[test]
-  fn env() {
-    let dir = TempDir::new().unwrap();
-
-    assert_eq!(Pi::env(&open(&dir, "foo")), BTreeMap::new());
-
-    assert_eq!(
-      Pi::env(&OpenSession {
-        servers: vec![
-          McpServer::Stdio {
-            args: vec!["bar".into()],
-            command: "baz".into(),
-            env: [("QUX".into(), "quux".into())].into(),
-            name: "foo".parse().unwrap(),
-          },
-          McpServer::Http {
-            headers: [("Bar".into(), "baz".into())].into(),
-            name: "bob".parse().unwrap(),
-            url: "https://qux".into(),
-          },
-        ],
-        ..open(&dir, "foo")
-      }),
-      [(
-        "MIKAGE_MCP_SERVERS".into(),
-        r#"{"foo":{"args":["bar"],"command":"baz","env":{"QUX":"quux"}},"bob":{"headers":{"Bar":"baz"},"url":"https://qux"}}"#
-          .into(),
-      )]
-      .into(),
-    );
-  }
-
   #[tokio::test]
   async fn generate() {
     async fn case(
@@ -663,6 +597,93 @@ mod tests {
       ErrorChain(&rpc.request(Abort).await.unwrap_err()).to_string(),
       "failed to deserialize `abort` response: missing field `success`",
     );
+  }
+
+  #[tokio::test]
+  async fn handoff() {
+    #[track_caller]
+    fn mode(path: &Path) -> u32 {
+      path.metadata().unwrap().permissions().mode() & 0o777
+    }
+
+    async fn case(model: &'static str, authenticated: bool) {
+      let dir = TempDir::new().unwrap();
+
+      let (sender, receiver) = std::sync::mpsc::channel();
+
+      let pi = Pi::new(Spawner::new(move |command, stderr| {
+        let env = command
+          .as_std()
+          .get_envs()
+          .map(|(name, value)| (name.to_str().unwrap(), value.unwrap()))
+          .collect::<BTreeMap<&str, &OsStr>>();
+
+        assert_eq!(
+          env.keys().copied().collect::<Vec<&str>>(),
+          [Fake::MODEL, "MIKAGE_HANDOFF"],
+        );
+
+        let path = PathBuf::from(env["MIKAGE_HANDOFF"]);
+
+        assert_eq!(mode(&path), 0o600);
+
+        assert_eq!(mode(path.parent().unwrap()), 0o700);
+
+        assert_eq!(
+          serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap())
+            .unwrap(),
+          serde_json::json!({
+            "instructions": "foo",
+            "servers": {
+              "bob": {"headers": {"Bar": "baz"}, "url": "https://qux"},
+              "foo": {
+                "args": ["bar"],
+                "command": "baz",
+                "env": {"QUX": "quux"},
+              },
+            },
+            "token": "bar",
+            "url": "baz",
+          }),
+        );
+
+        sender.send(path).unwrap();
+
+        Fake::pi().spawner.spawn(command, stderr)
+      }));
+
+      let opened = pi
+        .open(OpenSession {
+          mcp: Some(Mcp {
+            bridge: "/qux".into(),
+            instructions: "foo".into(),
+            token: "bar".into(),
+            url: "baz".into(),
+          }),
+          servers: vec![
+            McpServer::Stdio {
+              args: vec!["bar".into()],
+              command: "baz".into(),
+              env: [("QUX".into(), "quux".into())].into(),
+              name: "foo".parse().unwrap(),
+            },
+            McpServer::Http {
+              headers: [("Bar".into(), "baz".into())].into(),
+              name: "bob".parse().unwrap(),
+              url: "https://qux".into(),
+            },
+          ],
+          ..open(&dir, model)
+        })
+        .await;
+
+      assert_eq!(opened.is_ok(), authenticated);
+
+      assert!(!receiver.recv().unwrap().parent().unwrap().exists());
+    }
+
+    case("foo", true).await;
+    case("", false).await;
   }
 
   #[tokio::test]

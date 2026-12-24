@@ -3326,9 +3326,16 @@ Behaviour:
 - Pi starts with a generated extension that registers the mikage MCP server
   (`delegate_task` and `cancel_task` listed directly, the rest deferred) and
   adds the mikage instructions to the system prompt. It registers each of the
-  user's MCP servers (`server.mcp-servers`) the same way, read from
-  `MIKAGE_MCP_SERVERS`: `{NAME: {command, args, env}}` or `{NAME: {url,
-  headers}}`. One Pi refuses is logged and skipped.
+  user's MCP servers (`server.mcp-servers`) the same way. One Pi refuses is
+  logged and skipped.
+- The extension gets the instructions, mikage's URL and token, and the user's
+  servers (`{NAME: {command, args, env}}` or `{NAME: {url, headers}}`) in a
+  file of mode 0600 in a temporary directory of mode 0700. Only its path is in
+  Pi's environment, as `MIKAGE_HANDOFF`. The extension reads the file once,
+  then deletes it and unsets the variable, so no tool Pi runs inherits a secret.
+  mikage removes the directory once Pi has started or failed to. A `SIGKILL`
+  of `serve` before that can leave it behind, with the file if the extension
+  had not read it.
 - Pi's `confirm` dialogs become approvals with options `Allow` and `Reject`,
   `select` dialogs become approvals whose options are the choices, and `input`
   and `editor` dialogs become questions (`approval.question`). Declining answers
@@ -3372,7 +3379,8 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::retry` (a retry that succeeds)
 - `crates/mikage-provider-pi/src/pi.rs::tool` (a tool call and its result)
 - `crates/mikage-provider-pi/src/pi.rs::damaged_response`
-- `crates/mikage-provider-pi/src/pi.rs::env` (the user's MCP servers)
+- `crates/mikage-provider-pi/src/pi.rs::handoff` (the file, its modes, and its
+  removal after a start and a failed start)
 - `crates/mikage-provider-pi/src/prompt.rs::new`
 - `crates/mikage-provider-pi/src/pi.rs::mode` (a tool call in each mode, and a
   prompt that asks for full access)
