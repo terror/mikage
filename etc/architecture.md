@@ -131,8 +131,19 @@ views render headlessly for scenes, scripts and screenshots
 
 The app makes one request of its own: once a day, and when asked, the desktop
 build asks GitHub's releases API for the latest release through a `Releases`
-(`github.rs`, over `reqwest` with rustls). Scenes, the demo and the web build
-have none, so they never ask.
+(`github.rs`, over the transport of `rune-update`, which uses the system's
+TLS). Scenes, the demo and the web build have none, so they never ask.
+
+On macOS a copy from the disk image can also install that release
+(`app.update`). `State` holds an `Updater` and shows whatever `Updates` it
+reports; `Upgrade` is the real one, Rune's updater service configured in
+`Upgrade::config` to check, download and install only when asked, and to
+accept only a manifest signed by a key in `public_key.rs`. `Rehearsal` plays
+the same states in scenes. `mikage-desktop` calls `mikage_ui::handoff` before
+it parses its arguments, because the service installs an update by starting
+the new copy's executable with `--apply-update` to swap the bundles. Only a
+debug build with a local feed checks and downloads by itself, for
+`bin/test-update`.
 
 The data directory
 ------------------

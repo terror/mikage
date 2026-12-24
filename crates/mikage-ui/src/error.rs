@@ -82,6 +82,18 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     color: String,
   },
+  #[snafu(display("update manifest is not valid for `{target}`: {message}"))]
+  Manifest {
+    backtrace: Option<Backtrace>,
+    message: String,
+    target: &'static str,
+  },
+  #[snafu(display("failed to read update manifest `{}`", path.display()))]
+  ManifestRead {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to write pasted file to `{path}`"))]
   PasteWrite {
     backtrace: Option<Backtrace>,
@@ -114,10 +126,21 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: Box<dyn std::error::Error + Send + Sync>,
   },
+  #[snafu(display("invalid update public key `{key}`"))]
+  PublicKey {
+    backtrace: Option<Backtrace>,
+    key: String,
+  },
   #[snafu(display("failed to ask `{url}` for the latest release"))]
   ReleaseRequest {
     backtrace: Option<Backtrace>,
-    source: reqwest::Error,
+    source: TransportError,
+    url: String,
+  },
+  #[snafu(display("release feed `{url}` answered with status {status}"))]
+  ReleaseStatus {
+    backtrace: Option<Backtrace>,
+    status: u16,
     url: String,
   },
   #[snafu(display("release feed `{url}` names no version"))]

@@ -105,6 +105,12 @@ jobs:
         MIKAGE_UPDATE_KEY: ${{ secrets.MIKAGE_UPDATE_KEY }}
       run: bin/manifest
 
+    - name: Verify Manifest
+      if: ${{ github.ref_name != 'test-release' }}
+      run: |
+        tar xzf "dist/mikage-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu.tar.gz" -C "$RUNNER_TEMP" ./mikage-desktop
+        "$RUNNER_TEMP/mikage-desktop" --verify-update dist/latest.json
+
     - uses: actions/attest-build-provenance@v4.2.2
       with:
         subject-path: dist/*

@@ -22,7 +22,7 @@ Map
 | `crates/mikage-prompts` | Every prompt mikage sends to a model or agent, as minijinja templates. |
 | `crates/mikage-mcp`, `crates/mikage-tools` | The MCP listener with per-session tokens, and the tools agents call. |
 | `crates/mikage-server`, `crates/mikage-client` | The WebSocket transport: bearer token, build handshake, subscribe from a sequence. |
-| `crates/mikage-ui` | The Rune app, shared by the desktop and web builds. Every server call goes through `State::request` and a `Remote`: `socket.rs` (the WebSocket client) natively, or `demo/` (a scripted in-memory server, also on `MIKAGE_DEMO=1`). The one other request, the release check, goes through a `Releases`: `github.rs` natively, none in the demo. |
+| `crates/mikage-ui` | The Rune app, shared by the desktop and web builds. Every server call goes through `State::request` and a `Remote`: `socket.rs` (the WebSocket client) natively, or `demo/` (a scripted in-memory server, also on `MIKAGE_DEMO=1`). The one other request, the release check, goes through a `Releases`: `github.rs` natively, none in the demo. Installing a release goes through an `Updater`: `upgrade.rs`, Rune's updater service, in a macOS copy from the disk image, `rehearsal.rs` in scenes, none elsewhere. |
 | `crates/mikage-desktop` | The desktop build of the app: the `mikage-desktop` binary and its `Info.plist`. |
 | `crates/mikage-web` | The browser build of the app against the demo `Remote`, built by `just web-demo` into `www/public/demo`. |
 | `crates/mikage-changelog` | Links `(#N)` pull request references in `CHANGELOG.md` to the pull request and its author. Standalone, unpublished, no mikage dependencies. |
@@ -45,6 +45,10 @@ protocol, orchestration <- server
 protocol, orchestration, prompts, mcp <- tools
 protocol, prompts, client <- ui <- desktop, web
 ```
+
+`mikage-ui` alone depends on `rune-update`, in native builds only;
+`mikage-desktop` reaches it through `mikage_ui::handoff` and
+`mikage_ui::verify`.
 
 The root binary wires everything. The root tests add provider-acp's `fake`
 feature, the fake agent, and orchestration's `fixture` feature, which has the
@@ -100,6 +104,7 @@ Scale rigour to risk:
 | Renaming or removing a test | Update every `etc/flows.md` citation of it in the same commit |
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just ci` and `just e2e`. Mutants run per batch, not per change: `just mutants BASE` (orchestration, protocol and storage; timeouts count as caught), and CI on every push to master, not on pull requests; fix or justify survivors in a follow-up |
 | A stored type (`Event` and what it contains, `Effect`, a `Response` kept in a receipt, the redb tables) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.jsonl`, add a migration to `mikage-storage/src/migrations.rs`, named for what it adds, and run `just bless`; when a rebase conflicts there, keep both entries and bless again |
+| `Upgrade`, `mikage_ui::handoff`, `bin/package`, `bin/manifest` | `just test-update` on a Mac |
 | A new crate or dependency edge | Update Layers; ask first |
 
 A bug fix starts with proof that fails on the bug; it stays as a test only if
