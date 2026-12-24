@@ -26,7 +26,10 @@ pub(crate) fn header(
     .center_y()
     .grow(1.0)
     .shrink()
-    .min_w(0.0);
+    .min_w(0.0)
+    .mx(-space::SPACE_1)
+    .px(space::SPACE_1)
+    .clip_x();
 
   if narrow || s.preferences.sidebar == Visibility::Hidden {
     crumb = crumb.child(

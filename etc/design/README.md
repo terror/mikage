@@ -513,7 +513,7 @@ around the composer's text shows the text cursor.
 
 ```
 256 ────────────────────────────────
- 52  ● ● ●  (o_o) mikage        ⌕ ▤    title bar: logo, name, search ⌘K, hide sidebar ⌘B
+ 52  ● ● ●  (o_o) mikage      ≡ ⌕ ▤    title bar: logo, name, projects, search ⌘K, hide sidebar ⌘B
  32  ✎ New thread                      new thread ⌘N
  32  ⊡ Inbox                     2     count = needs you; ⌘I
  32  ◷ Scheduled                       scheduled prompts
