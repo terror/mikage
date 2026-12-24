@@ -9094,10 +9094,18 @@ async fn sync() {
 
   assert_eq!(checkout.git(&["status", "--porcelain"]), "?? bar");
 
+  let unreadable = checkout.path().join("bar");
+
+  std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000))
+    .unwrap();
+
   assert_eq!(
     pull().await.commit,
     failed("Commit or discard your changes before pulling."),
   );
+
+  std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o644))
+    .unwrap();
 
   let branch = checkout.git(&["branch", "--show-current"]);
 

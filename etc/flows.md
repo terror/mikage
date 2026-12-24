@@ -2124,7 +2124,8 @@ Behaviour:
   | 80 MiB of images | `Images can total up to 80 MiB per message. Use smaller images or send fewer at once.` |
 - TEXT is at most 120,000 characters (`PromptText`). `mikage-client` refuses a
   longer one with `prompt is N characters; the limit is 120000` before sending;
-  the server cannot read such a `send` and closes the connection.
+  the server cannot read such a `send` and answers it with an error
+  (`server.commands`).
 - If the session cannot start, the run fails with the error text
   (`server.effects`).
 
@@ -4865,6 +4866,8 @@ Behaviour:
   Rebase or merge first.` when both sides have commits after the fetch, the
   shared-worktree message of `worktree.commit`, or git's own message. A
   branch that is only ahead stays as it is.
+- When reading the worktree after a failed push or pull fails too, the thread
+  shows the push or pull's own message.
 
 Verify: `--scene git-options`; in the web demo (`MIKAGE_DEMO=1`) the branch
 row reads `↑2` until `git-push` is clicked.
@@ -4872,8 +4875,8 @@ row reads `↑2` until `git-push` is clicked.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::sync` (no upstream, a push
-  that leaves uncommitted changes, a dirty and a diverged pull, a fast-forward,
-  a running run)
+  that leaves uncommitted changes, a dirty pull with a file that cannot be read,
+  a diverged pull, a fast-forward, a running run)
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `crates/mikage-ui/src/view/tests.rs::git_options`
 
