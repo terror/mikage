@@ -10,7 +10,7 @@ impl Store {
 
   pub fn any_effect(
     &self,
-    mut predicate: impl FnMut(&str) -> bool,
+    mut predicate: impl FnMut(&EffectId, &str) -> bool,
   ) -> Result<bool> {
     for result in self
       .database
@@ -18,7 +18,9 @@ impl Store {
       .open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?
       .iter()?
     {
-      if predicate(&result?.1.value().effect) {
+      let (id, entry) = result?;
+
+      if predicate(&EffectId(id.value()), &entry.value().effect) {
         return Ok(true);
       }
     }

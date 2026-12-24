@@ -30,9 +30,11 @@ impl Owed {
     });
 
     let threads = state.threads().iter().flat_map(|(id, thread)| {
-      let commit =
-        matches!(thread.commit, Some(CommitState::Committing { .. }))
-          .then_some(Self::Commit { thread: *id });
+      let commit = thread
+        .commit
+        .as_ref()
+        .is_some_and(CommitState::pending)
+        .then_some(Self::Commit { thread: *id });
 
       let turn =
         (thread.is_open() && !thread.paused() && !state.queue(*id).is_empty())

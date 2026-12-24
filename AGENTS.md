@@ -67,7 +67,7 @@ Invariants
 | 7 | A thread is locked to one harness; a session runs one run at a time; runs queue per thread. | `StateError::SessionBusy`, `State::check`, `orchestrator/tests.rs::harness_locked`, `queue`, `interleavings.rs` (generated orders of commands and turns) |
 | 8 | Harnesses own their tool loop. mikage adds tools only over MCP, with a token per session, revoked when it ends. A tool can only send commands `Gate::permit` allows its caller. | `mikage-tools` (`gate.rs` matches every `Command`), `credentials.rs` tests |
 | 9 | A subscriber replays from a sequence, then follows. One that falls 1024 behind is disconnected; `Subscription` resubscribes after its last applied sequence, so clients see each sequence once, in order. | `server.rs::rpc`, `server.rs::lag`, `subscription.rs::lag`, `subscription.rs::gap` |
-| 10 | Whatever `State` shows as pending (a clone, a worktree being added or set up, a commit, pull or push, a cleanup, a queued run in an open thread that is not paused) has an effect in the outbox that finishes it. What an older log left without one fails on the next start. | `Owed`, after every commit in debug builds; `orchestrator/tests.rs::recover` |
+| 10 | Whatever `State` shows as pending (a clone, a worktree being added or set up, a commit, pull or push, a cleanup, a queued run in an open thread that is not paused) has an effect in the outbox that finishes it. What an effect's rejected outcome leaves without one fails when the effect settles; what an older log left without one fails on the next start. | `Owed`, from the `pending` match of each state enum, after every commit in debug builds; `log.rs::settle`; `orchestrator/tests.rs::recover` |
 
 Commands
 --------

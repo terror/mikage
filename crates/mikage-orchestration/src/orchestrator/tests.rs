@@ -3384,7 +3384,7 @@ async fn drained(fixture: &Fixture) {
   loop {
     state.borrow_and_update();
 
-    if !orchestrator.log().store().any_effect(|_| true).unwrap() {
+    if !orchestrator.log().store().any_effect(|_, _| true).unwrap() {
       return;
     }
 
