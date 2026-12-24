@@ -21,7 +21,7 @@ use {
 
 pub use self::{
   claim::Claim, commit::Commit, effect_id::EffectId, enqueue::Enqueue,
-  error::Error, receipt::Receipt, settle::Settle, store::Store,
+  error::Error, receipt::Receipt, store::Store,
 };
 
 macro_rules! define_table {
@@ -42,13 +42,11 @@ mod migrations;
 mod outbox_entry;
 mod outbox_status;
 mod receipt;
-mod settle;
 mod statistic;
 mod store;
 
 define_table! { COMMAND_ID_TO_RESPONSE, &str, &str }
 define_table! { EFFECT_ID_TO_OUTBOX_ENTRY, u64, OutboxEntry }
-define_table! { EFFECT_ID_TO_SETTLED_ENTRY, u64, OutboxEntry }
 define_table! { SEQUENCE_NUMBER_TO_EVENT, u64, (i64, &str) }
 define_table! { STATISTIC_TO_VALUE, u64, u64 }
 

@@ -6,6 +6,7 @@ use super::*;
 )]
 pub(crate) enum Migration {
   Additive(&'static str),
+  Drop(&'static str, &'static str),
   Effects(&'static str, fn(&mut Value)),
   Events(&'static str, fn(&mut Value)),
 }
@@ -14,9 +15,10 @@ impl Migration {
   #[cfg(test)]
   pub(crate) fn name(&self) -> &'static str {
     match self {
-      Self::Additive(name) | Self::Effects(name, _) | Self::Events(name, _) => {
-        name
-      }
+      Self::Additive(name)
+      | Self::Drop(name, _)
+      | Self::Effects(name, _)
+      | Self::Events(name, _) => name,
     }
   }
 
@@ -39,25 +41,27 @@ impl Migration {
   pub(crate) fn run(&self, transaction: &WriteTransaction) -> Result {
     match self {
       Self::Additive(_) => {}
+      Self::Drop(_, table) => {
+        transaction.delete_table(TableDefinition::<(), ()>::new(table))?;
+      }
       Self::Effects(_, rewrite) => {
-        for definition in
-          [EFFECT_ID_TO_OUTBOX_ENTRY, EFFECT_ID_TO_SETTLED_ENTRY]
-        {
-          let mut table = transaction.open_table(definition)?;
+        let mut outbox = transaction.open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?;
 
-          let entries = table
-            .iter()?
-            .map(|result| result.map(|(id, entry)| (id.value(), entry.value())))
-            .collect::<Result<Vec<(u64, OutboxEntry)>, StorageError>>()?;
+        let entries = outbox
+          .iter()?
+          .map(|result| result.map(|(id, entry)| (id.value(), entry.value())))
+          .collect::<Result<Vec<(u64, OutboxEntry)>, StorageError>>()?;
 
-          for (id, mut entry) in entries {
-            if let Some(effect) =
-              Self::rewrite(&entry.effect, id, definition.name(), *rewrite)?
-            {
-              entry.effect = effect;
+        for (id, mut entry) in entries {
+          if let Some(effect) = Self::rewrite(
+            &entry.effect,
+            id,
+            EFFECT_ID_TO_OUTBOX_ENTRY.name(),
+            *rewrite,
+          )? {
+            entry.effect = effect;
 
-              table.insert(id, entry)?;
-            }
+            outbox.insert(id, entry)?;
           }
         }
       }

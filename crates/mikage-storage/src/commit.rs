@@ -5,7 +5,7 @@ pub struct Commit {
   pub enqueue: Vec<Enqueue>,
   pub events: Vec<Event>,
   pub receipt: Option<Receipt>,
-  pub settle: Option<Settle>,
+  pub settle: Option<EffectId>,
 }
 
 impl Commit {
@@ -55,8 +55,8 @@ impl Commit {
   }
 
   #[must_use]
-  pub fn settle(mut self, settle: Settle) -> Self {
-    self.settle = Some(settle);
+  pub fn settle(mut self, effect: EffectId) -> Self {
+    self.settle = Some(effect);
     self
   }
 }

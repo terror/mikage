@@ -28,9 +28,10 @@ use {
     Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
-    Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness, McpServer,
-    OpenSession, Opened, Pending, Process, Reader, Requests, Session, Spawner,
-    Stderr, Turn, TurnInput, TurnOutcome, Turns, Worker, Writer, command_line,
+    Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness, Lines,
+    McpServer, OpenSession, Opened, Pending, Process, Reader, Requests,
+    Session, Spawner, Stderr, Turn, TurnInput, TurnOutcome, Turns, Worker,
+    Writer, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -52,7 +53,7 @@ use {
   strum::{Display, EnumIter, EnumString, IntoEnumIterator},
   tempfile::TempDir,
   tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::AsyncWriteExt,
     process::Command,
     sync::{mpsc, oneshot},
     task::JoinHandle,

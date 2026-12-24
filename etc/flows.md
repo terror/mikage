@@ -592,7 +592,8 @@ Behaviour:
   worktree failed with the error text and its causes (`worktree.add`).
 - A turn start is not retried: its run fails with the error text, for example ``
   `auth` is not signed in `` or ``worktree for thread `ID` failed: MESSAGE``.
-- An effect's final failure is also logged to standard error.
+- An effect's final failure is also logged to standard error. An effect that
+  has settled leaves the outbox and is not kept.
 - An effect's outcome is recorded as events when it settles. An event the state
   no longer accepts by then, such as a fork's changed files when the fork was
   closed while its worktree was being added, is logged to standard error and
@@ -607,6 +608,7 @@ first ends (`run.queue`).
 Coverage:
 
 - `crates/mikage-storage/src/store.rs::outbox`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::retry`
 - `crates/mikage-orchestration/src/effect.rs::lane`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::title` (while a clone
   waits)
@@ -3265,6 +3267,11 @@ Behaviour:
 - A line that does not parse is logged and skipped. If it answers a request,
   that request fails with `Parse error`, so a turn never waits for a reply that
   was lost.
+- A line over 160 MiB is logged and ends the session.
+- An error the agent answers with shows its message, then its `data` when that
+  is a string or has a `details` string, cut to 8,000 characters in all. Any
+  other `data` is left out, since an agent may echo what it was sent, such as
+  the session's token.
 - An agent that answers a prompt and exits at once still completes the turn.
 - mikage advertises the `session.compaction` client capability, so agents
   report a compaction as such instead of as a tool call (`run.compaction`).
@@ -3290,6 +3297,8 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp_session.rs::answer_then_exit`
 - `crates/mikage-provider-acp/src/acp_session.rs::block`
 - `crates/mikage-provider-acp/src/client.rs::bad_line`
+- `crates/mikage-provider-acp/src/remote_error.rs::message`
+- `crates/mikage-provider/src/lines.rs::next` (a line that is too long)
 - `tests/thread.rs::attach` (the fake agent's `link` scenario echoes the
   `resource_link` URI)
 - `crates/mikage-provider-acp/src/client.rs::unknown_request`
@@ -3331,7 +3340,8 @@ Behaviour:
 - An error Pi recovers from by retrying does not fail the run: the last message
   of the turn decides how it ends. The transcript shows the retry (`run.retry`).
 - A line that does not parse is skipped. If it answers a request, that request
-  fails with ``failed to deserialize `COMMAND` response``.
+  fails with ``failed to deserialize `COMMAND` response``. A line over 160 MiB
+  is logged and ends the session.
 
 Verify: the fake Pi (see Fake agent) speaks Pi RPC for the provider and
 orchestrator tests.
@@ -4448,7 +4458,7 @@ Behaviour:
   (`worktree.add`).
 - A failing command stops setup and marks the worktree `failed` with ``setup
   command `COMMAND` failed with exit status: N`` followed by the last 20 lines
-  of its output. Setup failures are not retried.
+  of its output, each cut to 8,000 bytes. Setup failures are not retried.
 - A restored worktree is marked `failed` too when Git fails in it after setup
   has begun, for example because a command broke the checkout. The next run
   in the thread, or settling and reopening it, sets it up again
@@ -4465,7 +4475,7 @@ Coverage:
 - `crates/mikage-orchestration/src/project_file.rs::load`
 - `crates/mikage-orchestration/src/setup_command.rs::run`
 - `crates/mikage-orchestration/src/watched.rs::run` (lines from both streams;
-  a process the command left running; cancelling)
+  a line that is too long; a process the command left running; cancelling)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::setup_cancel` (the tail
   as it is sent and to a new subscriber)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::base` (malformed file)

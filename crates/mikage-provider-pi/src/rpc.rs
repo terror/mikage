@@ -16,18 +16,9 @@ impl Rpc {
     pending: Pending<Waiter>,
     records: mpsc::UnboundedSender<Record>,
   ) {
-    let mut reader = BufReader::new(stdout);
+    let mut lines = Lines::new(stdout);
 
-    let mut line = Vec::new();
-
-    loop {
-      line.clear();
-
-      match reader.read_until(b'\n', &mut line).await {
-        Ok(0) | Err(_) => break,
-        Ok(_) => {}
-      }
-
+    while let Some(line) = lines.next().await {
       let record = match serde_json::from_slice::<Record>(&line) {
         Ok(record) => record,
         Err(error) => {

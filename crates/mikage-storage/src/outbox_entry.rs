@@ -76,8 +76,6 @@ mod tests {
       );
     }
 
-    case(OutboxStatus::Done, "done");
-    case(OutboxStatus::Failed, "failed");
     case(OutboxStatus::Pending, "pending");
     case(OutboxStatus::Running, "running");
   }

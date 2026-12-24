@@ -28,28 +28,6 @@ impl Store {
     Ok(false)
   }
 
-  pub fn attempts(&self, command: CommandId) -> Result<Vec<u32>> {
-    let transaction = self.database.begin_read()?;
-
-    let mut attempts = Vec::new();
-
-    for definition in [EFFECT_ID_TO_OUTBOX_ENTRY, EFFECT_ID_TO_SETTLED_ENTRY] {
-      for result in transaction.open_table(definition)?.iter()? {
-        let (id, entry) = result?;
-
-        let entry = entry.value();
-
-        if entry.command == command {
-          attempts.push((id.value(), entry.attempts));
-        }
-      }
-    }
-
-    attempts.sort_unstable();
-
-    Ok(attempts.into_iter().map(|(_, attempts)| attempts).collect())
-  }
-
   pub fn claim(&mut self, now: Timestamp) -> Result<Option<Claim>> {
     let transaction = self.database.begin_write()?;
 
@@ -211,8 +189,6 @@ impl Store {
 
     transaction.open_table(COMMAND_ID_TO_RESPONSE)?;
 
-    transaction.open_table(EFFECT_ID_TO_SETTLED_ENTRY)?;
-
     transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
 
     Self::recover(&transaction)?;
@@ -335,29 +311,6 @@ impl Store {
     Ok(())
   }
 
-  fn settle(transaction: &WriteTransaction, settle: Settle) -> Result {
-    let (id, status, error) = match settle {
-      Settle::Done { id } => (id, OutboxStatus::Done, None),
-      Settle::Failed { error, id } => (id, OutboxStatus::Failed, Some(error)),
-    };
-
-    let entry = transaction
-      .open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?
-      .remove(id.0)?
-      .map(|entry| entry.value());
-
-    if let Some(mut entry) = entry {
-      entry.error = error;
-      entry.status = status;
-
-      transaction
-        .open_table(EFFECT_ID_TO_SETTLED_ENTRY)?
-        .insert(id.0, entry)?;
-    }
-
-    Ok(())
-  }
-
   #[must_use]
   pub fn state(&self) -> &State {
     &self.state
@@ -403,8 +356,10 @@ impl Store {
       )?;
     }
 
-    if let Some(settle) = commit.settle {
-      Self::settle(&transaction, settle)?;
+    if let Some(EffectId(id)) = commit.settle {
+      transaction
+        .open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?
+        .remove(id)?;
     }
 
     transaction.commit()?;
@@ -499,16 +454,17 @@ mod tests {
 
     let mut store = Store::open_with(&path, &[]).unwrap();
 
+    let command = CommandId::generate();
+
     let id = ProjectId::generate();
 
     commit(
       &mut store,
       1,
-      Commit::new().event(project(id)).effect(effect(
-        CommandId::generate(),
-        ThreadId::generate(),
-        "foo",
-      )),
+      Commit::new()
+        .event(project(id))
+        .effect(effect(CommandId::generate(), ThreadId::generate(), "foo"))
+        .receipt(command, &Response::Done),
     )
     .unwrap();
 
@@ -523,6 +479,7 @@ mod tests {
       Migration::Effects("baz", |effect| {
         *effect = format!("{}bar", effect.as_str().unwrap()).into();
       }),
+      Migration::Drop("qux", "COMMAND_ID_TO_RESPONSE"),
     ];
 
     Store::open_with(&path, &migrations).unwrap();
@@ -549,6 +506,8 @@ mod tests {
       r#""foobar""#,
     );
 
+    assert_eq!(store.receipt(command).unwrap(), None);
+
     drop(store);
 
     assert_eq!(
@@ -557,7 +516,7 @@ mod tests {
         .unwrap()
         .to_string(),
       format!(
-        "database `{path}` has schema version `3`, but this mikage reads up \
+        "database `{path}` has schema version `4`, but this mikage reads up \
         to `1`: upgrade mikage"
       ),
     );
@@ -625,9 +584,7 @@ mod tests {
 
     assert_eq!(claim(&mut store, 5), Some(("foo".into(), 1)));
 
-    commit(&mut store, 6, Commit::new().settle(Settle::Done { id })).unwrap();
-
-    assert_eq!(store.attempts(command).unwrap(), [1, 0, 0]);
+    commit(&mut store, 6, Commit::new().settle(id)).unwrap();
 
     assert_eq!(claim(&mut store, 6), Some(("bar".into(), 0)));
 

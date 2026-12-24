@@ -2243,10 +2243,8 @@ async fn delete_thread() {
 
   let kept = fixture.session(shared).await;
 
-  let command = CommandId::generate();
-
   orchestrator
-    .delete_thread(command, thread.id)
+    .delete_thread(CommandId::generate(), thread.id)
     .await
     .unwrap();
 
@@ -2263,11 +2261,6 @@ async fn delete_thread() {
       .map(|(id, session)| (*id, session.state))
       .collect::<Vec<_>>(),
     [(kept, SessionState::Running)],
-  );
-
-  assert_eq!(
-    orchestrator.log().store().attempts(command).unwrap().len(),
-    1,
   );
 }
 
@@ -6907,39 +6900,57 @@ async fn replay() {
 
 #[tokio::test]
 async fn retry() {
-  let fixture = Fixture::new(Timing {
-    backoff: Duration::from_millis(1),
-    ..Timing::default()
-  });
+  let dir = TempDir::new().unwrap();
 
-  let orchestrator = &fixture.orchestrator;
+  let root = Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
 
-  let project = fixture.project().await;
+  let repository = root.join("repository");
 
-  std::fs::remove_dir_all(&fixture.repository).unwrap();
+  Checkout::create(&repository);
 
-  let command = CommandId::generate();
+  let orchestrator = Orchestrator::open(
+    &root.join("data"),
+    Fake::acp(),
+    Vec::new(),
+    Timing::default(),
+  )
+  .unwrap();
+
+  let project = orchestrator.open_project(&repository).await.unwrap();
+
+  std::fs::remove_dir_all(&repository).unwrap();
 
   let thread = orchestrator
-    .create_thread(command, project, "foo", Placement::Worktree { base: None })
+    .create_thread(
+      CommandId::generate(),
+      project,
+      "foo",
+      Placement::Worktree { base: None },
+    )
     .await
     .unwrap();
 
-  fixture
-    .handle(thread)
-    .becomes(WorktreeState::Failed {
-      message: format!(
-        "failed to open git repository: \"{0}\" does not appear to be a git \
-         repository: Could not retrieve metadata of \"{0}\": No such file \
-         or directory (os error 2)",
-        fixture.repository,
-      ),
-    })
-    .await;
+  let later = "2100-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
+
+  for attempts in 0..Timing::ATTEMPTS {
+    let claim = orchestrator.log().store().claim(later).unwrap().unwrap();
+
+    assert_eq!(claim.attempts, attempts);
+
+    orchestrator.clone().perform(claim).await;
+  }
+
+  assert_eq!(orchestrator.log().store().claim(later).unwrap(), None);
 
   assert_eq!(
-    orchestrator.log().store().attempts(command).unwrap(),
-    [Timing::ATTEMPTS - 1],
+    orchestrator.state().borrow().threads()[&thread].worktree_state,
+    WorktreeState::Failed {
+      message: format!(
+        "failed to open git repository: \"{repository}\" does not appear to be \
+         a git repository: Could not retrieve metadata of \"{repository}\": No \
+         such file or directory (os error 2)",
+      ),
+    },
   );
 }
 
@@ -8138,10 +8149,8 @@ async fn remove_project() {
 
   thread.send("foo").await;
 
-  let command = CommandId::generate();
-
   let (removed, created) = tokio::join!(
-    orchestrator.remove_project(command, project, true),
+    orchestrator.remove_project(CommandId::generate(), project, true),
     orchestrator.create_thread(
       CommandId::generate(),
       project,
@@ -8177,10 +8186,7 @@ async fn remove_project() {
     ),
   );
 
-  assert_eq!(
-    orchestrator.log().store().attempts(command).unwrap().len(),
-    3,
-  );
+  fixture.wait(|_| !checkout.path().exists()).await;
 }
 
 #[tokio::test]

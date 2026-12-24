@@ -23,7 +23,8 @@ pub enum Error {
   Remote {
     backtrace: Option<Backtrace>,
     method: &'static str,
-    source: v1::Error,
+    #[snafu(source(from(v1::Error, RemoteError::from)))]
+    source: RemoteError,
   },
   #[snafu(display("failed to deserialize `{method}` response"))]
   ResponseDeserialize {
@@ -97,21 +98,7 @@ impl Error {
       return None;
     };
 
-    if source.code != v1::ErrorCode::QuotaExceeded {
-      return None;
-    }
-
-    let resets = source
-      .data
-      .as_ref()
-      .and_then(|data| v1::QuotaExceededErrorData::deserialize(data).ok())
-      .and_then(|data| data.resets_at)
-      .and_then(|resets| resets.parse::<Timestamp>().ok());
-
-    Some(TurnOutcome::Limited {
-      message: source.message.clone(),
-      resets,
-    })
+    source.limited()
   }
 
   pub fn missing(&self) -> bool {
