@@ -5510,8 +5510,7 @@ Behaviour:
   and an action on a selected thread, in bulk or alone, clear it; an action
   on a thread outside it does not. Only listed rows count: a thread that
   is deleted, archived, or hidden by a closed shelf, a collapsed project or
-  another scope is not acted on, and leaves the selection with the next
-  event.
+  another scope is not acted on and leaves the selection.
 - With two or more selected, `bulk-bar` shows above the sidebar footer:
   `bulk-clear` (`Clear selection  esc`), `bulk-count` (`3 selected`, or
   `3` in a sidebar under 240 wide), then five icon buttons, each with a
@@ -5553,7 +5552,8 @@ Coverage:
   the undo count, refusals reported together, a deleted thread leaves the
   selection, an action on a thread outside the selection keeps it)
 - `crates/mikage-ui/src/view/tests.rs::multi_select` (⌘-click, ⇧-click, Escape,
-  ⇧Down and ⇧Up from the ring, the menu, `delete-dialog`)
+  another scope and back, ⇧Down and ⇧Up from the ring, the menu,
+  `delete-dialog`)
 
 **`app.sidebar.scope`** Scope the sidebar to a project.
 
@@ -6052,7 +6052,9 @@ chip is hidden for `Current checkout` (`app.composer.placement`).
 
 On a detached HEAD the chip reads `HEAD` and still lists the branches. The
 chip is hidden until the branches are listed. When they cannot be, it reads
-`List branches again` and asks again on click.
+`List branches again` and asks again on click; the banner gives the reason
+only when that click is refused, not when the app listed them by itself (on
+opening the hero, and each time the window gets the focus).
 
 Verify: UI script: click `branch`, click a branch row, submit; `t list --json`
 shows `base` at that branch's commit.
@@ -6061,7 +6063,8 @@ Coverage:
 
 - `crates/mikage-ui/src/view/tests.rs::branch` (the label, `HEAD` when detached)
 - `crates/mikage-ui/src/view/tests.rs::branch_stays_with_project`
-- `crates/mikage-ui/src/view/tests.rs::branches_listed_again`
+- `crates/mikage-ui/src/view/tests.rs::branches_listed_again` (a refusal on
+  opening, on focus and after a click)
 
 **`app.composer.placement`** Choose where a new thread works.
 
@@ -6298,8 +6301,9 @@ Behaviour:
 - A model row's star (`star-NAME-VALUE`, shown on hover, on the highlighted row
   and always on a favourite) adds or removes a favourite, saved as
   `harness.NAME.favorites` (`configure-settings`, `settings.configure`) so
-  every app shares it. Favourites sort first in their harness; `rail-favorites`
-  lists every harness's favourites, or `No favorites yet`. Models in
+  every app shares it. Stars pressed before the server has answered add up.
+  Favourites sort first in their harness; `rail-favorites` lists every
+  harness's favourites, or `No favorites yet`. Models in
   `harness.NAME.hidden` are left out (`app.settings.providers`).
 - A harness lists its first four models, its favourites and the chosen model;
   `picker-more` (`Show more` / `Show less`) shows the rest. Searching lists
@@ -6328,8 +6332,8 @@ row; `t list --json` shows `config`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view/tests.rs::picker` (Set as default, favourites, Show
-  more, speed)
+- `crates/mikage-ui/src/view/tests.rs::picker` (Set as default, favourites, two
+  stars before the first lands, a refused star, Show more, speed)
 - `crates/mikage-ui/src/state/tests.rs::listed` (ready first, hidden harnesses)
 - `crates/mikage-ui/src/state/tests.rs::persist` (favourites persist)
 - `crates/mikage-ui/src/state/tests.rs::catalog`
