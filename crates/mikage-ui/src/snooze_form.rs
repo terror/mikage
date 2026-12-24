@@ -84,6 +84,20 @@ impl SnoozeForm {
     )
   }
 
+  pub(crate) fn submission(&self, s: &State) -> Result<Submission, String> {
+    let until = self
+      .until(s.clock.now(), s.clock.offset)
+      .ok_or(Self::ERROR)?;
+
+    let threads = Bulk::Snooze.targets(s, &self.threads, Some(until));
+
+    Ok(if threads.is_empty() {
+      Submission::Nothing
+    } else {
+      Submission::Snooze { threads, until }
+    })
+  }
+
   fn time(&self) -> Option<(i64, i64)> {
     let text = self.time.text.trim().to_ascii_lowercase();
 

@@ -180,11 +180,21 @@ impl Instance {
     }
   }
 
-  pub(crate) fn settle(
-    &mut self,
-    command: &Command,
-    refusal: Option<&str>,
-  ) -> Settled {
+  pub(crate) fn variable(&mut self, index: usize) -> &mut Variable {
+    if index >= self.variables.len() {
+      self.variables.resize_with(index + 1, Variable::default);
+    }
+
+    &mut self.variables[index]
+  }
+}
+
+impl Form for Instance {
+  fn phase_mut(&mut self) -> Option<&mut FormPhase> {
+    Some(&mut self.phase)
+  }
+
+  fn settle(&mut self, command: &Command, refusal: Option<&str>) -> Settled {
     let settled = self.phase.settle(command, refusal);
 
     if settled == Settled::Close {
@@ -198,12 +208,16 @@ impl Instance {
     settled
   }
 
-  pub(crate) fn variable(&mut self, index: usize) -> &mut Variable {
-    if index >= self.variables.len() {
-      self.variables.resize_with(index + 1, Variable::default);
-    }
+  fn submission(&self, s: &State) -> Result<Submission, String> {
+    let Some(info) = s.selected_provider() else {
+      return Ok(Submission::Nothing);
+    };
 
-    &mut self.variables[index]
+    let text_model = s.model.settings().text_model(None, &info.name);
+
+    self
+      .changes(info, text_model.as_deref())
+      .map(Submission::from)
   }
 }
 

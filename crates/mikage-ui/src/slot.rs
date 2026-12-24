@@ -37,4 +37,8 @@ impl<K: PartialEq, V> Slot<K, V> {
   pub(crate) fn set(&mut self, key: K, value: V) {
     self.0 = Some((key, value));
   }
+
+  pub(crate) fn take(&mut self) -> Option<(K, V)> {
+    self.0.take()
+  }
 }

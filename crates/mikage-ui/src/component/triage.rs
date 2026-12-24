@@ -142,8 +142,18 @@ pub(crate) fn custom(
 ) -> El {
   let p = theme.palette;
 
-  let note = match form.until(s.clock.now(), s.clock.offset) {
-    Some(until) => Some(
+  let until = form.until(s.clock.now(), s.clock.offset);
+
+  let note = match (form.phase.refusal(), until) {
+    (Some(refusal), _) => Some(
+      text(refusal.to_owned())
+        .key("snooze-error")
+        .font(typography::CAPTION)
+        .color(p.danger)
+        .wrap()
+        .w_full(),
+    ),
+    (None, Some(until)) => Some(
       text(SnoozeForm::preview(
         until,
         (s.clock.offset)(i64::from(until)),
@@ -152,12 +162,7 @@ pub(crate) fn custom(
       .font(typography::CAPTION)
       .color(p.ink_secondary),
     ),
-    None => form.phase.refusal().map(|refusal| {
-      text(refusal.to_owned())
-        .key("snooze-error")
-        .font(typography::CAPTION)
-        .color(p.danger)
-    }),
+    (None, None) => None,
   };
 
   let date = entry(theme, "snooze-date", "Date", &form.date, "2026-12-31")
@@ -209,7 +214,7 @@ pub(crate) fn custom(
       Button::new("snooze-confirm", "Snooze")
         .variant(ButtonVariant::Primary)
         .build(theme)
-        .on_press(|s: &mut State| s.snooze_until()),
+        .on_press(State::submit_dialog),
     ],
   )
 }
@@ -232,6 +237,11 @@ fn entry(
     .grow(1.0)
     .shrink()
     .min_w(0.0)
+    .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
+      if let Some(Dialog::Snooze(form)) = &mut s.dialog {
+        form.phase.dismiss();
+      }
+    }))
 }
 
 pub(crate) fn offer(

@@ -5438,8 +5438,13 @@ Behaviour:
   Thursday, December 17 at 9:00 AM`) while both fields make a time in the
   future; a time the clocks show twice means the second once the first has
   passed. `snooze-confirm` or Enter snoozes until then; with anything else they
-  show `snooze-error`, `Choose a valid date and time in the future.`
-  `snooze-cancel`, Escape or `snooze-scrim` close it.
+  show `snooze-error`, `Choose a valid date and time in the future.` The
+  dialog closes once the server has accepted every thread. When it refuses
+  one, the dialog stays with the date and time as typed and `snooze-error`
+  shows the refusal (`Could not snooze N of M threads: REASON` for several);
+  editing a field clears it, and trying again sends only the threads that are
+  not yet snoozed until then. `snooze-cancel`, Escape or `snooze-scrim`
+  close it.
 - The thread menu (`app.thread-menu`) adds `Snooze` (the same choices) or
   `Wake`, `Archive` or `Unarchive`, and `Delete…` in red; the last two
   are disabled while a run is active. The palette adds `Snooze thread` (a
@@ -5476,7 +5481,9 @@ Coverage:
 - `crates/mikage-ui/src/snooze_form.rs::new` (the hour before the clocks
   change)
 - `crates/mikage-ui/src/snooze_form.rs::until` (what the fields accept)
-- `crates/mikage-ui/src/view/tests.rs::snooze` (`Custom…`, the error, Enter)
+- `crates/mikage-ui/src/view/tests.rs::snooze` (`Custom…`, the error, Enter, a
+  refusal)
+- `crates/mikage-ui/src/state/tests.rs::bulk` (one of several refused)
 - `crates/mikage-ui/src/view/tests.rs::thread_menu` (a delete confirmed after a run
   was queued)
 
@@ -5619,7 +5626,8 @@ Behaviour:
   (`thread.rename`), unless it is unchanged; Escape cancels. An empty title
   sends nothing and shows `Thread title cannot be empty.` Enter and Escape
   give keyboard focus back to what had it, so a row renamed with F2 keeps its
-  focus ring.
+  focus ring. When the server refuses, a banner says why and the field comes
+  back with the title as typed, focused unless another field is being typed in.
 
 Verify: UI script: double-click `thread-ID`, type `bar`, Enter; `t list` shows
 `bar`.
@@ -5627,7 +5635,8 @@ Verify: UI script: double-click `thread-ID`, type `bar`, Enter; `t list` shows
 Coverage:
 
 - `crates/mikage-ui/src/state/tests.rs::rename`
-- `crates/mikage-ui/src/view/tests.rs::thread_menu` (double-click, Enter, Escape)
+- `crates/mikage-ui/src/view/tests.rs::thread_menu` (double-click, Enter,
+  Escape, a refusal)
 - `crates/mikage-ui/src/view/tests.rs::keyboard_navigation` (F2, focus returns)
 
 **`app.thread-menu`** Act on a thread from its menu.

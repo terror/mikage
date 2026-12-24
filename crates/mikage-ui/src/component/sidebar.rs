@@ -1083,7 +1083,10 @@ pub(crate) fn sidebar(
           s.batch.is_empty()
             && s.dialog.is_none()
             && s.palette.is_none()
-            && s.renaming.is_none()
+            && s
+              .renaming
+              .as_ref()
+              .is_none_or(|rename| !rename.phase.editable())
             && !s.frame.narrow()
         })
         .and_then(|id| card(s, theme, id))

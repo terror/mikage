@@ -4092,12 +4092,22 @@ fn snooze() {
 
   edit(&mut app, "2999-01-01");
 
+  let snooze = Command::SnoozeThread {
+    thread,
+    until: Some("2999-01-01T11:00:00-05:00".parse().unwrap()),
+  };
+
   app
     .types(Key::Enter, Mods::default())
-    .requests([Request::Command(Command::SnoozeThread {
-      thread,
-      until: Some("2999-01-01T11:00:00-05:00".parse().unwrap()),
-    })]);
+    .requests([Request::Command(snooze.clone())])
+    .reply(snooze.clone(), Err("foo".into()))
+    .says("2999-01-01")
+    .says("foo")
+    .absent("undo-notice")
+    .types(Key::Enter, Mods::default())
+    .requests([Request::Command(snooze.clone())])
+    .reply(snooze, Ok(Response::Done))
+    .shown("undo-notice");
 
   assert!(app.state().dialog.is_none());
 }
@@ -4183,6 +4193,11 @@ fn thread_menu() {
   let pin =
     |pinned: bool| Request::Command(Command::PinThread { pinned, thread });
 
+  let rename = |title: &str| Command::RenameThread {
+    thread,
+    title: title.into(),
+  };
+
   app
     .update(|s, _| s.select(Selection::Thread(thread)))
     .takes(
@@ -4227,10 +4242,20 @@ fn thread_menu() {
     .tap(x, y)
     .types(Key::Text("bar".into()), Mods::default())
     .types(Key::Enter, Mods::default())
-    .requests([Request::Command(Command::RenameThread {
-      thread,
-      title: "bar".into(),
-    })]);
+    .requests([Request::Command(rename("bar"))])
+    .message(Message::Reply {
+      command: rename("bar"),
+      result: Err("foo".into()),
+    })
+    .error("foo")
+    .types(Key::End, Mods::default())
+    .types(Key::Text("baz".into()), Mods::default())
+    .types(Key::Enter, Mods::default())
+    .requests([
+      Request::Command(Command::Machine),
+      Request::Command(rename("barbaz")),
+    ])
+    .reply(rename("barbaz"), Ok(Response::Done));
 
   assert!(app.state().renaming.is_none());
 

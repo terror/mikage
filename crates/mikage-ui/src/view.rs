@@ -112,7 +112,7 @@ fn dialog(s: &mut State, event: &KeyEvent) -> bool {
   match event.key {
     Key::Enter => match s.dialog {
       Some(Dialog::Snooze(_)) => {
-        s.snooze_until();
+        s.submit_dialog();
         true
       }
       Some(
@@ -325,7 +325,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   let mods = event.mods;
 
-  if s.renaming.is_some() {
+  if s.renaming.is_some() && tx.focus_within("rename") {
     match event.key {
       Key::Enter => {
         s.end_rename(true, tx);
