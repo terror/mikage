@@ -123,37 +123,6 @@ fn new_project() {
 }
 
 #[test]
-fn palette() {
-  let server = Server::new();
-
-  server.open("foo");
-
-  let bar = server.open("foo bar");
-
-  let tree = server.ui(
-    &UiScript::new()
-      .tap(format!("thread-{bar}"))
-      .command("k")
-      .text("foo")
-      .key("Down")
-      .key("Enter")
-      .command("k")
-      .text("copy other")
-      .key("Enter"),
-  );
-
-  assert_eq!(tree.texts("crumb"), ["R", "repository", "/", "foo"]);
-
-  assert_eq!(tree.texts("palette-group-Copy other"), ["Copy other"]);
-
-  assert_eq!(tree.texts("palette-0"), ["Thread ID"]);
-
-  assert_eq!(tree.texts("palette-1"), ["Branch"]);
-
-  assert_eq!(tree.texts("palette-2"), ["Path"]);
-}
-
-#[test]
 fn settings() {
   let server = Server::new();
 

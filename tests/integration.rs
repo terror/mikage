@@ -43,7 +43,6 @@ mod automation;
 mod cli;
 mod config;
 mod desktop;
-mod mcp;
 mod process;
 mod restart;
 mod run;

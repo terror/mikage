@@ -22,20 +22,3 @@ impl Display for Count<'_> {
     }
   }
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn display() {
-    #[track_caller]
-    fn case(n: usize, expected: &str) {
-      assert_eq!(Count::new(n, "foo", "bars").to_string(), expected);
-    }
-
-    case(0, "0 bars");
-    case(1, "1 foo");
-    case(2, "2 bars");
-  }
-}

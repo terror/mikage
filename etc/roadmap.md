@@ -1045,7 +1045,7 @@ with it; the rest can be cleared at any time, most dangerous first.
    no e2e test. With milestone 16.
 3. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]:
    these tools are tested against the orchestrator, not through an agent
-   calling `mcp.listener`; `tests/mcp.rs::mcp` shows the fake agent's
+   calling `mcp.listener`; `tests/restart.rs::tools` shows the fake agent's
    `mcp TOOL` prompt can. `mcp-bridge` has no e2e test. With milestone 1,
    beside the mode ceiling.
 4. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are

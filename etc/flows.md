@@ -2470,7 +2470,6 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::compaction` (the sizes, and the
   context window after it)
 - `crates/mikage-provider-pi/src/pi.rs::compaction`
-- `crates/mikage-orchestration/src/orchestrator/tests.rs::compaction`
 
 **`run.retry`** Record when a harness retries a failed model request.
 
@@ -2520,7 +2519,6 @@ Coverage:
   reports, a recovery and giving up)
 - `crates/mikage-provider-pi/src/pi.rs::retry` (a recovery by output and by
   `auto_retry_end`, and giving up)
-- `crates/mikage-orchestration/src/orchestrator/tests.rs::retrying`
 
 **`run.complete`** End a run.
 
@@ -3807,7 +3805,7 @@ makes the fake agent call a tool with its session's token.
 
 Coverage:
 
-- `tests/mcp.rs::mcp` (an agent calls a tool over HTTP with its token)
+- `tests/restart.rs::tools` (an agent calls a tool over HTTP with its token)
 - `crates/mikage-mcp/src/listener.rs::listener`
 - `crates/mikage-mcp/src/listener.rs::idle` (paused time)
 
@@ -6434,7 +6432,6 @@ palette-projects`, `--scene palette-themes`; UI script: ⌘K, type, Enter; ⌘K,
 
 Coverage:
 
-- `tests/ui.rs::palette`
 - `crates/mikage-ui/src/view/tests.rs::palette` (`New thread "QUERY"` keeps the
   draft)
 - `crates/mikage-ui/src/view/tests.rs::focus` (the keyboard stays in it)
