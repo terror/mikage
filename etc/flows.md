@@ -6061,7 +6061,8 @@ over 50 MiB, or one that cannot be decoded, is not scaled, and an image whose
 copy the draft already holds is not added twice. Only the app scales
 images: the server and the CLI apply the limits to the files they are given.
 
-Pasting into the composer, focused or not (`app.composer.type`), attaches:
+Pasting into the composer, focused or not (`app.composer.type`), or into a side
+chat's (`app.side-chat`), attaches:
 
 - Copied files, like dropped ones, unless the clipboard also holds text other
   than their names.
@@ -7834,16 +7835,21 @@ Behaviour:
 - The pane takes the right panel's place, width and `inspector-resize` edge (a
   sheet over the thread in a narrow window). It shows the side chat's own
   transcript (`side-transcript`, or `side-chat-empty` before the first message),
-  with its approvals, questions, queued messages and `Stop`, and a text-only
-  composer whose `side-send` works like `send` (`app.composer.queue`). Typing
-  `/` there opens the same `slash-menu` (`app.composer.slash`), whose commands
-  act on the side chat: `/model` opens the picker (`app.picker`) above the pane's
-  composer for the side chat's model, `/fork` forks the side chat and `/clear`
-  starts its next message in a fresh session. `/side` and `/btw` are not offered
-  in the pane, and there are no file mentions. An option of its question card,
-  clicked or chosen with Option and its digit while the keyboard is in the pane,
-  answers the side chat's question, and `Retry` there sends the prompt to the
-  side chat again.
+  with its approvals, questions, queued messages and `Stop`, and a composer
+  whose `side-send` works like `send` (`app.composer.queue`). A paste there
+  attaches as in the main composer, with the same previews and limits
+  (`app.composer.attach`), to the side chat's own draft, which a refused send
+  gives back and closing the pane keeps. It has no `attach` button and takes no
+  drops. Review comments the side chat already has (`app.review-comment`) are
+  listed there too: `comment-ID/remove` removes one, and pressing `comment-ID`
+  selects the side chat to open its line. Typing `/` there opens the same
+  `slash-menu` (`app.composer.slash`), whose commands act on the side chat:
+  `/model` opens the picker (`app.picker`) above the pane's composer for the side
+  chat's model, `/fork` forks the side chat and `/clear` starts its next message
+  in a fresh session. `/side` and `/btw` are not offered in the pane, and there
+  are no file mentions. An option of its question card, clicked or chosen with
+  Option and its digit while the keyboard is in the pane, answers the side chat's
+  question, and `Retry` there sends the prompt to the side chat again.
 - `side-chat-open` (`Open in main view`) selects the side chat. `close-side-chat`,
   or Escape in the pane when there is no queued message being edited and no run
   to stop, closes the pane, keeps the thread, and shows the diff panel again if
@@ -7866,6 +7872,10 @@ Coverage:
   question, sent from the pane, closed, opened and back)
 - `crates/mikage-ui/src/view/tests.rs::side_chat_commands` (the slash menu, and
   `/model`, `/fork` and `/clear` acting on the side chat, in the narrowest pane)
+- `crates/mikage-ui/src/state/tests.rs::paste_beside` (an image and a large text
+  attached to the side chat only, kept when it closes and after a refused send)
+- `crates/mikage-ui/src/view/tests.rs::side_chat_comments` (its review comments,
+  removed and opened from the pane)
 - `crates/mikage-ui/src/view/tests.rs::side_chat_escape`
 - `crates/mikage-ui/src/view/tests.rs::side_chat_targets` (an option clicked and
   by key, and `Retry`, with a question pending in the parent too)

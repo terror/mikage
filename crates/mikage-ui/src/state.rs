@@ -377,9 +377,10 @@ impl State {
 
   pub(crate) fn attach(
     &mut self,
+    at: Selection,
     attachments: impl IntoIterator<Item = Attachment>,
   ) {
-    let staged = &mut self.composed_mut().attachments;
+    let staged = &mut self.draft_in_mut(at).attachments;
 
     for attachment in attachments {
       if !staged.contains(&attachment) {
@@ -388,21 +389,21 @@ impl State {
     }
   }
 
-  pub(crate) fn attach_paths(&mut self, paths: &[PathBuf]) {
+  pub(crate) fn attach_paths(&mut self, at: Selection, paths: &[PathBuf]) {
     for attachment in paths
       .iter()
       .filter_map(|path| path.to_str()?.parse::<Attachment>().ok())
     {
       #[cfg(not(target_arch = "wasm32"))]
-      let attachment = self.shrink(attachment);
+      let attachment = self.shrink(at, attachment);
 
-      self.take(attachment);
+      self.take(at, attachment);
     }
   }
 
   fn attached(&mut self, result: FileDialogFilesResult) {
     match result {
-      Ok(Some(paths)) => self.attach_paths(&paths),
+      Ok(Some(paths)) => self.attach_paths(self.selection, &paths),
       Ok(None) => {}
       Err(error) => self.error = Some(error.to_string()),
     }
@@ -1447,9 +1448,9 @@ impl State {
     self.run(Command::Cancel { run });
   }
 
-  pub(crate) fn detach(&mut self, attachment: &Attachment) {
+  pub(crate) fn detach(&mut self, at: Selection, attachment: &Attachment) {
     self
-      .composed_mut()
+      .draft_in_mut(at)
       .attachments
       .retain(|candidate| candidate != attachment);
   }
@@ -3033,10 +3034,15 @@ impl State {
     tx.focus_when_shown(BranchPicker::FIELD, false);
   }
 
-  pub(crate) fn open_comment(&mut self, id: ReviewCommentId, tx: &mut Tx) {
-    let Some(thread) = self.thread() else {
-      return;
-    };
+  pub(crate) fn open_comment(
+    &mut self,
+    thread: ThreadId,
+    id: ReviewCommentId,
+    tx: &mut Tx,
+  ) {
+    if self.side_chat() == Some(thread) {
+      self.select(Selection::Thread(thread));
+    }
 
     let Some(comment) = self.review(thread).comment(id) else {
       return;
@@ -3311,7 +3317,7 @@ impl State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    if self.composable() && self.paste_file(content) {
+    if self.composable() && self.paste_file(self.selection, content) {
       return true;
     }
 
@@ -3319,14 +3325,18 @@ impl State {
   }
 
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) fn paste_file(&mut self, content: &ClipboardContent) -> bool {
-    if self.answering(self.selection).is_some() {
+  pub(crate) fn paste_file(
+    &mut self,
+    at: Selection,
+    content: &ClipboardContent,
+  ) -> bool {
+    if self.answering(at).is_some() {
       return false;
     }
 
     let (name, contents, notice) = match Pasted::new(content) {
       Pasted::Files(paths) => {
-        self.attach_paths(paths);
+        self.attach_paths(at, paths);
         return true;
       }
       Pasted::Image(image) => (Pasted::IMAGE, image.png(), None),
@@ -3351,7 +3361,7 @@ impl State {
 
     match saved {
       Ok(attachment) => {
-        if self.take(attachment) {
+        if self.take(at, attachment) {
           self.pasted = notice.or(self.pasted.take());
         }
       }
@@ -4592,11 +4602,11 @@ impl State {
         .any(|(id, _)| self.model.running(id).is_some())
   }
 
-  pub(crate) fn remove_comment(&mut self, id: ReviewCommentId) {
-    let Some(thread) = self.thread() else {
-      return;
-    };
-
+  pub(crate) fn remove_comment(
+    &mut self,
+    thread: ThreadId,
+    id: ReviewCommentId,
+  ) {
     self.review_mut(thread).remove(id);
 
     self.settle_review();
@@ -5877,7 +5887,7 @@ impl State {
   }
 
   #[cfg(not(target_arch = "wasm32"))]
-  fn shrink(&mut self, attachment: Attachment) -> Attachment {
+  fn shrink(&mut self, at: Selection, attachment: Attachment) -> Attachment {
     let Some(attachments) = &self.attachments else {
       return attachment;
     };
@@ -5886,7 +5896,7 @@ impl State {
       return attachment;
     };
 
-    let staged = self.composed().attachments.iter().find(|staged| {
+    let staged = self.draft_in(at).attachments.iter().find(|staged| {
       staged.name() == shrunk.name
         && std::fs::read(staged.path())
           .is_ok_and(|contents| contents == shrunk.contents)
@@ -6284,8 +6294,8 @@ impl State {
     }
   }
 
-  fn take(&mut self, attachment: Attachment) -> bool {
-    let staged = &self.composed().attachments;
+  fn take(&mut self, at: Selection, attachment: Attachment) -> bool {
+    let staged = &self.draft_in(at).attachments;
 
     if staged.contains(&attachment) {
       return true;
@@ -6303,7 +6313,7 @@ impl State {
 
     match admitted {
       Ok(()) => {
-        self.attach([attachment]);
+        self.attach(at, [attachment]);
         true
       }
       Err(refusal) => {
