@@ -5854,8 +5854,10 @@ start (`app.composer.fresh`), to `drafts.json` in the data directory
 (`MIKAGE_DATA`), 300 ms after the last change, on every selection change and
 on quit, and restores them at launch (the caret goes to the end). Once the app
 has caught up with the server, drafts of threads that no longer exist are
-dropped. A file that does not parse shows ``failed to parse drafts `PATH` ``
-and is replaced on the next change. Scenes, the web demo and
+dropped. A file that cannot be read or does not parse shows ``failed to parse
+drafts `PATH`; drafts will not be saved`` (`failed to read` when it cannot be
+read) and is left exactly as it is until a launch that loads it, like
+`settings.json` (`app.settings`). Scenes, the web demo and
 `MIKAGE_DEMO=1` keep drafts in memory.
 
 Verify: UI script: type `foo` in one thread, click another thread's row, type
@@ -6577,7 +6579,10 @@ Behaviour:
 - A theme file that does not load is skipped and shows ``failed to parse theme `PATH`: REASON``
   or ``theme `PATH` sets an unknown color `TOKEN` ``; at launch only the first is shown.
   Adding a file whose name belongs to a theme with another name shows ``another theme is
-  already saved at `PATH` ``; one with the same name replaces it. While Settings is open,
+  already saved at `PATH` ``; one with the same name replaces it, and one whose file name
+  belongs to a file that does not load changes nothing and shows that file's error.
+  `MIKAGE_DEMO=1` keeps an added
+  theme in memory. While Settings is open,
   `error` sits at the top of its pane. A mode whose chosen theme is missing shows Ink
   and keeps the choice.
 - While Settings or Usage is open, only its own keys and the General shortcuts
@@ -6714,12 +6719,17 @@ Behaviour:
   with `+` (`"toggle-sidebar": "mod+shift+b"`), or a function key without
   `mod` (`"rename-thread": "shift+f2"`), or to `null` for no shortcut.
   It holds only what differs from the defaults.
-- A file that cannot be read or parsed, an unknown command, a key that is not
-  a shortcut or is reserved, and a key another command has each fall back to
-  the default, and `keybindings-notice` at the top of the pane gives the path
-  and every error. The file is left alone until the next change, which
-  rewrites it and clears the notice.
-- Scenes and the web demo keep the keymap in memory.
+- An unknown command, a key that is not a shortcut or is reserved, and a key
+  another command has each fall back to the default, and `keybindings-notice`
+  at the top of the pane gives the path and every error. The file is left alone
+  until the next change, which rewrites it and clears the notice.
+- A file that cannot be read or does not parse shows ``failed to parse
+  keybindings `PATH`; keybindings will not be saved`` (`failed to read` when it
+  cannot be read) and is left exactly as it is: the defaults apply, changes last
+  until the app quits and the pane names no path. The banner shows one line for
+  each of the app's files that did not load.
+- Scenes and the web demo keep the keymap in memory; `MIKAGE_DEMO=1` reads the
+  file and never writes it.
 
 Verify: `--scene keybindings`; UI script: ⌘,, tap `settings-keybindings`, tap
 `keybinding-key-toggle-sidebar`, ⌘E; `keybindings.json` reads
@@ -6741,7 +6751,7 @@ Coverage:
 - `crates/mikage-ui/src/chord.rs::shifted` (function keys, symbols typed with
   ⇧)
 - `crates/mikage-ui/src/state/tests.rs::persist_keymap` (saved only when changed,
-  restored, a file that does not parse)
+  restored, the demo and a file that does not parse write nothing)
 
 **`app.settings.archive`** Restore or delete archived threads.
 
