@@ -20,19 +20,21 @@ use {
     process::{ExitStatus, Output, Stdio},
     str::FromStr,
     sync::{Arc, Mutex, PoisonError, RwLock},
+    task::{Context, Poll, ready},
     time::Duration,
   },
   tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     process::{Child, Command},
     sync::{mpsc, oneshot},
-    task::JoinHandle,
+    task::{JoinHandle, JoinSet},
+    time::Sleep,
   },
 };
 
 use self::{
   child_process::ChildProcess, process_group::ProcessGroup, running::Running,
-  waiting::Waiting,
+  stdin::Stdin, waiting::Waiting,
 };
 
 #[cfg(feature = "conformance")]
@@ -49,10 +51,10 @@ pub use self::{
   opened::Opened, pending::Pending, process::Process,
   provider_event::ProviderEvent, requests::Requests, resume::Resume,
   session::Session, spawn_ext::SpawnExt, spawner::Spawner, stderr::Stderr,
-  text_command::TextCommand, turn::Turn, turn_input::TurnInput,
-  turn_outcome::TurnOutcome, turns::Turns, version::Version,
-  version_error::VersionError, version_range::VersionRange, versions::Versions,
-  worker::Worker,
+  supervisor::Supervisor, text_command::TextCommand, turn::Turn,
+  turn_input::TurnInput, turn_outcome::TurnOutcome, turns::Turns,
+  version::Version, version_error::VersionError, version_range::VersionRange,
+  versions::Versions, worker::Worker,
 };
 
 mod ask;
@@ -90,6 +92,8 @@ mod session;
 mod spawn_ext;
 mod spawner;
 mod stderr;
+mod stdin;
+mod supervisor;
 mod text_command;
 mod turn;
 mod turn_input;

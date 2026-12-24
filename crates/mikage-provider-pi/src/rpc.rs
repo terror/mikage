@@ -2,7 +2,7 @@ use super::*;
 
 pub(crate) struct Rpc {
   pending: Pending<Waiter>,
-  process: tokio::sync::Mutex<Process>,
+  process: tokio::sync::Mutex<Supervisor>,
   stdin: tokio::sync::Mutex<Writer>,
 }
 
@@ -117,7 +117,7 @@ impl Rpc {
       stderr,
     }: Spawn,
   ) -> Result<(Self, mpsc::UnboundedReceiver<Record>)> {
-    let mut process = spawner
+    let (process, stdin, stdout) = spawner
       .spawn(
         Command::new(&harness.program)
           .args(&harness.args)
@@ -129,9 +129,8 @@ impl Rpc {
       )
       .context(error::Spawn {
         program: harness.program.clone(),
-      })?;
-
-    let (stdin, stdout) = process.pipes();
+      })?
+      .supervise();
 
     let pending = Pending::default();
 

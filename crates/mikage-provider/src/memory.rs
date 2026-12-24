@@ -1,7 +1,7 @@
 use {
   super::*,
   std::{ffi::OsStr, os::unix::process::ExitStatusExt},
-  tokio::{io::duplex, task::JoinSet},
+  tokio::io::duplex,
 };
 
 impl Process {

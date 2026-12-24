@@ -3113,7 +3113,11 @@ ended session fails with ``session `ID` is not live``. A prompt sent while a
 session is ending waits for it before the next session starts, so a thread never
 has two agents. A turn still running
 fails with `session ended`, in the same commit. An agent that exits on its own
-ends its session the same way, and the next queued prompt starts a new one.
+ends its session the same way, even if a process it started still holds its
+output, and the next queued prompt starts a new one. So does an agent that takes
+nothing of what mikage is writing to it for two minutes; the prompt being written
+fails with a message that ends in `agent stopped reading`. An agent that reads
+slowly goes on.
 
 Verify: `cli.run` ends its session; `cli.thread-close` ends all of a thread's
 sessions.
@@ -3128,6 +3132,9 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::tools` (credentials revoked)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::crash` (the agent exits, a
   queued prompt runs in a new session)
+- `crates/mikage-provider-acp/src/agent.rs::exit` (a child still holds the output)
+- `crates/mikage-provider-acp/src/agent.rs::stall` (an agent that stops reading, and
+  a slow one)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::session_over` (one commit)
 
 **`harness.lock`** Keep one harness per thread.

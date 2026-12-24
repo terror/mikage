@@ -70,6 +70,19 @@ impl Process {
     self.stderr.take().unwrap()
   }
 
+  #[must_use]
+  pub fn supervise(mut self) -> (Supervisor, Writer, Reader) {
+    let (stdin, stdout) = self.pipes();
+
+    let (stalled, stall) = oneshot::channel();
+
+    (
+      Supervisor::new(self.running, stall),
+      Box::new(Stdin::new(stdin, stalled)),
+      stdout,
+    )
+  }
+
   pub async fn wait(&mut self) -> io::Result<ExitStatus> {
     self.running.wait().await
   }
