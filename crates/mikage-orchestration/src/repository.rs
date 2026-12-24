@@ -377,7 +377,7 @@ impl Repository {
     let path = lease.path();
 
     ensure! {
-      Self::dirty(path).await?,
+      Self::dirty(path, None).await?,
       error::NothingToCommit { path },
     }
 
@@ -598,9 +598,16 @@ impl Repository {
     .await
   }
 
-  pub(crate) async fn dirty(path: &Utf8Path) -> Result<bool> {
-    Self::blocking(path, |repository| Ok(!Self::status(repository)?.is_empty()))
-      .await
+  pub(crate) async fn dirty(
+    path: &Utf8Path,
+    files: Option<&[String]>,
+  ) -> Result<bool> {
+    let chosen = files.map_or_default(Self::pathspecs);
+
+    Self::blocking(path, |repository| {
+      Ok(!Self::status(repository, chosen)?.is_empty())
+    })
+    .await
   }
 
   pub(crate) async fn discover(path: &Utf8Path) -> Result<Self> {
@@ -1313,13 +1320,14 @@ impl Repository {
 
   fn status(
     repository: &gix::Repository,
+    chosen: Vec<String>,
   ) -> gix::Result<Vec<gix::status::Item>> {
     repository
       .status(gix::progress::Discard)?
       .untracked_files(UntrackedFiles::Files)
       .tree_index_track_renames(TrackRenames::Disabled)
       .index_worktree_rewrites(None)
-      .into_iter(Vec::new())?
+      .into_iter(chosen.into_iter().map(BString::from))?
       .collect::<gix::Result<Vec<gix::status::Item>>>()
   }
 
@@ -1493,7 +1501,7 @@ impl Repository {
   }
 
   fn tree(repository: &gix::Repository) -> Result<(ObjectId, bool)> {
-    let items = Self::status(repository)?;
+    let items = Self::status(repository, Vec::new())?;
 
     let (mut pipeline, index) = repository.filter_pipeline(None)?;
 
@@ -2372,7 +2380,7 @@ mod tests {
 
     let index = std::fs::read(checkout.path().join(".git/index")).unwrap();
 
-    assert!(Repository::dirty(checkout.path()).await.unwrap());
+    assert!(Repository::dirty(checkout.path(), None).await.unwrap());
 
     assert_eq!(
       std::fs::read(checkout.path().join(".git/index")).unwrap(),
@@ -2417,7 +2425,7 @@ mod tests {
     let (_other, other) = repository();
 
     let stranded = || async {
-      assert!(!Repository::dirty(checkout.path()).await.unwrap());
+      assert!(!Repository::dirty(checkout.path(), None).await.unwrap());
       Repository::stranded(checkout.path()).await.unwrap()
     };
 

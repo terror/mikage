@@ -552,8 +552,6 @@ impl Orchestrator {
         .await?;
     }
 
-    let dirty = Repository::dirty(worktree).await?;
-
     let made = match &thread.commit {
       Some(CommitState::Committing { phase }) => match phase {
         CommitPhase::Generating
@@ -567,6 +565,8 @@ impl Orchestrator {
       Some(CommitState::Committed { .. } | CommitState::Failed { .. })
       | None => false,
     };
+
+    let dirty = Repository::dirty(worktree, files.filter(|_| made)).await?;
 
     ensure! {
       dirty || made || publish != Publish::Commit,
@@ -2595,7 +2595,10 @@ impl Orchestrator {
 
     let lease = self.0.worktrees.lease(id).await?;
 
-    ensure!(!Repository::dirty(worktree).await?, error::PullUncommitted);
+    ensure! {
+      !Repository::dirty(worktree, None).await?,
+      error::PullUncommitted,
+    }
 
     Repository::tracking(worktree)
       .await?
