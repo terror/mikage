@@ -516,6 +516,88 @@ fn endings() {
 }
 
 #[test]
+fn git_guards() {
+  #[track_caller]
+  fn case(history: &History, id: ThreadId, expected: [&str; 3]) {
+    let state = history.state();
+
+    assert_eq!(
+      [
+        state.committable(id),
+        state.pullable(id),
+        state.switchable(id)
+      ]
+      .map(|guard| guard
+        .map_or_else(|error| error.to_string(), |()| String::new())),
+      expected.map(|error| error.replace("ID", &id.to_string())),
+    );
+  }
+
+  const CLOSED: &str = "thread `ID` is closed";
+
+  const COMMITTING: &str = "thread `ID` already has a commit in progress";
+
+  const PULL: &str =
+    "A run is queued or running in this worktree. Pull when it finishes.";
+
+  const SWITCH: &str = "A run is queued or running in this worktree. Switch \
+                        branches when it finishes.";
+
+  const SWITCH_COMMITTING: &str = "A git action is in progress in this \
+                                   worktree. Switch branches when it finishes.";
+
+  const UNREADY: &str = "thread `ID` has no ready worktree";
+
+  let history = History::default().adds("foo");
+
+  let thread = history.thread;
+
+  case(&history, thread, [UNREADY; 3]);
+
+  let history = history.event(readied);
+
+  case(&history, thread, [""; 3]);
+
+  let project = history.project;
+
+  let worktree = history.state().threads()[&thread].worktree.clone();
+
+  let other = ThreadId::generate();
+
+  let history = history.event(|_| Event::ThreadCreated {
+    id: other,
+    parent: Some(thread),
+    pending: false,
+    project,
+    title: "bar".into(),
+    worktree,
+  });
+
+  let running = history.clone().on(other).queues("foo");
+
+  case(&running, thread, ["", PULL, SWITCH]);
+  case(&running, other, ["", PULL, SWITCH]);
+
+  let committing = history.clone().event(|_| Event::WorktreeCommitting {
+    message: None,
+    publish: Publish::Commit,
+    thread,
+  });
+
+  case(
+    &committing,
+    thread,
+    [COMMITTING, COMMITTING, SWITCH_COMMITTING],
+  );
+
+  case(&committing, other, ["", "", SWITCH_COMMITTING]);
+
+  let closed = history.event(|_| Event::ThreadClosed { id: thread });
+
+  case(&closed, thread, [CLOSED; 3]);
+}
+
+#[test]
 fn harnesses() {
   let mut state = State::default();
 

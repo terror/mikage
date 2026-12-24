@@ -545,11 +545,7 @@ pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
-fn option(
-  theme: &Theme,
-  action: GitAction,
-  blocked: Option<&'static str>,
-) -> El {
+fn option(theme: &Theme, action: GitAction, blocked: Option<String>) -> El {
   let p = theme.palette;
 
   let label =

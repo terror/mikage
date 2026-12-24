@@ -1680,8 +1680,22 @@ fn git_options() {
   let upstream =
     |upstream: Option<Upstream>| Event::UpstreamChanged { thread, upstream };
 
+  let (run, session) = app
+    .state()
+    .model
+    .running(thread)
+    .map(|(id, run)| (id, run.session.unwrap()))
+    .unwrap();
+
   app
     .says("Branch is behind upstream. Pull or rebase before pushing.")
+    .says("A run is queued or running in this worktree. Pull when it finishes.")
+    .event(Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::EndTurn,
+      transcript: Transcript::default(),
+    })
+    .requests([Request::Command(Command::ViewThread { run, thread })])
     .says("Branch has diverged from upstream. Rebase or merge first.")
     .press("git-scrim")
     .press("details-commit")
@@ -1701,7 +1715,19 @@ fn git_options() {
     )
     .press("git-push")
     .absent("git-menu")
-    .requests(push);
+    .requests(push)
+    .event(upstream(Some(Upstream {
+      ahead: 1,
+      behind: 0,
+    })))
+    .event(Event::SessionEnded { id: session })
+    .event(Event::ThreadClosed { id: thread })
+    .press("details-commit")
+    .requests([])
+    .press("details-commit-options")
+    .press("git-pull")
+    .requests([])
+    .says("Un-settle the thread first.");
 }
 
 fn page(state: &State) -> Option<Page> {
@@ -2631,8 +2657,44 @@ fn placement() {
 }
 
 #[test]
-fn rewind_in_checkout() {
+fn rewind_files() {
   TestApp::scene(scene::checkout_rewind)
+    .shown("rewind-keep")
+    .absent("rewind-files");
+
+  let mut app = TestApp::scene(scene::rewind);
+
+  let thread = app.state().thread().unwrap();
+
+  let Thread {
+    project, worktree, ..
+  } = app.state().model.threads()[&thread].clone();
+
+  let child = ThreadId::generate();
+
+  let run = app.state().model.unread(thread).unwrap();
+
+  app
+    .shown("rewind-files")
+    .event(Event::ThreadCreated {
+      id: child,
+      parent: Some(thread),
+      pending: false,
+      project,
+      title: "foo".into(),
+      worktree,
+    })
+    .requests([Request::Command(Command::ViewThread { run, thread })])
+    .shown("rewind-files")
+    .event(Event::RunQueued {
+      attachments: Vec::new(),
+      fresh: false,
+      id: RunId::generate(),
+      origin: Origin::User,
+      prompt: "bar".into(),
+      steer: false,
+      thread: child,
+    })
     .shown("rewind-keep")
     .absent("rewind-files");
 }

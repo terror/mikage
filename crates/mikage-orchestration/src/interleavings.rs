@@ -26,9 +26,6 @@ enum Step {
 impl Step {
   fn refused(self, error: &Error) -> bool {
     let error = match error {
-      Error::RunNoCheckpoint { .. }
-      | Error::RunRewound { .. }
-      | Error::WorktreeShared { .. } => return matches!(self, Self::Rewind),
       Error::RunNotRunning { .. } => return matches!(self, Self::Stop),
       Error::SessionNotLive { .. } => {
         return matches!(self, Self::End | Self::Stop);
@@ -50,12 +47,15 @@ impl Step {
       StateError::RunNotQueued { .. } => {
         matches!(self, Self::Move | Self::Promote)
       }
+      StateError::RunNoCheckpoint { .. }
+      | StateError::RunRewound { .. }
+      | StateError::ThreadRunning { .. }
+      | StateError::WorktreeShared { .. } => matches!(self, Self::Rewind),
       StateError::RunSteers { .. } => matches!(self, Self::Promote),
       StateError::ThreadClosed { .. } => {
         matches!(self, Self::Close | Self::Commit | Self::Rewind)
       }
       StateError::ThreadOpen { .. } => matches!(self, Self::Reopen),
-      StateError::ThreadRunning { .. } => matches!(self, Self::Rewind),
       _ => false,
     }
   }

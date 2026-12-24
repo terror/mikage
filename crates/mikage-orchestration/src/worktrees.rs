@@ -667,10 +667,7 @@ impl Worktrees {
       let (worktree, lease) = self.log.decide(|state| {
         let worktree = &state.thread(id)?.worktree;
 
-        ensure! {
-          !state.worktree_busy(id),
-          error::WorktreeShared { id },
-        }
+        state.unshared(id)?;
 
         let lease = if state.running(id).is_some() {
           None

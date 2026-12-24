@@ -1924,6 +1924,25 @@ fn edit() {
 }
 
 #[test]
+fn edit_settled() {
+  let mut state = State::new();
+
+  let (thread, runs) = turned(&mut state, &[&["foo"]]);
+
+  let session = state.model.runs()[&runs[0]].session.unwrap();
+
+  state.deliver(Event::SessionEnded { id: session });
+
+  state.deliver(Event::ThreadClosed { id: thread });
+
+  state.edit(runs[0]);
+
+  assert_matches!(state.overlays.dialog, None);
+
+  assert_eq!(state.error.as_deref(), Some("Un-settle the thread first."));
+}
+
+#[test]
 fn rewind_dialog_closes_with_its_turn() {
   let mut state = State::new();
 

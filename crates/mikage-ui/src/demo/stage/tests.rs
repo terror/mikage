@@ -94,10 +94,13 @@ fn remove() {
 #[test]
 fn replies() {
   #[track_caller]
-  fn case(command: impl FnOnce(&Stage) -> Command, expected: &str) {
-    let (mut stage, receiver, _) = seeded();
+  fn case(
+    command: impl FnOnce(&mut Stage, ThreadId) -> Command,
+    expected: &str,
+  ) {
+    let (mut stage, receiver, thread) = seeded();
 
-    let command = command(&stage);
+    let command = command(&mut stage, thread);
 
     receiver.try_iter().count();
 
@@ -125,7 +128,7 @@ fn replies() {
   let missing = format!("thread `{thread}` not found");
 
   case(
-    |_| Command::CloneProject {
+    |_, _| Command::CloneProject {
       root: "/foo".into(),
       url: "/bar".parse().unwrap(),
     },
@@ -133,7 +136,7 @@ fn replies() {
   );
 
   case(
-    |_| Command::ConfigureSettings {
+    |_, _| Command::ConfigureSettings {
       changes: [SettingValue::Bool(false), SettingValue::Text("foo".into())]
         .map(|value| mikage_protocol::Change {
           key: SettingKey::Enabled {
@@ -147,12 +150,34 @@ fn replies() {
     "setting `harness.codex.enabled` must be true or false, not `foo`",
   );
 
-  case(|_| Command::Harnesses, "not available in the demo");
-
-  case(|_| Command::Resume { thread }, &missing);
+  case(|_, _| Command::Harnesses, "not available in the demo");
 
   case(
-    |_| Command::SwitchBranch {
+    |stage, thread| {
+      send(stage, thread);
+
+      Command::Pull { thread }
+    },
+    "A run is queued or running in this worktree. Pull when it finishes.",
+  );
+
+  case(|_, _| Command::Resume { thread }, &missing);
+
+  case(
+    |stage, thread| {
+      send(stage, thread);
+
+      Command::SwitchBranch {
+        branch: "foo".parse().unwrap(),
+        thread,
+      }
+    },
+    "A run is queued or running in this worktree. Switch branches when it \
+     finishes.",
+  );
+
+  case(
+    |_, _| Command::SwitchBranch {
       branch: "foo".parse().unwrap(),
       thread,
     },

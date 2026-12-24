@@ -2517,7 +2517,7 @@ impl Orchestrator {
   }
 
   async fn pull_worktree(&self, id: ThreadId, worktree: &Utf8Path) -> Result {
-    ensure!(!self.log().read().active(id), error::PullRunning { id });
+    self.log().read().pull_clear(id)?;
 
     let lease = self.0.worktrees.lease(id).await?;
 
@@ -3033,36 +3033,19 @@ impl Orchestrator {
     self
       .log()
       .commit(|state| {
-        let target = state.run(run)?;
+        state.rewindable(run)?;
 
-        ensure!(!target.rewound, error::RunRewound { id: run });
-
-        let thread = target.thread;
-
-        ensure! {
-          !files || !state.worktree_busy(thread),
-          error::WorktreeShared { id: thread },
-        }
-
-        ensure! {
-          !files || !state.side_chat_conflict(thread),
-          error::WorktreeSideChat { id: thread },
-        }
-
-        let path = &state.thread(thread)?.worktree;
-
-        ensure! {
-          !files || self.0.worktrees.own(state, None, path).is_some(),
-          error::WorktreeNotOwned { path },
-        }
+        let thread = state.run(run)?.thread;
 
         let checkpoint = if files {
-          Some(
-            target
-              .checkpoint
-              .clone()
-              .context(error::RunNoCheckpoint { id: run })?,
-          )
+          let path = &state.thread(thread)?.worktree;
+
+          ensure! {
+            self.0.worktrees.own(state, None, path).is_some(),
+            error::WorktreeNotOwned { path },
+          }
+
+          Some(state.revertible(run)?.into())
         } else {
           None
         };
@@ -4154,39 +4137,11 @@ impl Orchestrator {
     branch: &BranchName,
     create: bool,
   ) -> Result {
-    let idle = || -> Result {
-      let state = self.log().read();
-
-      let thread = state.thread(id)?;
-
-      let worktree = &thread.worktree;
-
-      ensure! {
-        thread.is_open() && thread.worktree_state == WorktreeState::Ready,
-        error::WorktreeNotReady { id },
-      }
-
-      ensure! {
-        !state.active(id) && !state.worktree_busy(id),
-        error::SwitchRunning { id },
-      }
-
-      ensure! {
-        !state.threads().values().any(|thread| {
-          thread.worktree == *worktree
-            && matches!(thread.commit, Some(CommitState::Committing { .. }))
-        }),
-        error::SwitchCommitting { id },
-      }
-
-      Ok(())
-    };
-
-    idle()?;
+    self.log().read().switchable(id)?;
 
     let lease = self.0.worktrees.lease(id).await?;
 
-    idle()?;
+    self.log().read().switchable(id)?;
 
     let switched = Repository::switch(&lease, branch, create).await;
 
@@ -4214,10 +4169,7 @@ impl Orchestrator {
       let current = state.thread(thread)?;
 
       match sync {
-        SyncKind::Pull => ensure! {
-          !state.active(thread) && !state.worktree_busy(thread),
-          error::PullRunning { id: thread },
-        },
+        SyncKind::Pull => state.pullable(thread)?,
         SyncKind::Push => ensure! {
           current.remote.is_some(),
           error::NoRemote { id: thread },

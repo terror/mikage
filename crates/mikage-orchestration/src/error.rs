@@ -331,13 +331,6 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
-  #[snafu(display(
-    "A run is queued or running in this worktree. Pull when it finishes."
-  ))]
-  PullRunning {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
-  },
   #[snafu(display("Commit or discard your changes before pulling."))]
   PullUncommitted { backtrace: Option<Backtrace> },
   #[snafu(display("thread `{id}` queue is not paused"))]
@@ -398,11 +391,6 @@ pub enum Error {
   RootUtf8 {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
-  },
-  #[snafu(display("run `{id}` has no checkpoint"))]
-  RunNoCheckpoint {
-    backtrace: Option<Backtrace>,
-    id: RunId,
   },
   #[snafu(display("run `{id}` has no turn diff"))]
   RunNoTurnDiff {
@@ -502,22 +490,6 @@ pub enum Error {
     run: RunId,
   },
   #[snafu(display(
-    "A git action is in progress in this worktree. Switch branches when it \
-     finishes."
-  ))]
-  SwitchCommitting {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
-  },
-  #[snafu(display(
-    "A run is queued or running in this worktree. Switch branches when it \
-     finishes."
-  ))]
-  SwitchRunning {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
-  },
-  #[snafu(display(
     "Your local changes would be overwritten by switching branches. Commit, \
      stash, or discard them, then switch again."
   ))]
@@ -585,11 +557,6 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
-  #[snafu(display("thread `{id}` has no ready worktree"))]
-  WorktreeNotReady {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
-  },
   #[snafu(display("`{path}` is outside the worktree"))]
   WorktreePathOutside {
     backtrace: Option<Backtrace>,
@@ -601,20 +568,5 @@ pub enum Error {
   WorktreePathSpecial {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
-  },
-  #[snafu(display(
-    "thread `{id}` shares its worktree with a queued or running run"
-  ))]
-  WorktreeShared {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
-  },
-  #[snafu(display(
-    "thread `{id}` shares its worktree with a side chat, so its files cannot \
-     be restored; delete the side chat or rewind only the conversation"
-  ))]
-  WorktreeSideChat {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
   },
 }

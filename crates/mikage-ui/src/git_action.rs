@@ -27,13 +27,22 @@ impl GitAction {
     Self::Push,
   ];
 
-  pub(crate) fn blocked(self, s: &State, id: ThreadId) -> Option<&'static str> {
+  pub(crate) fn blocked(self, s: &State, id: ThreadId) -> Option<String> {
     let thread = s.model.threads().get(&id)?;
 
-    let checkout = s.model.in_checkout(id);
+    let refused = match self {
+      Self::Commit(_) | Self::CreatePr | Self::Push | Self::Review => {
+        s.model.committable(id)
+      }
+      Self::CommitOnBranch => s.model.switchable(id),
+      Self::Pull => s.model.pullable(id),
+    };
 
-    let busy = matches!(thread.commit, Some(CommitState::Committing { .. }))
-      .then_some("Git action in progress.");
+    if let Err(error) = refused {
+      return Some(State::refusal(&error));
+    }
+
+    let checkout = s.model.in_checkout(id);
 
     let held = if !checkout {
       None
@@ -53,11 +62,11 @@ impl GitAction {
       Some("Worktree is clean. Make changes before committing.")
     };
 
-    match self {
-      Self::Commit(_) | Self::Review => busy.or(held).or(clean),
-      Self::CommitOnBranch => s.switch_blocked(id).or(clean),
-      Self::CreatePr => busy.or(held),
-      Self::Pull => busy.or_else(|| match (&thread.branch, thread.upstream) {
+    let unmet = match self {
+      Self::Commit(_) | Self::Review => held.or(clean),
+      Self::CommitOnBranch => clean,
+      Self::CreatePr => held,
+      Self::Pull => match (&thread.branch, thread.upstream) {
         (None, _) => Some("Detached HEAD: check out a branch before pulling."),
         (Some(_), None) => Some(
           "Current branch has no upstream configured. Push with upstream \
@@ -69,17 +78,9 @@ impl GitAction {
         (Some(_), Some(upstream)) if upstream.diverged() => {
           Some("Branch has diverged from upstream. Rebase or merge first.")
         }
-        (Some(_), Some(_))
-          if s.model.active(id) || s.model.worktree_busy(id) =>
-        {
-          Some(
-            "A run is queued or running in this worktree. Pull when it \
-             finishes.",
-          )
-        }
         (Some(_), Some(_)) => None,
-      }),
-      Self::Push => busy.or(match (&thread.branch, thread.upstream) {
+      },
+      Self::Push => match (&thread.branch, thread.upstream) {
         (None, _) => Some("Detached HEAD: check out a branch before pushing."),
         (Some(_), Some(upstream)) if upstream.behind > 0 => {
           Some("Branch is behind upstream. Pull or rebase before pushing.")
@@ -88,8 +89,10 @@ impl GitAction {
           Some("No local commits to push.")
         }
         (Some(_), Some(_) | None) => None,
-      }),
-    }
+      },
+    };
+
+    unmet.map(str::to_owned)
   }
 
   fn due(self, thread: &Thread) -> bool {

@@ -951,6 +951,17 @@ impl State {
     Ok(clone)
   }
 
+  pub fn committable(&self, id: ThreadId) -> Result<(), StateError> {
+    self.usable(id)?;
+
+    ensure! {
+      !self.thread(id)?.commit.as_ref().is_some_and(CommitState::pending),
+      state_error::CommitPending { id },
+    }
+
+    Ok(())
+  }
+
   fn committed(&mut self, worktree: &Utf8Path) {
     for thread in self
       .threads
@@ -1455,6 +1466,21 @@ impl State {
     Ok(())
   }
 
+  pub fn pull_clear(&self, id: ThreadId) -> Result<(), StateError> {
+    ensure! {
+      !self.active(id) && !self.worktree_busy(id),
+      state_error::PullRunning { id },
+    }
+
+    Ok(())
+  }
+
+  pub fn pullable(&self, id: ThreadId) -> Result<(), StateError> {
+    self.pull_clear(id)?;
+
+    self.committable(id)
+  }
+
   #[must_use]
   pub fn queue(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
     let mut queue = self
@@ -1537,6 +1563,44 @@ impl State {
 
   pub fn quotas(&self) -> &BTreeMap<HarnessName, QuotaEntry> {
     &self.quotas
+  }
+
+  pub fn revertible(&self, id: RunId) -> Result<&str, StateError> {
+    let run = self.run(id)?;
+
+    let thread = run.thread;
+
+    ensure! {
+      !self.in_checkout(thread),
+      state_error::WorktreeCheckout {
+        path: &self.thread(thread)?.worktree,
+      },
+    }
+
+    self.unshared(thread)?;
+
+    ensure! {
+      !self.side_chat_conflict(thread),
+      state_error::WorktreeSideChat { id: thread },
+    }
+
+    run
+      .checkpoint
+      .as_deref()
+      .context(state_error::RunNoCheckpoint { id })
+  }
+
+  pub fn rewindable(&self, id: RunId) -> Result<(), StateError> {
+    let run = self.run(id)?;
+
+    ensure!(!run.rewound, state_error::RunRewound { id });
+
+    ensure! {
+      self.thread(run.thread)?.is_open(),
+      state_error::ThreadClosed { id: run.thread },
+    }
+
+    self.idle_thread(run.thread)
   }
 
   pub fn run(&self, id: RunId) -> Result<&Run, StateError> {
@@ -2053,6 +2117,27 @@ impl State {
     let prompt = run.suggestion.as_deref()?;
 
     self.suggestible(id).then_some((id, prompt))
+  }
+
+  pub fn switchable(&self, id: ThreadId) -> Result<(), StateError> {
+    self.usable(id)?;
+
+    ensure! {
+      !self.active(id) && !self.worktree_busy(id),
+      state_error::SwitchRunning { id },
+    }
+
+    let worktree = &self.thread(id)?.worktree;
+
+    ensure! {
+      !self.threads.values().any(|thread| {
+        thread.worktree == *worktree
+          && thread.commit.as_ref().is_some_and(CommitState::pending)
+      }),
+      state_error::SwitchCommitting { id },
+    }
+
+    Ok(())
   }
 
   pub fn task(&self, id: TaskId) -> Result<&Task, StateError> {
@@ -2577,6 +2662,12 @@ impl State {
       .filter(|run| viewed != Some(*run))
   }
 
+  pub fn unshared(&self, id: ThreadId) -> Result<(), StateError> {
+    ensure!(!self.worktree_busy(id), state_error::WorktreeShared { id });
+
+    Ok(())
+  }
+
   pub fn unsteered(&self, id: RunId) -> Result<(), StateError> {
     let run = self.run(id)?;
 
@@ -2585,6 +2676,19 @@ impl State {
         || !run.steer
         || self.running(run.thread).is_none(),
       state_error::RunSteering { id },
+    }
+
+    Ok(())
+  }
+
+  fn usable(&self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure!(thread.is_open(), state_error::ThreadClosed { id });
+
+    ensure! {
+      thread.worktree_state == WorktreeState::Ready,
+      state_error::WorktreeNotReady { id },
     }
 
     Ok(())
@@ -2766,19 +2870,9 @@ impl State {
   }
 
   fn worktree_committing(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.open_thread(id)?;
+    self.committable(id)?;
 
-    ensure! {
-      thread.worktree_state == WorktreeState::Ready,
-      state_error::WorktreeNotReady { id },
-    }
-
-    ensure! {
-      !thread.commit.as_ref().is_some_and(CommitState::pending),
-      state_error::CommitPending { id },
-    }
-
-    thread.commit = Some(CommitState::Committing {
+    self.thread_mut(id)?.commit = Some(CommitState::Committing {
       phase: CommitPhase::Queued,
     });
 
