@@ -14,175 +14,15 @@ fn confirm(
   window: f32,
   confirm: &Confirm,
 ) -> Option<El> {
-  let (key, width, title, body, action) = match confirm {
-    Confirm::CloseTerminal { id, .. } => {
-      s.drawer()?.terminal(*id)?;
-
-      (
-        "close-terminal",
-        CONFIRM,
-        format!("Close terminal \u{201c}Terminal {id}\u{201d}?"),
-        "This stops the running process and clears its history.".to_owned(),
-        "Confirm",
-      )
-    }
-    Confirm::Commit {
-      branch, publish, ..
-    } => {
-      let (body, action) = if *publish == Publish::Commit {
-        (
-          format!(
-            "This commits straight to {branch}. It includes every changed \
-             file, also ones the agent didn\u{2019}t touch."
-          ),
-          "Commit",
-        )
-      } else {
-        (
-          format!(
-            "This commits and pushes straight to {branch}. It includes every \
-             changed file, also ones the agent didn\u{2019}t touch."
-          ),
-          "Commit and push",
-        )
-      };
-
-      (
-        "commit",
-        CONFIRM,
-        format!("Commit to {branch}?"),
-        body,
-        action,
-      )
-    }
-    Confirm::Push { branch, .. } => (
-      "commit",
-      CONFIRM,
-      format!("Push {branch}?"),
-      format!("This pushes your commits straight to {branch}."),
-      "Push",
-    ),
-    Confirm::DeleteThreads(threads) => {
-      let (title, body) = match threads.as_slice() {
-        [id] => (
-          format!(
-            "Delete thread \u{201c}{}\u{201d}?",
-            line::flatten(&s.model.threads().get(id)?.title)
-          ),
-          "This permanently clears conversation history for this thread.",
-        ),
-        threads => (
-          match threads
-            .iter()
-            .filter(|thread| s.model.threads().contains_key(thread))
-            .count()
-          {
-            1 => "Delete 1 thread?".to_owned(),
-            count => format!("Delete {count} threads?"),
-          },
-          "This permanently clears conversation history for these threads.",
-        ),
-      };
-
-      ("delete", CONFIRM, title, body.to_owned(), "Confirm")
-    }
-    Confirm::McpServer(server) => (
-      "mcp-remove",
-      CONFIRM,
-      format!("Remove the MCP server \u{201c}{server}\u{201d}?"),
-      "Its settings and stored secrets are removed, and new agent sessions \
-       stop getting it."
-        .to_owned(),
-      "Remove",
-    ),
-    Confirm::Provider { action, harness } => {
-      let label = s.label(harness);
-
-      let (title, body, action) = match action {
-        ProviderAction::Remove => (
-          format!("Remove the {label} provider?"),
-          "Its saved settings, including its binary path, arguments and \
-           variables, are removed. Threads that used it keep their history.",
-          "Remove",
-        ),
-        ProviderAction::Reset => (
-          format!("Reset the {label} provider to its defaults?"),
-          "Its label, binary path, arguments, variables and model \
-           preferences return to the built-in ones.",
-          "Reset",
-        ),
-      };
-
-      ("instance", 480.0, title, body.to_owned(), action)
-    }
-    Confirm::RemoveProject(id) => {
-      let project = s.model.projects().get(id)?;
-
-      let threads = s.model.threads_of(*id).count();
-
-      let name = &project.name;
-
-      let (title, deleted) = match threads {
-        0 => (
-          format!("Remove project \u{201c}{name}\u{201d}?"),
-          "Its scheduled tasks are deleted.",
-        ),
-        1 => (
-          format!(
-            "Remove project \u{201c}{name}\u{201d} and delete its 1 thread?"
-          ),
-          "That thread, its worktree and the project's scheduled tasks \
-           are deleted.",
-        ),
-        _ => (
-          format!(
-            "Remove project \u{201c}{name}\u{201d} and delete its {threads} \
-             threads?"
-          ),
-          "Those threads, their worktrees and the project's scheduled tasks \
-           are deleted.",
-        ),
-      };
-
-      (
-        "remove",
-        CONFIRM,
-        title,
-        format!(
-          "Path: {}. {deleted} Worktrees with uncommitted changes are kept, \
-           and the files in the project folder stay on disk. This action \
-           cannot be undone.",
-          project.root,
-        ),
-        "Remove",
-      )
-    }
-    Confirm::Restart => (
-      "restart",
-      CONFIRM,
-      match s.busy() {
-        1 => "Restart and stop 1 running conversation?".to_owned(),
-        count => format!("Restart and stop {count} running conversations?"),
-      },
-      "The new version restarts the server, which ends the turns that are \
-       running. Their history is kept, and you can send to them again."
-        .to_owned(),
-      "Restart",
-    ),
-  };
-
-  let variant =
-    if matches!(confirm, Confirm::Commit { .. } | Confirm::Push { .. }) {
-      ButtonVariant::Primary
-    } else {
-      ButtonVariant::Danger
-    };
-
-  let dismiss = if *confirm == Confirm::Restart {
-    "Not now"
-  } else {
-    "Cancel"
-  };
+  let ConfirmSpec {
+    action,
+    body,
+    dismiss,
+    key,
+    title,
+    variant,
+    width,
+  } = spec(s, confirm)?;
 
   let confirm = confirm.clone();
 
@@ -290,4 +130,153 @@ pub(crate) fn shell(
     );
 
   modal::modal(theme, key, State::close_top, card).center()
+}
+
+fn spec(s: &State, confirm: &Confirm) -> Option<ConfirmSpec> {
+  Some(match confirm {
+    Confirm::CloseTerminal { id, .. } => {
+      s.drawer()?.terminal(*id)?;
+
+      ConfirmSpec::new(
+        "close-terminal",
+        format!("Close terminal \u{201c}Terminal {id}\u{201d}?"),
+        "This stops the running process and clears its history.",
+        "Confirm",
+      )
+    }
+    Confirm::Commit {
+      branch, publish, ..
+    } => {
+      let (body, action) = if *publish == Publish::Commit {
+        (
+          format!(
+            "This commits straight to {branch}. It includes every changed \
+             file, also ones the agent didn\u{2019}t touch."
+          ),
+          "Commit",
+        )
+      } else {
+        (
+          format!(
+            "This commits and pushes straight to {branch}. It includes every \
+             changed file, also ones the agent didn\u{2019}t touch."
+          ),
+          "Commit and push",
+        )
+      };
+
+      ConfirmSpec::new("commit", format!("Commit to {branch}?"), body, action)
+        .primary()
+    }
+    Confirm::Push { branch, .. } => ConfirmSpec::new(
+      "commit",
+      format!("Push {branch}?"),
+      format!("This pushes your commits straight to {branch}."),
+      "Push",
+    )
+    .primary(),
+    Confirm::DeleteThreads(threads) => {
+      let (title, body) = match threads.as_slice() {
+        [id] => (
+          format!(
+            "Delete thread \u{201c}{}\u{201d}?",
+            line::flatten(&s.model.threads().get(id)?.title)
+          ),
+          "This permanently clears conversation history for this thread.",
+        ),
+        threads => (
+          match threads
+            .iter()
+            .filter(|thread| s.model.threads().contains_key(thread))
+            .count()
+          {
+            1 => "Delete 1 thread?".to_owned(),
+            count => format!("Delete {count} threads?"),
+          },
+          "This permanently clears conversation history for these threads.",
+        ),
+      };
+
+      ConfirmSpec::new("delete", title, body, "Confirm")
+    }
+    Confirm::McpServer(server) => ConfirmSpec::new(
+      "mcp-remove",
+      format!("Remove the MCP server \u{201c}{server}\u{201d}?"),
+      "Its settings and stored secrets are removed, and new agent sessions \
+       stop getting it.",
+      "Remove",
+    ),
+    Confirm::Provider { action, harness } => {
+      let label = s.label(harness);
+
+      let (title, body, action) = match action {
+        ProviderAction::Remove => (
+          format!("Remove the {label} provider?"),
+          "Its saved settings, including its binary path, arguments and \
+           variables, are removed. Threads that used it keep their history.",
+          "Remove",
+        ),
+        ProviderAction::Reset => (
+          format!("Reset the {label} provider to its defaults?"),
+          "Its label, binary path, arguments, variables and model \
+           preferences return to the built-in ones.",
+          "Reset",
+        ),
+      };
+
+      ConfirmSpec::new("instance", title, body, action).width(480.0)
+    }
+    Confirm::RemoveProject(id) => {
+      let project = s.model.projects().get(id)?;
+
+      let threads = s.model.threads_of(*id).count();
+
+      let name = &project.name;
+
+      let (title, deleted) = match threads {
+        0 => (
+          format!("Remove project \u{201c}{name}\u{201d}?"),
+          "Its scheduled tasks are deleted.",
+        ),
+        1 => (
+          format!(
+            "Remove project \u{201c}{name}\u{201d} and delete its 1 thread?"
+          ),
+          "That thread, its worktree and the project's scheduled tasks \
+           are deleted.",
+        ),
+        _ => (
+          format!(
+            "Remove project \u{201c}{name}\u{201d} and delete its {threads} \
+             threads?"
+          ),
+          "Those threads, their worktrees and the project's scheduled tasks \
+           are deleted.",
+        ),
+      };
+
+      ConfirmSpec::new(
+        "remove",
+        title,
+        format!(
+          "Path: {}. {deleted} Worktrees with uncommitted changes are kept, \
+           and the files in the project folder stay on disk. This action \
+           cannot be undone.",
+          project.root,
+        ),
+        "Remove",
+      )
+    }
+    Confirm::Restart => ConfirmSpec::new(
+      "restart",
+      match s.busy() {
+        1 => "Restart and stop 1 running conversation?".to_owned(),
+        count => format!("Restart and stop {count} running conversations?"),
+      },
+      "The new version restarts the server, which ends the turns that are \
+       running. Their history is kept, and you can send to them again.",
+      "Restart",
+    )
+    .dismiss("Not now"),
+  })
 }

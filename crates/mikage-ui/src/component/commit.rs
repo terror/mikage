@@ -78,7 +78,9 @@ pub(crate) fn commit(
     .w_full()
     .wrap_anywhere()
     .return_inserts_newline(true)
-    .on_edit_opt(|s: &mut State| s.commit_dialog_mut()?.message_mut())
+    .on_edit_opt(|s: &mut State| {
+      s.overlays.form_mut::<CommitDialog>()?.message_mut()
+    })
     .on_submit(move |s: &mut State, tx| primary.perform(s, tx));
 
   let message = col()
@@ -227,7 +229,7 @@ fn file(theme: &Theme, change: &FileChange, included: bool) -> El {
     )
     .child(stat)
     .on_press(move |s: &mut State| {
-      if let Some(dialog) = s.commit_dialog_mut() {
+      if let Some(dialog) = s.overlays.form_mut::<CommitDialog>() {
         dialog.toggle(&path);
       }
     })
@@ -329,7 +331,7 @@ fn files(theme: &Theme, dialog: &CommitDialog) -> El {
         .color(p.diff_del),
     )
     .on_press(|s: &mut State| {
-      if let Some(dialog) = s.commit_dialog_mut() {
+      if let Some(dialog) = s.overlays.form_mut::<CommitDialog>() {
         dialog.toggle_all();
       }
     });

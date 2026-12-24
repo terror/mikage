@@ -41,12 +41,9 @@ impl ProjectSource {
     match self {
       Self::Folder => State::browse(tx),
       Self::Form(kind) => {
-        s.overlays.dialog = Some(Dialog::AddProject(AddProject::new(
-          kind,
-          &s.projects_folder(),
-        )));
+        let form = AddProject::new(kind, &s.projects_folder());
 
-        tx.focus_when_shown(component::project_form::SUBJECT, false);
+        s.open_dialog(Dialog::AddProject(form), tx);
       }
     }
   }

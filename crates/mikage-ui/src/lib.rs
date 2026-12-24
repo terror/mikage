@@ -46,11 +46,13 @@ use {
       tally::Tally, terminals, transcript, usage, work_kind::WorkKind,
     },
     confirm::Confirm,
+    confirm_spec::ConfirmSpec,
     connection::Connection,
     consent::Consent,
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
     destination::Destination,
     dialog::Dialog,
+    dialog_form::DialogForm,
     diff_panel::DiffPanel,
     divider::Divider,
     draft::Draft,
@@ -407,11 +409,13 @@ mod component;
 #[cfg(not(target_arch = "wasm32"))]
 mod config_file;
 mod confirm;
+mod confirm_spec;
 mod connection;
 mod consent;
 mod demo;
 mod destination;
 mod dialog;
+mod dialog_form;
 mod diff_panel;
 mod divider;
 mod draft;

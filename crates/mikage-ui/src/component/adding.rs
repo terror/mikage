@@ -66,7 +66,9 @@ pub(crate) fn adding(
         }))
     }));
 
-  let lens = provider::lens(|s: &mut State| &mut s.adding_mut().instance);
+  let lens = provider::lens(|s: &mut State| {
+    Some(&mut s.overlays.form_mut::<AddProvider>()?.instance)
+  });
 
   let body = match &adding.step {
     AddStep::Provider => providers(s, theme, adding),
@@ -83,7 +85,9 @@ pub(crate) fn adding(
             "Label",
             &adding.instance.label,
             &adding.id.text,
-            |s: &mut State| &mut s.adding_mut().instance.label,
+            |s: &mut State| {
+              Some(&mut s.overlays.form_mut::<AddProvider>()?.instance.label)
+            },
           ),
         ),
         provider::block(
@@ -97,7 +101,7 @@ pub(crate) fn adding(
             "Instance ID",
             &adding.id,
             "e.g. my-agent",
-            |s: &mut State| &mut s.adding_mut().id,
+            |s: &mut State| Some(&mut s.overlays.form_mut::<AddProvider>()?.id),
           ),
         ),
       ],
@@ -138,7 +142,7 @@ pub(crate) fn adding(
       .variant(ButtonVariant::Outline)
       .build(theme)
       .on_press(|s: &mut State| {
-        if let Some(Dialog::AddProvider(adding)) = &mut s.overlays.dialog {
+        if let Some(adding) = s.overlays.form_mut::<AddProvider>() {
           adding.back();
         }
       })
@@ -193,7 +197,7 @@ fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
         adding.base.as_ref() == Some(&name),
       )
       .on_press(move |s: &mut State| {
-        if let Some(Dialog::AddProvider(adding)) = &mut s.overlays.dialog {
+        if let Some(adding) = s.overlays.form_mut::<AddProvider>() {
           adding.base = Some(name.clone());
         }
       })
@@ -206,7 +210,7 @@ fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
       adding.base.is_none(),
     )
     .on_press(|s: &mut State| {
-      if let Some(Dialog::AddProvider(adding)) = &mut s.overlays.dialog {
+      if let Some(adding) = s.overlays.form_mut::<AddProvider>() {
         adding.base = None;
       }
     })])

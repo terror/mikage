@@ -1531,9 +1531,9 @@ pub(crate) fn machine(s: &mut State) {
 pub(crate) fn mcp_server_add(s: &mut State) {
   mcp_servers(s);
 
-  s.add_mcp_server();
+  s.add_mcp_server(&mut Tx::default());
 
-  let form = s.mcp_form_mut();
+  let form = s.overlays.form_mut::<McpForm>().unwrap();
 
   form.name = TextEdit::new("github");
 
@@ -1552,13 +1552,13 @@ pub(crate) fn mcp_server_add(s: &mut State) {
 pub(crate) fn mcp_server_edit(s: &mut State) {
   mcp_servers(s);
 
-  s.edit_mcp_server(&"docs".parse().unwrap());
+  s.edit_mcp_server(&"docs".parse().unwrap(), &mut Tx::default());
 }
 
 pub(crate) fn mcp_server_refused(s: &mut State) {
   mcp_server_add(s);
 
-  s.mcp_form_mut().instance.phase = FormPhase::Refused(
+  s.overlays.form_mut::<McpForm>().unwrap().instance.phase = FormPhase::Refused(
     "setting `mcp.github.command` cannot be set while `mcp.github.url` is: \
      an MCP server has a command or a URL, not both"
       .into(),
@@ -2683,7 +2683,7 @@ fn probes(s: &mut State) {
 pub(crate) fn provider_add(s: &mut State) {
   providers(s);
 
-  s.add_provider();
+  s.add_provider(&mut Tx::default());
 }
 
 pub(crate) fn provider_add_refused(s: &mut State) {
@@ -2693,7 +2693,7 @@ pub(crate) fn provider_add_refused(s: &mut State) {
 
   s.add_next();
 
-  let instance = &mut s.adding_mut().instance;
+  let instance = &mut s.overlays.form_mut::<AddProvider>().unwrap().instance;
 
   instance.variables = vec![Variable {
     hidden: SecretInput::new("foo"),

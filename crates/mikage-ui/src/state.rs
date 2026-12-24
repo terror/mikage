@@ -194,14 +194,14 @@ impl State {
     self.model.active_at(thread).unwrap_or_default()
   }
 
-  pub(crate) fn add_mcp_server(&mut self) {
+  pub(crate) fn add_mcp_server(&mut self, tx: &mut Tx) {
     self.overlays.open(Modal::Settings(Pane::Tools));
 
-    self.overlays.dialog = Some(Dialog::McpServer(McpForm::default()));
+    self.open_dialog(Dialog::McpServer(McpForm::default()), tx);
   }
 
   pub(crate) fn add_next(&mut self) {
-    let Some(Dialog::AddProvider(adding)) = &mut self.overlays.dialog else {
+    let Some(adding) = self.overlays.form_mut::<AddProvider>() else {
       return;
     };
 
@@ -213,10 +213,10 @@ impl State {
     }
   }
 
-  pub(crate) fn add_provider(&mut self) {
+  pub(crate) fn add_provider(&mut self, tx: &mut Tx) {
     self.overlays.open(Modal::Settings(Pane::Providers));
 
-    self.overlays.dialog = Some(Dialog::AddProvider(AddProvider {
+    let adding = AddProvider {
       base: self
         .builtins
         .iter()
@@ -226,18 +226,9 @@ impl State {
         .or_else(|| self.builtins.first())
         .map(|info| info.name.clone()),
       ..AddProvider::default()
-    }));
-  }
+    };
 
-  pub(crate) fn adding_mut(&mut self) -> &mut AddProvider {
-    if !matches!(self.overlays.dialog, Some(Dialog::AddProvider(_))) {
-      self.overlays.dialog = Some(Dialog::AddProvider(AddProvider::default()));
-    }
-
-    match &mut self.overlays.dialog {
-      Some(Dialog::AddProvider(adding)) => adding,
-      _ => unreachable!("the dialog was just set"),
-    }
+    self.open_dialog(Dialog::AddProvider(adding), tx);
   }
 
   pub(crate) fn address(&self) -> String {
@@ -847,7 +838,7 @@ impl State {
       match result {
         Ok(Some(path)) => {
           if let Ok(path) = Utf8PathBuf::try_from(path)
-            && let Some(Dialog::AddProject(form)) = &mut s.overlays.dialog
+            && let Some(form) = s.overlays.form_mut::<AddProject>()
           {
             form.relocate(path.as_str());
           }
@@ -1042,20 +1033,13 @@ impl State {
     Some(dialog)
   }
 
-  pub(crate) fn commit_dialog_mut(&mut self) -> Option<&mut CommitDialog> {
-    let Some(Dialog::Commit(dialog)) = &mut self.overlays.dialog else {
-      return None;
-    };
-
-    Some(dialog)
-  }
-
   fn commit_dialog_of(
     &mut self,
     thread: ThreadId,
   ) -> Option<&mut CommitDialog> {
     self
-      .commit_dialog_mut()
+      .overlays
+      .form_mut::<CommitDialog>()
       .filter(|dialog| dialog.thread == thread)
   }
 
@@ -1671,11 +1655,11 @@ impl State {
     true
   }
 
-  pub(crate) fn edit_mcp_server(&mut self, server: &McpName) {
+  pub(crate) fn edit_mcp_server(&mut self, server: &McpName, tx: &mut Tx) {
     let servers = self.model.settings().mcp_servers();
 
     if let Some(info) = servers.iter().find(|info| info.name == *server) {
-      self.overlays.dialog = Some(Dialog::McpServer(McpForm::edit(info)));
+      self.open_dialog(Dialog::McpServer(McpForm::edit(info)), tx);
     }
   }
 
@@ -2459,7 +2443,7 @@ impl State {
   }
 
   pub(crate) fn list_changes(&mut self) {
-    let Some(dialog) = self.commit_dialog_mut() else {
+    let Some(dialog) = self.overlays.form_mut::<CommitDialog>() else {
       return;
     };
 
@@ -2472,7 +2456,7 @@ impl State {
       thread,
     });
 
-    if !listed && let Some(dialog) = self.commit_dialog_mut() {
+    if !listed && let Some(dialog) = self.overlays.form_mut::<CommitDialog>() {
       dialog.files = Listing::Failed;
     }
   }
@@ -2651,17 +2635,6 @@ impl State {
 
   pub(crate) fn maximized(&self) -> bool {
     self.inspecting() && self.diff.maximized
-  }
-
-  pub(crate) fn mcp_form_mut(&mut self) -> &mut McpForm {
-    if !matches!(self.overlays.dialog, Some(Dialog::McpServer(_))) {
-      self.overlays.dialog = Some(Dialog::McpServer(McpForm::default()));
-    }
-
-    match &mut self.overlays.dialog {
-      Some(Dialog::McpServer(form)) => form,
-      _ => unreachable!("the dialog was just set"),
-    }
   }
 
   pub(crate) fn measure_terminals(&mut self, cell: f32) {
@@ -3057,12 +3030,17 @@ impl State {
 
     self.overlays.popover = None;
 
-    self.overlays.dialog =
-      Some(Dialog::Commit(CommitDialog::new(branch, thread)));
+    self.open_dialog(Dialog::Commit(CommitDialog::new(branch, thread)), tx);
 
     self.list_changes();
+  }
 
-    tx.focus_when_shown(CommitDialog::FIELD, false);
+  pub(crate) fn open_dialog(&mut self, dialog: Dialog, tx: &mut Tx) {
+    if let Some(field) = dialog.focus() {
+      tx.focus_when_shown(field, false);
+    }
+
+    self.overlays.dialog = Some(dialog);
   }
 
   pub(crate) fn open_diff(&mut self, scope: Scope, path: Option<String>) {
@@ -5360,13 +5338,8 @@ impl State {
 
     match settled {
       Settled::Close => {
-        if let Some(Dialog::AddProvider(AddProvider {
-          step: AddStep::Config(harness),
-          ..
-        })) = self.overlays.dialog.take()
-        {
-          self.provider = Some(harness);
-          self.instance.clear();
+        if let Some(dialog) = self.overlays.dialog.take() {
+          dialog.accepted(self);
         }
 
         return settled;
@@ -5802,13 +5775,9 @@ impl State {
   }
 
   pub(crate) fn snooze_custom(&mut self, threads: Vec<ThreadId>, tx: &mut Tx) {
-    self.overlays.dialog = Some(Dialog::Snooze(SnoozeForm::new(
-      threads,
-      self.clock.now(),
-      self.clock.offset,
-    )));
+    let form = SnoozeForm::new(threads, self.clock.now(), self.clock.offset);
 
-    tx.focus_when_shown("snooze-date", false);
+    self.open_dialog(Dialog::Snooze(form), tx);
   }
 
   pub(crate) fn source(&self, thread: ThreadId) -> Source {
@@ -5986,8 +5955,10 @@ impl State {
   }
 
   fn submit_commit(&mut self, publish: Publish) {
-    if let Some(dialog) =
-      self.commit_dialog_mut().filter(|dialog| dialog.ready())
+    if let Some(dialog) = self
+      .overlays
+      .form_mut::<CommitDialog>()
+      .filter(|dialog| dialog.ready())
     {
       dialog.publish = publish;
       self.submit_dialog();
