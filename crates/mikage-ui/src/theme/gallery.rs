@@ -81,7 +81,9 @@ impl Gallery {
 
       std::fs::create_dir_all(dir).context(context)?;
 
-      std::fs::write(&destination, json).context(context)?;
+      destination
+        .replace(|file| file.write_all(json.as_bytes()))
+        .context(context)?;
     }
 
     self.insert(skin);

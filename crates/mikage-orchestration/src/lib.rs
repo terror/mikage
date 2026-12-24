@@ -84,8 +84,9 @@ pub use self::{
 
 pub use self::{
   delegation::Delegation, error::Error, failure::Failure, notice::Notice,
-  old_log::OldLog, orchestrator::Orchestrator, reply::Reply,
-  subscription::Subscription, timing::Timing, tool_server::ToolServer,
+  old_log::OldLog, orchestrator::Orchestrator, private_file::PrivateFile,
+  reply::Reply, subscription::Subscription, timing::Timing,
+  tool_server::ToolServer,
 };
 
 #[cfg(any(test, feature = "fixture"))]
@@ -129,6 +130,7 @@ mod orchestrator;
 mod owed;
 mod owned;
 mod position;
+mod private_file;
 mod project_file;
 mod prompt;
 #[cfg(any(test, feature = "fixture"))]

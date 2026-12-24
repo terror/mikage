@@ -61,9 +61,11 @@ pub(crate) trait ConfigFile: DeserializeOwned + Serialize {
     let json = serde_json::to_string_pretty(self)
       .context(error::ConfigSerialize { name: Self::NAME })?;
 
-    std::fs::write(path, json + "\n").context(error::ConfigWrite {
-      name: Self::NAME,
-      path,
-    })
+    path
+      .replace(|file| writeln!(file, "{json}"))
+      .context(error::ConfigWrite {
+        name: Self::NAME,
+        path,
+      })
   }
 }

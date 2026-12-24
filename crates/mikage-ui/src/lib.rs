@@ -297,6 +297,7 @@ use {
     shrunk::Shrunk,
     socket::Socket,
     theme::{hex_color::HexColor, theme_file::ThemeFile},
+    utf8_path_ext::Utf8PathExt,
   },
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::{AttachmentError, AttachmentId, Hello},
@@ -323,10 +324,14 @@ use {
     backtrace::Backtrace,
     env,
     ffi::{OsStr, OsString},
-    fs::{File, TryLockError},
-    io,
+    fs::{File, Permissions, TryLockError},
+    io::{self, Write},
     net::SocketAddr,
-    os::unix::{ffi::OsStringExt, process::CommandExt},
+    os::unix::{
+      ffi::OsStringExt,
+      fs::{OpenOptionsExt, PermissionsExt},
+      process::CommandExt,
+    },
     process::{self, ExitCode, Stdio},
     str::FromStr,
   },
@@ -580,6 +585,8 @@ mod updates;
 #[cfg(any(target_os = "macos", test))]
 mod upgrade;
 mod usage_view;
+#[cfg(not(target_arch = "wasm32"))]
+mod utf8_path_ext;
 mod variable;
 mod version;
 mod view;

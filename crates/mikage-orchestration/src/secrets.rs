@@ -27,29 +27,12 @@ impl Secrets {
   pub(crate) fn save(&self, data: &Utf8Path) -> Result {
     let path = data.join(Self::PATH);
 
-    let temporary = data.join(format!("{}.tmp", Self::PATH));
-
     let json =
       serde_json::to_string_pretty(&self.0).context(error::SecretsSerialize)?;
 
-    let write = || -> io::Result<()> {
-      let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .mode(0o600)
-        .truncate(true)
-        .write(true)
-        .open(&temporary)?;
-
-      file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-
-      file.write_all(json.as_bytes())?;
-
-      file.sync_all()?;
-
-      std::fs::rename(&temporary, &path)
-    };
-
-    write().context(error::SecretsIo { path: &path })
+    PrivateFile(&path)
+      .write(&json)
+      .context(error::SecretsIo { path: &path })
   }
 
   pub(crate) fn set(
@@ -101,9 +84,13 @@ mod tests {
 
     secrets.set(&foo, "QUX", None);
 
+    let path = data.join("secrets.json");
+
+    std::os::unix::fs::symlink("foo", &path).unwrap();
+
     secrets.save(data).unwrap();
 
-    let path = data.join("secrets.json");
+    assert_eq!(path.read_link_utf8().unwrap(), "foo");
 
     assert_eq!(
       std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,

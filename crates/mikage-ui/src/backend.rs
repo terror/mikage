@@ -194,7 +194,8 @@ impl Backend {
 
     let path = data.join(Self::PID);
 
-    std::fs::write(&path, child.id().to_string())
+    path
+      .replace(|file| write!(file, "{}", child.id()))
       .context(error::ServerPid { path })?;
 
     Ok(child)
