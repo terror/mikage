@@ -348,7 +348,8 @@ impl Stage {
 
     let project = self.model.thread(thread)?.project;
 
-    let script = script::turn(&self.model.project(project)?.name, &text);
+    let script =
+      script::Topic::of(&self.model.project(project)?.name, &text).turn();
 
     self.record(
       Event::RunEdited {
@@ -1340,10 +1341,12 @@ impl Stage {
     let script = if let Some(request) = AutomationDraft::request(&text) {
       script::setup(request)
     } else {
+      let topic = script::Topic::of(name, &text);
+
       untitled
-        .then(|| (TITLE_DELAY, Beat::Title(script::title(name, &text).into())))
+        .then(|| (TITLE_DELAY, Beat::Title(topic.title.into())))
         .into_iter()
-        .chain(script::turn(name, &text))
+        .chain(topic.turn())
         .collect()
     };
 
