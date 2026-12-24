@@ -4170,15 +4170,19 @@ Coverage:
 Behaviour: no arguments. Returns `definitions` (every key with its default,
 description, kind, risk and scopes, as `mikage config schema`), `harnesses`
 (each harness's name, label, base, `builtin`, `enabled`, program, args,
-env, the names of its secrets, and its probe status) and `settings` (every
-value that applies in the caller's project, with `source` `global`,
-`project:ID` or `default`). Secret values are never returned. Annotated as
-read-only.
+the names of its environment variables and of its secrets, and its probe
+status) and `settings` (every setting that applies in the caller's project,
+with its `value` and `source` `global`, `project:ID` or `default`). A
+setting that can hold a secret has no `value`, only its key and source:
+`harness.NAME.env.VARIABLE`, every `secret` key, and an MCP server's
+`args`, `env`, `header` and `url`. The app and `mikage config` still show
+what is not a secret. Annotated as read-only.
 
 Verify: an agent asked to list mikage's harnesses calls it (`mcp.listener`).
 
 Coverage:
 
+- `crates/mikage-tools/src/list_settings.rs::hidden`
 - `crates/mikage-tools/src/lib.rs::registry`
 
 **`mcp.configure_settings`** Tool: change mikage's settings, harnesses
