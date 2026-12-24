@@ -8,13 +8,13 @@ pub(crate) struct Serve {
     env = ADDRESS_ENV,
     help = "Listen on <ADDRESS>"
   )]
-  address: SocketAddr,
+  address: Loopback,
   #[arg(
     long,
     default_value = MCP_ADDRESS,
     help = "Serve MCP tools to agents on <MCP_ADDRESS>"
   )]
-  mcp_address: SocketAddr,
+  mcp_address: Loopback,
 }
 
 impl Serve {

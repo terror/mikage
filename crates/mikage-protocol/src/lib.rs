@@ -10,6 +10,7 @@ use {
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
     fmt::{self, Display, Formatter},
+    net::{AddrParseError, SocketAddr},
     num::NonZeroU32,
     ops::{Add, AddAssign, Range, Sub},
     str::FromStr,
@@ -53,7 +54,8 @@ pub use self::{
   fork::Fork, harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, link::Link, link_error::LinkError,
-  linked_prompt::LinkedPrompt, machine::Machine, mcp_name::McpName,
+  linked_prompt::LinkedPrompt, loopback::Loopback,
+  loopback_error::LoopbackError, machine::Machine, mcp_name::McpName,
   mcp_name_error::McpNameError, mcp_server_info::McpServerInfo,
   mcp_transport::McpTransport, notification::Notification, open::Open,
   origin::Origin, pane::Pane, placement::Placement, plan_entry::PlanEntry,
@@ -169,6 +171,8 @@ mod kind;
 mod link;
 mod link_error;
 mod linked_prompt;
+mod loopback;
+mod loopback_error;
 mod machine;
 mod mcp_name;
 mod mcp_name_error;

@@ -10,11 +10,11 @@ impl Listener {
   const HEADER_TIMEOUT: Duration = HEARTBEAT.saturating_mul(2);
 
   pub async fn bind(
-    address: SocketAddr,
+    address: Loopback,
     credentials: Arc<Credentials>,
     registry: Registry,
   ) -> Result<Self> {
-    ensure!(address.ip().is_loopback(), error::NonLoopback { address });
+    let address = SocketAddr::from(address);
 
     let listener = TcpListener::bind(address)
       .await
@@ -228,18 +228,5 @@ mod tests {
     credentials.revoke(caller.session);
 
     assert!(client.list_all_tools().await.is_err());
-
-    assert_eq!(
-      Listener::bind(
-        "0.0.0.0:0".parse().unwrap(),
-        credentials,
-        Registry::default()
-      )
-      .await
-      .err()
-      .unwrap()
-      .to_string(),
-      "refusing to bind MCP listener to non-loopback `0.0.0.0:0`",
-    );
   }
 }

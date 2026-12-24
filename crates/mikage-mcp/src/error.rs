@@ -15,13 +15,6 @@ pub enum Error {
     source: Box<rmcp::service::ClientInitializeError>,
     url: String,
   },
-  #[snafu(display(
-    "refusing to bind MCP listener to non-loopback `{address}`"
-  ))]
-  NonLoopback {
-    address: SocketAddr,
-    backtrace: Option<Backtrace>,
-  },
   #[snafu(display("MCP bridge failed"))]
   Serve {
     backtrace: Option<Backtrace>,

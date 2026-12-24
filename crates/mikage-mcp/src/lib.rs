@@ -5,8 +5,8 @@ use {
   hyper::body::{Bytes, Incoming},
   hyper_util::rt::{TokioIo, TokioTimer},
   mikage_protocol::{
-    ErrorChain, Exposure, HEARTBEAT, HarnessName, ProjectId, SessionId,
-    ThreadId,
+    ErrorChain, Exposure, HEARTBEAT, HarnessName, Loopback, ProjectId,
+    SessionId, ThreadId,
   },
   rmcp::{
     ErrorData, RoleClient, RoleServer, ServerHandler, ServiceExt,
@@ -29,7 +29,7 @@ use {
   serde::{Serialize, de::DeserializeOwned},
   serde_json::{Value, json},
   sha2::{Digest, Sha256},
-  snafu::{ResultExt, Snafu, ensure},
+  snafu::{ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap},
