@@ -2240,6 +2240,17 @@ fn unread() {
 
 #[test]
 fn persist() {
+  #[track_caller]
+  fn kept(mut state: State, path: &Utf8Path) {
+    let json = std::fs::read_to_string(path).unwrap();
+
+    state.preferences.wrap = false;
+
+    state.persist();
+
+    assert_eq!(std::fs::read_to_string(path).unwrap(), json);
+  }
+
   fn state() -> State {
     let mut state = State::new();
 
@@ -2350,6 +2361,16 @@ fn persist() {
 
   assert_eq!(restored.preferences.editor, Some("Cursor".into()));
 
+  let mut demo = state();
+
+  demo.mode = Mode::Demo;
+
+  demo.restore(path.clone());
+
+  assert_eq!(demo.preferences, restored.preferences);
+
+  kept(demo, &path);
+
   std::fs::write(&path, "foo").unwrap();
 
   let mut broken = state();
@@ -2358,8 +2379,12 @@ fn persist() {
 
   assert_eq!(
     broken.error,
-    Some(format!("failed to parse settings `{path}`")),
+    Some(format!(
+      "failed to parse settings `{path}`; settings will not be saved"
+    )),
   );
+
+  kept(broken, &path);
 }
 
 #[test]

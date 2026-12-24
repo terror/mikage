@@ -6594,10 +6594,12 @@ Behaviour:
   and diff panel's widths (once a drag ends), the diff panel's split, wrap
   and whitespace toggles, and the update check with what it last found
   (`app.settings.about`). A setting missing from the file keeps its default, so
-  a file written before a setting existed still loads. A file that does not
-  parse shows ``failed to parse settings `PATH` `` and is replaced on the next
-  change. Scenes and the web demo
-  keep settings in memory.
+  a file written before a setting existed still loads. A file that cannot be
+  read or does not parse shows ``failed to parse settings `PATH`; settings
+  will not be saved`` (`failed to read` when it cannot be read) and is left
+  exactly as it is: the app runs on the defaults and writes nothing to it until
+  a launch that loads it. Scenes and the web demo keep settings in memory;
+  `MIKAGE_DEMO=1` reads the file and never writes it.
 
 Verify: `--scene settings`, `--scene themes`, `--scene keybindings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, ⌘B,
 ⌘,, tap `settings-appearance`, tap `appearance-light`;
