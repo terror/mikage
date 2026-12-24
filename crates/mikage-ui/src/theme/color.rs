@@ -1,19 +1,11 @@
 use super::*;
 
 macro_rules! swatches {
-  {
-    $(
-      $(#[$attribute:meta])*
-      $name:ident = $token:literal, $dark:literal, $light:literal;
-    )*
-  } => {
-    $(
-      $(#[$attribute])*
-      pub(crate) const $name: Swatch = Swatch::new($dark, $light);
-    )*
-
-    #[cfg(test)]
-    pub(crate) const ALL: &[(&str, Swatch)] = &[$(($token, $name)),*];
+  { $($name:ident = $token:literal, $dark:literal, $light:literal;)* } => {
+    tokens! {
+      Swatch;
+      $($name = $token, Swatch::new($dark, $light);)*
+    }
   };
 }
 
@@ -30,8 +22,6 @@ swatches! {
   DIFF_ADD_WASH = "diff.add.wash", 0x7fcf_9a14, 0x1a70_400f;
   DIFF_DEL = "diff.del", 0xf092_8aff, 0xb036_2dff;
   DIFF_DEL_WASH = "diff.del.wash", 0xf092_8a14, 0xb036_2d0f;
-  #[cfg(test)]
-  DIFF_WORD = "diff.word", 0xffff_ff24, 0x0000_001a;
   FILL_HOVER = "fill.hover", 0xffff_ff0d, 0x0000_000a;
   FILL_PRESS = "fill.press", 0xffff_ff17, 0x0000_0014;
   FILL_SELECTED = "fill.selected", 0xffff_ff14, 0x0000_000f;

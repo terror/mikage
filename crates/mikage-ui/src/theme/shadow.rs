@@ -15,10 +15,6 @@ const POP: [DropShadow; 2] = [
   DropShadow::new(6.0, 12.0, Swatch::new(0x0000_004d, 0x0000_0014)),
 ];
 
-#[cfg(test)]
-const PRESS: DropShadow =
-  DropShadow::new(1.0, 0.0, Swatch::new(0x0000_0033, 0x0000_0014));
-
 fn elevation(drops: [DropShadow; 2], p: &Palette) -> [Shadow; 4] {
   let dark = p.tone.dark();
 
@@ -39,14 +35,6 @@ pub(crate) fn overlay(p: &Palette) -> [Shadow; 4] {
 
 pub(crate) fn pop(p: &Palette) -> [Shadow; 4] {
   elevation(POP, p)
-}
-
-#[cfg(test)]
-pub(crate) fn press(dark: bool) -> [Shadow; 1] {
-  [Shadow {
-    inset: true,
-    ..PRESS.resolve(dark)
-  }]
 }
 
 pub(crate) fn ring(color: Color) -> Shadow {
