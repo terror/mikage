@@ -1,9 +1,10 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Owed {
   Cleanup {
     cleanup: CleanupId,
+    path: Utf8PathBuf,
     thread: ThreadId,
   },
   Clone {
@@ -13,6 +14,7 @@ pub(crate) enum Owed {
     thread: ThreadId,
   },
   Turn {
+    runs: Vec<RunId>,
     thread: ThreadId,
   },
   Worktree {
@@ -25,6 +27,10 @@ impl Owed {
     let cleanups = state.cleanup().into_iter().flat_map(|cleanup| {
       cleanup.pending.iter().map(|thread| Self::Cleanup {
         cleanup: cleanup.id,
+        path: state
+          .threads()
+          .get(thread)
+          .map_or_default(|thread| thread.worktree.clone()),
         thread: *thread,
       })
     });
@@ -36,9 +42,14 @@ impl Owed {
         .is_some_and(CommitState::pending)
         .then_some(Self::Commit { thread: *id });
 
-      let turn =
-        (thread.is_open() && !thread.paused() && !state.queue(*id).is_empty())
-          .then_some(Self::Turn { thread: *id });
+      let runs = state
+        .queue(*id)
+        .into_iter()
+        .map(|(run, _)| run)
+        .collect::<Vec<RunId>>();
+
+      let turn = (thread.is_open() && !thread.paused() && !runs.is_empty())
+        .then_some(Self::Turn { runs, thread: *id });
 
       let worktree = thread
         .worktree_state
@@ -57,18 +68,19 @@ impl Owed {
     cleanups.chain(clones).chain(threads).collect()
   }
 
-  pub(crate) fn failed(self, state: &State, message: &str) -> Vec<Event> {
+  pub(crate) fn failed(self, message: &str) -> Vec<Event> {
     match self {
-      Self::Cleanup { cleanup, thread } => vec![Event::WorktreeCleaned {
+      Self::Cleanup {
+        cleanup,
+        path,
+        thread,
+      } => vec![Event::WorktreeCleaned {
         cleanup,
         entry: CleanupEntry {
           outcome: CleanupOutcome::Failed {
             message: message.into(),
           },
-          path: state
-            .threads()
-            .get(&thread)
-            .map_or_default(|thread| thread.worktree.clone()),
+          path,
           thread,
         },
       }],
@@ -81,10 +93,9 @@ impl Owed {
         message: message.into(),
         thread,
       }],
-      Self::Turn { thread } => state
-        .queue(thread)
+      Self::Turn { runs, .. } => runs
         .into_iter()
-        .map(|(id, _)| Event::RunFailed {
+        .map(|id| Event::RunFailed {
           id,
           message: message.into(),
           transcript: Transcript::default(),
@@ -97,23 +108,25 @@ impl Owed {
     }
   }
 
-  pub(crate) fn settled_by(self, effect: &Effect) -> bool {
+  pub(crate) fn settled_by(&self, effect: &Effect) -> bool {
     match self {
-      Self::Cleanup { cleanup, thread } => matches!(
+      Self::Cleanup {
+        cleanup, thread, ..
+      } => matches!(
         effect,
         Effect::CleanWorktree { cleanup: id, .. }
-          if *id == cleanup && effect.thread() == Some(thread)
+          if id == cleanup && effect.thread() == Some(*thread)
       ),
       Self::Clone { clone } => {
-        matches!(effect, Effect::Clone { clone: id } if *id == clone)
+        matches!(effect, Effect::Clone { clone: id } if id == clone)
       }
       Self::Commit { thread } => {
         matches!(effect, Effect::Commit { .. } | Effect::Sync { .. })
-          && effect.thread() == Some(thread)
+          && effect.thread() == Some(*thread)
       }
-      Self::Turn { thread } => {
+      Self::Turn { thread, .. } => {
         matches!(effect, Effect::StartTurn { .. })
-          && effect.thread() == Some(thread)
+          && effect.thread() == Some(*thread)
       }
       Self::Worktree { thread } => {
         matches!(
@@ -121,7 +134,7 @@ impl Owed {
           Effect::AddWorktree { .. }
             | Effect::Rewind { .. }
             | Effect::StartTurn { .. }
-        ) && effect.thread() == Some(thread)
+        ) && effect.thread() == Some(*thread)
       }
     }
   }
