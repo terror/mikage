@@ -5345,8 +5345,8 @@ Behaviour:
 - Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
   the window less 640 (256 by default); a double-click restores 256 and a
   drag below 52 hides the sidebar. Its title bar always fits `project-scope`,
-  `search` and `hide-sidebar` beside the macOS traffic lights; where the name
-  `mikage` has no room, it is left out.
+  `search` and `hide-sidebar` beside the macOS traffic lights; where the
+  logo has no room, it is left out.
 
 Verify: UI script: create two threads, click `thread-ID`, read `crumb` in the
 tree. `--scene sidebar` and `--scene sidebar-flat` show the grouped and flat

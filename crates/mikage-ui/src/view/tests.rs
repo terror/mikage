@@ -1037,7 +1037,7 @@ fn resize() {
 #[test]
 fn sidebar_titlebar() {
   #[track_caller]
-  fn case(size: TextSize, width: f32, brand: &[&str]) {
+  fn case(size: TextSize, width: f32) {
     let mut app = TestApp::scene(|s| {
       scene::hero(s);
       s.preferences.sidebar_width = width;
@@ -1066,14 +1066,12 @@ fn sidebar_titlebar() {
       end("hide-sidebar"),
       end("sidebar"),
     );
-
-    assert_eq!(app.texts("sidebar-titlebar"), brand);
   }
 
-  case(TextSize::Medium, 256.0, &["mikage"]);
-  case(TextSize::Medium, 208.0, &[]);
-  case(TextSize::Smaller, 256.0, &[]);
-  case(TextSize::Smaller, 208.0, &[]);
+  case(TextSize::Medium, 256.0);
+  case(TextSize::Medium, 208.0);
+  case(TextSize::Smaller, 256.0);
+  case(TextSize::Smaller, 208.0);
 }
 
 #[test]

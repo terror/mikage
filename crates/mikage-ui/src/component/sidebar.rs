@@ -28,8 +28,6 @@ pub(crate) const ROOM: f32 = 640.0;
 
 pub(crate) const WIDTH: f32 = 256.0;
 
-const WORDMARK: f32 = 49.0;
-
 pub(crate) fn badge(theme: &Theme, project: Option<&Project>) -> El {
   let p = theme.palette;
 
@@ -1046,12 +1044,6 @@ pub(crate) fn sidebar(
             logo::logo(LOGO, p.ink_strong, p.bg_sidebar, p.logo_cheek)
           }),
         )
-        .children((room >= LOGO + space::SPACE_2 + WORDMARK).then(|| {
-          text("mikage")
-            .font(typography::ROW_STRONG)
-            .color(p.ink_secondary)
-            .ml(space::SPACE_2)
-        }))
         .child(el().grow(1.0))
         .child(scope(s, theme))
         .child(
