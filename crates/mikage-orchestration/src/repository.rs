@@ -1062,7 +1062,12 @@ impl Repository {
     let tracked = match branch {
       Some(branch) => Self::git(
         path,
-        &["rev-parse", "--verify", &format!("{branch}@{{upstream}}")],
+        &[
+          "rev-parse",
+          "--verify",
+          "--end-of-options",
+          &format!("{branch}@{{upstream}}"),
+        ],
       )
       .await
       .is_ok(),
@@ -1415,10 +1420,12 @@ impl Repository {
 
   pub(crate) async fn switch(
     lease: &Lease,
-    branch: &str,
+    branch: &BranchName,
     create: bool,
   ) -> Result {
     let created = format!("--create={branch}");
+
+    let branch = branch.to_string();
 
     let args = if create {
       vec!["switch", "--quiet", &created]
@@ -1428,7 +1435,7 @@ impl Repository {
         "--quiet",
         "--no-guess",
         "--end-of-options",
-        branch,
+        &branch,
       ]
     };
 

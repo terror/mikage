@@ -36,7 +36,8 @@ pub use self::{
   attachment_id::AttachmentId, attachment_refusal::AttachmentRefusal,
   auth_kind::AuthKind, auth_method::AuthMethod, automation::Automation,
   automation_id::AutomationId, automation_spec::AutomationSpec,
-  automation_state::AutomationState, branch_prefix::BranchPrefix,
+  automation_state::AutomationState, branch_name::BranchName,
+  branch_name_error::BranchNameError, branch_prefix::BranchPrefix,
   branch_prefix_error::BranchPrefixError, bytes::Bytes,
   capabilities::Capabilities, capability::Capability, capacity::Capacity,
   category::Category, change::Change, check_state::CheckState, checks::Checks,
@@ -115,6 +116,8 @@ mod automation;
 mod automation_id;
 mod automation_spec;
 mod automation_state;
+mod branch_name;
+mod branch_name_error;
 mod branch_prefix;
 mod branch_prefix_error;
 mod bytes;

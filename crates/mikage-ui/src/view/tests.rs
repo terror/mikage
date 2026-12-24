@@ -1385,7 +1385,7 @@ fn commit() {
   };
 
   let reviewed = |publish: Publish| Command::Commit {
-    branch: branch.clone(),
+    branch: branch.as_deref().map(|branch| branch.parse().unwrap()),
     files: Some(vec!["foo".into()]),
     message: Some("baz".into()),
     publish,
@@ -1449,7 +1449,7 @@ fn commit_in_checkout() {
 
   let commit = |branch: &str, publish| {
     [Request::Command(Command::Commit {
-      branch: Some(branch.into()),
+      branch: Some(branch.parse().unwrap()),
       files: None,
       message: None,
       publish,
@@ -1642,7 +1642,7 @@ fn switch_branch() {
   };
 
   let switch = Command::SwitchBranch {
-    branch: "baz".into(),
+    branch: "baz".parse().unwrap(),
     thread,
   };
 
@@ -1687,7 +1687,7 @@ fn switch_branch() {
     .absent("branch-menu");
 
   let create = Command::CreateBranch {
-    branch: "a-b".into(),
+    branch: "a-b".parse().unwrap(),
     thread,
   };
 
@@ -1697,6 +1697,12 @@ fn switch_branch() {
     .absent("git-menu")
     .requests([Request::Command(list.clone())])
     .reply(list, Ok(listed))
+    .types(Key::Text("-a".into()), Mods::default())
+    .key(Key::Enter)
+    .requests([])
+    .says("`-a` is not a valid branch name")
+    .types(Key::Text("b".into()), Mods::default())
+    .absent("branch-status")
     .update(|s, _| {
       s.branch_picker_mut().unwrap().query = TextEdit::new("a b");
     })
@@ -1706,7 +1712,7 @@ fn switch_branch() {
     .requests([])
     .reply(create, Ok(Response::Done))
     .requests([Request::Command(Command::Commit {
-      branch: Some("a-b".into()),
+      branch: Some("a-b".parse().unwrap()),
       files: None,
       message: None,
       publish: Publish::Commit,
@@ -1732,7 +1738,7 @@ fn commit_on_new_branch_without_its_menu() {
   };
 
   let create = Command::CreateBranch {
-    branch: "foo".into(),
+    branch: "foo".parse().unwrap(),
     thread,
   };
 
@@ -1755,7 +1761,7 @@ fn commit_on_new_branch_without_its_menu() {
     .absent("branch-menu")
     .reply(create, Ok(Response::Done))
     .requests([Request::Command(Command::Commit {
-      branch: Some("foo".into()),
+      branch: Some("foo".parse().unwrap()),
       files: None,
       message: None,
       publish: Publish::Commit,

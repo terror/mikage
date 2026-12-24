@@ -153,7 +153,7 @@ fn replies() {
 
   case(
     |_| Command::SwitchBranch {
-      branch: "foo".into(),
+      branch: "foo".parse().unwrap(),
       thread,
     },
     &missing,

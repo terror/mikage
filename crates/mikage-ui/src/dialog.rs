@@ -157,7 +157,7 @@ impl Form for Dialog {
     match self {
       Self::AddProject(form) => form.command().map(Submission::Command),
       Self::AddProvider(form) => form.submission(&s.builtins),
-      Self::Commit(dialog) => Ok(dialog.submission()),
+      Self::Commit(dialog) => dialog.submission(),
       Self::Confirm(_) | Self::Rewind(_) => Ok(Submission::Nothing),
       Self::McpServer(form) => form
         .changes(&s.model.settings().mcp_servers())

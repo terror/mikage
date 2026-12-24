@@ -4862,9 +4862,13 @@ Behaviour:
   files; nothing is stashed. Otherwise the switch is refused, changing nothing,
   with `Your local changes would be overwritten by switching branches. Commit,
   stash, or discard them, then switch again.`. Any other failure is git's own
-  message: a name that is not a valid ref, a branch that exists already or is
-  checked out in another worktree. The refusal is the answer even when the
-  worktree cannot be read afterwards.
+  message: a branch that exists already or is checked out in another worktree.
+  The refusal is the answer even when the worktree cannot be read afterwards.
+- A branch in a command (`switch-branch`, `create-branch`, `commit`, `push`)
+  is a `BranchName`: a name `git check-ref-format --branch` refuses, one that
+  starts with `-` among them, is refused when the command is read, with an
+  error that says `` `NAME` is not a valid branch name ``. A branch in a stored
+  event or effect is not checked.
 - Both are refused with `A run is queued or running in this worktree. Switch
   branches when it finishes.` while the thread, or another thread in the same
   worktree, has a queued or running run, and with `A git action is in progress
@@ -4885,6 +4889,7 @@ Coverage:
   branch, the listing, a change that conflicts and one that comes along, the
   base after a switch and after making a branch, a running run, and cleanup
   leaving the branch made here)
+- `crates/mikage-protocol/src/branch_name.rs::from_str`
 - `crates/mikage-protocol/src/state/tests.rs::worktree` (a new base for a
   ready worktree)
 - `crates/mikage-protocol/src/state/tests.rs::named` (a branch found on a
@@ -7936,7 +7941,9 @@ into `New branch name`; once a name is typed, there or in the search,
 that no branch has, `branch-create` (`Create branch “NAME”`) sends
 `create-branch` (`Creating NAME…`). NAME is what was typed with every run of
 spaces as one `-`; a name a branch already has reads `A branch named “NAME”
-already exists.` instead. `git-commit-branch` (`Commit on new branch…`) in the
+already exists.` instead, and choosing a name Git does not allow sends nothing
+and says `` `NAME` is not a valid branch name `` in `branch-status` until the
+text changes. `git-commit-branch` (`Commit on new branch…`) in the
 Git options menu opens the same field, where `branch-create` reads `Commit on
 “NAME”`: when the answer to that `create-branch` arrives, the app sends
 `commit {branch: NAME, publish: commit}`, which commits only while the worktree
@@ -7953,8 +7960,8 @@ Enter: the row reads `split-view`.
 Coverage:
 
 - `crates/mikage-ui/src/view/tests.rs::switch_branch` (a running run, hidden
-  details, the keys, a refusal, a commit on a new branch, and a late answer
-  to another switch)
+  details, the keys, a refusal, a name Git does not allow, a commit on a new
+  branch, and a late answer to another switch)
 - `crates/mikage-ui/src/view/tests.rs::commit_on_new_branch_without_its_menu`
 - `crates/mikage-ui/src/branch_picker.rs::choices` (order, filter, names)
 

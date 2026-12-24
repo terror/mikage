@@ -6,7 +6,7 @@ pub(crate) struct Commit {
     long,
     help = "Commit only on <BRANCH>, which may be the default branch"
   )]
-  branch: Option<String>,
+  branch: Option<BranchName>,
   #[arg(long, help = "Use <MESSAGE> instead of a generated commit message")]
   message: Option<String>,
   #[arg(long, help = "Push the commit to the thread's remote")]

@@ -30,7 +30,7 @@ pub enum Command {
     thread: ThreadId,
   },
   Commit {
-    branch: Option<String>,
+    branch: Option<BranchName>,
     files: Option<Vec<String>>,
     message: Option<String>,
     #[serde(flatten)]
@@ -50,7 +50,7 @@ pub enum Command {
     thread: Option<ThreadId>,
   },
   CreateBranch {
-    branch: String,
+    branch: BranchName,
     thread: ThreadId,
   },
   CreateProject {
@@ -132,7 +132,7 @@ pub enum Command {
     thread: ThreadId,
   },
   Push {
-    branch: Option<String>,
+    branch: Option<BranchName>,
     thread: ThreadId,
   },
   ReadFile {
@@ -201,7 +201,7 @@ pub enum Command {
     run: RunId,
   },
   SwitchBranch {
-    branch: String,
+    branch: BranchName,
     thread: ThreadId,
   },
   UpdateAutomation {
