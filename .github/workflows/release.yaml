@@ -62,6 +62,8 @@ jobs:
         dist/dmg/Mikage.app/Contents/MacOS/mikage --version
         dist/dmg/Mikage.app/Contents/MacOS/mikage-desktop --version
         codesign --verify --strict dist/dmg/Mikage.app
+        ditto -x -k dist/*.app.zip "$RUNNER_TEMP/update"
+        codesign --verify --strict --deep "$RUNNER_TEMP/update/Mikage.app"
 
     - uses: actions/upload-artifact@v7.0.2
       with:
@@ -70,6 +72,7 @@ jobs:
         path: |
           dist/*.dmg
           dist/*.tar.gz
+          dist/*.zip
 
   release:
     needs: package
@@ -93,6 +96,15 @@ jobs:
         merge-multiple: true
         path: dist
 
+    - name: Install rune-update-sign
+      run: bin/sign help
+
+    - name: Manifest
+      if: ${{ github.ref_name != 'test-release' }}
+      env:
+        MIKAGE_UPDATE_KEY: ${{ secrets.MIKAGE_UPDATE_KEY }}
+      run: bin/manifest
+
     - uses: actions/attest-build-provenance@v4.2.2
       with:
         subject-path: dist/*
@@ -103,7 +115,7 @@ jobs:
       run: bin/release
 
   crates:
-    needs: package
+    needs: release
 
     if: ${{ github.ref_name != 'test-release' }}
 

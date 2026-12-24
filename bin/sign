@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+revision=$(
+  cargo metadata --format-version 1 --no-deps |
+    jq -r 'first(.packages[].dependencies[] | select(.name == "rune")).source | split("?rev=")[1]'
+)
+
+root=$PWD/target/sign/$revision
+
+if [[ ! -x $root/bin/rune-update-sign ]]; then
+  cargo install \
+    --bin rune-update-sign \
+    --features manifest-sign \
+    --git https://github.com/anomalyco/rune \
+    --locked \
+    --no-default-features \
+    --quiet \
+    --rev "$revision" \
+    --root "$root" \
+    rune-update
+fi
+
+exec "$root/bin/rune-update-sign" "$@"

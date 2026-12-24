@@ -80,8 +80,14 @@ this only when the user asked to publish, not just to prepare.
   that nothing else landed after the release commit.
 - Follow the Release workflow with `gh run watch`. If it fails, report the
   failing job; do not move or delete the tag.
-- Done when `gh release view X.Y.Z` lists a `.dmg` for each Mac target and a
-  `.tar.gz` for every target, and crates.io shows the version.
+- The release job signs the update manifest with the `MIKAGE_UPDATE_KEY`
+  secret (`CONTRIBUTING`, Signing). If it fails at `Manifest`, nothing was
+  published: once the secret is right, `gh run rerun --failed`.
+- Done when `gh release view X.Y.Z` lists a `.dmg` and an `.app.zip` for each
+  Mac target, a `.tar.gz` for every target and `latest.json`, crates.io shows
+  the version, and `curl -fsSL
+  https://github.com/terror/mikage/releases/latest/download/latest.json | jq
+  .release.version` prints `"X.Y.Z"`.
 
 ## 6. Homebrew
 
