@@ -817,6 +817,12 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::ThreadRewound { run: id(9), thread },
     Event::ThreadForked {
       id: id(3),
+      maker: None,
+      run: id(8),
+    },
+    Event::ThreadForked {
+      id: id(3),
+      maker: Some(thread),
       run: id(8),
     },
     Event::SideChatStarted { id: id(3) },

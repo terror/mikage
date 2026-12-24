@@ -27,11 +27,11 @@ pub(crate) struct ForkThread(pub(crate) Gate);
 
 impl TypedTool for ForkThread {
   const DESCRIPTION: &'static str = "Fork this thread, or a thread started \
-    from it with delegate_task, into a new thread that starts with its \
-    conversation up to a finished response, with the same harness and options \
-    and its own worktree at that response's checkpoint. No turn runs in the \
-    fork until it gets a prompt. Any other thread in this project needs a \
-    session with full access.";
+    from it with delegate_task or fork_thread, into a new thread that starts \
+    with its conversation up to a finished response, with the same harness \
+    and options and its own worktree at that response's checkpoint. No turn \
+    runs in the fork until it gets a prompt. Any other thread in this project \
+    needs a session with full access.";
 
   const NAME: &'static str = "fork_thread";
 
@@ -54,6 +54,7 @@ impl TypedTool for ForkThread {
         &caller,
         None,
         Command::ForkThread {
+          maker: Some(caller.thread),
           run: arguments.run_id,
           thread,
         },
@@ -127,13 +128,10 @@ mod tests {
 
     assert_eq!(output, serde_json::json!({ "thread_id": fork.to_string() }));
 
-    assert_eq!(
-      fixture.orchestrator.state().borrow().threads()[&fork]
-        .fork
-        .as_ref()
-        .unwrap()
-        .thread,
-      caller.thread,
-    );
+    let fork = fixture.handle(fork).thread();
+
+    assert_eq!(fork.fork.unwrap().thread, caller.thread);
+
+    assert_eq!(fork.maker, Some(caller.thread));
   }
 }

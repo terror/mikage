@@ -274,6 +274,7 @@ mod tests {
       .execute(
         None,
         Command::ForkThread {
+          maker: None,
           run: None,
           thread: source.id,
         },

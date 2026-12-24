@@ -273,6 +273,8 @@ pub enum Event {
   },
   ThreadForked {
     id: ThreadId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    maker: Option<ThreadId>,
     run: RunId,
   },
   ThreadPinned {

@@ -210,7 +210,11 @@ impl Client {
   ) -> Result<ThreadId> {
     self
       .call(
-        Command::ForkThread { run, thread },
+        Command::ForkThread {
+          maker: None,
+          run,
+          thread,
+        },
         pick!(Response::ThreadCreated { thread } => thread),
       )
       .await

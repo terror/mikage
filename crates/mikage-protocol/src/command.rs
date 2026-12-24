@@ -92,6 +92,7 @@ pub enum Command {
     thread: Option<ThreadId>,
   },
   ForkThread {
+    maker: Option<ThreadId>,
     run: Option<RunId>,
     thread: ThreadId,
   },

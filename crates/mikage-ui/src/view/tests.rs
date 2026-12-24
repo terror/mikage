@@ -3078,7 +3078,11 @@ fn builtins() {
       thread,
       value: "haiku".into(),
     }),
-    Request::Command(Command::ForkThread { run: None, thread }),
+    Request::Command(Command::ForkThread {
+      maker: None,
+      run: None,
+      thread,
+    }),
     Request::Command(Command::ViewThread { run, thread }),
     Request::Command(Command::Send {
       attachments: Vec::new(),
@@ -4046,6 +4050,7 @@ fn fork() {
   app
     .press(format!("run-{run}/fork"))
     .requests([Request::Command(Command::ForkThread {
+      maker: None,
       run: Some(run),
       thread,
     })]);

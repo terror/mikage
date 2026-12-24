@@ -1991,10 +1991,16 @@ Coverage:
 
 Behaviour:
 
-- `fork-thread {thread, run}` creates a thread titled `TITLE fork` in the same
-  project and commits `thread-forked {id, run}` with it, answering
-  `thread-created`. Without `run` it forks from the thread's latest finished
-  run that is not rewound.
+- `fork-thread {thread, run, maker}` creates a thread titled `TITLE fork` in
+  the same project and commits `thread-forked {id, run, maker}` with it,
+  answering `thread-created`. Without `run` it forks from the thread's latest
+  finished run that is not rewound.
+- `maker` is the thread whose agent made the fork (`mcp.fork_thread`), kept as
+  the fork's `maker`. The app and the CLI send none, so a fork a person makes
+  has none, nor does one from before it was recorded. It is not a `parent`:
+  the two cannot message each other for it and it adds no delegation depth.
+  Deleting the source keeps it; deleting the maker clears it and the fork
+  stays, belonging to no agent.
 - The fork's `fork` holds the source thread and the conversation it inherits:
   the source's own conversation up to and including RUN (a fork of a fork
   inherits through it), recorded when it is forked, so later rewinds of the
@@ -2023,7 +2029,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::fork` (worktree at the
   checkpoint, handoff with the inherited turns, fork of a fork, errors)
 - `crates/mikage-protocol/src/state/tests.rs::fork` (snapshot, harness and
-  options, source deleted)
+  options, source deleted, maker deleted)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`thread.side-chat`** Ask a side question while a thread keeps working.
@@ -3938,9 +3944,10 @@ when snoozed, `snoozed_until`. Only the caller's own thread and the ones
 started from it, directly or not, are allowed; any other fails with ``thread
 `ID` was not started from this thread, so changing or forking it needs full
 access: a person can give this thread full access or do it instead``, unless
-the session's mode has the highest rank, as for `mcp.remove_project`. A side
-chat is started by a person and a fork records no parent, so neither counts,
-nor does what a side chat started. Settling the caller's own thread cannot end
+the session's mode has the highest rank, as for `mcp.remove_project`. A fork
+counts as started from its `maker` (`thread.fork`), so one a person made does
+not count. A side chat is started by a person, so neither it nor what it
+started or forked counts. Settling the caller's own thread cannot end
 the turn that asks for it, so it queues a `close-thread` effect on the
 thread's lane instead: once no run on the thread is running, it closes the
 thread if it is still open (`thread.close`). A run queued before then (a
@@ -3955,8 +3962,8 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 Coverage:
 
 - `crates/mikage-tools/src/triage_thread.rs::triage`
-- `crates/mikage-tools/src/gate.rs::reach` (own, started and other threads, with
-  and without full access)
+- `crates/mikage-tools/src/gate.rs::reach` (own, started, forked and other
+  threads, with and without full access)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::close_after_turn`
   (settling its own thread, and a prompt queued before the turn ends)
 - `crates/mikage-tools/src/list_threads.rs::list` (`archived`)
@@ -4012,8 +4019,9 @@ Behaviour: arguments `thread_id` (a thread in the caller's project, else
 `` no thread or task `ID` ``; omitted, the caller's thread) and `run_id`
 (omitted, the thread's latest finished run). A thread that is neither the
 caller's nor started from it is refused as in `mcp.triage_thread`. Runs
-`thread.fork` and returns the fork's `thread_id`; no turn runs in the fork
-until it gets a prompt.
+`thread.fork` with the caller's thread as `maker`, the only one the gate
+allows, and returns the fork's `thread_id`; no turn runs in the fork until it
+gets a prompt.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t show` on the returned thread.
@@ -4021,7 +4029,7 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 Coverage:
 
 - `crates/mikage-tools/src/fork_thread.rs::fork`
-- `crates/mikage-tools/src/gate.rs::reach`
+- `crates/mikage-tools/src/gate.rs::reach`, `person_only` (another `maker`)
 
 **`mcp.read_thread`** Tool: read a thread's recent turns.
 

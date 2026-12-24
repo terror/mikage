@@ -2206,7 +2206,11 @@ impl State {
   }
 
   pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) -> bool {
-    self.run(Command::ForkThread { run, thread })
+    self.run(Command::ForkThread {
+      maker: None,
+      run,
+      thread,
+    })
   }
 
   pub(crate) fn fresh(&self) -> bool {

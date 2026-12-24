@@ -80,6 +80,9 @@ impl Gate {
     };
 
     match command {
+      Command::ForkThread { maker, .. } if *maker != Some(caller.thread) => {
+        return tool_error::PersonOnly.fail();
+      }
       Command::ArchiveThread { thread, .. }
       | Command::CloseThread { thread }
       | Command::DeleteThread { thread }
@@ -297,7 +300,7 @@ impl Gate {
         .threads()
         .get(thread)
         .filter(|thread| !thread.side_chat())
-        .and_then(|thread| thread.parent)
+        .and_then(|thread| thread.parent.or(thread.maker))
     })
     .any(|thread| thread == by)
   }
@@ -342,6 +345,16 @@ mod tests {
       },
       Command::CreateProject {
         root: "/foo".into(),
+      },
+      Command::ForkThread {
+        maker: None,
+        run: None,
+        thread: caller.thread,
+      },
+      Command::ForkThread {
+        maker: Some(ThreadId::generate()),
+        run: None,
+        thread: caller.thread,
       },
       Command::Resolve {
         approval: ApprovalId::generate(),
@@ -453,13 +466,48 @@ mod tests {
       fixture.handle(thread).delegate("bar").await.unwrap().1.id
     };
 
+    let fork = async |maker: Option<ThreadId>| {
+      let Response::ThreadCreated { thread } = fixture
+        .orchestrator
+        .execute(
+          None,
+          Command::ForkThread {
+            maker,
+            run: None,
+            thread: caller.thread,
+          },
+        )
+        .await
+        .unwrap()
+      else {
+        unreachable!()
+      };
+
+      thread
+    };
+
+    fixture
+      .handle(caller.thread)
+      .send("bar")
+      .await
+      .completes()
+      .await;
+
     let child = delegate(caller.thread).await;
 
-    let started = [caller.thread, child, delegate(child).await];
+    let started = [
+      caller.thread,
+      child,
+      delegate(child).await,
+      fork(Some(caller.thread)).await,
+      fork(Some(child)).await,
+    ];
 
     let others = [
       delegate(side).await,
       fixture.create(caller.project, "bar").await.id,
+      fork(None).await,
+      fork(Some(side)).await,
       side,
     ];
 
@@ -471,7 +519,11 @@ mod tests {
         },
         Command::CloseThread { thread },
         Command::DeleteThread { thread },
-        Command::ForkThread { run: None, thread },
+        Command::ForkThread {
+          maker: Some(caller.thread),
+          run: None,
+          thread,
+        },
         Command::SnoozeThread {
           thread,
           until: None,
