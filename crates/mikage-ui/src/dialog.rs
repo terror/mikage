@@ -12,8 +12,52 @@ pub(crate) enum Dialog {
 }
 
 impl Dialog {
+  pub(crate) fn accepted(self, s: &mut State) {
+    match self {
+      Self::AddProvider(AddProvider { step, .. }) => match step {
+        AddStep::Config(harness) => {
+          s.provider = Some(harness);
+          s.instance.clear();
+        }
+        AddStep::Identity | AddStep::Provider => {}
+      },
+      Self::AddProject(_)
+      | Self::Commit(_)
+      | Self::Confirm(_)
+      | Self::McpServer(_)
+      | Self::Rewind(_)
+      | Self::Snooze(_) => {}
+    }
+  }
+
   pub(crate) fn edited(edit: &TextEdit) -> bool {
     edit.history_len() != (0, 0)
+  }
+
+  pub(crate) fn enter_submits(&self) -> bool {
+    match self {
+      Self::AddProject(_)
+      | Self::AddProvider(_)
+      | Self::Commit(_)
+      | Self::Confirm(_)
+      | Self::McpServer(_)
+      | Self::Rewind(_) => false,
+      Self::Snooze(_) => true,
+    }
+  }
+
+  pub(crate) fn focus(&self) -> Option<&'static str> {
+    match self {
+      Self::AddProject(_) => Some(component::project_form::SUBJECT),
+      Self::AddProvider(_) | Self::Confirm(_) | Self::Rewind(_) => None,
+      Self::Commit(_) => Some(CommitDialog::FIELD),
+      Self::McpServer(form) => Some(match (&form.editing, form.kind) {
+        (None, _) => "mcp-form/name",
+        (Some(_), McpKind::Command) => "mcp-form/command",
+        (Some(_), McpKind::Url) => "mcp-form/url",
+      }),
+      Self::Snooze(_) => Some("snooze-date"),
+    }
   }
 
   pub(crate) fn stands(&self, s: &State) -> bool {

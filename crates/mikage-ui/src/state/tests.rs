@@ -2020,11 +2020,11 @@ fn providers() {
 
   state.list_harnesses();
 
-  state.add_provider();
+  state.add_provider(&mut Tx::default());
 
   state.add_next();
 
-  let adding = state.adding_mut();
+  let adding = state.overlays.form_mut::<AddProvider>().unwrap();
 
   assert_eq!(
     (adding.id.text.as_str(), adding.instance.label.text.as_str()),
@@ -2035,7 +2035,7 @@ fn providers() {
 
   state.add_next();
 
-  let adding = state.adding_mut();
+  let adding = state.overlays.form_mut::<AddProvider>().unwrap();
 
   assert_eq!(
     (&adding.step, adding.instance.phase.refusal()),
@@ -2050,7 +2050,10 @@ fn providers() {
 
   state.add_next();
 
-  assert_eq!(state.adding_mut().id.text, "bar");
+  assert_eq!(
+    state.overlays.form_mut::<AddProvider>().unwrap().id.text,
+    "bar"
+  );
 
   state.connection = live;
 
@@ -2068,7 +2071,7 @@ fn providers() {
 
   state.reply(add.clone(), Err("baz".into()));
 
-  let adding = state.adding_mut();
+  let adding = state.overlays.form_mut::<AddProvider>().unwrap();
 
   assert_eq!(
     (adding.id.text.as_str(), adding.instance.phase.refusal()),

@@ -1415,7 +1415,8 @@ fn commit() {
     .press("commit-file-bar")
     .says("(1 of 2)")
     .update(|s, _| {
-      s.commit_dialog_mut().unwrap().message = TextEdit::new("baz");
+      s.overlays.form_mut::<CommitDialog>().unwrap().message =
+        TextEdit::new("baz");
     })
     .press("commit-changes-push")
     .press("commit-changes-push")
@@ -2054,14 +2055,16 @@ fn mcp_servers() {
     .press("mcp-add")
     .press("mcp-form/kind-url")
     .update(|s, _| {
-      let form = s.mcp_form_mut();
+      let form = s.overlays.form_mut::<McpForm>().unwrap();
       form.name = TextEdit::new("docs");
       form.url = TextEdit::new("https://foo");
     })
     .press("mcp-form-save")
     .says("`docs` already exists.")
     .requests([])
-    .update(|s, _| s.mcp_form_mut().name = TextEdit::new("foo"))
+    .update(|s, _| {
+      s.overlays.form_mut::<McpForm>().unwrap().name = TextEdit::new("foo");
+    })
     .press("mcp-form-save")
     .requests(changes(&add))
     .reply(command(&add), Err("bar".into()))

@@ -128,21 +128,16 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn dialog(s: &mut State, event: &KeyEvent) -> bool {
   match event.key {
-    Key::Enter => match s.overlays.dialog {
-      Some(Dialog::Snooze(_)) => {
-        s.submit_dialog();
-        true
-      }
-      Some(
-        Dialog::AddProject(_)
-        | Dialog::AddProvider(_)
-        | Dialog::Commit(_)
-        | Dialog::Confirm(_)
-        | Dialog::McpServer(_)
-        | Dialog::Rewind(_),
-      )
-      | None => false,
-    },
+    Key::Enter
+      if s
+        .overlays
+        .dialog
+        .as_ref()
+        .is_some_and(Dialog::enter_submits) =>
+    {
+      s.submit_dialog();
+      true
+    }
     Key::Escape => {
       s.close_top();
       true

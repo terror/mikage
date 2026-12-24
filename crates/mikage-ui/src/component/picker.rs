@@ -578,9 +578,9 @@ fn rail(s: &State, theme: &Theme, picker: &Picker) -> El {
     .label("Add provider")
     .help("Add provider")
     .child(icon(&glyph::PLUS, 16.0).color(p.ink_secondary))
-    .on_press(|s: &mut State| {
+    .on_press(|s: &mut State, tx: &mut Tx| {
       s.close_popover();
-      s.add_provider();
+      s.add_provider(tx);
     });
 
   col()

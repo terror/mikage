@@ -24,7 +24,7 @@ pub(crate) fn arguments<L>(
   lens: &L,
 ) -> El
 where
-  L: for<'a> Fn(&'a mut State) -> &'a mut Instance + Clone + 'static,
+  L: for<'a> Fn(&'a mut State) -> Option<&'a mut Instance> + Clone + 'static,
 {
   let rows = draft.args.iter().enumerate().map(|(index, arg)| {
     let edit = lens.clone();
@@ -42,7 +42,7 @@ where
           "Argument",
           arg,
           "",
-          move |s: &mut State| edit(s).arg(index),
+          move |s: &mut State| Some(edit(s)?.arg(index)),
         )
         .grow(1.0)
         .shrink(),
@@ -50,9 +50,9 @@ where
       .child(
         remove(theme, format!("{prefix}/arg-{index}/remove")).on_press(
           move |s: &mut State| {
-            let instance = drop(s);
-
-            if index < instance.args.len() {
+            if let Some(instance) = drop(s)
+              && index < instance.args.len()
+            {
               instance.args.remove(index);
             }
           },
@@ -66,13 +66,19 @@ where
     theme,
     "Launch arguments",
     "One literal argument per row, in launch order.",
-    col().w_full().gap(space::SPACE_2).children(rows).child(
-      row().child(
+    col()
+      .w_full()
+      .gap(space::SPACE_2)
+      .children(rows)
+      .child(row().child(
         add(theme, format!("{prefix}/add-argument"), "Add argument").on_press(
-          move |s: &mut State| push(s).args.push(TextEdit::default()),
+          move |s: &mut State| {
+            if let Some(instance) = push(s) {
+              instance.args.push(TextEdit::default());
+            }
+          },
         ),
-      ),
-    ),
+      )),
   )
 }
 
@@ -228,7 +234,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
 
   let lens = {
     let harness = harness.clone();
-    lens(move |s: &mut State| s.edit_instance(&harness))
+    lens(move |s: &mut State| Some(s.edit_instance(&harness)))
   };
 
   let label = {
@@ -244,7 +250,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
         "Display name",
         &draft.label,
         &harness.to_string(),
-        move |s: &mut State| &mut lens(s).label,
+        move |s: &mut State| Some(&mut lens(s)?.label),
       ),
     )
   };
@@ -263,7 +269,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
         "Text generation model",
         &draft.text_model,
         "Default",
-        move |s: &mut State| &mut lens(s).text_model,
+        move |s: &mut State| Some(&mut lens(s)?.text_model),
       ),
     )
   };
@@ -335,7 +341,7 @@ pub(crate) fn fields<L>(
   info: &HarnessInfo,
 ) -> [El; 3]
 where
-  L: for<'a> Fn(&'a mut State) -> &'a mut Instance + Clone + 'static,
+  L: for<'a> Fn(&'a mut State) -> Option<&'a mut Instance> + Clone + 'static,
 {
   [
     program(theme, prefix, draft, lens, info),
@@ -350,7 +356,7 @@ pub(crate) fn input(
   label: &str,
   edit: &TextEdit,
   placeholder: &str,
-  lens: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static,
+  lens: impl for<'a> Fn(&'a mut State) -> Option<&'a mut TextEdit> + 'static,
 ) -> El {
   let p = theme.palette;
 
@@ -364,13 +370,13 @@ pub(crate) fn input(
       .grow(1.0)
       .shrink()
       .min_w(0.0)
-      .on_edit(lens),
+      .on_edit_opt(lens),
   )
 }
 
 pub(crate) fn lens<L>(lens: L) -> L
 where
-  L: for<'a> Fn(&'a mut State) -> &'a mut Instance + Clone + 'static,
+  L: for<'a> Fn(&'a mut State) -> Option<&'a mut Instance> + Clone + 'static,
 {
   lens
 }
@@ -483,7 +489,7 @@ fn program<L>(
   info: &HarnessInfo,
 ) -> El
 where
-  L: for<'a> Fn(&'a mut State) -> &'a mut Instance + Clone + 'static,
+  L: for<'a> Fn(&'a mut State) -> Option<&'a mut Instance> + Clone + 'static,
 {
   let lens = lens.clone();
 
@@ -501,7 +507,7 @@ where
       } else {
         &info.program
       },
-      move |s: &mut State| &mut lens(s).program,
+      move |s: &mut State| Some(&mut lens(s)?.program),
     ),
   )
 }
@@ -518,7 +524,7 @@ pub(crate) fn variables<L>(
   [title, description]: [&str; 2],
 ) -> El
 where
-  L: for<'a> Fn(&'a mut State) -> &'a mut Instance + Clone + 'static,
+  L: for<'a> Fn(&'a mut State) -> Option<&'a mut Instance> + Clone + 'static,
 {
   let p = theme.palette;
 
@@ -532,7 +538,7 @@ where
         "Variable name",
         &variable.name,
         "NAME",
-        move |s: &mut State| &mut lens(s).variable(index).name,
+        move |s: &mut State| Some(&mut lens(s)?.variable(index).name),
       )
       .w(NAME)
     };
@@ -549,8 +555,8 @@ where
           .grow(1.0)
           .shrink()
           .min_w(0.0)
-          .on_secret_edit(move |s: &mut State| {
-            &mut lens(s).variable(index).hidden
+          .on_secret_edit_opt(move |s: &mut State| {
+            Some(&mut lens(s)?.variable(index).hidden)
           }),
       )
     } else {
@@ -562,7 +568,7 @@ where
         "Variable value",
         &variable.value,
         "Value",
-        move |s: &mut State| &mut lens(s).variable(index).value,
+        move |s: &mut State| Some(&mut lens(s)?.variable(index).value),
       )
       .grow(1.0)
       .shrink()
@@ -579,7 +585,11 @@ where
         variable.secret,
       )
       .help("Keep the value out of the event log")
-      .on_press(move |s: &mut State| lens(s).variable(index).toggle())
+      .on_press(move |s: &mut State| {
+        if let Some(instance) = lens(s) {
+          instance.variable(index).toggle();
+        }
+      })
     };
 
     let drop = lens.clone();
@@ -594,9 +604,9 @@ where
       .child(
         remove(theme, format!("{prefix}/variable-{index}/remove")).on_press(
           move |s: &mut State| {
-            let instance = drop(s);
-
-            if index < instance.variables.len() {
+            if let Some(instance) = drop(s)
+              && index < instance.variables.len()
+            {
               instance.variables.remove(index);
             }
           },
@@ -616,7 +626,11 @@ where
       .children(rows)
       .child(row().child(
         add(theme, format!("{prefix}/add-variable"), "Add variable").on_press(
-          move |s: &mut State| push(s).variables.push(Variable::default()),
+          move |s: &mut State| {
+            if let Some(instance) = push(s) {
+              instance.variables.push(Variable::default());
+            }
+          },
         ),
       )),
   )

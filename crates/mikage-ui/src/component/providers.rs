@@ -25,7 +25,7 @@ fn add(theme: &Theme) -> El {
         .font(typography::ROW_STRONG)
         .color(p.ink_secondary),
     )
-    .on_press(|s: &mut State| s.add_provider())
+    .on_press(State::add_provider)
 }
 
 fn card(s: &State, theme: &Theme, info: &HarnessInfo, selected: bool) -> El {

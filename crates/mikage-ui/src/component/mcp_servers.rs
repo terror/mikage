@@ -11,7 +11,9 @@ pub(crate) fn form(
 ) -> El {
   let p = theme.palette;
 
-  let lens = provider::lens(|s: &mut State| &mut s.mcp_form_mut().instance);
+  let lens = provider::lens(|s: &mut State| {
+    Some(&mut s.overlays.form_mut::<McpForm>()?.instance)
+  });
 
   let identity = form.editing.is_none().then(|| {
     let kinds = McpKind::ALL.into_iter().map(|kind| {
@@ -22,9 +24,9 @@ pub(crate) fn form(
         kind == form.kind,
       )
       .on_press(move |s: &mut State| {
-        let form = s.mcp_form_mut();
-
-        if form.kind != kind {
+        if let Some(form) = s.overlays.form_mut::<McpForm>()
+          && form.kind != kind
+        {
           form.instance.variables.clear();
           form.kind = kind;
         }
@@ -43,7 +45,7 @@ pub(crate) fn form(
           "Name",
           &form.name,
           "e.g. docs",
-          |s: &mut State| &mut s.mcp_form_mut().name,
+          |s: &mut State| Some(&mut s.overlays.form_mut::<McpForm>()?.name),
         ),
       ),
       settings::setting(
@@ -67,7 +69,9 @@ pub(crate) fn form(
           "Command",
           &form.instance.program,
           "npx",
-          |s: &mut State| &mut s.mcp_form_mut().instance.program,
+          |s: &mut State| {
+            Some(&mut s.overlays.form_mut::<McpForm>()?.instance.program)
+          },
         ),
       ),
       provider::arguments(theme, "mcp-form", &form.instance, &lens),
@@ -94,7 +98,7 @@ pub(crate) fn form(
           "URL",
           &form.url,
           "https://",
-          |s: &mut State| &mut s.mcp_form_mut().url,
+          |s: &mut State| Some(&mut s.overlays.form_mut::<McpForm>()?.url),
         ),
       ),
       headers(theme, form),
@@ -179,7 +183,14 @@ fn headers(theme: &Theme, form: &McpForm) -> El {
           &variable.name,
           "Authorization",
           move |s: &mut State| {
-            &mut s.mcp_form_mut().instance.variable(index).name
+            Some(
+              &mut s
+                .overlays
+                .form_mut::<McpForm>()?
+                .instance
+                .variable(index)
+                .name,
+            )
           },
         )
         .w(provider::NAME);
@@ -193,8 +204,15 @@ fn headers(theme: &Theme, form: &McpForm) -> El {
             .grow(1.0)
             .shrink()
             .min_w(0.0)
-            .on_secret_edit(move |s: &mut State| {
-              &mut s.mcp_form_mut().instance.variable(index).hidden
+            .on_secret_edit_opt(move |s: &mut State| {
+              Some(
+                &mut s
+                  .overlays
+                  .form_mut::<McpForm>()?
+                  .instance
+                  .variable(index)
+                  .hidden,
+              )
             }),
         );
 
@@ -207,10 +225,10 @@ fn headers(theme: &Theme, form: &McpForm) -> El {
           .child(
             provider::remove(theme, format!("mcp-form/header-{index}/remove"))
               .on_press(move |s: &mut State| {
-                let variables = &mut s.mcp_form_mut().instance.variables;
-
-                if index < variables.len() {
-                  variables.remove(index);
+                if let Some(form) = s.overlays.form_mut::<McpForm>()
+                  && index < form.instance.variables.len()
+                {
+                  form.instance.variables.remove(index);
                 }
               }),
           )
@@ -225,10 +243,9 @@ fn headers(theme: &Theme, form: &McpForm) -> El {
       row().child(
         provider::add(theme, "mcp-form/add-header".into(), "Add header")
           .on_press(|s: &mut State| {
-            s.mcp_form_mut()
-              .instance
-              .variables
-              .push(Variable::stored(""));
+            if let Some(form) = s.overlays.form_mut::<McpForm>() {
+              form.instance.variables.push(Variable::stored(""));
+            }
           }),
       ),
     ),
@@ -250,7 +267,7 @@ pub(crate) fn mcp_servers(s: &State, theme: &Theme) -> El {
         .size(ButtonSize::Sm)
         .variant(ButtonVariant::Outline)
         .build(theme)
-        .on_press(|s: &mut State| s.add_mcp_server()),
+        .on_press(State::add_mcp_server),
     );
 
   let intro = text(
@@ -324,7 +341,9 @@ fn server(theme: &Theme, info: &McpServerInfo) -> El {
       28.0,
       &format!("Edit {name}"),
     )
-    .on_press(move |s: &mut State| s.edit_mcp_server(&name))
+    .on_press(move |s: &mut State, tx: &mut Tx| {
+      s.edit_mcp_server(&name, tx);
+    })
   };
 
   let remove = {

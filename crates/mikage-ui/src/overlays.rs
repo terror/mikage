@@ -37,6 +37,10 @@ impl Overlays {
     }
   }
 
+  pub(crate) fn form_mut<T: DialogForm>(&mut self) -> Option<&mut T> {
+    self.dialog.as_mut().and_then(T::of)
+  }
+
   pub(crate) fn front(
     &self,
     sheet: Visibility,
