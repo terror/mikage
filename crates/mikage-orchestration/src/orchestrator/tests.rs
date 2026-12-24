@@ -4030,6 +4030,50 @@ async fn fork() {
     .await;
 
   assert_eq!(state.threads()[&fork].worktree_state, WorktreeState::Ready);
+
+  let fork = async |maker: Option<ThreadId>| {
+    orchestrator
+      .fork_thread(CommandId::generate(), maker, thread.id, Some(second.id))
+      .await
+      .map(|id| fixture.handle(id))
+      .map_err(|error| error.to_string())
+  };
+
+  let made = || fork(Some(thread.id));
+
+  let settled = made().await.unwrap();
+
+  let archived = made().await.unwrap();
+
+  made().await.unwrap();
+
+  let full = format!(
+    "thread `{}` already has 4 open forks made by its agent: settle one \
+     before forking again",
+    thread.id,
+  );
+
+  let (left, right) = tokio::join!(made(), made());
+
+  assert_eq!(
+    [left, right]
+      .into_iter()
+      .filter_map(Result::err)
+      .collect::<Vec<String>>(),
+    [full.as_str()],
+  );
+
+  fork(None).await.unwrap();
+
+  settled.close().await;
+
+  made().await.unwrap();
+
+  assert_eq!(made().await.err(), Some(full));
+
+  archived.archive(true);
+
+  made().await.unwrap();
 }
 
 #[tokio::test]

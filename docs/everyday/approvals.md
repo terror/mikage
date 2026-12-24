@@ -37,6 +37,10 @@ An agent can settle, snooze, archive, delete or fork its own thread and the
 threads it started, the forks it made included, not the others in your project.
 Full access lifts that too.
 
+An agent can have at most four of its forks open in each thread, even with full
+access. It has to settle one before it makes another. Your own forks don't
+count.
+
 An agent in plan mode can't commit, push or open a pull request. Nor can Codex
 in **Supervised**, which is its read-only mode.
 
