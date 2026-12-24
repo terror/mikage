@@ -14,6 +14,14 @@ pub struct Fixture {
 impl Fixture {
   pub(crate) const DEADLINE: Duration = Duration::from_secs(5);
 
+  pub async fn configure(&self, changes: Vec<Change>) {
+    self
+      .orchestrator
+      .execute(None, Command::ConfigureSettings { changes })
+      .await
+      .unwrap();
+  }
+
   pub async fn create(
     &self,
     project: ProjectId,
@@ -176,6 +184,14 @@ impl Fixture {
       repository,
       runs: Mutex::default(),
     }
+  }
+
+  pub async fn session(&self, thread: ThreadId) -> SessionId {
+    self
+      .orchestrator
+      .start_session(thread, &"foo".parse().unwrap())
+      .await
+      .unwrap()
   }
 
   pub fn setup() -> Setup {
