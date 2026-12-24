@@ -5,6 +5,7 @@ pub(crate) enum Refusal {
   App(Chord),
   Shape,
   System(Chord),
+  Unreadable(Chord),
 }
 
 impl Display for Refusal {
@@ -21,6 +22,13 @@ impl Display for Refusal {
       }
       Self::System(chord) => {
         write!(f, "{} is reserved by the system.", chord.keys().concat())
+      }
+      Self::Unreadable(chord) => {
+        write!(
+          f,
+          "{} cannot be saved as a shortcut.",
+          chord.keys().concat()
+        )
       }
     }
   }

@@ -25,7 +25,11 @@ impl SnoozeForm {
 
     let date = (parts.next()??, parts.next()??, parts.next()??);
 
-    (parts.next().is_none() && (1970..10_000).contains(&date.0)).then_some(date)
+    (parts.next().is_none()
+      && (1970..10_000).contains(&date.0)
+      && (1..=12).contains(&date.1)
+      && (1..=31).contains(&date.2))
+    .then_some(date)
   }
 
   fn days(year: i64, month: i64, day: i64) -> i64 {
@@ -261,6 +265,8 @@ mod tests {
     );
     case("2026-12-16", "9:59 AM", None);
     case("2027-02-30", "9:00 AM", None);
+    case("2027-01-9223372036854775807", "9:00 AM", None);
+    case("2027-9223372036854775807-01", "9:00 AM", None);
     case("2026-12-17", "13:00 PM", None);
     case("foo", "bar", None);
   }
