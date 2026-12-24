@@ -2698,6 +2698,30 @@ fn check() {
     )),
   );
 
+  let at = Timestamp::from(1);
+
+  let resuming =
+    running
+      .clone()
+      .limits(Some(at))
+      .event(|history| Event::QueueResuming {
+        at,
+        thread: history.thread,
+      });
+
+  case(
+    &resuming,
+    &[Event::RunStarted {
+      id: RunId::generate(),
+      prompt: "foo".into(),
+      session: history.session,
+    }],
+    Some(&format!(
+      "thread `{}` is not at a usage limit that resets",
+      history.thread,
+    )),
+  );
+
   let ended = running.completes("foo");
 
   for item in [

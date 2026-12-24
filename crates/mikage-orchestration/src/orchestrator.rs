@@ -3110,11 +3110,7 @@ impl Orchestrator {
           error::ResetUnknown { id: thread }.fail()
         }
         (ResumeWhen::Never, UsageLimit::Resuming { .. }) => {
-          Ok(Commit::new().event(if state.queue(thread).is_empty() {
-            Event::QueueResumed { thread }
-          } else {
-            Event::QueuePaused { thread }
-          }))
+          Ok(Commit::new().event(Self::unscheduled(state, thread)))
         }
         (
           ResumeWhen::Never,
@@ -4731,6 +4727,14 @@ impl Orchestrator {
       .unwrap_or(Transport::REMOTE)
   }
 
+  fn unscheduled(state: &State, thread: ThreadId) -> Event {
+    if state.queue(thread).is_empty() {
+      Event::QueueResumed { thread }
+    } else {
+      Event::QueuePaused { thread }
+    }
+  }
+
   fn unsteered(state: &State, id: RunId) -> Result {
     let run = state.run(id)?;
 
@@ -4878,8 +4882,15 @@ impl Orchestrator {
           id: run,
         });
 
+      let unscheduled = state
+        .threads()
+        .get(&thread)
+        .and_then(Thread::resuming)
+        .map(|_| Self::unscheduled(state, thread));
+
       Ok(
         Commit::new()
+          .events(unscheduled)
           .event(Event::RunQueued {
             attachments: Vec::new(),
             fresh: false,
