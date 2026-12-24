@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Frame {
-  Narrow { sheet: Visibility },
+  Narrow { sheet: Visibility, width: f32 },
   Wide { width: f32 },
 }
 
@@ -14,6 +14,7 @@ impl Frame {
 
     Self::Narrow {
       sheet: self.sheet(),
+      width,
     }
   }
 
@@ -26,8 +27,9 @@ impl Frame {
 
   pub(crate) fn put_away(self) -> Self {
     match self {
-      Self::Narrow { .. } => Self::Narrow {
+      Self::Narrow { width, .. } => Self::Narrow {
         sheet: Visibility::Hidden,
+        width,
       },
       wide @ Self::Wide { .. } => wide,
     }
@@ -35,8 +37,14 @@ impl Frame {
 
   pub(crate) fn sheet(self) -> Visibility {
     match self {
-      Self::Narrow { sheet } => sheet,
+      Self::Narrow { sheet, .. } => sheet,
       Self::Wide { .. } => Visibility::Hidden,
+    }
+  }
+
+  pub(crate) fn width(self) -> f32 {
+    match self {
+      Self::Narrow { width, .. } | Self::Wide { width } => width,
     }
   }
 }

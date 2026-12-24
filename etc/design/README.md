@@ -891,7 +891,9 @@ server reports.
 it never flips below, so it never covers what sits under the composer (with no room it slides
 down inside the window instead). `surface.float`, `radius-lg`, `shadow.pop`; three columns
 divided by `line`: a 44 rail, a 316 model list and a 192 Reasoning column, 346 tall, over a
-44 footer.
+44 footer. In a side chat, or a window too narrow for that (under 570), it is 328 wide with
+Reasoning under the list, the footer wraps, and it takes at most 95% of the window's height.
+A rail with more tiles than fit fades at its edges.
 
 - Rail: Favorites (filled star) on top, then one 36 tile per harness, then "+" (Add provider,
   opens Settings → Providers) pinned at the bottom. The current tile has `fill.selected` and a

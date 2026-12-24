@@ -311,6 +311,7 @@ fn layers() {
     |s| {
       s.frame = Frame::Narrow {
         sheet: Visibility::Shown,
+        width: 393.0,
       };
       s.close_top();
     },
@@ -5611,4 +5612,51 @@ fn composer_toolbar() {
     24.0,
     &["attach", "model-picker", "submit", "permissions", "send"],
   );
+}
+
+#[test]
+fn picker_fits() {
+  #[track_caller]
+  fn case(window: (f32, f32), size: TextSize, expected: f32) {
+    let mut app = TestApp::sized(window, |s| {
+      scene::picker_setup(s);
+      s.preferences.text_size = size;
+    });
+
+    app.frame().runtime.frame(5.0);
+
+    let elements = app.runtime.elements();
+
+    let [x, y, width, height] = elements
+      .iter()
+      .find(|element| element.key.as_deref() == Some("model-menu"))
+      .unwrap()
+      .rect;
+
+    assert_eq!(width, expected);
+
+    assert!(
+      0.0 <= x
+        && x + width <= window.0 / size.zoom()
+        && 0.0 <= y
+        && y + height <= window.1 / size.zoom(),
+      "the menu is {width} by {height} at {x}, {y}",
+    );
+
+    let [_, _, _, height] = elements
+      .iter()
+      .find(|element| {
+        element.text.as_deref()
+          == Some("Run `codex login` in a terminal, then Refresh")
+      })
+      .unwrap()
+      .rect;
+
+    assert_eq!(height, typography::CAPTION.line_height * 2.0);
+  }
+
+  case((760.0, 520.0), TextSize::Medium, 554.0);
+  case((760.0, 520.0), TextSize::Largest, 328.0);
+  case((570.0, 800.0), TextSize::Medium, 554.0);
+  case((569.0, 800.0), TextSize::Medium, 328.0);
 }
