@@ -4277,9 +4277,11 @@ impl Orchestrator {
       SyncKind::Push => self.push_worktree(id, worktree, agreed).await,
     };
 
-    self.0.worktrees.refresh(id).await?;
+    let refreshed = self.0.worktrees.refresh(id).await;
 
     synced?;
+
+    refreshed?;
 
     let pushed = Repository::tracking(worktree)
       .await?

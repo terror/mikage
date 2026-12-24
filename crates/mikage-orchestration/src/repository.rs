@@ -566,7 +566,11 @@ impl Repository {
   }
 
   pub(crate) async fn delete_branch(&self, branch: &str) -> Result {
-    Self::git(&self.root, &["branch", "--quiet", "-D", branch]).await?;
+    Self::git(
+      &self.root,
+      &["branch", "--quiet", "-D", "--end-of-options", branch],
+    )
+    .await?;
 
     Ok(())
   }
