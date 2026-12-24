@@ -306,15 +306,13 @@ Flows: change `server.harness-config`, `harness.list` and `settings.configure`.
 
 Stored: harness configuration moves into the log as `harness.NAME.*` keys
 (configuration C7): no new stored shape, since keys are strings. Secret
-environment values go to `DATA/secrets.json` (0600). `serve` refuses to
-start while `DATA/harnesses.toml` exists and names
-`mikage config import harnesses.toml`.
+environment values go to `DATA/secrets.json` (0600).
 
 Tests: `Fixture` test that adding a harness makes it probe and list without a
-restart; e2e test that `harnesses.toml` and in-app edits agree.
+restart.
 
 Done: the instance card, variables and secrets, the add dialog, the enable
-switch, the models section, `mikage config import` and the agent tools
+switch, the models section and the agent tools
 (`server.harness-config`, `app.settings.providers`,
 `mcp.configure_settings`). Left: per-driver fields, and
 approvals for `Ask` keys (configuration C5).

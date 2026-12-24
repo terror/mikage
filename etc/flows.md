@@ -712,9 +712,6 @@ Behaviour:
   in that order, or `supported` (`harness.probe`).
 - Harness names are lowercase ASCII words of letters and digits joined by single
   hyphens; anything else fails with `` invalid harness name `NAME` ``.
-- `DIR/harnesses.toml`, the old way to configure harnesses, stops `serve`
-  with `` error: `DIR/harnesses.toml` is no longer read: import it with
-  `mikage config import DIR/harnesses.toml`, then remove it `` (`cli.config`).
 
 Verify: `mikage config set harness.foo.program $AGENT`; `foo` turns `ready` in
 Settings → Providers without a restart.
@@ -723,7 +720,6 @@ Coverage:
 
 - `src/harness_config.rs::harness`
 - `src/harness_config.rs::harnesses`
-- `src/harness_config.rs::legacy`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::configure_harnesses`
   (a copy with a label and a secret, the secrets file, turning off, removing,
   errors, a rejected change leaving the file alone)
@@ -942,15 +938,6 @@ Behaviour:
 - `log [--json] [KEY]` lists `setting-changed` events newest first as
   `AT\tSCOPE\tKEY\tVALUE` (`-` for a cleared value), or a JSON array of
   `{"at", "key", "scope", "sequence", "value"}`.
-- `import PATH` reads a file in the old `harnesses.toml` form and sends its
-  tables as `harness.NAME.*` keys (`server.harness-config`) in one
-  `configure-settings`: `program`, `args`, `enabled`, `label`, `env`
-  (a variable whose name contains `AUTH`, `KEY`, `PASSWORD`, `SECRET` or
-  `TOKEN` becomes a `secret`) and `text.model` (`text-model`). A table
-  that is not built in and has no `program` fails with `` harness `NAME`
-  in `PATH` is not built in and has no `program` ``, and an `env` name
-  that is not a valid variable name with `` harness `NAME` in `PATH` has an
-  invalid environment variable name `VARIABLE` ``.
 - SCOPE is `global` (the default) or `project:ID`; an unknown project fails
   with `` error: project `ID` not found ``, an unknown key with
   `` unknown setting `KEY` ``, and a value the server rejects with
@@ -961,8 +948,7 @@ prints `10\tglobal`.
 
 Coverage:
 
-- `tests/config.rs::config` (import too)
-- `src/harness_config.rs::import`
+- `tests/config.rs::config`
 
 **`cli.thread-list`** `mikage thread list [--json]`
 

@@ -22,7 +22,7 @@ impl Serve {
     let orchestrator = Orchestrator::open(
       data,
       Drivers::default(),
-      HarnessConfig::load(data)?,
+      HarnessConfig::load()?,
       Timing::default(),
     )?;
 
