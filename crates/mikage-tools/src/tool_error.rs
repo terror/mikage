@@ -14,6 +14,12 @@ pub(crate) enum ToolError {
   },
   #[snafu(display("automation `{id}` not found"))]
   AutomationNotFound { id: AutomationId },
+  #[snafu(display(
+    "this session's mode `{mode}` is read-only, so it cannot commit, push or \
+     open a pull request: a person can change this thread's mode or do it \
+     instead"
+  ))]
+  CommitReadOnly { mode: String },
   #[snafu(transparent)]
   Cron { source: CronError },
   #[snafu(display("minutes must be at least 1"))]

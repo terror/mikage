@@ -4081,6 +4081,11 @@ Coverage:
 Behaviour: arguments `message` (default: generated), `push` (default false)
 and `request_id`. Runs `worktree.commit` on the caller's thread and returns
 `status` `queued` and `thread_id`; the commit runs after the caller's turn.
+A session whose current mode is read-only (`plan`, the lowest rank in
+`task.delegate`) fails with ``this session's mode `MODE` is read-only, so it
+cannot commit, push or open a pull request: a person can change this thread's
+mode or do it instead``. One without a `mode` option, or with an unranked
+mode, may commit.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `git -C DIR/worktrees/THREAD log -1` after the turn.
@@ -4088,13 +4093,15 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 Coverage:
 
 - `crates/mikage-tools/src/commit_changes.rs::commit`
+- `crates/mikage-tools/src/gate.rs::read_only`
 
 **`mcp.create_pull_request`** Tool: open a pull request for the caller.
 
 Behaviour: arguments `message` (for uncommitted changes; default: generated)
 and `request_id`. Runs `worktree.pull-request` on the caller's thread and
 returns `status` `queued` and `thread_id`; errors that the
-command reports at once (no remote, detached `HEAD`) are the tool's error.
+command reports at once (no remote, detached `HEAD`) are the tool's error. A
+read-only session is refused as in `mcp.commit_changes`.
 
 Verify: as `mcp.commit_changes`, then `t list --json` shows the thread's
 `pull_request`.
@@ -4102,6 +4109,7 @@ Verify: as `mcp.commit_changes`, then `t list --json` shows the thread's
 Coverage:
 
 - `crates/mikage-tools/src/create_pull_request.rs::pull_request`
+- `crates/mikage-tools/src/gate.rs::read_only`
 
 **`mcp.create_automation`** Tool: schedule a prompt.
 

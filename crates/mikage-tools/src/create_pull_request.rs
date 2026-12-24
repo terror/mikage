@@ -29,7 +29,8 @@ impl TypedTool for CreatePullRequest {
     unless you pass one), push, and create the pull request with a generated \
     title and body through the server's gh CLI, or reuse the branch's open \
     pull request. It runs after your current turn ends; the pull request \
-    shows in the thread's git panel.";
+    shows in the thread's git panel. Refused in a read-only mode such as \
+    plan.";
 
   const NAME: &'static str = "create_pull_request";
 

@@ -55,6 +55,15 @@ impl Ceiling {
     }
   }
 
+  pub(crate) fn commit(&self) -> Result<(), ToolError> {
+    ensure! {
+      !Access::of(&self.mode).is_some_and(Access::read_only),
+      tool_error::CommitReadOnly { mode: self.mode.clone() },
+    }
+
+    Ok(())
+  }
+
   pub(crate) fn config(
     &self,
     config: &BTreeMap<String, String>,

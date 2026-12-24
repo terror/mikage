@@ -36,6 +36,8 @@ Not every agent has all four.
 An agent can settle, snooze, archive, delete or fork its own thread and the
 threads it started, not the others in your project. Full access lifts that too.
 
+An agent in plan mode can't commit, push or open a pull request.
+
 ## Hear about it
 
 mikage can tell you when a thread needs an answer, finishes, fails or runs into
