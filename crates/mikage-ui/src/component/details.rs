@@ -16,6 +16,122 @@ fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
     .press_fill(p.fill_press)
 }
 
+fn branch(
+  s: &State,
+  theme: &Theme,
+  id: ThreadId,
+  thread: &Thread,
+) -> Option<El> {
+  let p = theme.palette;
+
+  let ready = thread.worktree_state == WorktreeState::Ready;
+
+  let row = match &thread.branch {
+    Some(branch) => {
+      let row = item(
+        theme,
+        "details-branch",
+        &glyph::BRANCH,
+        row()
+          .gap(space::SPACE_1_5)
+          .center_y()
+          .child(
+            text(branch.clone())
+              .font(typography::UI_STRONG)
+              .color(p.ink.alpha(0.8))
+              .truncate_middle()
+              .flex_w(),
+          )
+          .children(
+            thread
+              .upstream
+              .and_then(|upstream| self::upstream(theme, upstream)),
+          ),
+      )
+      .w_full()
+      .label(format!("Branch: {branch}"));
+
+      if !ready {
+        return Some(row);
+      }
+
+      row.help("Switch branch")
+    }
+    None if ready => item(
+      theme,
+      "details-detached",
+      &glyph::BRANCH,
+      text("Detached HEAD")
+        .font(typography::UI_STRONG)
+        .color(p.ink_tertiary),
+    )
+    .w_full()
+    .label("Branch: detached HEAD")
+    .help("The checkout is not on a branch"),
+    None => return None,
+  };
+
+  let row = row.on_press(|s: &mut State, tx: &mut Tx| {
+    s.open_branches(BranchIntent::Switch, tx);
+  });
+
+  let open = s.branch_picker().is_some_and(|picker| picker.thread == id);
+
+  let row = if open { row.fill(p.fill_hover) } else { row };
+
+  Some(popover::popover(s, theme, open, row))
+}
+
+fn changes(s: &State, theme: &Theme, thread: &Thread) -> El {
+  let p = theme.palette;
+
+  let (additions, deletions) = inspector::totals(&thread.changes);
+
+  let state = if thread.uncommitted || thread.changes.is_empty() {
+    "Uncommitted"
+  } else {
+    "Committed"
+  };
+
+  item(
+    theme,
+    "details-changes",
+    &glyph::FILE,
+    row()
+      .gap(space::SPACE_1_5)
+      .center_y()
+      .child(
+        text("Changes")
+          .font(typography::UI_STRONG)
+          .color(p.ink.alpha(0.8)),
+      )
+      .child(
+        text(state)
+          .font(typography::UI)
+          .color(p.ink_secondary)
+          .truncate_fade()
+          .flex_w(),
+      )
+      .child(
+        text(format!("+{additions}"))
+          .font(typography::UI_STRONG)
+          .color(p.diff_add),
+      )
+      .child(
+        text(format!("−{deletions}"))
+          .font(typography::UI_STRONG)
+          .color(p.ink_secondary),
+      ),
+  )
+  .w_full()
+  .fill(if s.inspecting() {
+    p.fill_selected
+  } else {
+    Color::TRANSPARENT
+  })
+  .on_press(|s: &mut State| s.inspect())
+}
+
 fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
   let p = theme.palette;
 
@@ -128,101 +244,6 @@ pub(crate) fn details(
 ) -> El {
   let p = theme.palette;
 
-  let checkout = s.model.in_checkout(id);
-
-  let strong = p.ink.alpha(0.8);
-
-  let worktree = thread.worktree.clone();
-
-  let folder = thread
-    .worktree
-    .file_name()
-    .unwrap_or(thread.worktree.as_str())
-    .to_owned();
-
-  let workspace = item(
-    theme,
-    "details-worktree",
-    &glyph::FOLDER,
-    row()
-      .gap(space::SPACE_1_5)
-      .center_y()
-      .child(
-        text(folder)
-          .font(typography::UI_STRONG)
-          .color(p.ink_secondary)
-          .truncate_middle()
-          .shrink()
-          .min_w(0.0),
-      )
-      .children(checkout.then(|| {
-        text("Current checkout")
-          .font(typography::UI)
-          .color(p.ink_tertiary)
-      })),
-  )
-  .w_full()
-  .help("Reveal in Finder")
-  .on_press({
-    let worktree = worktree.clone();
-    move |_: &mut State, tx: &mut Tx| {
-      tx.reveal_path(&worktree).ok();
-    }
-  });
-
-  let editor = s.editor().map(|editor| {
-    let menu = s.editors.iter().fold(PopupMenu::new(), |menu, editor| {
-      menu.item(PopupItem::new(editor.name(), editor.name()))
-    });
-
-    row()
-      .w_full()
-      .child(
-        item(
-          theme,
-          "details-editor",
-          &glyph::PENCIL,
-          text(format!("Open in {}", editor.name()))
-            .font(typography::UI_STRONG)
-            .color(strong)
-            .truncate_fade(),
-        )
-        .flex_w()
-        .corners([radius::MD, 0.0, 0.0, radius::MD])
-        .on_press({
-          let target = Target::new(worktree.clone());
-          move |_: &mut State| editor.open(&target)
-        }),
-      )
-      .child(
-        el()
-          .key("details-editors")
-          .size(32.0, 32.0)
-          .center()
-          .corners([0.0, radius::MD, radius::MD, 0.0])
-          .hover_fill(p.fill_hover)
-          .press_fill(p.fill_press)
-          .label("Choose editor")
-          .help("Choose editor")
-          .child(
-            icon(&glyph::CHEVRON, 12.0)
-              .color(p.ink_tertiary)
-              .rotate(FRAC_PI_2),
-          )
-          .on_press(move |_: &mut State, tx: &mut Tx| {
-            tx.popup_menu(
-              menu.clone(),
-              "details-editors",
-              |s: &mut State, picked, _| {
-                if let Some(editor) = picked {
-                  s.preferences.editor = Some(editor.to_string());
-                }
-              },
-            );
-          }),
-      )
-  });
-
   let ready = thread.worktree_state == WorktreeState::Ready;
 
   let added = match thread.worktree_state {
@@ -233,112 +254,11 @@ pub(crate) fn details(
     WorktreeState::Ready | WorktreeState::Removed => true,
   };
 
-  let open = s.branch_picker().is_some_and(|picker| picker.thread == id);
-
-  let pick = |row: El| {
-    let row = row.on_press(|s: &mut State, tx: &mut Tx| {
-      s.open_branches(BranchIntent::Switch, tx);
-    });
-
-    let row = if open { row.fill(p.fill_hover) } else { row };
-
-    popover::popover(s, theme, open, row)
-  };
-
-  let detached = (thread.branch.is_none() && ready).then(|| {
-    pick(
-      item(
-        theme,
-        "details-detached",
-        &glyph::BRANCH,
-        text("Detached HEAD")
-          .font(typography::UI_STRONG)
-          .color(p.ink_tertiary),
-      )
-      .w_full()
-      .label("Branch: detached HEAD")
-      .help("The checkout is not on a branch"),
-    )
-  });
-
-  let branch = thread.branch.clone().map(|branch| {
-    let row = item(
-      theme,
-      "details-branch",
-      &glyph::BRANCH,
-      row()
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .child(
-          text(branch.clone())
-            .font(typography::UI_STRONG)
-            .color(strong)
-            .truncate_middle()
-            .flex_w(),
-        )
-        .children(
-          thread
-            .upstream
-            .and_then(|upstream| self::upstream(theme, upstream)),
-        ),
-    )
-    .w_full()
-    .label(format!("Branch: {branch}"));
-
-    if ready {
-      pick(row.help("Switch branch"))
-    } else {
-      row
-    }
-  });
-
   let commit = if ready {
     commit(s, theme, id, thread)
   } else {
     Vec::new()
   };
-
-  let (additions, deletions) = inspector::totals(&thread.changes);
-
-  let state = if thread.uncommitted || thread.changes.is_empty() {
-    "Uncommitted"
-  } else {
-    "Committed"
-  };
-
-  let changes = item(
-    theme,
-    "details-changes",
-    &glyph::FILE,
-    row()
-      .gap(space::SPACE_1_5)
-      .center_y()
-      .child(text("Changes").font(typography::UI_STRONG).color(strong))
-      .child(
-        text(state)
-          .font(typography::UI)
-          .color(p.ink_secondary)
-          .truncate_fade()
-          .flex_w(),
-      )
-      .child(
-        text(format!("+{additions}"))
-          .font(typography::UI_STRONG)
-          .color(p.diff_add),
-      )
-      .child(
-        text(format!("−{deletions}"))
-          .font(typography::UI_STRONG)
-          .color(p.ink_secondary),
-      ),
-  )
-  .w_full()
-  .fill(if s.inspecting() {
-    p.fill_selected
-  } else {
-    Color::TRANSPARENT
-  })
-  .on_press(|s: &mut State| s.inspect());
 
   col()
     .key("details")
@@ -369,20 +289,78 @@ pub(crate) fn details(
         .flex_h()
         .padding(space::SPACE_2)
         .child(section(theme, "Workspace"))
-        .child(workspace)
-        .children(editor)
+        .child(workspace(s, theme, id, thread))
+        .children(editor(s, theme, thread))
         .children(added.then(|| {
           col()
             .w_full()
             .child(section(theme, "Git").mt(space::SPACE_3))
-            .children(branch)
-            .children(detached)
-            .child(changes)
+            .children(branch(s, theme, id, thread))
+            .child(changes(s, theme, thread))
             .children(commit)
         }))
         .scroll(ScrollSpec::default()),
     )
     .children(s.machine.as_ref().map(|data| machine(theme, data)))
+}
+
+fn editor(s: &State, theme: &Theme, thread: &Thread) -> Option<El> {
+  let p = theme.palette;
+
+  let editor = s.editor()?;
+
+  let menu = s.editors.iter().fold(PopupMenu::new(), |menu, editor| {
+    menu.item(PopupItem::new(editor.name(), editor.name()))
+  });
+
+  Some(
+    row()
+      .w_full()
+      .child(
+        item(
+          theme,
+          "details-editor",
+          &glyph::PENCIL,
+          text(format!("Open in {}", editor.name()))
+            .font(typography::UI_STRONG)
+            .color(p.ink.alpha(0.8))
+            .truncate_fade(),
+        )
+        .flex_w()
+        .corners([radius::MD, 0.0, 0.0, radius::MD])
+        .on_press({
+          let target = Target::new(thread.worktree.clone());
+          move |_: &mut State| editor.open(&target)
+        }),
+      )
+      .child(
+        el()
+          .key("details-editors")
+          .size(32.0, 32.0)
+          .center()
+          .corners([0.0, radius::MD, radius::MD, 0.0])
+          .hover_fill(p.fill_hover)
+          .press_fill(p.fill_press)
+          .label("Choose editor")
+          .help("Choose editor")
+          .child(
+            icon(&glyph::CHEVRON, 12.0)
+              .color(p.ink_tertiary)
+              .rotate(FRAC_PI_2),
+          )
+          .on_press(move |_: &mut State, tx: &mut Tx| {
+            tx.popup_menu(
+              menu.clone(),
+              "details-editors",
+              |s: &mut State, picked, _| {
+                if let Some(editor) = picked {
+                  s.preferences.editor = Some(editor.to_string());
+                }
+              },
+            );
+          }),
+      ),
+  )
 }
 
 #[expect(clippy::cast_precision_loss)]
@@ -765,4 +743,43 @@ fn upstream(theme: &Theme, upstream: Upstream) -> Option<El> {
       .children(ahead)
       .children(behind),
   )
+}
+
+fn workspace(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> El {
+  let p = theme.palette;
+
+  let worktree = thread.worktree.clone();
+
+  let folder = thread
+    .worktree
+    .file_name()
+    .unwrap_or(thread.worktree.as_str())
+    .to_owned();
+
+  item(
+    theme,
+    "details-worktree",
+    &glyph::FOLDER,
+    row()
+      .gap(space::SPACE_1_5)
+      .center_y()
+      .child(
+        text(folder)
+          .font(typography::UI_STRONG)
+          .color(p.ink_secondary)
+          .truncate_middle()
+          .shrink()
+          .min_w(0.0),
+      )
+      .children(s.model.in_checkout(id).then(|| {
+        text("Current checkout")
+          .font(typography::UI)
+          .color(p.ink_tertiary)
+      })),
+  )
+  .w_full()
+  .help("Reveal in Finder")
+  .on_press(move |_: &mut State, tx: &mut Tx| {
+    tx.reveal_path(&worktree).ok();
+  })
 }

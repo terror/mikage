@@ -10,6 +10,47 @@ const VARIABLES: [&str; 2] = [
    values stay on the server, out of the event log.",
 ];
 
+fn action(s: &State, theme: &Theme, info: &HarnessInfo) -> Option<El> {
+  let harness = info.name.clone();
+
+  let configured = s
+    .model
+    .settings()
+    .values(mikage_protocol::Scope::Global)
+    .any(|(key, _)| {
+      key.harness() == Some(&harness)
+        && !matches!(key, SettingKey::Option { .. })
+    });
+
+  let (action, key, label, variant) = match (info.builtin, configured) {
+    (false, _) => (
+      ProviderAction::Remove,
+      "instance-remove",
+      "Remove",
+      ButtonVariant::Danger,
+    ),
+    (true, false) => return None,
+    (true, true) => (
+      ProviderAction::Reset,
+      "instance-reset",
+      "Reset",
+      ButtonVariant::Outline,
+    ),
+  };
+
+  Some(
+    Button::new(key, label)
+      .variant(variant)
+      .build(theme)
+      .on_press(move |s: &mut State| {
+        s.overlays.dialog = Some(Dialog::Confirm(Confirm::Provider {
+          action,
+          harness: harness.clone(),
+        }));
+      }),
+  )
+}
+
 fn add(theme: &Theme, key: String, label: &'static str) -> El {
   Button::new(key, label)
     .variant(ButtonVariant::Outline)
@@ -110,8 +151,6 @@ pub(crate) fn block(
 }
 
 pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
-  let p = theme.palette;
-
   let harness = info.name.clone();
 
   let text_model = s.model.settings().text_model(None, &harness);
@@ -124,108 +163,6 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
     fresh = Instance::new(info, text_model.as_deref());
     &fresh
   };
-
-  let probe = s.model.harnesses().get(&harness);
-
-  let brand = info.base.as_ref().unwrap_or(&harness);
-
-  let configured = s
-    .model
-    .settings()
-    .values(mikage_protocol::Scope::Global)
-    .any(|(key, _)| {
-      key.harness() == Some(&harness)
-        && !matches!(key, SettingKey::Option { .. })
-    });
-
-  let action = if info.builtin {
-    configured.then(|| {
-      let harness = harness.clone();
-
-      Button::new("instance-reset", "Reset")
-        .variant(ButtonVariant::Outline)
-        .build(theme)
-        .on_press(move |s: &mut State| {
-          s.overlays.dialog = Some(Dialog::Confirm(Confirm::Provider {
-            action: ProviderAction::Reset,
-            harness: harness.clone(),
-          }));
-        })
-    })
-  } else {
-    let harness = harness.clone();
-
-    Some(
-      Button::new("instance-remove", "Remove")
-        .variant(ButtonVariant::Danger)
-        .build(theme)
-        .on_press(move |s: &mut State| {
-          s.overlays.dialog = Some(Dialog::Confirm(Confirm::Provider {
-            action: ProviderAction::Remove,
-            harness: harness.clone(),
-          }));
-        }),
-    )
-  };
-
-  let header = row()
-    .w_full()
-    .px(space::SPACE_4)
-    .py(space::SPACE_3)
-    .gap(space::SPACE_2_5)
-    .center_y()
-    .child(brand::mark(theme, brand, 18.0))
-    .child(
-      text(info.label.clone())
-        .font(TextStyle::new(16.0, 600.0).lh(24.0))
-        .color(p.ink)
-        .flex_w()
-        .truncate_fade(),
-    )
-    .children(
-      probe
-        .and_then(|probe| probe.version.as_ref())
-        .map(|version| {
-          text(format!("v{version}"))
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary)
-        }),
-    )
-    .children(action);
-
-  let methods = probe
-    .filter(|probe| probe.status == ProbeStatus::Unauthenticated)
-    .map_or_else(Vec::new, |probe| probe.auth.clone())
-    .into_iter()
-    .map(|method| providers::sign_in(s, theme, "instance", &harness, method));
-
-  let status = col()
-    .w_full()
-    .px(space::SPACE_4)
-    .py(space::SPACE_3)
-    .gap(space::SPACE_1)
-    .child(text("Status").font(typography::ROW_STRONG).color(p.ink))
-    .child(
-      text(probe.map_or_else(
-        || "Waiting for the server".to_owned(),
-        providers::status,
-      ))
-      .key("instance-status")
-      .font(typography::CAPTION)
-      .color(p.ink_secondary),
-    )
-    .children(
-      probe
-        .and_then(|probe| probe.message.clone())
-        .map(|message| {
-          text(message)
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary)
-            .wrap()
-            .w_full()
-        }),
-    )
-    .children(methods);
 
   let lens = {
     let harness = harness.clone();
@@ -269,48 +206,14 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
     )
   };
 
-  let dirty = s.instance.get(&harness).is_some_and(|draft| {
-    draft.phase.refusal().is_some()
-      || draft
-        .changes(info, text_model.as_deref())
-        .is_ok_and(|changes| !changes.is_empty())
-  });
-
-  let save = dirty.then(|| {
-    row()
-      .key("instance-save-bar")
-      .w_full()
-      .px(space::SPACE_4)
-      .py(space::SPACE_3)
-      .gap(space::SPACE_2)
-      .center_y()
-      .child(
-        text(draft.phase.refusal().unwrap_or_default().to_owned())
-          .key("instance-error")
-          .font(typography::CAPTION)
-          .color(p.danger)
-          .flex_w()
-          .wrap_anywhere(),
-      )
-      .child(
-        Button::new("instance-discard", "Discard")
-          .variant(ButtonVariant::Quiet)
-          .build(theme)
-          .on_press(|s: &mut State| s.instance.clear()),
-      )
-      .child(
-        Button::new("instance-save", "Save")
-          .variant(ButtonVariant::Primary)
-          .build(theme)
-          .on_press(|s: &mut State| s.save_instance()),
-      )
-  });
-
   col()
     .key(format!("instance-{harness}"))
     .w_full()
     .gap(space::SPACE_3)
-    .child(settings::group(theme, [header, status, label]))
+    .child(settings::group(
+      theme,
+      [title(s, theme, info), status(s, theme, &harness), label],
+    ))
     .child(settings::group(
       theme,
       [
@@ -327,7 +230,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
         model,
       ],
     ))
-    .children(save)
+    .children(save(s, theme, info, text_model.as_deref()))
     .child(models(s, theme, &harness))
 }
 
@@ -506,6 +409,130 @@ where
 
 fn remove(theme: &Theme, key: String) -> El {
   icon_button::icon_button(theme, key, &glyph::CROSS, 28.0, "Remove")
+}
+
+fn save(
+  s: &State,
+  theme: &Theme,
+  info: &HarnessInfo,
+  text_model: Option<&str>,
+) -> Option<El> {
+  let draft = s.instance.get(&info.name)?;
+
+  let refusal = draft.phase.refusal();
+
+  let changed = draft
+    .changes(info, text_model)
+    .is_ok_and(|changes| !changes.is_empty());
+
+  if refusal.is_none() && !changed {
+    return None;
+  }
+
+  Some(
+    row()
+      .key("instance-save-bar")
+      .w_full()
+      .px(space::SPACE_4)
+      .py(space::SPACE_3)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(
+        text(refusal.unwrap_or_default().to_owned())
+          .key("instance-error")
+          .font(typography::CAPTION)
+          .color(theme.palette.danger)
+          .flex_w()
+          .wrap_anywhere(),
+      )
+      .child(
+        Button::new("instance-discard", "Discard")
+          .variant(ButtonVariant::Quiet)
+          .build(theme)
+          .on_press(|s: &mut State| s.instance.clear()),
+      )
+      .child(
+        Button::new("instance-save", "Save")
+          .variant(ButtonVariant::Primary)
+          .build(theme)
+          .on_press(|s: &mut State| s.save_instance()),
+      ),
+  )
+}
+
+fn status(s: &State, theme: &Theme, harness: &HarnessName) -> El {
+  let p = theme.palette;
+
+  let probe = s.model.harnesses().get(harness);
+
+  let methods = probe
+    .filter(|probe| probe.status == ProbeStatus::Unauthenticated)
+    .map_or_else(Vec::new, |probe| probe.auth.clone())
+    .into_iter()
+    .map(|method| providers::sign_in(s, theme, "instance", harness, method));
+
+  col()
+    .w_full()
+    .px(space::SPACE_4)
+    .py(space::SPACE_3)
+    .gap(space::SPACE_1)
+    .child(text("Status").font(typography::ROW_STRONG).color(p.ink))
+    .child(
+      text(probe.map_or_else(
+        || "Waiting for the server".to_owned(),
+        providers::status,
+      ))
+      .key("instance-status")
+      .font(typography::CAPTION)
+      .color(p.ink_secondary),
+    )
+    .children(
+      probe
+        .and_then(|probe| probe.message.clone())
+        .map(|message| {
+          text(message)
+            .font(typography::CAPTION)
+            .color(p.ink_tertiary)
+            .wrap()
+            .w_full()
+        }),
+    )
+    .children(methods)
+}
+
+fn title(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
+  let p = theme.palette;
+
+  let version = s
+    .model
+    .harnesses()
+    .get(&info.name)
+    .and_then(|probe| probe.version.as_ref());
+
+  row()
+    .w_full()
+    .px(space::SPACE_4)
+    .py(space::SPACE_3)
+    .gap(space::SPACE_2_5)
+    .center_y()
+    .child(brand::mark(
+      theme,
+      info.base.as_ref().unwrap_or(&info.name),
+      18.0,
+    ))
+    .child(
+      text(info.label.clone())
+        .font(TextStyle::new(16.0, 600.0).lh(24.0))
+        .color(p.ink)
+        .flex_w()
+        .truncate_fade(),
+    )
+    .children(version.map(|version| {
+      text(format!("v{version}"))
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary)
+    }))
+    .children(action(s, theme, info))
 }
 
 pub(crate) fn variables<L>(

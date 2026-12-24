@@ -67,6 +67,59 @@ fn add(theme: &Theme) -> El {
   })
 }
 
+fn bar(s: &State, theme: &Theme, inset: f32) -> El {
+  let diff = s.surface() == Some(Surface::Diff);
+
+  let (maximize, maximize_help) = if s.diff.maximized {
+    (&glyph::MINIMIZE, "Restore panel size")
+  } else {
+    (&glyph::MAXIMIZE, "Maximize panel")
+  };
+
+  row()
+    .w_full()
+    .h(header::HEIGHT)
+    .pl(space::SPACE_2 + inset)
+    .pr(space::SPACE_3)
+    .gap(space::SPACE_1)
+    .center_y()
+    .window_drag()
+    .children(
+      (s.diff.tab == Visibility::Shown)
+        .then(|| tab(theme, Surface::Diff, "Diff", diff)),
+    )
+    .children(
+      s.viewed()
+        .map(|file| tab(theme, Surface::File, file.name(), !diff)),
+    )
+    .child(add(theme))
+    .child(el().grow(1.0))
+    .child(
+      icon_button::icon_button(
+        theme,
+        "inspector-maximize",
+        maximize,
+        BAR,
+        maximize_help,
+      )
+      .on_press(|s: &mut State| s.diff.maximized = !s.diff.maximized),
+    )
+    .child(header::terminal_toggle(s, theme))
+    .child(
+      icon_button::icon_button(
+        theme,
+        "close-inspector",
+        &glyph::PANEL,
+        BAR,
+        "Toggle right panel",
+      )
+      .fill(theme.palette.fill_hover)
+      .on_press(|s: &mut State| {
+        s.preferences.inspector = Visibility::Hidden;
+      }),
+    )
+}
+
 fn base(s: &State, theme: &Theme, thread: ThreadId) -> El {
   let p = theme.palette;
 
@@ -308,32 +361,6 @@ pub(crate) fn inspector(
       )
   });
 
-  let owner = match scope {
-    Scope::Changes | Scope::Uncommitted => {
-      Some("Every change in your checkout, also ones the agent didn’t make")
-    }
-    Scope::Latest | Scope::Turn { .. } => Some(
-      "Every change in your checkout during the turn, also ones the agent \
-       didn’t make",
-    ),
-    Scope::Tool { .. } => None,
-  };
-
-  let owner = owner.filter(|_| s.model.in_checkout(thread)).map(|owner| {
-    row()
-      .key("inspector-checkout")
-      .w_full()
-      .px(space::SPACE_3)
-      .pb(space::SPACE_1_5)
-      .child(
-        text(owner)
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary)
-          .wrap()
-          .w_full(),
-      )
-  });
-
   let surface = s.surface();
 
   let shown = surface == Some(Surface::Diff);
@@ -412,12 +439,6 @@ pub(crate) fn inspector(
     row().w_full().flex_h().child(files).children(tree)
   };
 
-  let (maximize, maximize_help) = if s.diff.maximized {
-    (&glyph::MINIMIZE, "Restore panel size")
-  } else {
-    (&glyph::MAXIMIZE, "Maximize panel")
-  };
-
   let panel = col().key(KEY);
 
   let panel = if s.diff.maximized {
@@ -430,52 +451,9 @@ pub(crate) fn inspector(
     .h_full()
     .min_h(0.0)
     .fill(p.bg_page)
-    .child(
-      row()
-        .w_full()
-        .h(header::HEIGHT)
-        .pl(space::SPACE_2 + inset)
-        .pr(space::SPACE_3)
-        .gap(space::SPACE_1)
-        .center_y()
-        .window_drag()
-        .children(
-          (s.diff.tab == Visibility::Shown)
-            .then(|| tab(theme, Surface::Diff, "Diff", shown)),
-        )
-        .children(
-          s.viewed()
-            .map(|file| tab(theme, Surface::File, file.name(), !shown)),
-        )
-        .child(add(theme))
-        .child(el().grow(1.0))
-        .child(
-          icon_button::icon_button(
-            theme,
-            "inspector-maximize",
-            maximize,
-            BAR,
-            maximize_help,
-          )
-          .on_press(|s: &mut State| s.diff.maximized = !s.diff.maximized),
-        )
-        .child(header::terminal_toggle(s, theme))
-        .child(
-          icon_button::icon_button(
-            theme,
-            "close-inspector",
-            &glyph::PANEL,
-            BAR,
-            "Toggle right panel",
-          )
-          .fill(p.fill_hover)
-          .on_press(|s: &mut State| {
-            s.preferences.inspector = Visibility::Hidden;
-          }),
-        ),
-    )
+    .child(bar(s, theme, inset))
     .children(shown.then(|| toolbar(s, theme, thread, loaded, now)))
-    .children(owner.filter(|_| shown))
+    .children(shown.then(|| owner(s, theme, thread)).flatten())
     .children(error.filter(|_| shown))
     .children(comment::docked(s, theme, thread))
     .child(body)
@@ -654,6 +632,38 @@ pub(crate) fn options(
     }
     _ => {}
   });
+}
+
+fn owner(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
+  if !s.model.in_checkout(thread) {
+    return None;
+  }
+
+  let owner = match s.diff_scope(thread) {
+    Scope::Changes | Scope::Uncommitted => {
+      "Every change in your checkout, also ones the agent didn’t make"
+    }
+    Scope::Latest | Scope::Turn { .. } => {
+      "Every change in your checkout during the turn, also ones the agent \
+       didn’t make"
+    }
+    Scope::Tool { .. } => return None,
+  };
+
+  Some(
+    row()
+      .key("inspector-checkout")
+      .w_full()
+      .px(space::SPACE_3)
+      .pb(space::SPACE_1_5)
+      .child(
+        text(owner)
+          .font(typography::CAPTION)
+          .color(theme.palette.ink_tertiary)
+          .wrap()
+          .w_full(),
+      ),
+  )
 }
 
 fn scope(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
