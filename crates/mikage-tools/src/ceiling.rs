@@ -6,15 +6,14 @@ pub(crate) struct Ceiling {
 }
 
 impl Ceiling {
-  fn above<'a>(&self, state: &'a State, thread: ThreadId) -> Option<&'a str> {
-    let session = state
-      .sessions()
-      .values()
-      .rfind(|session| session.thread == thread)?;
-
+  fn above<'a>(
+    &self,
+    state: &'a State,
+    session: &'a Session,
+  ) -> Option<&'a str> {
     let option = Category::Mode.find(&session.options)?;
 
-    let chosen = option.chosen(&state.threads()[&thread].config);
+    let chosen = option.chosen(&state.threads()[&session.thread].config);
 
     let drifted = session.state == SessionState::Running
       && option
@@ -35,11 +34,15 @@ impl Ceiling {
     &self,
     state: &State,
     id: AutomationId,
-    automation: &Automation,
+    thread: Option<ThreadId>,
+    spec: &AutomationSpec,
   ) -> Result<(), ToolError> {
-    let mode = automation
-      .thread
-      .and_then(|thread| self.above(state, thread));
+    let session = thread.and_then(|thread| Self::session(state, thread));
+
+    let mode = match session {
+      Some(session) => self.above(state, session).map(str::to_owned),
+      None => self.unstarted(state, thread, spec),
+    };
 
     match mode {
       Some(mode) => tool_error::AutomationAboveSession {
@@ -93,12 +96,21 @@ impl Ceiling {
       })
   }
 
+  fn session(state: &State, thread: ThreadId) -> Option<&Session> {
+    state
+      .sessions()
+      .values()
+      .rfind(|session| session.thread == thread)
+  }
+
   pub(crate) fn thread(
     &self,
     state: &State,
     id: ThreadId,
   ) -> Result<(), ToolError> {
-    match self.above(state, id) {
+    let session = Self::session(state, id);
+
+    match session.and_then(|session| self.above(state, session)) {
       Some(mode) => tool_error::ThreadAboveSession {
         ceiling: self.mode.clone(),
         id,
@@ -107,5 +119,41 @@ impl Ceiling {
       .fail(),
       None => Ok(()),
     }
+  }
+
+  fn unstarted(
+    &self,
+    state: &State,
+    thread: Option<ThreadId>,
+    spec: &AutomationSpec,
+  ) -> Option<String> {
+    let probe = state.harnesses().get(&spec.harness);
+
+    let option = probe.and_then(|probe| Category::Mode.find(&probe.options));
+
+    if option.is_none()
+      && probe.is_some_and(|probe| probe.status == ProbeStatus::Ready)
+    {
+      return None;
+    }
+
+    let thread = thread.and_then(|thread| state.threads().get(&thread));
+
+    let defaults = if thread.is_some_and(|thread| thread.harness.is_some()) {
+      BTreeMap::new()
+    } else {
+      state.settings().config(Some(spec.project), &spec.harness)
+    };
+
+    let id = option.map_or(&self.option, |option| &option.id);
+
+    let mode = thread
+      .map_or(&spec.config, |thread| &thread.config)
+      .get(id)
+      .or_else(|| defaults.get(id))
+      .or_else(|| option.map(|option| &option.current))
+      .map_or("unknown", String::as_str);
+
+    (!self.admits(mode)).then(|| mode.to_owned())
   }
 }
