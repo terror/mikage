@@ -2352,7 +2352,9 @@ Behaviour:
 - Pi: `agent_start` with no turn running starts the run and `agent_settled`
   ends it.
 - Prompts sent meanwhile wait for the run, or steer it, as for any run. A
-  prompt about to start when the agent wakes stays queued and runs next.
+  prompt about to start when the agent wakes stays queued and runs next. When
+  the prompt was already recorded as started, the agent's own turn is stopped
+  and not recorded, and the prompt runs.
 - Stopping it sends Claude Code `session/cancel`, and the run completes with
   stop reason `cancelled` when Claude Code reports the end. If that never comes,
   stopping it again ends it at once.
@@ -2369,6 +2371,8 @@ Coverage:
   prompt that waits for one, cancelling, one that calls a scheduled resume off)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::lease` (a prompt that meets
   one is told to wait)
+- `crates/mikage-orchestration/src/interleavings.rs::wake_after_start` (a prompt
+  that started first)
 - `crates/mikage-provider-acp/src/acp.rs::unprompted` (start, end, cost, stop, a
   missing end)
 - `crates/mikage-provider-pi/src/pi.rs::unprompted`
@@ -3535,7 +3539,8 @@ Behaviour:
 - Limits: a thread may be at most 2 levels below a root thread (`threads may
   delegate at most 2 levels deep`) and may have at most 4 running tasks
   (``thread `ID` already has 4 running tasks``). An unknown harness fails with
-  ``harness `NAME` not found``.
+  ``harness `NAME` not found``. PROMPT is checked as `run.send` checks TEXT: a
+  blank or too long one is refused and nothing is created.
 - Mode ceiling: when the parent has a running session with a `mode` option
   (category `mode`), the child records that option's current value as its own
   choice (`thread-configured`, `harness.config`), so a child never runs with
@@ -3644,7 +3649,8 @@ Behaviour:
   `agent` (from FROM) using the thread's harness, and answers `run-queued`. With
   `interrupt` the thread's running run is cancelled first.
 - A thread that has never had a session fails with ``thread `ID` has not started
-  a session yet``.
+  a session yet``. TEXT is checked as `run.send` checks it: a blank or too long
+  one is refused and the running run goes on.
 
 Verify: a fake child that calls `send_message` to its parent; `t show $PARENT`
 shows the message as a run.
@@ -3678,8 +3684,9 @@ Behaviour:
   fields``); an invalid one fails with ```invalid cron expression `EXPR`:
   REASON``. `minutes` must be at least 1.
 - A schedule with no run after now, such as `once` in the past, fails with
-  `schedule has no run in the future`. An unknown harness fails with
-  ```harness `NAME` not found``; a thread locked to another harness with
+  `schedule has no run in the future`. A prompt over 120,000 characters fails
+  with `prompt is N characters; the limit is 120000`. An unknown harness fails
+  with ```harness `NAME` not found``; a thread locked to another harness with
   ```thread `ID` uses harness `NAME```. `State` rejects an empty title or
   prompt (```automation `ID` title is empty``, ```automation `ID` prompt is
   empty``), an unknown project, and a thread that is missing, closed

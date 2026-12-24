@@ -107,6 +107,8 @@ impl Orchestrator {
   ) -> Result {
     self.0.harnesses.get(state.settings(), &spec.harness)?;
 
+    spec.prompt.parse::<PromptText>()?;
+
     if let Some(thread) = thread {
       Self::lock(state, thread, &spec.harness)?;
     }
@@ -706,17 +708,7 @@ impl Orchestrator {
       Commit::new()
     };
 
-    let (_, queued) = Self::queued(
-      command,
-      thread,
-      harness,
-      Prompt {
-        attachments: Vec::new(),
-        mode: SendMode::Steer,
-        origin: Origin::User,
-        text: Continuation.render(),
-      },
-    );
+    let (_, queued) = Prompt::continuation().queued(command, thread, harness);
 
     Ok(reopened.and(resumed).and(queued))
   }
@@ -895,17 +887,9 @@ impl Orchestrator {
       let add = isolated
         .then(|| Self::requested(command, thread, WorktreeRequest::default()));
 
-      let (run, queued) = Self::queued(
-        command,
-        thread,
-        harness,
-        Prompt {
-          attachments: Vec::new(),
-          mode: SendMode::Queue,
-          origin: Origin::Task { task },
-          text: prompt,
-        },
-      );
+      let (run, queued) =
+        Prompt::new(Origin::Task { task }, prompt, Vec::new())?
+          .queued(command, thread, harness);
 
       let response = Response::Delegated { run, task, thread };
 
@@ -978,11 +962,11 @@ impl Orchestrator {
     harness: HarnessName,
     prompt: Prompt,
   ) -> Result<RunId> {
-    let steer = prompt.mode == SendMode::Steer;
+    let steer = prompt.steers();
 
     let active = steer.then(|| self.active(thread)).flatten();
 
-    let declining = prompt.origin.is_user() && !steer;
+    let declining = prompt.is_user() && !steer;
 
     let run = self.queue(command, thread, harness, prompt)?;
 
@@ -1357,16 +1341,12 @@ impl Orchestrator {
     text: String,
     attachments: Vec<Attachment>,
   ) -> Result {
-    Self::sendable(&text, &attachments)?;
+    let prompt = Prompt::new(Origin::User, text, attachments)?;
 
     self.log().commit(|state| {
       Self::unsteered(state, id)?;
 
-      Ok(Commit::new().event(Event::RunEdited {
-        attachments,
-        id,
-        prompt: text,
-      }))
+      Ok(Commit::new().event(prompt.edited(id)))
     })
   }
 
@@ -1771,16 +1751,10 @@ impl Orchestrator {
     let (wake, commit) = harness.map_or_else(
       || (None, Commit::new()),
       |harness| {
-        let (run, commit) = Self::queued(
+        let (run, commit) = Prompt::report(id, task, &outcome).queued(
           CommandId::derive(&[&id.to_string(), "wake"]),
           task.parent,
           harness,
-          Prompt {
-            attachments: Vec::new(),
-            mode: SendMode::Queue,
-            origin: Origin::Task { task: id },
-            text: Self::report(id, task, &outcome),
-          },
         );
 
         (Some(run), commit)
@@ -1871,17 +1845,12 @@ impl Orchestrator {
       |thread| (thread, Commit::new()),
     );
 
-    let (run, queued) = Self::queued(
-      command,
-      thread,
-      harness.clone(),
-      Prompt {
-        attachments: Vec::new(),
-        mode: SendMode::Queue,
-        origin: Origin::Automation { automation: id },
-        text: prompt.clone(),
-      },
-    );
+    let (run, queued) = Prompt::new(
+      Origin::Automation { automation: id },
+      prompt.clone(),
+      Vec::new(),
+    )?
+    .queued(command, thread, harness.clone());
 
     let commit = commit
       .and(queued)
@@ -2246,23 +2215,16 @@ impl Orchestrator {
       .harness
       .context(error::ThreadNoHarness { id: thread })?;
 
-    self
-      .deliver(
-        command,
-        thread,
-        harness,
-        Prompt {
-          attachments: Vec::new(),
-          mode: if interrupt {
-            SendMode::Steer
-          } else {
-            SendMode::Queue
-          },
-          origin: Origin::Agent { thread: from },
-          text,
-        },
-      )
-      .await
+    let mode = if interrupt {
+      SendMode::Steer
+    } else {
+      SendMode::Queue
+    };
+
+    let prompt =
+      Prompt::new(Origin::Agent { thread: from }, text, Vec::new())?.mode(mode);
+
+    self.deliver(command, thread, harness, prompt).await
   }
 
   pub(crate) fn move_run(&self, id: RunId, before: Option<RunId>) -> Result {
@@ -2678,7 +2640,7 @@ impl Orchestrator {
 
       let reopened = Self::reopened(state, command, thread)?;
 
-      let user = prompt.origin.is_user();
+      let user = prompt.is_user();
 
       let resumed = if user && state.threads()[&thread].paused() {
         Self::resumed(state, command, thread)?
@@ -2688,8 +2650,7 @@ impl Orchestrator {
 
       let titled = user && Self::untitled(state, thread, &prompt);
 
-      let (run, queued) =
-        Self::queued(command, thread, harness.clone(), prompt);
+      let (run, queued) = prompt.queued(command, thread, harness.clone());
 
       let title = titled.then(|| {
         Effect::Title {
@@ -2759,42 +2720,6 @@ impl Orchestrator {
 
       self.0.summaries.dequeue(id);
     }
-  }
-
-  fn queued(
-    command: CommandId,
-    thread: ThreadId,
-    harness: HarnessName,
-    Prompt {
-      attachments,
-      mode,
-      origin,
-      text,
-    }: Prompt,
-  ) -> (RunId, Commit) {
-    let run = RunId::generate();
-
-    (
-      run,
-      Commit::new()
-        .effect(
-          Effect::StartTurn {
-            harness,
-            run,
-            thread,
-          }
-          .enqueue(command),
-        )
-        .event(Event::RunQueued {
-          attachments,
-          fresh: mode == SendMode::Fresh,
-          id: run,
-          origin,
-          prompt: text,
-          steer: mode == SendMode::Steer,
-          thread,
-        }),
-    )
   }
 
   async fn react(self) {
@@ -2966,16 +2891,6 @@ impl Orchestrator {
       Commit::new()
         .effect(Self::adding(state, command, thread)?)
         .event(Event::ThreadReopened { id: thread }),
-    )
-  }
-
-  fn report(id: TaskId, task: &Task, outcome: &TaskOutcome) -> String {
-    format!(
-      "<task_result task=\"{id}\" thread=\"{}\" title=\"{}\" status=\"{}\">\n{}\n</task_result>",
-      task.child,
-      task.title,
-      outcome.name(),
-      outcome.text().unwrap_or_default(),
     )
   }
 
@@ -3323,45 +3238,9 @@ impl Orchestrator {
     attachments: Vec<Attachment>,
     mode: SendMode,
   ) -> Result<RunId> {
-    Self::sendable(&text, &attachments)?;
+    let prompt = Prompt::new(Origin::User, text, attachments)?.mode(mode);
 
-    self
-      .deliver(
-        command,
-        thread,
-        harness,
-        Prompt {
-          attachments,
-          mode,
-          origin: Origin::User,
-          text,
-        },
-      )
-      .await
-  }
-
-  fn sendable(text: &str, attachments: &[Attachment]) -> Result {
-    ensure! {
-      !text.trim().is_empty() || !attachments.is_empty(),
-      error::PromptEmpty,
-    }
-
-    let sizes = attachments
-      .iter()
-      .map(|attachment| {
-        attachment
-          .path()
-          .metadata()
-          .ok()
-          .filter(std::fs::Metadata::is_file)
-          .map(|metadata| (attachment, metadata.len()))
-          .context(error::AttachmentNotFound {
-            attachment: attachment.clone(),
-          })
-      })
-      .collect::<Result<Vec<(&Attachment, u64)>>>()?;
-
-    Ok(Attachment::admit(sizes)?)
+    self.deliver(command, thread, harness, prompt).await
   }
 
   pub fn serve(&self, tools: Option<Arc<dyn ToolServer>>) {
@@ -3733,9 +3612,9 @@ impl Orchestrator {
   ) -> Result<ThreadId> {
     let asked = !text.trim().is_empty() || !attachments.is_empty();
 
-    if asked {
-      Self::sendable(&text, &attachments)?;
-    }
+    let prompt = asked
+      .then(|| Prompt::new(Origin::User, text, attachments))
+      .transpose()?;
 
     self.log().decide(|state| {
       let current = state.thread(source)?;
@@ -3755,11 +3634,9 @@ impl Orchestrator {
       let add = removed
         .then(|| Self::requested(command, thread, current.request.clone()));
 
-      let title = if asked {
-        PromptText::title(&text, &attachments)
-      } else {
-        Thread::SIDE_CHAT.into()
-      };
+      let title = prompt
+        .as_ref()
+        .map_or_else(|| Thread::SIDE_CHAT.into(), Prompt::title);
 
       let created = Self::reopened(state, command, source)?
         .event(Event::ThreadCreated {
@@ -3773,18 +3650,8 @@ impl Orchestrator {
         .and(add.unwrap_or_default())
         .event(Event::SideChatStarted { id: thread });
 
-      let asked = asked.then(|| {
-        let (run, queued) = Self::queued(
-          command,
-          thread,
-          harness.clone(),
-          Prompt {
-            attachments,
-            mode: SendMode::Queue,
-            origin: Origin::User,
-            text,
-          },
-        );
+      let asked = prompt.map(|prompt| {
+        let (run, queued) = prompt.queued(command, thread, harness.clone());
 
         let title = state.settings().titles(Some(current.project)).then(|| {
           Effect::Title {
@@ -4252,7 +4119,14 @@ impl Orchestrator {
           let notice =
             notice.unwrap_or_else(|| "Continued on its own".to_owned());
 
-          self.wake(id, run, notice);
+          if let Err(error) = self.wake(id, run, notice) {
+            eprintln!(
+              "error: failed to start run `{run}`: {}",
+              ErrorChain(&error)
+            );
+
+            session.interrupt(run).ok();
+          }
         }
         ProviderEvent::TurnSteered { next, outcome, run } => {
           self.end_turn(run).await;
@@ -4766,8 +4640,7 @@ impl Orchestrator {
     state.threads().get(&id).is_some_and(|thread| {
       let unasked = thread.side_chat() && thread.title == Thread::SIDE_CHAT;
 
-      let first =
-        thread.title == PromptText::title(&prompt.text, &prompt.attachments);
+      let first = thread.title == prompt.title();
 
       (unasked || first) && state.settings().titles(Some(thread.project))
     }) && state.runs_of(id).next().is_none()
@@ -4879,8 +4752,8 @@ impl Orchestrator {
     })
   }
 
-  fn wake(&self, session: SessionId, run: RunId, prompt: String) {
-    let woken = self.log().commit(|state| {
+  fn wake(&self, session: SessionId, run: RunId, prompt: String) -> Result {
+    self.log().commit(|state| {
       let Some(thread) =
         state.sessions().get(&session).map(|session| session.thread)
       else {
@@ -4921,11 +4794,7 @@ impl Orchestrator {
             session,
           }),
       )
-    });
-
-    if let Err(error) = woken {
-      eprintln!("error: failed to start run `{run}`: {}", ErrorChain(&error));
-    }
+    })
   }
 
   async fn withdrawn(&self, run: RunId) {

@@ -5188,18 +5188,21 @@ async fn delegate_limits() {
     parent.delegate("wait").await.unwrap();
   }
 
-  for (thread, expected) in [
+  for (thread, prompt, expected) in [
+    (child, " ", "prompt is empty".to_owned()),
     (
       grandchild,
+      "wait",
       "threads may delegate at most 2 levels deep".to_owned(),
     ),
     (
       parent,
+      "wait",
       format!("thread `{}` already has 4 running tasks", parent.id),
     ),
   ] {
     assert_eq!(
-      thread.delegate("wait").await.err().unwrap().to_string(),
+      thread.delegate(prompt).await.err().unwrap().to_string(),
       expected,
     );
   }
@@ -5481,6 +5484,11 @@ async fn message() {
   let queued = message(child, "foo", false).await.unwrap();
 
   queued.is(&RunState::Queued);
+
+  assert_eq!(
+    message(child, " ", true).await.err().unwrap().to_string(),
+    "prompt is empty",
+  );
 
   message(child, "bar", true).await.unwrap();
 
@@ -8428,6 +8436,14 @@ async fn automation_errors() {
       ..spec(project, every(1))
     }),
     "harness `qux` not found",
+  );
+
+  assert_eq!(
+    create(AutomationSpec {
+      prompt: "a".repeat(PromptText::MAX + 1),
+      ..spec(project, every(1))
+    }),
+    "prompt is 120001 characters; the limit is 120000",
   );
 
   let missing = AutomationId::generate();

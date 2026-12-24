@@ -725,3 +725,21 @@ fn interleavings() {
 
   assert_eq!(failed, 0, "rounds failed");
 }
+
+#[tokio::test]
+async fn wake_after_start() {
+  let agents = Foo::default();
+
+  let fixture =
+    Fixture::open(agents.clone(), Round::harnesses(), Round::timing());
+
+  let session = fixture.session(fixture.thread().await).await;
+
+  agents.wake(session);
+
+  let run = fixture.run(fixture.prompt(session, "foo"));
+
+  run.cancel().await;
+
+  run.cancelled().await;
+}
