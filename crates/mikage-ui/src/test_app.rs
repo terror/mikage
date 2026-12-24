@@ -23,7 +23,7 @@ impl TestApp {
 
     self
       .runtime
-      .update(|s, tx| handled = view::key(s, &event, tx));
+      .update(|s, tx| handled = keys::key(s, &event, tx));
 
     assert_eq!(handled, expected, "{event:?}");
 
@@ -214,7 +214,7 @@ impl TestApp {
       },
     );
 
-    runtime.hooks.on_key_capture = Some(view::key);
+    runtime.hooks.on_key_capture = Some(keys::key);
 
     runtime.frame(0.0);
 
