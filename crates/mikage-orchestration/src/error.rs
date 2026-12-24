@@ -282,6 +282,11 @@ pub enum Error {
   #[snafu(display("prompt is empty"))]
   PromptEmpty { backtrace: Option<Backtrace> },
   #[snafu(transparent)]
+  PromptText {
+    backtrace: Option<Backtrace>,
+    source: PromptTextError,
+  },
+  #[snafu(transparent)]
   Provider {
     backtrace: Option<Backtrace>,
     source: mikage_provider::Error,
