@@ -381,10 +381,21 @@ fn layers() {
 #[test]
 fn focus() {
   #[track_caller]
-  fn case(open: fn(&mut State)) {
+  fn case(open: fn(&mut State, &mut Tx)) {
     let mut app = TestApp::scene(scene::demo);
 
-    app.press("composer").update(|s, _| open(s));
+    app
+      .press("composer")
+      .update(open)
+      .types(
+        Key::Command('p'),
+        Mods {
+          cmd: true,
+          shift: true,
+          ..Mods::default()
+        },
+      )
+      .requests([]);
 
     let mut typed = |key: Key| {
       app.types(key, Mods::default());
@@ -399,15 +410,17 @@ fn focus() {
     assert_eq!(typed(Key::Text("bar".into())), "bar");
   }
 
-  case(|s| s.modal = Some(Modal::Settings(Pane::General)));
+  case(|s, _| s.modal = Some(Modal::Settings(Pane::General)));
 
-  case(|s| s.modal = Some(Modal::Usage(UsageView::default())));
+  case(|s, _| s.modal = Some(Modal::Usage(UsageView::default())));
 
-  case(|s| {
+  case(|s, _| {
     s.dialog = s
       .thread()
       .map(|thread| Dialog::Confirm(Confirm::DeleteThreads(vec![thread])));
   });
+
+  case(|s, tx| s.open_palette(None, tx));
 }
 
 #[test]

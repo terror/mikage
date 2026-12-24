@@ -6425,6 +6425,8 @@ Behaviour:
   opens the project's hero with QUERY in the composer, above any draft already
   there. When no message matches either, it reads `Nothing called "QUERY".`
 - Up, Down and Enter choose; Escape, ⌘K or `palette-scrim` close it.
+- While the palette is open every other shortcut does nothing, as in the menu
+  bar (`app.menu`).
 
 Verify: `--scene palette`, `--scene palette-messages`, `--scene
 palette-projects`, `--scene palette-themes`; UI script: ⌘K, type, Enter; ⌘K, type `copy other`, Enter;
@@ -6435,6 +6437,7 @@ Coverage:
 - `tests/ui.rs::palette`
 - `crates/mikage-ui/src/view/tests.rs::palette` (`New thread "QUERY"` keeps the
   draft)
+- `crates/mikage-ui/src/view/tests.rs::focus` (the keyboard stays in it)
 - `crates/mikage-ui/src/view/tests.rs::palette_messages`
 - `crates/mikage-ui/src/view/tests.rs::palette_pages`
 - `crates/mikage-ui/src/passage.rs::plain` (the quick check never hides a
