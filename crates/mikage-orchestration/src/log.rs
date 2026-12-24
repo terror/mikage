@@ -247,14 +247,22 @@ impl Log {
     let commit = Commit::new().settle(settle);
 
     self
-      .commit(|_| Ok(commit.clone().events(events)))
-      .or_else(|error| {
-        eprintln!(
-          "error: failed to record an effect's outcome: {}",
-          ErrorChain(&error)
-        );
+      .commit(|_| Ok(commit.clone().events(events.clone())))
+      .or_else(|_| {
+        self.commit(|state| {
+          let mut state = state.clone();
 
-        self.commit(|_| Ok(commit))
+          let events = events.into_iter().filter(|event| {
+            state
+              .apply(event)
+              .inspect_err(|error| {
+                eprintln!("error: failed to record {event:?}: {error}");
+              })
+              .is_ok()
+          });
+
+          Ok(commit.events(events))
+        })
       })
   }
 

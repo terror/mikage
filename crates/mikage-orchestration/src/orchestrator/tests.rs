@@ -4148,6 +4148,22 @@ async fn fork() {
       expected,
     );
   }
+
+  let fork = orchestrator
+    .fork_thread(CommandId::generate(), thread.id, Some(second.id))
+    .await
+    .unwrap();
+
+  orchestrator
+    .close_thread(CommandId::generate(), fork)
+    .await
+    .unwrap();
+
+  let state = fixture
+    .wait(|state| !state.threads()[&fork].worktree_state.pending())
+    .await;
+
+  assert_eq!(state.threads()[&fork].worktree_state, WorktreeState::Ready);
 }
 
 #[tokio::test]

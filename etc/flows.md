@@ -586,6 +586,10 @@ Behaviour:
 - A turn start is not retried: its run fails with the error text, for example ``
   `auth` is not signed in `` or ``worktree for thread `ID` failed: MESSAGE``.
 - An effect's final failure is also logged to standard error.
+- An effect's outcome is recorded as events when it settles. An event the state
+  no longer accepts by then, such as a fork's changed files when the fork was
+  closed while its worktree was being added, is logged to standard error and
+  left out; the rest of the outcome is recorded.
 
 Verify: send two prompts to one thread; the second stays `queued` until the
 first ends (`run.queue`).
@@ -597,6 +601,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::unauthenticated`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::retry` (counts the attempts;
   the failure keeps the cause)
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::fork` (a fork closed
+  while its worktree is added still gets it recorded)
 - `crates/mikage-orchestration/src/timing.rs::backoff`
 - `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
 
