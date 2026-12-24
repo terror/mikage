@@ -75,7 +75,7 @@ impl Effect {
     Enqueue {
       command,
       effect: serde_json::to_string(self).unwrap(),
-      thread: self.lane(),
+      thread: self.lane().thread(),
     }
   }
 
@@ -125,21 +125,21 @@ impl Effect {
     }
   }
 
-  pub(crate) fn lane(&self) -> Option<ThreadId> {
+  pub(crate) fn lane(&self) -> Lane {
     match self {
-      Self::AddWorktree { .. }
-      | Self::CleanWorktree { .. }
-      | Self::CloseThread { .. }
-      | Self::Commit { .. }
-      | Self::DeleteWorktree { .. }
-      | Self::RemoveWorktree { .. }
-      | Self::Rewind { .. }
-      | Self::StartTurn { .. }
-      | Self::Sync { .. } => self.thread(),
-      Self::Clone { .. }
-      | Self::Suggest { .. }
-      | Self::Summarize { .. }
-      | Self::Title { .. } => None,
+      Self::AddWorktree { thread, .. }
+      | Self::CleanWorktree { thread, .. }
+      | Self::CloseThread { thread }
+      | Self::Commit { thread, .. }
+      | Self::DeleteWorktree { thread, .. }
+      | Self::RemoveWorktree { thread }
+      | Self::Rewind { thread, .. }
+      | Self::StartTurn { thread, .. }
+      | Self::Sync { thread, .. } => Lane::Thread(*thread),
+      Self::Clone { .. } => Lane::Clone,
+      Self::Suggest { .. } | Self::Summarize { .. } | Self::Title { .. } => {
+        Lane::Text
+      }
     }
   }
 
@@ -202,14 +202,17 @@ mod tests {
   #[test]
   fn lane() {
     assert_eq!(
-      matching(|effect| effect.lane().is_none()),
-      ["clone", "suggest", "summarize", "title"]
-        .map(str::to_owned)
-        .into(),
+      matching(|effect| effect.lane() == Lane::Clone),
+      ["clone".to_owned()].into(),
     );
 
     assert_eq!(
-      matching(|effect| effect.lane() == Some(formats::id(1))),
+      matching(|effect| effect.lane() == Lane::Text),
+      ["suggest", "summarize", "title"].map(str::to_owned).into(),
+    );
+
+    assert_eq!(
+      matching(|effect| effect.lane() == Lane::Thread(formats::id(1))),
       [
         "add-worktree",
         "clean-worktree",

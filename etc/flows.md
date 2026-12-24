@@ -581,8 +581,10 @@ Behaviour:
   Effects for one thread run one at a time in the order queued; effects for
   different threads run concurrently. A turn's effect lasts until the run ends,
   so a thread's runs never overlap. Generated text (`thread.title`,
-  `run.summaries`, `run.suggestion`) runs in one lane of its own, shared by every thread, one request at a time, and is
-  not retried.
+  `run.summaries`, `run.suggestion`) runs in one lane of its own, shared by
+  every thread, one request at a time, and is not retried. Clones
+  (`project.clone`) run in another, one at a time, so a long clone never holds
+  up generated text.
 - Worktree effects are retried up to 5 attempts, waiting 100 ms doubled per
   attempt; each retry runs as soon as its wait ends. A final failure marks the
   worktree failed with the error text and its causes (`worktree.add`).
@@ -603,6 +605,9 @@ first ends (`run.queue`).
 Coverage:
 
 - `crates/mikage-storage/src/store.rs::outbox`
+- `crates/mikage-orchestration/src/effect.rs::lane`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::title` (while a clone
+  waits)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::unauthenticated`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::retry` (counts the attempts;

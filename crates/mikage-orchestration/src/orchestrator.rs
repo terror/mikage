@@ -11,6 +11,7 @@ struct Inner {
   failed: watch::Sender<Option<Failure>>,
   gh: Mutex<Gh>,
   harnesses: Arc<Harnesses>,
+  lanes: Lanes,
   log: Arc<Log>,
   monitor: Monitor,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
@@ -2302,6 +2303,7 @@ impl Orchestrator {
       failed: watch::Sender::default(),
       gh: Mutex::new(Gh::program("gh")),
       harnesses: Arc::new(harnesses),
+      lanes: Lanes::default(),
       log: log.clone(),
       monitor: Monitor::default(),
       rewinding: Mutex::default(),
@@ -2413,6 +2415,11 @@ impl Orchestrator {
 
   async fn perform(self, claim: Claim) {
     let effect = serde_json::from_str::<Effect>(&claim.effect);
+
+    let _lane = match &effect {
+      Ok(effect) => self.0.lanes.enter(effect.lane()).await,
+      Err(_) => None,
+    };
 
     let outcome = match &effect {
       Ok(effect) => {

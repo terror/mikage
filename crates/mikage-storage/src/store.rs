@@ -150,12 +150,12 @@ impl Store {
 
       if entry.status == OutboxStatus::Pending
         && entry.available <= now
-        && !blocked.contains(&entry.thread)
+        && entry.thread.is_none_or(|thread| !blocked.contains(&thread))
       {
         return Ok(Some((id.value(), entry)));
       }
 
-      blocked.insert(entry.thread);
+      blocked.extend(entry.thread);
     }
 
     Ok(None)
@@ -417,11 +417,15 @@ impl Store {
 mod tests {
   use {super::*, mikage_protocol::ProjectId, tempfile::TempDir};
 
-  fn effect(command: CommandId, thread: ThreadId, effect: &str) -> Enqueue {
+  fn effect(
+    command: CommandId,
+    thread: impl Into<Option<ThreadId>>,
+    effect: &str,
+  ) -> Enqueue {
     Enqueue {
       command,
       effect: serde_json::to_string(effect).unwrap(),
-      thread: Some(thread),
+      thread: thread.into(),
     }
   }
 
@@ -628,6 +632,20 @@ mod tests {
       .unwrap();
 
     assert_eq!(store.attempts(command).unwrap(), [1, 0, 0]);
+
+    assert_eq!(claim(&mut store, 6), Some(("bar".into(), 0)));
+
+    store
+      .commit(
+        Timestamp::from(6),
+        Commit::new()
+          .effect(effect(command, None, "foo"))
+          .effect(effect(command, None, "bar")),
+        &State::default(),
+      )
+      .unwrap();
+
+    assert_eq!(claim(&mut store, 6), Some(("foo".into(), 0)));
 
     assert_eq!(claim(&mut store, 6), Some(("bar".into(), 0)));
   }
