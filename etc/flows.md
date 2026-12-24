@@ -6717,7 +6717,9 @@ Behaviour:
   Rune and AppKit put in the menu bar (`app.menu`), which would go on acting.
   The editing keys ⌘A, ⌘C, ⌘V, ⌘X, ⌘Z and ⇧⌘Z and
   the fixed ⌘1 to ⌘9, ⌘G, ⇧⌘G, ⇧⌘V and ⇧F10 read `KEYS is reserved by mikage.`
-  Recording goes on after a refusal.
+  A key the file could not give back, such as an unshifted `+` or a letter
+  outside ASCII, reads `KEYS cannot be saved as a shortcut.` Recording goes on
+  after a refusal.
 - A combination another command has reads `Conflicts with OTHER.` under the
   row, which shows the combination, beside `keybinding-replace` (`Replace`)
   and `keybinding-cancel` (`Cancel`). Nothing changes until Replace, which

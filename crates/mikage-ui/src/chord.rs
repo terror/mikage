@@ -114,7 +114,10 @@ impl Chord {
         false,
         true,
       ) => Some(Refusal::App(self)),
-      _ => None,
+      _ => self
+        .shortcut()
+        .is_none()
+        .then_some(Refusal::Unreadable(self)),
     }
   }
 
@@ -261,6 +264,12 @@ mod tests {
 
     case(menu, Some(Refusal::App(menu)));
     case(Chord::function(2), None);
+
+    for key in ['+', 'ö'] {
+      let chord = Chord::command(key);
+
+      case(chord, Some(Refusal::Unreadable(chord)));
+    }
   }
 
   #[test]
