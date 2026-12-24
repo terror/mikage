@@ -222,7 +222,7 @@ use {
     Reduction, Response, ResumeWhen, Retry, RetryState, ReviewCommentId,
     ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
     SettingKey, SettingValue, SetupStage, Skew, SlashCommand, StageKind,
-    StageStatus, StopReason, Support, SyncKind, Tail, Task, TaskId,
+    StageStatus, StateError, StopReason, Support, SyncKind, Tail, Task, TaskId,
     TaskOutcome, Thread, ThreadId, ThreadState, Timestamp, Tokens,
     ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Transport,
     Update, Upstream, Usage, UsageLimit, UsageTotal, WorktreeStage,

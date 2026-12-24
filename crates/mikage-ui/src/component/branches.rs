@@ -230,7 +230,7 @@ pub(crate) fn menu(s: &State, theme: &Theme, picker: &BranchPicker) -> El {
       Some((format!("Switching to {branch}\u{2026}"), p.ink_secondary))
     }
     (_, Some(refusal)) => Some((refusal.into(), p.danger)),
-    (_, None) => blocked.map(|blocked| (blocked.into(), p.ink_secondary)),
+    (_, None) => blocked.clone().map(|blocked| (blocked, p.ink_secondary)),
   };
 
   let dimmed = blocked.is_some() || !picker.phase.editable();

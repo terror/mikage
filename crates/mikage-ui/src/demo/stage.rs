@@ -860,6 +860,12 @@ impl Stage {
   }
 
   fn rewind(&mut self, files: bool, run: RunId, now: i64) -> Result {
+    self.model.rewindable(run)?;
+
+    if files {
+      self.model.revertible(run)?;
+    }
+
     let thread = self.model.run(run)?.thread;
 
     self.record(Event::ThreadRewound { run, thread }, now)?;
@@ -1567,6 +1573,8 @@ impl Stage {
   }
 
   fn switch(&mut self, branch: String, thread: ThreadId, now: i64) -> Result {
+    self.model.switchable(thread)?;
+
     let Thread {
       branch: previous,
       remote,
@@ -1598,6 +1606,11 @@ impl Stage {
   }
 
   fn sync(&mut self, sync: SyncKind, thread: ThreadId, now: i64) -> Result {
+    match sync {
+      SyncKind::Pull => self.model.pullable(thread)?,
+      SyncKind::Push => {}
+    }
+
     self.record_all(
       vec![
         Event::WorktreeSyncing { sync, thread },

@@ -8,31 +8,41 @@ pub(crate) fn rewind(
   window: f32,
   run: RunId,
 ) -> Option<El> {
-  let Run {
-    checkpoint, thread, ..
-  } = s.model.runs().get(&run)?;
+  s.model.runs().get(&run)?;
 
-  let checkout = s.model.in_checkout(*thread);
+  let revertible = s.model.revertible(run);
 
-  let shared = s.model.side_chat_conflict(*thread);
-
-  let files = checkpoint.is_some() && !checkout && !shared;
-
-  let description = if checkout {
-    "Rewind chat to before this message. Your prompt returns to the composer. \
-     This thread works in your own checkout, so files stay as they are."
-  } else if shared {
-    "Rewind chat to before this message. Your prompt returns to the composer. \
-     A side chat shares this worktree, so files stay as they are."
-  } else if files {
-    "Rewind chat to before this message. Your prompt returns to the composer. \
-     \u{201c}Revert files too\u{201d} also undoes the edits made since."
-  } else {
-    "Rewind chat to before this message. Your prompt returns to the composer. \
-     This message has no checkpoint, so files stay as they are."
+  let reason = match &revertible {
+    Ok(_) => None,
+    Err(StateError::RunNoCheckpoint { .. }) => {
+      Some("This message has no checkpoint".into())
+    }
+    Err(StateError::WorktreeCheckout { .. }) => {
+      Some("This thread works in your own checkout".into())
+    }
+    Err(StateError::WorktreeShared { .. }) => {
+      Some("Another thread is working in this worktree".into())
+    }
+    Err(StateError::WorktreeSideChat { .. }) => {
+      Some("A side chat shares this worktree".into())
+    }
+    Err(error) => Some(error.to_string()),
   };
 
-  let revert = files.then(|| {
+  let files = reason.map_or_else(
+    || {
+      "\u{201c}Revert files too\u{201d} also undoes the edits made since."
+        .into()
+    },
+    |reason: String| format!("{reason}, so files stay as they are."),
+  );
+
+  let description = format!(
+    "Rewind chat to before this message. Your prompt returns to the composer. \
+     {files}"
+  );
+
+  let revert = revertible.is_ok().then(|| {
     Button::new("rewind-files", "Revert files too")
       .variant(ButtonVariant::Danger)
       .build(theme)
@@ -48,7 +58,7 @@ pub(crate) fn rewind(
     theme,
     "rewind",
     [WIDTH, window],
-    dialog::heading(theme, "Edit from here?", description),
+    dialog::heading(theme, "Edit from here?", &description),
     [dialog::cancel(theme, "rewind")]
       .into_iter()
       .chain(revert)

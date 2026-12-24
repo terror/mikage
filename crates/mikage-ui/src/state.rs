@@ -1633,16 +1633,10 @@ impl State {
   }
 
   pub(crate) fn edit(&mut self, run: RunId) {
-    let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
-      return;
-    };
-
-    if self.model.active(thread) {
-      self.error = Some(REWIND_BUSY.into());
-      return;
+    match self.model.rewindable(run) {
+      Ok(()) => self.overlays.dialog = Some(Dialog::Rewind(run)),
+      Err(error) => self.error = Some(Self::refusal(&error)),
     }
-
-    self.overlays.dialog = Some(Dialog::Rewind(run));
   }
 
   pub(crate) fn edit_comment(&mut self, id: ReviewCommentId, tx: &mut Tx) {
@@ -4345,6 +4339,16 @@ impl State {
     self.settle_review();
   }
 
+  pub(crate) fn refusal(error: &StateError) -> String {
+    match error {
+      StateError::CommitPending { .. }
+      | StateError::SwitchCommitting { .. } => "Git action in progress.".into(),
+      StateError::ThreadClosed { .. } => "Un-settle the thread first.".into(),
+      StateError::ThreadRunning { .. } => REWIND_BUSY.into(),
+      error => error.to_string(),
+    }
+  }
+
   fn refuse_edit(&mut self, run: RunId, prompt: Prompt, error: &str) {
     let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
       self.error = Some(error.into());
@@ -6184,27 +6188,10 @@ impl State {
     }
   }
 
-  pub(crate) fn switch_blocked(
-    &self,
-    thread: ThreadId,
-  ) -> Option<&'static str> {
-    let worktree = &self.model.threads().get(&thread)?.worktree;
+  pub(crate) fn switch_blocked(&self, thread: ThreadId) -> Option<String> {
+    let refused = self.model.switchable(thread).err()?;
 
-    let committing = self.model.threads().values().any(|thread| {
-      thread.worktree == *worktree
-        && matches!(thread.commit, Some(CommitState::Committing { .. }))
-    });
-
-    if committing {
-      Some("Git action in progress.")
-    } else if self.model.active(thread) || self.model.worktree_busy(thread) {
-      Some(
-        "A run is queued or running in this worktree. Switch branches when it \
-         finishes.",
-      )
-    } else {
-      None
-    }
+    Some(Self::refusal(&refused))
   }
 
   pub(crate) fn switch_model(&mut self, name: &str, tx: &mut Tx) -> bool {

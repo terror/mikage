@@ -4859,8 +4859,9 @@ Behaviour:
   worktree, which git does not check out twice.
 - `switch-branch {branch, thread}` switches the thread's worktree to a local
   branch (`git switch`), and `create-branch {branch, thread}` makes a branch
-  at the current commit and switches to it. The thread must be open with a
-  ready worktree (``thread `ID` has no ready worktree``). Only a person can send
+  at the current commit and switches to it. The thread must be open
+  (``thread `ID` is closed``) with a ready worktree (``thread `ID` has no ready
+  worktree``). Only a person can send
   them: the gate refuses both to tools. The answer comes after the worktree
   was read again (`diff.changes`), so every open thread there has the new
   `branch`, changes and upstream.
@@ -7766,13 +7767,15 @@ it closes by itself when the turn is rewound elsewhere.
 `rewind-keep` (`Revert and keep changes`) rewinds the thread to before the
 run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
 when the run has a checkpoint and the thread has its own worktree that no side
-chat may have changed, `thread.side-chat`) also restores
+chat may have changed, `thread.side-chat`, and no other thread is working in)
+also restores
 the worktree; either focuses
 the composer, and once the thread is rewound puts the run's prompt and
 attachments in the thread's draft, above what is already there. A refusal shows
 as an error and leaves the draft alone. While the thread has a queued or
 running run, the button shows `Interrupt the current turn before reverting
-checkpoints.` in the banner instead.
+checkpoints.` in the banner instead, and in a settled thread `Un-settle the
+thread first.`.
 
 Verify: `--scene rewind`; UI script: send `baz` then `tool`, tap
 `run-RUN/edit` and `rewind-files`; `composer` reads `tool`, the
@@ -7783,8 +7786,10 @@ Coverage:
 - `tests/ui.rs::rewind`
 - `crates/mikage-ui/src/demo/stage/tests.rs::rewind` (the browser demo reverts files)
 - `crates/mikage-ui/src/state/tests.rs::edit` (the draft is kept, a refusal)
+- `crates/mikage-ui/src/state/tests.rs::edit_settled`
 - `crates/mikage-ui/src/state/tests.rs::rewind_dialog_closes_with_its_turn`
-- `crates/mikage-ui/src/view/tests.rs::rewind_in_checkout`
+- `crates/mikage-ui/src/view/tests.rs::rewind_files` (not in a checkout, nor
+  while another thread works in the worktree)
 
 **`app.fork`** Fork from a response.
 
@@ -7903,7 +7908,8 @@ new branch…`, which asks for the branch's name, `app.branches`) and, with a
 remote, `git-push` (`Push`, which pushes the
 commits there are and commits nothing) and `git-pull` (`Pull`), and, where a
 pull request can be opened, `git-pr` (`Create PR`). An item that cannot run is
-dimmed and says why under its name: `Git action in progress.`; for the commit
+dimmed and says why under its name: `Git action in progress.`; in a settled
+thread `Un-settle the thread first.`; for the commit
 items `Worktree is clean. Make changes before committing.` or what blocks the
 checkout, and for `Commit on new branch…` also `A run is queued or running in
 this worktree. Switch branches when it finishes.`; for Push `Detached HEAD: check out a branch before pushing.`, `Branch
