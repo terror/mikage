@@ -856,6 +856,8 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
 - Footer row: 40 tall, padding 0 8 8 8, 6 gaps. Left: attach. Right: the model chip (harness
   mark, model and effort, "Opus 5.5 High"); in a thread, the context ring and the permission
   chip; then the send button. The placeholder never changes while a run works.
+  With too little room the model's label goes first, then the permission's, then the ring;
+  below that the card's gutters drop from 24 to 12, and a question's Submit has its own row.
 - Suggested prompt: after a turn it takes the placeholder's place, in the same `ink.tertiary`.
 - Height: 82 at one line (14 + 22 + 6 + 40), growing 22 a line to 300, then the editor scrolls.
   Growth on `motion.reflow`.

@@ -1,10 +1,14 @@
 use super::*;
 
+const ATTACH: f32 = 28.0;
+
 const ATTACHED: f32 = 110.0;
 
 const DESCRIBE: &str = "Describe what should run and when…";
 
 const FEW: usize = 3;
+
+const GAP: f32 = space::SPACE_1_5;
 
 const LONG: usize = 8;
 
@@ -12,13 +16,17 @@ const PLACEHOLDER: &str = "Ask anything. @ files, / commands";
 
 const QUEUE: f32 = 254.0;
 
+const SEND: f32 = 32.0;
+
 const SHELF: usize = 4;
+
+const SUBMIT: f32 = 61.0;
 
 const THUMBNAIL: f32 = 64.0;
 
 pub(crate) const WIDTH: f32 = 652.0;
 
-pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
+pub(crate) fn composer(s: &State, theme: &Theme, now: i64, width: f32) -> El {
   let p = theme.palette;
 
   let thread = s.thread();
@@ -32,7 +40,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     fresh(s, theme, s.selection),
   ];
 
-  let face = editor(s, theme, running, now);
+  let face = editor(s, theme, running, now, width);
 
   let mut card = col()
     .key("composer-card")
@@ -79,7 +87,7 @@ fn attach(theme: &Theme) -> El {
     theme,
     "attach",
     (&glyph::PAPERCLIP, 16.0, theme.palette.ink_secondary),
-    28.0,
+    ATTACH,
     "Attach files",
   )
   .on_press(|_: &mut State, tx: &mut Tx| State::choose_attachments(tx))
@@ -205,7 +213,13 @@ fn editing(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
-fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
+fn editor(
+  s: &State,
+  theme: &Theme,
+  running: Option<RunId>,
+  now: i64,
+  width: f32,
+) -> El {
   let p = theme.palette;
 
   let automating = s.selection == Selection::Automations;
@@ -283,6 +297,17 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
       })
   });
 
+  let spare = width - narrowest(s);
+
+  let (above, beside, spare) = match answer {
+    Some(answer) if spare < SUBMIT + GAP => (Some(answer), None, spare),
+    Some(answer) => (None, Some(answer), spare - SUBMIT - GAP),
+    None => (None, None, spare),
+  };
+
+  let context =
+    context::context(s, theme).filter(|_| spare >= context::SIZE + GAP);
+
   col()
     .key("composer-editor")
     .w_full()
@@ -299,19 +324,28 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
           tx.focus(s.field(s.selection), false);
         }),
     )
+    .children(above.map(|answer| {
+      row()
+        .key("composer-answer")
+        .w_full()
+        .px(space::SPACE_2)
+        .pb(space::SPACE_2)
+        .child(el().grow(1.0))
+        .child(answer)
+    }))
     .child(
       row()
         .w_full()
         .h(40.0)
         .px(space::SPACE_2)
         .pb(space::SPACE_2)
-        .gap(space::SPACE_1_5)
+        .gap(GAP)
         .center_y()
         .children((!cfg!(target_arch = "wasm32")).then(|| attach(theme)))
         .child(el().key("toolbar-spacer").grow(1.0))
         .child(picker::picker(s, theme))
-        .children(context::context(s, theme))
-        .children(answer)
+        .children(context)
+        .children(beside)
         .children(s.thread().and_then(|_| {
           permissions::permissions(
             s,
@@ -488,6 +522,22 @@ pub(crate) fn menu(s: &State, theme: &Theme, at: Selection) -> Option<El> {
           .children(empty),
       ),
   )
+}
+
+pub(crate) fn narrowest(s: &State) -> f32 {
+  let (options, _) = s.options(s.selection);
+
+  [
+    (!cfg!(target_arch = "wasm32")).then_some(ATTACH),
+    Some(picker::MARK),
+    s.thread()
+      .and_then(|_| Category::Mode.find(options))
+      .map(|_| permissions::ICON),
+    Some(SEND),
+  ]
+  .into_iter()
+  .flatten()
+  .fold(space::SPACE_2 * 2.0, |width, part| width + part + GAP)
 }
 
 fn neighbor(s: &State, theme: &Theme) -> Option<El> {
@@ -978,7 +1028,7 @@ pub(crate) fn send(
 
   let square = || el().size(10.0, 10.0).radius(2.5).fill(p.on_primary);
 
-  let button = el().size(32.0, 32.0).center().radius(radius::FULL);
+  let button = el().size(SEND, SEND).center().radius(radius::FULL);
 
   let follow = format!("{}  {}", follow_up.name(), glyph(key.send()));
 

@@ -5768,7 +5768,8 @@ Behaviour:
   tooltip name the chosen keys. The field is two lines tall
   and grows with its text to nine, then scrolls.
 - If the thread has a pending text question, the text answers it, and
-  `question-ID/submit` (`Submit`) beside `send` does the same.
+  `question-ID/submit` (`Submit`) beside `send`, or above it where the composer
+  is too narrow for both, does the same.
 - If the selected thread has a running run, the send key steers with the
   prompt or queues it, as `Follow-up behavior` says (Steer by default), and
   ⌘Enter (⇧⌘Enter when the send key is ⌘Enter) does the opposite for that one
@@ -6212,7 +6213,8 @@ Behaviour:
   in a fork before its first turn ends, or after a rewind until the next
   report (`thread.rewind`).
 - In a narrow composer the model's label gives way first, then the
-  permission's; the ring and the icons stay.
+  permission's, then the ring. The icons and `send` always stay: beside a
+  panel in the narrowest window the composer also moves closer to the edges.
 
 Verify: `--scene demo` (34%) or `--scene slash` (82%, with `/compact`); UI
 script: move to `context` and read `context-card` from the tree.
@@ -6220,6 +6222,8 @@ script: move to `context` and read `context-card` from the tree.
 Coverage:
 
 - `crates/mikage-ui/src/view/tests.rs::context`
+- `crates/mikage-ui/src/view/tests.rs::composer_toolbar` (what gives way beside
+  a panel, and Stop pressed there)
 - `crates/mikage-protocol/src/state/tests.rs::usage` (cleared by a rewind)
 
 **`app.composer.slash`** Complete commands and files.

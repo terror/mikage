@@ -1,6 +1,6 @@
 use super::*;
 
-const ICON: f32 = 36.0;
+pub(crate) const ICON: f32 = 36.0;
 
 const WIDTH: f32 = 264.0;
 
