@@ -76,6 +76,8 @@ receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `FAKE_AGENT_MODES` makes `session/new` report it as session modes (an ACP
 `modes` object) instead of config options (answering `session/set_mode`).
 `FAKE_AGENT_CATEGORY` gives option `foo` that category.
+`FAKE_AGENT_IGNORE=VALUE` makes it never answer a `session/set_config_option`
+that sets that value.
 `FAKE_AGENT_AUTH=PATH` makes it a signed-out agent until `PATH` exists: its
 `initialize` advertises `auth/status` and the sign-in methods `foo` (agent) and
 `baz` (terminal, argument `login`), `auth/status` answers `unauthenticated`, or
@@ -2551,9 +2553,10 @@ Behaviour:
 
 - `cancel {run}` on a queued run marks it `cancelled` at once; it never starts.
   A queued steer is also withdrawn from the live session holding it
-  (`run.steer`). If the run was waiting for its session to start, the start is
-  abandoned and the agent stopped, so the next run starts a fresh session
-  instead of waiting behind an agent that never answers.
+  (`run.steer`). If the run was waiting for its session to start, also for the
+  new session to take the thread's choices, the start is abandoned and the
+  agent stopped, so the next run starts a fresh session instead of waiting
+  behind an agent that never answers.
 - On a running run it declines every pending approval of the session, then
   asks the agent to stop (ACP `session/cancel`, Pi `abort`); the run then completes
   with stop reason `cancelled` when the agent answers, also when it answers
@@ -2573,7 +2576,8 @@ Coverage:
   ends the turn only on `session/cancel`)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::cancel_declines_approvals`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::abandon` (an agent that
-  never answers `initialize`)
+  never answers `initialize`, and one that never answers
+  `session/set_config_option`)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::stop`
 - `crates/mikage-provider-acp/src/acp.rs::conformance` and

@@ -3650,9 +3650,11 @@ impl Orchestrator {
       servers: self.0.harnesses.servers(self.log().read().settings()),
     });
 
+    tokio::pin!(abandon);
+
     let opened = tokio::select! {
       opened = open => opened,
-      () = abandon => return error::SessionAbandoned { thread }.fail(),
+      () = &mut abandon => return error::SessionAbandoned { thread }.fail(),
     };
 
     let Opened {
@@ -3702,7 +3704,12 @@ impl Orchestrator {
       self.defaults(thread, &harness.name)?;
     }
 
-    if let Err(error) = self.restore_choices(id, thread, &options).await {
+    let restored = tokio::select! {
+      restored = self.restore_choices(id, thread, &options) => restored,
+      () = abandon => error::SessionAbandoned { thread }.fail(),
+    };
+
+    if let Err(error) = restored {
       self.end(id).await;
       return Err(error);
     }
