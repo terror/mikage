@@ -118,7 +118,7 @@ pub(crate) fn form(
   let save = Button::new("mcp-form-save", action)
     .variant(ButtonVariant::Primary)
     .build(theme)
-    .on_press(|s: &mut State| s.save_mcp_server());
+    .on_press(State::submit_dialog);
 
   dialog::shell(
     theme,

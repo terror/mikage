@@ -1561,6 +1561,35 @@ fn bulk() {
 
   assert_eq!(state.picked(), [first, third]);
 
+  let snooze = |thread: ThreadId| Command::SnoozeThread {
+    thread,
+    until: Some(Timestamp::from(3_600_000)),
+  };
+
+  state.clock = WallClock {
+    now: || 0,
+    offset: |_| 0,
+  };
+
+  state.snooze_custom(state.picked(), &mut Tx::default());
+
+  state.submit_dialog();
+
+  state.reply(snooze(first), Err("foo".into()));
+
+  state.submit_dialog();
+
+  state.reply(snooze(third), Ok(Response::Done));
+
+  let Some(Dialog::Snooze(form)) = &state.dialog else {
+    panic!("the dialog closed");
+  };
+
+  assert_eq!(
+    form.phase.refusal(),
+    Some("Could not snooze 1 of 2 threads: foo"),
+  );
+
   recording.requests(
     [Command::PinThread {
       pinned: true,
@@ -1569,6 +1598,7 @@ fn bulk() {
     .into_iter()
     .chain([first, second, third].map(archive))
     .chain([second, third].map(|thread| Command::CloseThread { thread }))
+    .chain([first, third].map(snooze))
     .map(Request::Command),
   );
 }

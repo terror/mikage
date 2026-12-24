@@ -207,16 +207,11 @@ impl State {
       return;
     };
 
-    let Some(changes) = adding.next(&self.builtins, &self.harnesses) else {
-      return;
-    };
-
-    let command = Command::ConfigureSettings {
-      changes: changes.clone(),
-    };
-
-    if self.configure_settings(changes) {
-      self.sent(command);
+    match adding.step {
+      AddStep::Config(_) => self.submit_dialog(),
+      AddStep::Identity | AddStep::Provider => {
+        adding.next(&self.builtins, &self.harnesses);
+      }
     }
   }
 
@@ -610,31 +605,8 @@ impl State {
     threads: &[ThreadId],
     until: Option<Timestamp>,
   ) {
-    let targets = bulk.targets(self, threads, until);
-
-    let commands = targets
-      .iter()
-      .map(|thread| bulk.command(*thread, until))
-      .collect::<Vec<Command>>();
-
-    if targets.is_empty()
-      || !commands.iter().all(|command| self.run(command.clone()))
-    {
-      return;
-    }
-
-    if let Some(undo) = bulk.undo(self, &targets) {
-      self.undo = Some((undo, unix_ms()));
-    }
-
-    self.outcome = Some(Outcome::new(bulk, commands));
-
-    if threads.iter().any(|thread| self.batch.contains(*thread)) {
-      self.batch.clear();
-    }
-
-    if bulk.leaves() {
-      self.leave(&targets);
+    if let Some(outcome) = self.send_bulk(bulk, threads, until) {
+      self.outcome = Some(outcome);
     }
   }
 
@@ -850,7 +822,7 @@ impl State {
       && self.run(command.clone())
       && let Some(picker) = self.branch_picker_mut()
     {
-      picker.phase = FormPhase::Sent(command.clone());
+      picker.phase = FormPhase::Sent(command.clone().into());
 
       if picker.intent == BranchIntent::Commit {
         self.committing.push(command);
@@ -1053,7 +1025,7 @@ impl State {
 
     let branch = branch.filter(|_| self.model.in_checkout(thread));
 
-    self.send_commit(branch, None, None, publish, thread);
+    self.send_commit(branch, publish, thread);
   }
 
   pub(crate) fn commit_dialog(&self) -> Option<&CommitDialog> {
@@ -1082,27 +1054,18 @@ impl State {
   }
 
   pub(crate) fn commit_rename(&mut self) {
-    let Some(Rename { thread, title, .. }) = self.renaming.take() else {
+    let Some(mut rename) = self.renaming.take() else {
       return;
     };
 
-    let title = title.text.trim().to_owned();
-
-    if title.is_empty() {
+    if rename.title.text.trim().is_empty() {
       self.error = Some(UNTITLED.into());
       return;
     }
 
-    if self
-      .model
-      .threads()
-      .get(&thread)
-      .is_some_and(|thread| thread.title == title)
-    {
-      return;
+    if self.submit_form(&mut rename) != Settled::Close {
+      self.renaming = Some(rename);
     }
-
-    self.run(Command::RenameThread { thread, title });
   }
 
   pub(crate) fn compare(&mut self, options: DiffOptions) {
@@ -1271,7 +1234,7 @@ impl State {
         branch,
         publish,
         thread,
-      } => self.send_commit(Some(branch), None, None, publish, thread),
+      } => self.send_commit(Some(branch), publish, thread),
       Confirm::DeleteThreads(threads) => {
         self.bulk(Bulk::Delete, &threads, None);
       }
@@ -3557,7 +3520,22 @@ impl State {
         } | Message::Select(Selection::Project(_)),
       );
 
+      let rename = matches!(
+        message,
+        Message::Reply {
+          command: Command::RenameThread { .. },
+          result: Err(_),
+        },
+      );
+
       self.receive(message, now);
+
+      if rename
+        && !tx.text_focused()
+        && let Some(Rename { place, thread, .. }) = self.renaming
+      {
+        self.rename(thread, place, tx);
+      }
 
       if hero {
         tx.focus_when_shown("composer", false);
@@ -3577,6 +3555,8 @@ impl State {
     changed |= self.thumbnails.landed();
 
     self.settle_dialog();
+
+    self.settle_rename();
 
     if self.modal != Some(Modal::Settings(Pane::Keybindings)) {
       self.rebind = None;
@@ -4339,15 +4319,6 @@ impl State {
 
   fn refused(&mut self, command: Command, error: String) {
     match command {
-      Command::ArchiveThread { thread, .. }
-      | Command::PinThread { thread, .. }
-      | Command::SnoozeThread { thread, .. } => {
-        self.undo = self
-          .undo
-          .take()
-          .and_then(|(undo, at)| Some((undo.without(thread)?, at)));
-        self.error = Some(error);
-      }
       Command::Branches {
         thread: Some(thread),
         ..
@@ -4455,7 +4426,8 @@ impl State {
 
         self.give_back(DraftKey::Thread(thread), Draft::from(prompt));
       }
-      Command::CancelClone { .. }
+      Command::ArchiveThread { .. }
+      | Command::CancelClone { .. }
       | Command::CancelWorktree { .. }
       | Command::Cleanup
       | Command::CloneProject { .. }
@@ -4477,6 +4449,7 @@ impl State {
       | Command::OpenProject { .. }
       | Command::OpenScratch
       | Command::PauseAutomation { .. }
+      | Command::PinThread { .. }
       | Command::Probe { .. }
       | Command::Pull { .. }
       | Command::Push { .. }
@@ -4490,6 +4463,7 @@ impl State {
       | Command::MarkUnread { .. }
       | Command::MoveRun { .. }
       | Command::SignIn { .. }
+      | Command::SnoozeThread { .. }
       | Command::SteerRun { .. }
       | Command::SwitchBranch { .. }
       | Command::UpdateAutomation { .. }
@@ -4558,20 +4532,17 @@ impl State {
   }
 
   pub(crate) fn rename(&mut self, thread: ThreadId, place: Place, tx: &mut Tx) {
-    let Some(title) = self
-      .model
-      .threads()
-      .get(&thread)
-      .map(|thread| thread.title.clone())
-    else {
+    let Some(saved) = self.model.threads().get(&thread) else {
       return;
     };
 
-    let len = title.len();
+    let title = self.renaming(thread, place).cloned().unwrap_or_else(|| {
+      let mut title = TextEdit::new(saved.title.clone());
 
-    let mut title = TextEdit::new(title);
+      title.set_selection(0, saved.title.len());
 
-    title.set_selection(0, len);
+      title
+    });
 
     let back = tx
       .focused()
@@ -4580,6 +4551,7 @@ impl State {
 
     self.renaming = Some(Rename {
       back,
+      phase: FormPhase::Editing,
       place,
       thread,
       title,
@@ -4596,7 +4568,11 @@ impl State {
     self
       .renaming
       .as_ref()
-      .filter(|rename| rename.thread == thread && rename.place == place)
+      .filter(|rename| {
+        rename.phase.editable()
+          && rename.thread == thread
+          && rename.place == place
+      })
       .map(|rename| &rename.title)
   }
 
@@ -4611,7 +4587,7 @@ impl State {
   fn reply(&mut self, command: Command, result: Result<Response, String>) {
     let report = self.outcome.as_mut().and_then(|outcome| {
       outcome
-        .settle(&command, result.as_ref().err())
+        .settle(&command, result.as_ref().err().map(String::as_str))
         .then(|| outcome.report())
     });
 
@@ -4628,6 +4604,16 @@ impl State {
 
     let response = match result {
       Err(error) => {
+        if let Command::ArchiveThread { thread, .. }
+        | Command::PinThread { thread, .. }
+        | Command::SnoozeThread { thread, .. } = &command
+        {
+          self.undo = self
+            .undo
+            .take()
+            .and_then(|(undo, at)| Some((undo.without(*thread)?, at)));
+        }
+
         if settled == Settled::NotMine {
           self.refused(command, error);
         }
@@ -5109,68 +5095,18 @@ impl State {
   }
 
   pub(crate) fn save_instance(&mut self) {
-    let Some(info) = self.selected_provider().cloned() else {
+    let Some((harness, mut instance)) = self.instance.take() else {
       return;
     };
 
-    let text_model = self.model.settings().text_model(None, &info.name);
-
-    let Some(instance) = self.instance.get_mut(&info.name) else {
-      return;
-    };
-
-    if !instance.phase.editable() {
-      return;
+    if self
+      .selected_provider()
+      .is_some_and(|info| info.name == harness)
+    {
+      self.submit_form(&mut instance);
     }
 
-    match instance.changes(&info, text_model.as_deref()) {
-      Ok(changes) => {
-        instance.phase = FormPhase::Editing;
-
-        if changes.is_empty() {
-          return;
-        }
-
-        let command = Command::ConfigureSettings {
-          changes: changes.clone(),
-        };
-
-        if self.configure_settings(changes)
-          && let Some(instance) = self.instance.get_mut(&info.name)
-        {
-          instance.phase = FormPhase::Sent(command);
-        }
-      }
-      Err(error) => instance.phase = FormPhase::Refused(error),
-    }
-  }
-
-  pub(crate) fn save_mcp_server(&mut self) {
-    let servers = self.model.settings().mcp_servers();
-
-    let Some(Dialog::McpServer(form)) = &mut self.dialog else {
-      return;
-    };
-
-    if !form.instance.phase.editable() {
-      return;
-    }
-
-    match form.changes(&servers) {
-      Ok(changes) if changes.is_empty() => self.dialog = None,
-      Ok(changes) => {
-        form.instance.phase = FormPhase::Editing;
-
-        let command = Command::ConfigureSettings {
-          changes: changes.clone(),
-        };
-
-        if self.configure_settings(changes) {
-          self.sent(command);
-        }
-      }
-      Err(error) => form.instance.phase = FormPhase::Refused(error),
-    }
+    self.instance.set(harness, instance);
   }
 
   pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
@@ -5324,27 +5260,53 @@ impl State {
     }
   }
 
+  fn send_bulk(
+    &mut self,
+    bulk: Bulk,
+    threads: &[ThreadId],
+    until: Option<Timestamp>,
+  ) -> Option<Outcome> {
+    let targets = bulk.targets(self, threads, until);
+
+    let commands = targets
+      .iter()
+      .map(|thread| bulk.command(*thread, until))
+      .collect::<Vec<Command>>();
+
+    if targets.is_empty()
+      || !commands.iter().all(|command| self.run(command.clone()))
+    {
+      return None;
+    }
+
+    if let Some(undo) = bulk.undo(self, &targets) {
+      self.undo = Some((undo, unix_ms()));
+    }
+
+    if threads.iter().any(|thread| self.batch.contains(*thread)) {
+      self.batch.clear();
+    }
+
+    if bulk.leaves() {
+      self.leave(&targets);
+    }
+
+    Some(Outcome::new(Some(bulk), commands))
+  }
+
   fn send_commit(
     &mut self,
     branch: Option<String>,
-    files: Option<Vec<String>>,
-    message: Option<String>,
     publish: Publish,
     thread: ThreadId,
   ) {
-    let command = Command::Commit {
+    self.run(Command::Commit {
       branch,
-      files,
-      message,
+      files: None,
+      message: None,
       publish,
       thread,
-    };
-
-    if self.run(command.clone())
-      && let Some(dialog) = self.commit_dialog_of(thread)
-    {
-      dialog.phase = FormPhase::Sent(command);
-    }
+    });
   }
 
   fn send_to(&mut self, thread: ThreadId, prompt: Prompt, steer: bool) -> bool {
@@ -5392,12 +5354,6 @@ impl State {
     }
   }
 
-  fn sent(&mut self, command: Command) {
-    if let Some(phase) = self.dialog.as_mut().and_then(Dialog::phase_mut) {
-      *phase = FormPhase::Sent(command);
-    }
-  }
-
   fn settle(&mut self, command: &Command, refusal: Option<&str>) -> Settled {
     let settled = self
       .dialog
@@ -5419,6 +5375,22 @@ impl State {
       }
       Settled::NotMine => {}
       Settled::Stay => return settled,
+    }
+
+    if let Some(rename) = &mut self.renaming {
+      let settled = rename.settle(command, refusal);
+
+      match settled {
+        Settled::Close => {
+          self.renaming = None;
+          return settled;
+        }
+        Settled::NotMine => {}
+        Settled::Stay => {
+          self.error = rename.phase.dismiss();
+          return settled;
+        }
+      }
     }
 
     let settled = self
@@ -5533,6 +5505,16 @@ impl State {
   fn settle_popover(&mut self) {
     if self.popover().is_none() {
       self.popover = None;
+    }
+  }
+
+  fn settle_rename(&mut self) {
+    if self
+      .renaming
+      .as_ref()
+      .is_some_and(|rename| !rename.stands(self))
+    {
+      self.renaming = None;
     }
   }
 
@@ -5812,23 +5794,6 @@ impl State {
     tx.focus_when_shown("snooze-date", false);
   }
 
-  pub(crate) fn snooze_until(&mut self) {
-    let Some(Dialog::Snooze(form)) = &mut self.dialog else {
-      return;
-    };
-
-    let Some(until) = form.until(self.clock.now(), self.clock.offset) else {
-      form.phase = FormPhase::Refused(SnoozeForm::ERROR.into());
-      return;
-    };
-
-    let threads = mem::take(&mut form.threads);
-
-    self.dialog = None;
-
-    self.bulk(Bulk::Snooze, &threads, Some(until));
-  }
-
   pub(crate) fn source(&self, thread: ThreadId) -> Source {
     match self.diff_scope(thread) {
       Scope::Changes => Source::Remote(DiffScope::Changes),
@@ -6004,45 +5969,55 @@ impl State {
   }
 
   fn submit_commit(&mut self, publish: Publish) {
-    let Some(dialog) = self.commit_dialog().filter(|dialog| dialog.ready())
-    else {
-      return;
-    };
-
-    let message = Some(dialog.message.text.clone())
-      .filter(|message| !message.trim().is_empty());
-
-    self.send_commit(
-      dialog.branch.clone(),
-      dialog.chosen(),
-      message,
-      publish,
-      dialog.thread,
-    );
+    if let Some(dialog) =
+      self.commit_dialog_mut().filter(|dialog| dialog.ready())
+    {
+      dialog.publish = publish;
+      self.submit_dialog();
+    }
   }
 
-  pub(crate) fn submit_project(&mut self) {
-    let Some(Dialog::AddProject(form)) = &mut self.dialog else {
+  pub(crate) fn submit_dialog(&mut self) {
+    let Some(mut dialog) = self.dialog.take() else {
       return;
     };
 
-    if !form.phase.editable() {
-      return;
+    if self.submit_form(&mut dialog) != Settled::Close {
+      self.dialog = Some(dialog);
     }
+  }
 
-    let command = match form.command() {
-      Ok(command) => command,
-      Err(error) => {
-        form.phase = FormPhase::Refused(error);
-        return;
+  fn submit_form(&mut self, form: &mut impl Form) -> Settled {
+    let submission = form.submission(self);
+
+    let Some(phase) = form.phase_mut().filter(|phase| phase.editable()) else {
+      return Settled::Stay;
+    };
+
+    let submission = match submission {
+      Ok(submission) => submission,
+      Err(refusal) => {
+        *phase = FormPhase::Refused(refusal);
+        return Settled::Stay;
       }
     };
 
-    form.phase = FormPhase::Editing;
+    let sent = match submission {
+      Submission::Command(command) => {
+        self.run(command.clone()).then(|| command.into())
+      }
+      Submission::Nothing => {
+        *phase = FormPhase::Editing;
+        return Settled::Close;
+      }
+      Submission::Snooze { threads, until } => {
+        self.send_bulk(Bulk::Snooze, &threads, Some(until))
+      }
+    };
 
-    if self.run(command.clone()) {
-      self.sent(command);
-    }
+    *phase = sent.map_or(FormPhase::Editing, FormPhase::Sent);
+
+    Settled::Stay
   }
 
   pub(crate) fn suggestion(&self) -> Option<(RunId, &str)> {

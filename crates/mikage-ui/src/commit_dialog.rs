@@ -7,6 +7,7 @@ pub(crate) struct CommitDialog {
   pub(crate) files: Listing<Vec<FileChange>>,
   pub(crate) message: TextEdit,
   pub(crate) phase: FormPhase,
+  pub(crate) publish: Publish,
   pub(crate) thread: ThreadId,
 }
 
@@ -51,6 +52,7 @@ impl CommitDialog {
       files: Listing::Loading,
       message: TextEdit::default(),
       phase: FormPhase::Editing,
+      publish: Publish::Commit,
       thread,
     }
   }
@@ -74,6 +76,17 @@ impl CommitDialog {
       .into_iter()
       .flatten()
       .filter(|file| !self.excluded.contains(&file.path))
+  }
+
+  pub(crate) fn submission(&self) -> Submission {
+    Submission::Command(Command::Commit {
+      branch: self.branch.clone(),
+      files: self.chosen(),
+      message: Some(self.message.text.clone())
+        .filter(|message| !message.trim().is_empty()),
+      publish: self.publish,
+      thread: self.thread,
+    })
   }
 
   pub(crate) fn toggle(&mut self, path: &str) {

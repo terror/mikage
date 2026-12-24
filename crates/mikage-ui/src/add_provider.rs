@@ -61,21 +61,9 @@ impl AddProvider {
     &mut self,
     builtins: &[HarnessInfo],
     harnesses: &[HarnessInfo],
-  ) -> Option<Vec<mikage_protocol::Change>> {
-    if !self.instance.phase.editable() {
-      return None;
-    }
-
+  ) {
     match &self.step {
-      AddStep::Config(name) => {
-        match self.changes(&self.template(name, builtins)) {
-          Ok(changes) => {
-            self.instance.phase = FormPhase::Editing;
-            return Some(changes);
-          }
-          Err(error) => self.instance.phase = FormPhase::Refused(error),
-        }
-      }
+      AddStep::Config(_) => {}
       AddStep::Identity => {
         self.instance.phase = match self.id.text.trim().parse::<HarnessName>() {
           Err(_) => FormPhase::Refused(
@@ -123,8 +111,18 @@ impl AddProvider {
         }
       }
     }
+  }
 
-    None
+  pub(crate) fn submission(
+    &self,
+    builtins: &[HarnessInfo],
+  ) -> Result<Submission, String> {
+    match &self.step {
+      AddStep::Config(name) => self
+        .changes(&self.template(name, builtins))
+        .map(Submission::from),
+      AddStep::Identity | AddStep::Provider => Ok(Submission::Nothing),
+    }
   }
 
   pub(crate) fn template(

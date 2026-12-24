@@ -12,27 +12,6 @@ pub(crate) enum Dialog {
 }
 
 impl Dialog {
-  pub(crate) fn phase_mut(&mut self) -> Option<&mut FormPhase> {
-    match self {
-      Self::AddProject(form) => Some(&mut form.phase),
-      Self::AddProvider(form) => Some(&mut form.instance.phase),
-      Self::Commit(dialog) => Some(&mut dialog.phase),
-      Self::Confirm(_) | Self::Rewind(_) => None,
-      Self::McpServer(form) => Some(&mut form.instance.phase),
-      Self::Snooze(form) => Some(&mut form.phase),
-    }
-  }
-
-  pub(crate) fn settle(
-    &mut self,
-    command: &Command,
-    refusal: Option<&str>,
-  ) -> Settled {
-    self
-      .phase_mut()
-      .map_or(Settled::NotMine, |phase| phase.settle(command, refusal))
-  }
-
   pub(crate) fn stands(&self, s: &State) -> bool {
     match self {
       Self::AddProject(_)
@@ -90,6 +69,32 @@ impl Dialog {
         .threads
         .iter()
         .any(|thread| s.model.threads().contains_key(thread)),
+    }
+  }
+}
+
+impl Form for Dialog {
+  fn phase_mut(&mut self) -> Option<&mut FormPhase> {
+    match self {
+      Self::AddProject(form) => Some(&mut form.phase),
+      Self::AddProvider(form) => Some(&mut form.instance.phase),
+      Self::Commit(dialog) => Some(&mut dialog.phase),
+      Self::Confirm(_) | Self::Rewind(_) => None,
+      Self::McpServer(form) => Some(&mut form.instance.phase),
+      Self::Snooze(form) => Some(&mut form.phase),
+    }
+  }
+
+  fn submission(&self, s: &State) -> Result<Submission, String> {
+    match self {
+      Self::AddProject(form) => form.command().map(Submission::Command),
+      Self::AddProvider(form) => form.submission(&s.builtins),
+      Self::Commit(dialog) => Ok(dialog.submission()),
+      Self::Confirm(_) | Self::Rewind(_) => Ok(Submission::Nothing),
+      Self::McpServer(form) => form
+        .changes(&s.model.settings().mcp_servers())
+        .map(Submission::from),
+      Self::Snooze(form) => form.submission(s),
     }
   }
 }

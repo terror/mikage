@@ -72,7 +72,7 @@ pub(crate) fn project_form(
             form.retarget();
           }
         }))
-        .on_submit(|s: &mut State, _| s.submit_project()),
+        .on_submit(|s: &mut State, _| s.submit_dialog()),
     )
   };
 
@@ -138,7 +138,7 @@ pub(crate) fn project_form(
       )
       .variant(ButtonVariant::Primary)
       .build(theme)
-      .on_press(|s: &mut State| s.submit_project()),
+      .on_press(State::submit_dialog),
     ],
   )
 }

@@ -66,6 +66,7 @@ use {
     find::Find,
     folders::Folders,
     follow_up::FollowUp,
+    form::Form,
     form_phase::FormPhase,
     frame::Frame,
     git_action::GitAction,
@@ -160,6 +161,7 @@ use {
     spot::Spot,
     state::State,
     stroke::Stroke,
+    submission::Submission,
     surface::Surface,
     target::Target,
     terminal::Terminal,
@@ -418,6 +420,7 @@ mod file_panel;
 mod find;
 mod folders;
 mod follow_up;
+mod form;
 mod form_phase;
 mod frame;
 mod git_action;
@@ -541,6 +544,7 @@ mod split;
 mod spot;
 mod state;
 mod stroke;
+mod submission;
 mod surface;
 mod target;
 mod terminal;

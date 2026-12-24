@@ -5,7 +5,7 @@ pub(crate) enum FormPhase {
   #[default]
   Editing,
   Refused(String),
-  Sent(Command),
+  Sent(Outcome),
 }
 
 impl FormPhase {
@@ -21,7 +21,10 @@ impl FormPhase {
   }
 
   pub(crate) fn editable(&self) -> bool {
-    self.sent().is_none()
+    match self {
+      Self::Editing | Self::Refused(_) => true,
+      Self::Sent(_) => false,
+    }
   }
 
   pub(crate) fn refusal(&self) -> Option<&str> {
@@ -34,7 +37,7 @@ impl FormPhase {
   pub(crate) fn sent(&self) -> Option<&Command> {
     match self {
       Self::Editing | Self::Refused(_) => None,
-      Self::Sent(command) => Some(command),
+      Self::Sent(outcome) => outcome.command(),
     }
   }
 
@@ -43,13 +46,21 @@ impl FormPhase {
     command: &Command,
     refusal: Option<&str>,
   ) -> Settled {
-    if self.sent() != Some(command) {
+    let Self::Sent(outcome) = self else {
+      return Settled::NotMine;
+    };
+
+    if !outcome.settle(command, refusal) {
       return Settled::NotMine;
     }
 
-    match refusal {
+    if !outcome.finished() {
+      return Settled::Stay;
+    }
+
+    match outcome.report() {
       Some(refusal) => {
-        *self = Self::Refused(refusal.into());
+        *self = Self::Refused(refusal);
         Settled::Stay
       }
       None => Settled::Close,
