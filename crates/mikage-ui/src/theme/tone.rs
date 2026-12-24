@@ -8,7 +8,7 @@ pub(crate) enum Tone {
 }
 
 impl Tone {
-  pub(crate) const ALL: [Self; 2] = [Self::Light, Self::Dark];
+  pub(crate) const ALL: [Self; 2] = all![Self::Light, Self::Dark];
 
   pub(crate) fn dark(self) -> bool {
     self == Self::Dark

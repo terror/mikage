@@ -43,6 +43,7 @@ of them. <kbd>Esc</kbd> lets them go.
 | Pin a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>P</kbd> |
 | Settle a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> |
 | Use the suggested message | <kbd>Tab</kbd> |
+| Paste a long text as text, not as a file | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>V</kbd> |
 | Undo a snooze, an archive or an unpin | <kbd>⌘</kbd> <kbd>Z</kbd> |
 | Stop the agent | <kbd>Esc</kbd> |
 | Bring back the last message you lined up | <kbd>⌥</kbd> <kbd>↑</kbd> |
@@ -79,7 +80,7 @@ Once you click in a terminal, these go to it instead:
 
 | Do this | Press |
 | --- | --- |
-| Larger | <kbd>⌘</kbd> <kbd>=</kbd> |
+| Larger | <kbd>⌘</kbd> <kbd>=</kbd> or <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>=</kbd> |
 | Smaller | <kbd>⌘</kbd> <kbd>-</kbd> |
 | Actual size | <kbd>⌘</kbd> <kbd>0</kbd> |
 
@@ -120,8 +121,9 @@ the shortcut and press the keys you want instead. <kbd>esc</kbd> cancels.
 - A shortcut is <kbd>⌘</kbd> with a letter, digit or symbol, and any of
   <kbd>⌃</kbd>, <kbd>⌥</kbd> and <kbd>⇧</kbd>, or a function key such as
   <kbd>F2</kbd>, alone or with <kbd>⌥</kbd> or <kbd>⇧</kbd>. Keys macOS keeps
-  for itself, like <kbd>⌘</kbd> <kbd>Q</kbd>, and the editing keys, like
-  <kbd>⌘</kbd> <kbd>C</kbd>, stay as they are.
+  for itself, like <kbd>⌘</kbd> <kbd>Q</kbd>, the editing keys, like
+  <kbd>⌘</kbd> <kbd>C</kbd>, and a few of mikage's own, like
+  <kbd>⌘</kbd> <kbd>1</kbd> and <kbd>⌘</kbd> <kbd>G</kbd>, stay as they are.
 
 Your changes are saved in `keybindings.json`, and the Keybindings page says
 where. The file holds only what you changed: a command and its shortcut, or

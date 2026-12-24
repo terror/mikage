@@ -10,7 +10,7 @@ pub(crate) enum Period {
 
 impl Period {
   pub(crate) const ALL: [Self; 4] =
-    [Self::Day, Self::Week, Self::Month, Self::Quarter];
+    all![Self::Day, Self::Week, Self::Month, Self::Quarter];
 
   pub(crate) fn buckets(self) -> i64 {
     match self {

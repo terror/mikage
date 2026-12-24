@@ -232,9 +232,9 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 `--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server. The scenes are the rows of `scene::SCENES` in
-`crates/mikage-ui/src/scene.rs`, each a name and the function that seeds it,
-such as `approval`, `demo`, `inspector` and `welcome`. A scene lists the same
+server. The scenes are the functions listed in `scene::SCENES` in
+`crates/mikage-ui/src/scene.rs`, each named after its function, with `-` for
+`_`, such as `approval`, `demo`, `inspector` and `welcome`. A scene lists the same
 rows in the same order every time it is built
 (`crates/mikage-ui/src/scene.rs::deterministic`). `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
@@ -6774,6 +6774,8 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::keybindings` (record, cancel, refusals,
   conflict and replace, the new key acts and the old one does not, reset,
   unassign, reset all)
+- `crates/mikage-ui/src/keymap.rs::documented` (`docs/reference/shortcuts.md`
+  has every default and reserved key, and no other)
 - `crates/mikage-ui/src/keymap.rs::ids` (the command ids, a file format)
 - `crates/mikage-ui/src/keymap.rs::defaults` (no default conflicts or is
   reserved, and each has a menu key equivalent)

@@ -207,6 +207,59 @@ mod tests {
   }
 
   #[test]
+  fn documented() {
+    fn keys(text: &str) -> BTreeSet<String> {
+      text
+        .replace("</kbd> <kbd>", "")
+        .split("<kbd>")
+        .filter_map(|text| Some(text.split_once("</kbd>")?.0.to_owned()))
+        .collect()
+    }
+
+    let page = include_str!("../../../docs/reference/shortcuts.md");
+
+    let tables = page
+      .lines()
+      .filter(|line| line.starts_with("| "))
+      .collect::<String>();
+
+    let reserved =
+      Reserved::ALL
+        .into_iter()
+        .flat_map(|reserved| match reserved {
+          Reserved::Edit | Reserved::Thread => &[],
+          Reserved::Menu
+          | Reserved::NextMatch
+          | Reserved::PasteInline
+          | Reserved::PreviousMatch
+          | Reserved::Undo => reserved.chords(),
+        });
+
+    let bound = Action::ALL
+      .into_iter()
+      .flat_map(|action| action.spec().chords)
+      .chain(reserved)
+      .map(|chord| chord.keys().concat())
+      .collect::<BTreeSet<String>>();
+
+    let (documented, listed) = (keys(page), keys(&tables));
+
+    assert_eq!(
+      (
+        bound
+          .difference(&documented)
+          .map(String::as_str)
+          .collect::<Vec<&str>>(),
+        listed
+          .difference(&bound)
+          .map(String::as_str)
+          .collect::<Vec<&str>>(),
+      ),
+      (vec![], vec!["9", "Esc", "Tab", "⇧⌘D", "⌘1", "⌘W", "⌥↑"]),
+    );
+  }
+
+  #[test]
   fn ids() {
     assert_eq!(
       Action::ALL.map(Action::id),

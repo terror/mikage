@@ -102,18 +102,7 @@ impl Chord {
         false,
       )
       | (Stroke::Function(_), true, ..) => Some(Refusal::System(self)),
-      (
-        Stroke::Command('1'..='9' | 'a' | 'c' | 'g' | 'v' | 'x' | 'z'),
-        false,
-        false,
-        false,
-      )
-      | (
-        Stroke::Command('g' | 'v' | 'z') | Stroke::Function(10),
-        false,
-        false,
-        true,
-      ) => Some(Refusal::App(self)),
+      _ if Reserved::of(self).is_some() => Some(Refusal::App(self)),
       _ => self
         .shortcut()
         .is_none()

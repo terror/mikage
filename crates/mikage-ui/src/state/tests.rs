@@ -1916,7 +1916,7 @@ fn sample() {
 
 #[test]
 fn scenes_stay_offline() {
-  for (name, scene) in scene::SCENES {
+  for (name, scene) in scene::SCENES.iter() {
     let mut state = State::new();
 
     scene(&mut state);

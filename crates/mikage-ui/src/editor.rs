@@ -28,7 +28,7 @@ pub(crate) enum Editor {
 }
 
 impl Editor {
-  pub(crate) const ALL: [Self; 23] = [
+  pub(crate) const ALL: [Self; 23] = all![
     Self::Cursor,
     Self::Trae,
     Self::Kiro,

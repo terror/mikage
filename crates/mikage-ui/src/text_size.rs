@@ -13,7 +13,7 @@ pub(crate) enum TextSize {
 }
 
 impl TextSize {
-  pub(crate) const ALL: [Self; 6] = [
+  pub(crate) const ALL: [Self; 6] = all![
     Self::Smaller,
     Self::Small,
     Self::Medium,

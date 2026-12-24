@@ -9,7 +9,7 @@ pub(crate) enum AutomationFilter {
 }
 
 impl AutomationFilter {
-  pub(crate) const ALL: [Self; 3] = [Self::Active, Self::Paused, Self::All];
+  pub(crate) const ALL: [Self; 3] = all![Self::Active, Self::Paused, Self::All];
 
   pub(crate) fn empty(self) -> (&'static str, &'static str) {
     match self {

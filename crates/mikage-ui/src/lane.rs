@@ -9,7 +9,7 @@ pub(crate) enum Lane {
 
 impl Lane {
   pub(crate) const ALL: [Self; 3] =
-    [Self::NeedsYou, Self::Working, Self::Recent];
+    all![Self::NeedsYou, Self::Working, Self::Recent];
 
   pub(crate) fn of(status: Status) -> Option<Self> {
     match status {

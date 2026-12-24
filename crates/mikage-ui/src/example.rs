@@ -9,7 +9,7 @@ pub(crate) enum Example {
 
 impl Example {
   pub(crate) const ALL: [Self; 3] =
-    [Self::Commits, Self::Ci, Self::Dependencies];
+    all![Self::Commits, Self::Ci, Self::Dependencies];
 
   pub(crate) fn glyph(self) -> &'static Icon {
     match self {

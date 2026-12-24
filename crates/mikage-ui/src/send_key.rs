@@ -8,7 +8,7 @@ pub(crate) enum SendKey {
 }
 
 impl SendKey {
-  pub(crate) const ALL: [Self; 2] = [Self::Enter, Self::CommandEnter];
+  pub(crate) const ALL: [Self; 2] = all![Self::Enter, Self::CommandEnter];
 
   pub(crate) fn alternate(self) -> &'static str {
     match self {

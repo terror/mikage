@@ -14,7 +14,7 @@ pub(crate) enum Pane {
 }
 
 impl Pane {
-  pub(crate) const ALL: [Self; 9] = [
+  pub(crate) const ALL: [Self; 9] = all![
     Self::General,
     Self::Appearance,
     Self::Keybindings,

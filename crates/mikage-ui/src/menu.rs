@@ -11,7 +11,7 @@ pub(crate) enum Menu {
 
 impl Menu {
   pub(crate) const ALL: [Self; 5] =
-    [Self::App, Self::File, Self::View, Self::Thread, Self::Help];
+    all![Self::App, Self::File, Self::View, Self::Thread, Self::Help];
 
   pub(crate) fn name(self) -> &'static str {
     match self {

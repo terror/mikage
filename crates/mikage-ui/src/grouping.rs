@@ -8,7 +8,7 @@ pub(crate) enum Grouping {
 }
 
 impl Grouping {
-  pub(crate) const ALL: [Self; 2] = [Self::Project, Self::Flat];
+  pub(crate) const ALL: [Self; 2] = all![Self::Project, Self::Flat];
 
   pub(crate) fn key(self) -> &'static str {
     match self {

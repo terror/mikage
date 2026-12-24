@@ -9,7 +9,7 @@ pub(crate) enum Permission {
 }
 
 impl Permission {
-  pub(crate) const ALL: [Self; 4] = [
+  pub(crate) const ALL: [Self; 4] = all![
     Self::Supervised,
     Self::AutoAcceptEdits,
     Self::Auto,

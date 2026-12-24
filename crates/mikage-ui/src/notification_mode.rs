@@ -11,7 +11,7 @@ pub(crate) enum NotificationMode {
 }
 
 impl NotificationMode {
-  pub(crate) const ALL: [Self; 4] = [
+  pub(crate) const ALL: [Self; 4] = all![
     Self::Off,
     Self::Notifications,
     Self::Sound,

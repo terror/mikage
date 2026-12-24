@@ -7,7 +7,7 @@ pub(crate) enum Area {
 
 impl Area {
   pub(crate) const ALL: [Self; 3] =
-    [Self::Navigation, Self::Threads, Self::General];
+    all![Self::Navigation, Self::Threads, Self::General];
 
   pub(crate) fn name(self) -> &'static str {
     match self {
