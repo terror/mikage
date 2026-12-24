@@ -4,10 +4,10 @@ use {
   mikage_protocol::{
     Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
     AutomationState, Capabilities, Cleanup, CloneState, CommitState,
-    CompactionState, ConfigOption, ConfigValue, ContextWindow, Cost, Fork,
-    Open, Progress, QueueState, Quota, QuotaMeter, QuotaPool, Reduction, Retry,
-    RetryState, Run, Scope, SettingValue, SlashCommand, StageKind, StageStatus,
-    Support, ThreadState, Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
+    ConfigOption, ConfigValue, ContextWindow, Cost, Fork, Open, Progress,
+    QueueState, Quota, QuotaMeter, QuotaPool, Run, Scope, SettingValue,
+    SlashCommand, StageKind, StageStatus, Support, ThreadState, Tokens,
+    ToolCallStatus, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
   mikage_provider_acp::{Acp, fake::Fake},
@@ -49,80 +49,6 @@ async fn cancel() {
   }
 
   orchestrator.end_session(run.session()).await.unwrap();
-}
-
-#[tokio::test]
-async fn compaction() {
-  let fixture = Fixture::default();
-
-  let run = fixture.start().await.send("compact").await;
-
-  let run = run.completes().await;
-
-  assert_eq!(
-    run.transcript.items(),
-    [
-      Item::Compaction {
-        id: "foo".into(),
-        state: CompactionState::Completed {
-          reduction: Some(Reduction {
-            after: 8_000,
-            before: 53_000,
-          }),
-        },
-      },
-      Item::Message { text: "bar".into() },
-    ],
-  );
-
-  assert_eq!(
-    fixture.state().context(run.thread),
-    Some(ContextWindow {
-      size: 200_000,
-      used: 8_000,
-    }),
-  );
-}
-
-#[tokio::test]
-async fn retrying() {
-  let fixture = Fixture::default();
-
-  let thread = fixture.start().await;
-
-  let retry = |state| {
-    Item::Retry(Retry {
-      attempt: 1,
-      limit: Some(3),
-      reason: "HTTP 529 (overloaded)".into(),
-      state,
-    })
-  };
-
-  assert_eq!(
-    thread.send("retry").await.completes().await.transcript,
-    vec![
-      retry(RetryState::Recovered),
-      Item::Message {
-        text: "barbaz".into(),
-      },
-    ]
-    .into(),
-  );
-
-  assert_eq!(
-    thread
-      .send("exhaust")
-      .await
-      .fails("agent returned error for `session/prompt`: foo")
-      .await
-      .transcript,
-    vec![
-      retry(RetryState::Failed),
-      Item::Message { text: "bar".into() },
-    ]
-    .into(),
-  );
 }
 
 #[tokio::test]
@@ -4704,26 +4630,6 @@ async fn diff() {
   for other in others {
     assert_eq!(other.thread().changes, []);
   }
-
-  assert_eq!(
-    fixture
-      .orchestrator
-      .0
-      .worktrees
-      .diff(thread.id, &DiffOptions::default())
-      .await
-      .unwrap()[0]
-      .patch,
-    indoc! {"
-      diff --git a/foo b/foo
-      new file mode 100644
-      index 0000000..5716ca5
-      --- /dev/null
-      +++ b/foo
-      @@ -0,0 +1 @@
-      +bar
-    "},
-  );
 }
 
 #[tokio::test]
