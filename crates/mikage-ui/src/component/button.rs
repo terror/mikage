@@ -81,7 +81,7 @@ impl<'a> Button<'a> {
       key: key.into(),
       keys: Vec::new(),
       label,
-      size: ButtonSize::Md,
+      size: ButtonSize::Sm,
       variant: ButtonVariant::Ghost,
     }
   }

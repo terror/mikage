@@ -37,7 +37,6 @@ fn agent(
       }),
       vec![
         Button::new(format!("{key}-details"), "Details")
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Outline)
           .build(theme)
           .on_press(|s: &mut State| {
@@ -92,7 +91,6 @@ fn agent(
             let method = method.id.clone();
 
             Button::new(format!("{key}-sign-in"), "Sign in")
-              .size(ButtonSize::Sm)
               .variant(ButtonVariant::Outline)
               .build(theme)
               .on_press(move |s: &mut State| {
@@ -251,7 +249,6 @@ pub(crate) fn welcome(s: &State, theme: &Theme) -> El {
       "Agents",
       Some(
         Button::new("agents-refresh", "Refresh")
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(|s: &mut State| s.probe(None)),
       ),
@@ -311,6 +308,7 @@ pub(crate) fn welcome(s: &State, theme: &Theme) -> El {
     .child(
       row().w_full().px(space::SPACE_1).pt(space::SPACE_2).child(
         Button::new("start-scratch", "Start without a project")
+          .size(ButtonSize::Md)
           .variant(ButtonVariant::Quiet)
           .keys(s.keymap.keys(Action::NewScratchThread))
           .build(theme)

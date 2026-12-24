@@ -21,7 +21,6 @@ fn failed(theme: &Theme, path: &str, error: &str) -> El {
     .child(
       Button::new("file-retry", "Try again")
         .variant(ButtonVariant::Quiet)
-        .size(ButtonSize::Sm)
         .build(theme)
         .on_press(move |s: &mut State| s.open_file(path.clone(), None)),
     )

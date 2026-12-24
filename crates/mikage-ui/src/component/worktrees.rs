@@ -30,6 +30,7 @@ fn now(s: &State, theme: &Theme, now: i64) -> El {
     "cleanup-now",
     if running { "Deleting…" } else { "Delete now" },
   )
+  .size(ButtonSize::Md)
   .variant(ButtonVariant::Outline)
   .build(theme);
 

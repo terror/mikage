@@ -158,7 +158,6 @@ pub(crate) fn themes(s: &State, theme: &Theme) -> El {
   #[cfg(not(target_arch = "wasm32"))]
   let add = Some(
     Button::new("theme-add", "Add theme")
-      .size(ButtonSize::Sm)
       .variant(ButtonVariant::Outline)
       .build(theme)
       .on_press(|_: &mut State, tx: &mut Tx| State::browse_themes(tx)),

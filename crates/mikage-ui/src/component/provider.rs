@@ -12,7 +12,6 @@ const VARIABLES: [&str; 2] = [
 
 pub(crate) fn add(theme: &Theme, key: String, label: &'static str) -> El {
   Button::new(key, label)
-    .size(ButtonSize::Sm)
     .variant(ButtonVariant::Outline)
     .build(theme)
 }
@@ -144,7 +143,6 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
       let harness = harness.clone();
 
       Button::new("instance-reset", "Reset")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(move |s: &mut State| {
@@ -159,7 +157,6 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
 
     Some(
       Button::new("instance-remove", "Remove")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Danger)
         .build(theme)
         .on_press(move |s: &mut State| {
@@ -297,14 +294,12 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
       )
       .child(
         Button::new("instance-discard", "Discard")
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Quiet)
           .build(theme)
           .on_press(|s: &mut State| s.instance.clear()),
       )
       .child(
         Button::new("instance-save", "Save")
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Primary)
           .build(theme)
           .on_press(|s: &mut State| s.save_instance()),

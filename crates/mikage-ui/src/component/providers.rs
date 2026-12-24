@@ -131,7 +131,6 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
     )
     .child(
       Button::new("providers-refresh", "Refresh")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(|s: &mut State| s.probe(None)),
@@ -212,7 +211,6 @@ pub(crate) fn sign_in(
       (
         method.description.unwrap_or_default(),
         Button::new(key, &method.name)
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Outline)
           .build(theme)
           .on_press(move |s: &mut State| {
@@ -230,7 +228,6 @@ pub(crate) fn sign_in(
       (
         format!("Run `{command}` in a terminal, then Refresh"),
         Button::new(key.clone(), label)
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Outline)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {

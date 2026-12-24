@@ -533,7 +533,6 @@ fn output(
     body,
     row().child(
       Button::new(all, &label)
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Quiet)
         .build(theme)
         .on_press(move |s: &mut State| s.toggle(&toggle)),

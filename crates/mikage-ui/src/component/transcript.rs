@@ -92,7 +92,6 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
 
     row().key("fold").mt(space::SPACE_1).child(
       Button::new(more, label)
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Quiet)
         .build(theme)
         .on_press(move |s: &mut State, tx: &mut Tx| {
@@ -365,7 +364,6 @@ fn failed(
         .children(retry.then(|| {
           Button::new(format!("run-{run}/retry"), "Retry")
             .variant(ButtonVariant::Outline)
-            .size(ButtonSize::Sm)
             .keys(s.keymap.keys(Action::Retry))
             .build(theme)
             .on_press(move |s: &mut State| s.retry(thread, run))
@@ -374,7 +372,6 @@ fn failed(
           let message = message.to_owned();
 
           Button::new(format!("run-{run}/copy"), "Copy error")
-            .size(ButtonSize::Sm)
             .build(theme)
             .on_press(move |_: &mut State, tx: &mut Tx| {
               tx.copy(message.clone());
@@ -488,7 +485,6 @@ fn footer(theme: &Theme, thread: ThreadId, id: RunId, run: &Run) -> Option<El> {
           )
           .children((run.origin != Origin::Harness).then(|| {
             Button::new(format!("run-{id}/retry"), "Retry")
-              .size(ButtonSize::Sm)
               .variant(ButtonVariant::Quiet)
               .build(theme)
               .on_press(move |s: &mut State| s.retry(thread, id))
@@ -718,7 +714,6 @@ fn lineage(
     )
     .child(
       Button::new(format!("{key}/open"), open)
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Quiet)
         .build(theme)
         .on_press(move |s: &mut State| s.select(Selection::Thread(thread))),
@@ -1555,7 +1550,6 @@ fn working(
     )
     .children(ignored.then(|| {
       Button::new("force-stop", "Force stop")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Danger)
         .build(theme)
         .on_press(move |s: &mut State| s.force_stop(id))

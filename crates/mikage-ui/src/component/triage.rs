@@ -208,6 +208,7 @@ pub(crate) fn custom(
     [
       dialog::cancel(theme, "snooze"),
       Button::new("snooze-confirm", "Snooze")
+        .size(ButtonSize::Md)
         .variant(ButtonVariant::Primary)
         .build(theme)
         .on_press(State::submit_dialog),

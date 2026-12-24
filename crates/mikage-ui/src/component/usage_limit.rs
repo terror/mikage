@@ -10,7 +10,6 @@ fn choice(
 ) -> El {
   Button::new(key, label)
     .variant(variant)
-    .size(ButtonSize::Sm)
     .build(theme)
     .on_press(move |s: &mut State| {
       s.run(Command::ResumeLimited { thread, when });
@@ -41,7 +40,6 @@ fn choices(
       let snooze =
         Button::new(format!("run-{run}/snooze"), "Snooze until reset")
           .variant(ButtonVariant::Outline)
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State| {
             s.bulk(Bulk::Snooze, &[thread], Some(at));

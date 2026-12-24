@@ -120,6 +120,7 @@ pub(crate) fn form(
   };
 
   let save = Button::new("mcp-form-save", action)
+    .size(ButtonSize::Md)
     .variant(ButtonVariant::Primary)
     .build(theme)
     .on_press(State::submit_dialog);
@@ -262,7 +263,6 @@ pub(crate) fn mcp_servers(s: &State, theme: &Theme) -> El {
     .child(settings::heading(theme, Pane::Tools.setting()).grow(1.0))
     .child(
       Button::new("mcp-add", "Add server")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(State::add_mcp_server),

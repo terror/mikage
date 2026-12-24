@@ -45,7 +45,6 @@ pub(crate) fn clones(s: &State, theme: &Theme) -> Vec<El> {
         glyph,
         notice,
         Button::new(format!("clone-{index}-cancel"), action)
-          .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State| {
             s.run(Command::CancelClone { clone: id });
@@ -64,7 +63,6 @@ pub(crate) fn clones(s: &State, theme: &Theme) -> Vec<El> {
           .gap(space::SPACE_1)
           .child(
             Button::new(format!("cloned-{index}-dismiss"), "Dismiss")
-              .size(ButtonSize::Sm)
               .build(theme)
               .on_press(move |s: &mut State| {
                 s.cloned.retain(|cloned| *cloned != project);
@@ -72,7 +70,6 @@ pub(crate) fn clones(s: &State, theme: &Theme) -> Vec<El> {
           )
           .child(
             Button::new(format!("cloned-{index}-open"), "Open project")
-              .size(ButtonSize::Sm)
               .build(theme)
               .on_press(move |s: &mut State| {
                 s.select(Selection::Project(project));

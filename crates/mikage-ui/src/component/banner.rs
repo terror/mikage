@@ -36,7 +36,6 @@ fn linked(s: &State, theme: &Theme) -> Option<El> {
 
   let dismiss = |label: &'static str| {
     Button::new("linked-dismiss", label)
-      .size(ButtonSize::Sm)
       .build(theme)
       .on_press(|s: &mut State| s.linked = None)
   };
@@ -48,7 +47,6 @@ fn linked(s: &State, theme: &Theme) -> Option<El> {
       .child(dismiss("Keep draft"))
       .child(
         Button::new("linked-replace", "Replace draft")
-          .size(ButtonSize::Sm)
           .variant(ButtonVariant::Primary)
           .build(theme)
           .on_press(State::replace_draft),
@@ -83,7 +81,6 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
     glyph,
     notice.to_owned(),
     Button::new("error-dismiss", "Dismiss")
-      .size(ButtonSize::Sm)
       .build(theme)
       .on_press(State::dismiss),
   ))

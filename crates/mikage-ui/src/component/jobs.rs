@@ -45,7 +45,6 @@ impl<'a> Jobs<'a> {
 
     Some(
       Button::new(format!("session-{session}/jobs/stop"), "Stop")
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Quiet)
         .build(theme)
         .on_press(move |s: &mut State| s.end(session)),
@@ -133,7 +132,6 @@ impl<'a> Jobs<'a> {
           format!("{key}/details"),
           if open { "Hide" } else { "Details" },
         )
-        .size(ButtonSize::Sm)
         .variant(ButtonVariant::Quiet)
         .build(theme)
         .expanded(open)

@@ -61,13 +61,11 @@ fn editor(theme: &Theme, writing: &CommentBox) -> El {
     .on_submit(|s: &mut State, tx: &mut Tx| s.save_comment(tx));
 
   let cancel = Button::new("review-box/cancel", "Cancel")
-    .size(ButtonSize::Sm)
     .variant(ButtonVariant::Quiet)
     .build(theme)
     .on_press(|s: &mut State, tx: &mut Tx| s.cancel_comment(tx));
 
   let save = Button::new("review-box/save", "Comment")
-    .size(ButtonSize::Sm)
     .variant(ButtonVariant::Primary)
     .build(theme);
 
