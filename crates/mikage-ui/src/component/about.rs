@@ -144,10 +144,7 @@ fn copy(
     .variant(variant)
     .build(theme)
     .on_press(move |s: &mut State, tx: &mut Tx| {
-      let now = s.clock.now();
-      tx.copy(content.clone());
-      tx.wake_at_unix(now + State::COPIED);
-      s.copied = Some((key.into(), now));
+      s.copy(key, content.clone(), tx);
     })
 }
 

@@ -153,8 +153,7 @@ pub(crate) fn triage(s: &mut State) {
 
   s.snoozed = Visibility::Shown;
 
-  s.undo = Some((
-    Undo::Snoozed(vec![(titled(s, "Tidy error types"), None)]),
-    now,
-  ));
+  let undo = Undo::Snoozed(vec![(titled(s, "Tidy error types"), None)]);
+
+  s.triage.offer(undo, now);
 }

@@ -39,7 +39,7 @@ pub(crate) struct State {
   pub(crate) connection: Connection,
   pub(crate) consent: Consent,
   pub(crate) context_hint: TooltipState,
-  pub(crate) copied: Option<(String, i64)>,
+  pub(crate) copied: Option<Timed<String>>,
   pub(crate) cursor: Option<ThreadId>,
   pub(crate) days: Slot<(mikage_protocol::Scope, SettingKey), TextEdit>,
   pub(crate) diff: DiffPanel,
@@ -47,8 +47,6 @@ pub(crate) struct State {
   pub(crate) drafts: BTreeMap<DraftKey, Draft>,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) drafts_saved: Option<Saved<Drafts>>,
-  #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) drafts_unsaved: Option<(Drafts, i64)>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) drop_ring: Visibility,
   pub(crate) editors: Vec<Editor>,
@@ -80,9 +78,8 @@ pub(crate) struct State {
   pub(crate) minimap: Minimap,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
-  outcome: Option<Outcome>,
   pub(crate) overlays: Overlays,
-  pub(crate) pasted: Option<(String, i64)>,
+  pub(crate) pasted: Option<Timed<String>>,
   pub(crate) placement: Slot<ProjectId, Placement>,
   pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
@@ -114,7 +111,7 @@ pub(crate) struct State {
   pub(crate) thumbnails: Thumbnails,
   pub(crate) title: String,
   toggled: BTreeMap<SettingKey, Vec<String>>,
-  pub(crate) undo: Option<(Undo, i64)>,
+  pub(crate) triage: TriageLog,
   pub(crate) uninstalled: Visibility,
   pub(crate) updater: Option<Box<dyn Updater>>,
   pub(crate) updates: Updates,
@@ -125,12 +122,9 @@ pub(crate) struct State {
 }
 
 impl State {
-  pub(crate) const COPIED: i64 = 1_000;
+  const COPIED: i64 = 1_000;
 
   const DAY: i64 = 86_400_000;
-
-  #[cfg(not(target_arch = "wasm32"))]
-  const DEBOUNCE: i64 = 300;
 
   const HINT: WakeKey = WakeKey::new(2);
 
@@ -140,6 +134,7 @@ impl State {
 
   pub(crate) const NAME: &str = "mikage";
 
+  #[cfg(not(target_arch = "wasm32"))]
   const PASTED: i64 = 8_000;
 
   const PLAYBACK: Duration = Duration::from_millis(33);
@@ -612,7 +607,7 @@ impl State {
     until: Option<Timestamp>,
   ) {
     if let Some(outcome) = self.send_bulk(bulk, threads, until) {
-      self.outcome = Some(outcome);
+      self.triage.begin(outcome);
     }
   }
 
@@ -1373,7 +1368,22 @@ impl State {
     self
       .copied
       .as_ref()
-      .is_some_and(|(copied, at)| copied == key && now - at < Self::COPIED)
+      .and_then(|copied| copied.get(now))
+      .is_some_and(|copied| copied == key)
+  }
+
+  pub(crate) fn copy(
+    &mut self,
+    key: impl Into<String>,
+    text: impl Into<String>,
+    tx: &mut Tx,
+  ) {
+    let copied = Timed::new(key.into(), self.clock.now(), Self::COPIED);
+
+    tx.copy(text);
+    tx.wake_at_unix(copied.until());
+
+    self.copied = Some(copied);
   }
 
   pub(crate) fn copy_terminal(&mut self, id: u32, tx: &mut Tx) -> bool {
@@ -2089,13 +2099,7 @@ impl State {
   fn flush_drafts(&mut self) {
     let current = Drafts::of(self);
 
-    self.drafts_unsaved = None;
-
-    if let Some(saved) = &mut self.drafts_saved
-      && let Err(error) = saved.save(&current)
-    {
-      self.error = Some(error.to_string());
-    }
+    Self::save(&mut self.error, &mut self.drafts_saved, &current);
   }
 
   pub(crate) fn focus(&mut self, focused: bool) {
@@ -2844,8 +2848,6 @@ impl State {
       drafts: BTreeMap::new(),
       #[cfg(not(target_arch = "wasm32"))]
       drafts_saved: None,
-      #[cfg(not(target_arch = "wasm32"))]
-      drafts_unsaved: None,
       drawers: HashMap::new(),
       drop_ring: Visibility::Hidden,
       editors: Vec::new(),
@@ -2878,7 +2880,6 @@ impl State {
       history: History::default(),
       hold: Hold::default(),
       model: mikage_protocol::State::default(),
-      outcome: None,
       overlays: Overlays::default(),
       pasted: None,
       placement: Slot::default(),
@@ -2912,7 +2913,7 @@ impl State {
       thumbnails: Thumbnails::default(),
       title: Self::NAME.into(),
       toggled: BTreeMap::new(),
-      undo: None,
+      triage: TriageLog::default(),
       uninstalled: Visibility::Hidden,
       updater: None,
       updates: Updates::default(),
@@ -2928,7 +2929,7 @@ impl State {
       .outage()
       .map(Reason::text)
       .or(self.error.as_deref())
-      .or_else(|| self.pasted.as_ref().map(|(notice, _)| notice.as_str()))
+      .or_else(|| self.pasted.as_ref().map(|notice| notice.value().as_str()))
   }
 
   pub(crate) fn notify_by(&mut self, mode: NotificationMode) {
@@ -3328,7 +3329,7 @@ impl State {
       Pasted::LargeText(text) => (
         PastedText::FILE,
         text.0.as_bytes(),
-        Some((text.notice(), self.clock.now())),
+        Some(Timed::new(text.notice(), self.clock.now(), Self::PASTED)),
       ),
     };
 
@@ -3376,48 +3377,36 @@ impl State {
       return;
     }
 
-    if let Some(saved) = &mut self.preferences_saved
-      && let Err(error) = saved.save(&self.preferences)
-    {
-      self.error = Some(error.to_string());
-    }
+    Self::save(
+      &mut self.error,
+      &mut self.preferences_saved,
+      &self.preferences,
+    );
   }
 
   #[cfg(not(target_arch = "wasm32"))]
   fn persist_drafts(&mut self, now: i64) -> bool {
-    let Some(saved) = &self.drafts_saved else {
+    if self.drafts_saved.is_none() {
       return false;
-    };
+    }
 
     let current = Drafts::of(self);
 
-    if *saved.value() == current {
-      self.drafts_unsaved = None;
-      return false;
+    let deferred = self
+      .drafts_saved
+      .as_mut()
+      .is_some_and(|saved| saved.defer(&current, now));
+
+    if !deferred {
+      Self::save(&mut self.error, &mut self.drafts_saved, &current);
     }
 
-    let since = match self.drafts_unsaved.take() {
-      Some((unsaved, since)) if unsaved == current => since,
-      _ => now,
-    };
-
-    if now - since < Self::DEBOUNCE {
-      self.drafts_unsaved = Some((current, since));
-      return true;
-    }
-
-    self.flush_drafts();
-
-    false
+    deferred
   }
 
   #[cfg(not(target_arch = "wasm32"))]
   fn persist_keymap(&mut self) {
-    if let Some(saved) = &mut self.keymap_saved
-      && let Err(error) = saved.save(&self.keymap)
-    {
-      self.error = Some(error.to_string());
-    }
+    Self::save(&mut self.error, &mut self.keymap_saved, &self.keymap);
   }
 
   pub(crate) fn pick(&mut self, thread: ThreadId, index: usize) -> bool {
@@ -3635,7 +3624,9 @@ impl State {
 
     #[cfg(not(target_arch = "wasm32"))]
     if self.persist_drafts(now) {
-      tx.wake_after(Duration::from_millis(Self::DEBOUNCE.unsigned_abs()));
+      tx.wake_after(Duration::from_millis(
+        Saved::<Drafts>::DEBOUNCE.unsigned_abs(),
+      ));
     }
 
     let shown = self
@@ -3693,27 +3684,9 @@ impl State {
       }
     }
 
-    if let Some((_, at)) = &self.undo {
-      let left = at + Undo::DURATION - now;
+    changed |= self.triage.expire(now, tx);
 
-      if left > 0 {
-        tx.wake_after(Duration::from_millis(left.unsigned_abs()));
-      } else {
-        self.undo = None;
-        changed = true;
-      }
-    }
-
-    if let Some((_, at)) = self.pasted {
-      let left = at + Self::PASTED - now;
-
-      if left > 0 {
-        tx.wake_after(Duration::from_millis(left.unsigned_abs()));
-      } else {
-        self.pasted = None;
-        changed = true;
-      }
-    }
+    changed |= Timed::expire(&mut self.pasted, now, tx);
 
     let badge = self.attention();
 
@@ -4658,13 +4631,9 @@ impl State {
   }
 
   fn reply(&mut self, command: Command, result: Result<Response, String>) {
-    let report = self.outcome.as_mut().and_then(|outcome| {
-      outcome
-        .settle(&command, result.as_ref().err().map(String::as_str))
-        .then(|| outcome.report())
-    });
+    let refusal = result.as_ref().err().map(String::as_str);
 
-    self.outcome.take_if(|outcome| outcome.finished());
+    let report = self.triage.settle(&command, refusal);
 
     let owed = self
       .committing
@@ -4672,26 +4641,15 @@ impl State {
       .position(|owed| *owed == command)
       .map(|index| self.committing.swap_remove(index));
 
-    let settled =
-      self.settle(&command, result.as_ref().err().map(String::as_str));
+    let settled = self.settle(&command, refusal);
 
     let response = match result {
       Err(error) => {
-        if let Command::ArchiveThread { thread, .. }
-        | Command::PinThread { thread, .. }
-        | Command::SnoozeThread { thread, .. } = &command
-        {
-          self.undo = self
-            .undo
-            .take()
-            .and_then(|(undo, at)| Some((undo.without(*thread)?, at)));
-        }
-
         if settled == Settled::NotMine {
           self.refused(command, error);
         }
 
-        if let Some(report) = report {
+        if report.is_some() {
           self.error = report;
         }
 
@@ -5183,6 +5141,19 @@ impl State {
     Some(Duration::from_millis(left.unsigned_abs()))
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn save<T: Clone + ConfigFile + PartialEq>(
+    error: &mut Option<String>,
+    saved: &mut Option<Saved<T>>,
+    value: &T,
+  ) {
+    if let Some(saved) = saved
+      && let Err(failure) = saved.save(value)
+    {
+      *error = Some(failure.to_string());
+    }
+  }
+
   pub(crate) fn save_comment(&mut self, tx: &mut Tx) {
     let Some(thread) = self.thread() else {
       return;
@@ -5391,7 +5362,7 @@ impl State {
     }
 
     if let Some(undo) = bulk.undo(self, &targets) {
-      self.undo = Some((undo, self.clock.now()));
+      self.triage.offer(undo, self.clock.now());
     }
 
     if threads.iter().any(|thread| self.batch.contains(*thread)) {
@@ -6662,24 +6633,13 @@ impl State {
   }
 
   pub(crate) fn undo(&mut self, now: i64) -> bool {
-    if self.undoing(now).is_none() {
-      return false;
-    }
-
-    self
-      .undo
-      .take()
-      .into_iter()
-      .flat_map(|(undo, _)| undo.commands())
-      .all(|command| self.run(command))
+    self.triage.undo(now).is_some_and(|undo| {
+      undo.commands().into_iter().all(|command| self.run(command))
+    })
   }
 
   pub(crate) fn undoing(&self, now: i64) -> Option<&Undo> {
-    self
-      .undo
-      .as_ref()
-      .filter(|(_, at)| now - at < Undo::DURATION)
-      .map(|(undo, _)| undo)
+    self.triage.undoing(now)
   }
 
   fn unopened(error: impl Display) -> String {

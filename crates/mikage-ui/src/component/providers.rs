@@ -231,10 +231,7 @@ pub(crate) fn sign_in(
           .variant(ButtonVariant::Outline)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
-            let now = s.clock.now();
-            tx.copy(command.clone());
-            tx.wake_at_unix(now + State::COPIED);
-            s.copied = Some((key.clone(), now));
+            s.copy(key.clone(), command.clone(), tx);
           }),
       )
     }

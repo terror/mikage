@@ -191,6 +191,8 @@ use {
       typography,
     },
     thumbnails::Thumbnails,
+    timed::Timed,
+    triage_log::TriageLog,
     undo::Undo,
     update_check::UpdateCheck,
     updater::Updater,
@@ -581,6 +583,8 @@ mod test_app;
 mod text_size;
 mod theme;
 mod thumbnails;
+mod timed;
+mod triage_log;
 mod undo;
 mod update_check;
 mod updater;

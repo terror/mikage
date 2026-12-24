@@ -315,10 +315,7 @@ pub(crate) fn copy(
 
   icon_button::tinted(theme, key.clone(), (glyph, 12.0, color), 24.0, help)
     .on_press(move |s: &mut State, tx: &mut Tx| {
-      let now = s.clock.now();
-      tx.copy(text.clone());
-      tx.wake_at_unix(now + State::COPIED);
-      s.copied = Some((key.clone(), now));
+      s.copy(key.clone(), text.clone(), tx);
     })
 }
 
@@ -754,8 +751,9 @@ fn markdown(
   let copied = s
     .copied
     .as_ref()
-    .filter(|(copied, at)| copied.starts_with(&key) && now - at < State::COPIED)
-    .map(|(copied, _)| copied.clone());
+    .and_then(|copied| copied.get(now))
+    .filter(|copied| copied.starts_with(&key))
+    .cloned();
 
   let frame = (key.clone(), copied.clone(), theme.palette);
 
