@@ -9,23 +9,15 @@ pub struct Client {
 }
 
 impl Client {
-  async fn call<T>(
+  async fn call<T: TryFrom<Response, Error = Response>>(
     &self,
     command: Command,
-    pick: impl FnOnce(Response) -> Result<T, Response>,
   ) -> Result<T> {
-    self
-      .request(|id| ClientMessage::Command { command, id }, pick)
-      .await
+    Self::payload(self.execute(command).await?)
   }
 
   pub async fn cleanup(&self) -> Result<CleanupId> {
-    self
-      .call(
-        Command::Cleanup,
-        pick!(Response::CleanupStarted { cleanup } => cleanup),
-      )
-      .await
+    self.call(Command::Cleanup).await
   }
 
   pub async fn connect(
@@ -100,12 +92,7 @@ impl Client {
     spec: AutomationSpec,
     thread: Option<ThreadId>,
   ) -> Result<AutomationId> {
-    self
-      .call(
-        Command::CreateAutomation { spec, thread },
-        pick!(Response::AutomationCreated { automation } => automation),
-      )
-      .await
+    self.call(Command::CreateAutomation { spec, thread }).await
   }
 
   pub async fn create_thread(
@@ -115,14 +102,11 @@ impl Client {
     placement: Placement,
   ) -> Result<ThreadId> {
     self
-      .call(
-        Command::CreateThread {
-          placement,
-          project,
-          title: title.into(),
-        },
-        pick!(Response::ThreadCreated { thread } => thread),
-      )
+      .call(Command::CreateThread {
+        placement,
+        project,
+        title: title.into(),
+      })
       .await
   }
 
@@ -200,7 +184,9 @@ impl Client {
   }
 
   pub async fn execute(&self, command: Command) -> Result<Response> {
-    self.call(command, Ok).await
+    self
+      .request(|id| ClientMessage::Command { command, id })
+      .await
   }
 
   pub async fn fork_thread(
@@ -209,24 +195,16 @@ impl Client {
     run: Option<RunId>,
   ) -> Result<ThreadId> {
     self
-      .call(
-        Command::ForkThread {
-          maker: None,
-          run,
-          thread,
-        },
-        pick!(Response::ThreadCreated { thread } => thread),
-      )
+      .call(Command::ForkThread {
+        maker: None,
+        run,
+        thread,
+      })
       .await
   }
 
   pub async fn harnesses(&self) -> Result<Vec<HarnessInfo>> {
-    self
-      .call(
-        Command::Harnesses,
-        pick!(Response::Harnesses { harnesses } => harnesses),
-      )
-      .await
+    self.call(Command::Harnesses).await
   }
 
   #[must_use]
@@ -235,21 +213,18 @@ impl Client {
   }
 
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
-    self
-      .call(
-        Command::OpenProject { root: root.into() },
-        pick!(Response::ProjectOpened { project } => project),
-      )
-      .await
+    self.call(Command::OpenProject { root: root.into() }).await
   }
 
   pub async fn open_scratch(&self) -> Result<ProjectId> {
-    self
-      .call(
-        Command::OpenScratch,
-        pick!(Response::ProjectOpened { project } => project),
-      )
-      .await
+    self.call(Command::OpenScratch).await
+  }
+
+  fn payload<T: TryFrom<Response, Error = Response>>(
+    response: Response,
+  ) -> Result<T> {
+    T::try_from(response)
+      .map_err(|response| error::UnexpectedResponse { response }.build())
   }
 
   async fn read_hello<S: AsyncRead + AsyncWrite + Unpin>(
@@ -272,11 +247,10 @@ impl Client {
     error::ConnectionClosed.fail()
   }
 
-  async fn request<T>(
+  async fn request(
     &self,
     message: impl FnOnce(u64) -> ClientMessage,
-    pick: impl FnOnce(Response) -> Result<T, Response>,
-  ) -> Result<T> {
+  ) -> Result<Response> {
     let id = self.next.fetch_add(1, Ordering::Relaxed);
 
     let receiver = self.pending.insert(id)?;
@@ -287,30 +261,22 @@ impl Client {
       .ok()
       .context(error::ConnectionClosed)?;
 
-    let response = receiver
+    receiver
       .await
       .ok()
       .context(error::ConnectionClosed)?
-      .map_err(|message| error::Remote { message }.build())?;
-
-    pick(response)
-      .map_err(|response| error::UnexpectedResponse { response }.build())
+      .map_err(|message| error::Remote { message }.build())
   }
 
   pub async fn run(&self, command: Command) -> Result {
-    self.call(command, pick!(Response::Done => ())).await
+    self.call(command).await
   }
 
   pub async fn run_automation(
     &self,
     automation: AutomationId,
   ) -> Result<(ThreadId, RunId)> {
-    self
-      .call(
-        Command::RunAutomation { automation },
-        pick!(Response::AutomationTriggered { run, thread } => (thread, run)),
-      )
-      .await
+    self.call(Command::RunAutomation { automation }).await
   }
 
   pub async fn send(
@@ -322,35 +288,26 @@ impl Client {
     mode: SendMode,
   ) -> Result<RunId> {
     self
-      .call(
-        Command::Send {
-          attachments,
-          harness,
-          mode,
-          text: text.parse()?,
-          thread,
-        },
-        pick!(Response::RunQueued { run } => run),
-      )
+      .call(Command::Send {
+        attachments,
+        harness,
+        mode,
+        text: text.parse()?,
+        thread,
+      })
       .await
   }
 
   pub async fn shutdown(&self) -> Result {
-    self
-      .request(
-        |id| ClientMessage::Shutdown { id },
-        pick!(Response::Done => ()),
-      )
-      .await
+    Self::payload(self.request(|id| ClientMessage::Shutdown { id }).await?)
   }
 
   pub async fn subscribe(&self, after: Option<u64>) -> Result {
-    self
-      .request(
-        |id| ClientMessage::Subscribe { after, id },
-        pick!(Response::Done => ()),
-      )
-      .await
+    Self::payload(
+      self
+        .request(|id| ClientMessage::Subscribe { after, id })
+        .await?,
+    )
   }
 }
 

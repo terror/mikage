@@ -47,15 +47,6 @@ pub use self::{
 
 use self::{pending::Pending, status::Status};
 
-macro_rules! pick {
-  ($pattern:pat => $value:expr) => {
-    |response| match response {
-      $pattern => Ok($value),
-      response => Err(response),
-    }
-  };
-}
-
 mod address;
 mod client;
 mod data_dir;

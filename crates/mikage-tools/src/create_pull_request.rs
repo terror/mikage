@@ -47,7 +47,7 @@ impl TypedTool for CreatePullRequest {
   ) -> Result<Output, ToolError> {
     self
       .0
-      .execute(
+      .run(
         &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::Commit {

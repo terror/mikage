@@ -49,9 +49,9 @@ impl TypedTool for ForkThread {
   ) -> Result<Output, ToolError> {
     let thread = arguments.thread_id.unwrap_or(caller.thread);
 
-    let response = self
+    let thread = self
       .0
-      .execute(
+      .execute::<ThreadId>(
         &caller,
         None,
         Command::ForkThread {
@@ -61,10 +61,6 @@ impl TypedTool for ForkThread {
         },
       )
       .await?;
-
-    let Response::ThreadCreated { thread } = response else {
-      return tool_error::UnexpectedResponse { response }.fail();
-    };
 
     Ok(Output {
       thread_id: thread.to_string(),

@@ -214,3 +214,65 @@ pub enum Command {
     thread: ThreadId,
   },
 }
+
+impl Command {
+  #[must_use]
+  pub fn answer(&self) -> ResponseKind {
+    match self {
+      Self::ArchiveThread { .. }
+      | Self::Cancel { .. }
+      | Self::CancelClone { .. }
+      | Self::CancelWorktree { .. }
+      | Self::CloseThread { .. }
+      | Self::Commit { .. }
+      | Self::Configure { .. }
+      | Self::ConfigureSettings { .. }
+      | Self::CreateBranch { .. }
+      | Self::DeleteAutomation { .. }
+      | Self::DeleteThread { .. }
+      | Self::EditRun { .. }
+      | Self::EndSession { .. }
+      | Self::MarkUnread { .. }
+      | Self::MoveRun { .. }
+      | Self::PauseAutomation { .. }
+      | Self::PinThread { .. }
+      | Self::Probe { .. }
+      | Self::Pull { .. }
+      | Self::Push { .. }
+      | Self::Refresh { .. }
+      | Self::RemoveProject { .. }
+      | Self::RenameThread { .. }
+      | Self::ReopenThread { .. }
+      | Self::Resolve { .. }
+      | Self::Resume { .. }
+      | Self::ResumeLimited { .. }
+      | Self::Rewind { .. }
+      | Self::SignIn { .. }
+      | Self::SnoozeThread { .. }
+      | Self::SteerRun { .. }
+      | Self::Stop { .. }
+      | Self::SwitchBranch { .. }
+      | Self::UpdateAutomation { .. }
+      | Self::ViewThread { .. } => ResponseKind::Done,
+      Self::Branches { .. } => ResponseKind::Branches,
+      Self::Cleanup => ResponseKind::CleanupStarted,
+      Self::CloneProject { .. } => ResponseKind::CloneStarted,
+      Self::CreateAutomation { .. } => ResponseKind::AutomationCreated,
+      Self::CreateProject { .. }
+      | Self::OpenProject { .. }
+      | Self::OpenScratch => ResponseKind::ProjectOpened,
+      Self::CreateThread { .. }
+      | Self::ForkThread { .. }
+      | Self::StartSideChat { .. } => ResponseKind::ThreadCreated,
+      Self::Delegate { .. } => ResponseKind::Delegated,
+      Self::Diff { .. } => ResponseKind::Diff,
+      Self::Files { .. } => ResponseKind::Files,
+      Self::Harnesses => ResponseKind::Harnesses,
+      Self::Machine => ResponseKind::Machine,
+      Self::Message { .. } | Self::Send { .. } => ResponseKind::RunQueued,
+      Self::OpenAutomation { .. } => ResponseKind::AutomationOpened,
+      Self::ReadFile { .. } => ResponseKind::File,
+      Self::RunAutomation { .. } => ResponseKind::AutomationTriggered,
+    }
+  }
+}

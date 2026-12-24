@@ -44,14 +44,14 @@ impl TypedTool for AddProject {
       tool_error::ProjectRelative { path },
     }
 
-    let response = self
+    let project = self
       .0
-      .execute(&caller, None, Command::OpenProject { root: path.into() })
+      .execute::<ProjectId>(
+        &caller,
+        None,
+        Command::OpenProject { root: path.into() },
+      )
       .await?;
-
-    let Response::ProjectOpened { project } = response else {
-      return tool_error::UnexpectedResponse { response }.fail();
-    };
 
     Ok(Output {
       project_id: project.to_string(),

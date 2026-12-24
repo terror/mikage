@@ -104,7 +104,7 @@ impl TypedTool for TriageThread {
     if arguments.action == Action::Settle && thread == caller.thread {
       self.0.settle_after_turn(&caller)?;
     } else {
-      self.0.execute(&caller, None, command).await?;
+      self.0.run(&caller, None, command).await?;
     }
 
     Ok(Output {

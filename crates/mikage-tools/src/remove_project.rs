@@ -47,7 +47,7 @@ impl TypedTool for RemoveProject {
   ) -> Result<Output, ToolError> {
     self
       .0
-      .execute(
+      .run(
         &caller,
         None,
         Command::RemoveProject {

@@ -4714,16 +4714,26 @@ impl State {
       });
     }
 
-    match (command, response) {
-      (
-        Command::Branches { project, thread },
-        Response::Branches {
-          branches,
-          current,
-          default,
-          occupied,
-        },
-      ) => {
+    match response {
+      Response::AutomationCreated { .. }
+      | Response::AutomationOpened { .. }
+      | Response::AutomationTriggered { .. }
+      | Response::CleanupStarted { .. }
+      | Response::CloneStarted { .. }
+      | Response::Delegated { .. }
+      | Response::Harnesses { .. }
+      | Response::ProjectOpened { .. }
+      | Response::RunQueued { .. } => {}
+      Response::Branches {
+        branches,
+        current,
+        default,
+        occupied,
+      } => {
+        let Command::Branches { project, thread } = command else {
+          return;
+        };
+
         let listing = Listing::Ready(Branches {
           current,
           default,
@@ -4740,47 +4750,46 @@ impl State {
           self.branches.insert(project, listing);
         }
       }
-      (Command::Commit { thread, .. }, _) => {
-        self.commit_messages.remove(&thread);
+      Response::Diff { files } => {
+        if let Command::Diff { options, thread } = command {
+          self.load_changes(thread, &options, Some(&files));
+          self.diff.load(thread, &options, Ok(&files));
+          self.settle_review();
+        }
       }
-      (
-        Command::CreateBranch { thread, .. }
-        | Command::SwitchBranch { thread, .. },
-        _,
-      ) => {
-        if let Some(thread) = self.model.threads().get(&thread) {
+      Response::Done => {
+        if let Command::Commit { thread, .. } = command {
+          self.commit_messages.remove(&thread);
+        } else if let Command::CreateBranch { thread, .. }
+        | Command::SwitchBranch { thread, .. } = command
+          && let Some(thread) = self.model.threads().get(&thread)
+        {
           self.branches.remove(&thread.project);
         }
       }
-      (Command::Diff { options, thread }, Response::Diff { files }) => {
-        self.load_changes(thread, &options, Some(&files));
-        self.diff.load(thread, &options, Ok(&files));
-        self.settle_review();
-      }
-      (Command::Files { project, thread }, Response::Files { files }) => {
-        self.files.insert((project, thread), Listing::Ready(files));
-      }
-      (Command::Machine, Response::Machine { machine }) => {
-        self.machine = Some(machine);
-      }
-      (
-        Command::ReadFile { path, thread },
-        Response::File { contents, size },
-      ) => {
-        if self.file.shows(thread, &path) {
-          self.file.load(contents, size);
-        }
+      Response::File { contents, size } => {
+        if let Command::ReadFile { path, thread } = command {
+          if self.file.shows(thread, &path) {
+            self.file.load(contents, size);
+          }
 
-        self.settle_review();
+          self.settle_review();
+        }
       }
-      (
-        Command::StartSideChat { thread, .. },
-        Response::ThreadCreated { thread: side },
-      ) if self.model.threads().contains_key(&thread) => {
-        self.sides.insert(thread, side);
-        self.view();
+      Response::Files { files } => {
+        if let Command::Files { project, thread } = command {
+          self.files.insert((project, thread), Listing::Ready(files));
+        }
       }
-      _ => {}
+      Response::Machine { machine } => self.machine = Some(machine),
+      Response::ThreadCreated { thread: side } => {
+        if let Command::StartSideChat { thread, .. } = command
+          && self.model.threads().contains_key(&thread)
+        {
+          self.sides.insert(thread, side);
+          self.view();
+        }
+      }
     }
   }
 

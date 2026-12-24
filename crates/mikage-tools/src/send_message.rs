@@ -64,9 +64,9 @@ impl TypedTool for SendMessage {
 
     let busy = self.0.state().borrow().active(thread);
 
-    let response = self
+    let run = self
       .0
-      .execute(
+      .execute::<RunId>(
         &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::Message {
@@ -77,10 +77,6 @@ impl TypedTool for SendMessage {
         },
       )
       .await?;
-
-    let Response::RunQueued { run } = response else {
-      return tool_error::UnexpectedResponse { response }.fail();
-    };
 
     Ok(Output {
       run_id: run.to_string(),

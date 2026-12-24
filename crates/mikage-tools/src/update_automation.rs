@@ -111,7 +111,7 @@ impl TypedTool for UpdateAutomation {
     if spec != automation.spec {
       self
         .0
-        .execute(
+        .run(
           &caller,
           None,
           Command::UpdateAutomation {
@@ -127,7 +127,7 @@ impl TypedTool for UpdateAutomation {
     {
       self
         .0
-        .execute(
+        .run(
           &caller,
           None,
           Command::PauseAutomation {

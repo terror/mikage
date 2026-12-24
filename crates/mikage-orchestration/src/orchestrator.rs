@@ -1566,14 +1566,14 @@ impl Orchestrator {
     command: Command,
   ) -> Result<Response> {
     let Some(request) = request else {
-      return self.dispatch(CommandId::generate(), command).await;
+      return self.respond(CommandId::generate(), command).await;
     };
 
     if let Some(response) = self.log().receipt(request)? {
       return Ok(response);
     }
 
-    let result = self.dispatch(request, command).await;
+    let result = self.respond(request, command).await;
 
     if matches!(
       result,
@@ -2883,6 +2883,16 @@ impl Orchestrator {
     session.respond(id, response).await?;
 
     Ok(())
+  }
+
+  async fn respond(&self, id: CommandId, command: Command) -> Result<Response> {
+    let answer = command.answer();
+
+    let response = self.dispatch(id, command).await?;
+
+    debug_assert_eq!(ResponseKind::from(&response), answer);
+
+    Ok(response)
   }
 
   async fn restore_choices(

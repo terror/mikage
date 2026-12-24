@@ -56,9 +56,9 @@ impl TypedTool for CreateAutomation {
       None => arguments.options,
     };
 
-    let response = self
+    let automation = self
       .0
-      .execute(
+      .execute::<AutomationId>(
         &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::CreateAutomation {
@@ -74,10 +74,6 @@ impl TypedTool for CreateAutomation {
         },
       )
       .await?;
-
-    let Response::AutomationCreated { automation } = response else {
-      return tool_error::UnexpectedResponse { response }.fail();
-    };
 
     let state = self.0.state().borrow().clone();
 

@@ -42,15 +42,16 @@ impl Gate {
     Ok(self.0.cancel_task(task).await?)
   }
 
-  pub(crate) async fn execute(
+  pub(crate) async fn execute<T: TryFrom<Response, Error = Response>>(
     &self,
     caller: &Caller,
     request: Option<CommandId>,
     command: Command,
-  ) -> Result<Response, ToolError> {
+  ) -> Result<T, ToolError> {
     Self::permit(&self.state().borrow(), caller, &command)?;
 
-    Ok(self.0.execute(request, command).await?)
+    T::try_from(self.0.execute(request, command).await?)
+      .map_err(|response| tool_error::UnexpectedResponse { response }.build())
   }
 
   pub(crate) fn harness_infos(&self) -> Vec<HarnessInfo> {
@@ -283,6 +284,15 @@ impl Gate {
     }
   }
 
+  pub(crate) async fn run(
+    &self,
+    caller: &Caller,
+    request: Option<CommandId>,
+    command: Command,
+  ) -> Result<(), ToolError> {
+    self.execute(caller, request, command).await
+  }
+
   pub(crate) fn settle_after_turn(
     &self,
     caller: &Caller,
@@ -363,7 +373,7 @@ mod tests {
     ] {
       assert_eq!(
         Gate::new(&fixture.orchestrator)
-          .execute(&caller, None, command)
+          .run(&caller, None, command)
           .await
           .unwrap_err()
           .to_string(),

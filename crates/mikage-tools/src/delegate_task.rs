@@ -89,9 +89,9 @@ impl TypedTool for DelegateTask {
       .title
       .unwrap_or_else(|| PromptText::title(&arguments.task, &[]));
 
-    let response = self
+    let (run, task, thread) = self
       .0
-      .execute(
+      .execute::<(RunId, TaskId, ThreadId)>(
         &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::Delegate {
@@ -103,10 +103,6 @@ impl TypedTool for DelegateTask {
         },
       )
       .await?;
-
-    let Response::Delegated { run, task, thread } = response else {
-      return tool_error::UnexpectedResponse { response }.fail();
-    };
 
     let finished = arguments.wait
       && self
