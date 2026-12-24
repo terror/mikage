@@ -73,9 +73,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let action = s.keymap.action(chord);
 
-  if s.modal.is_some()
-    && action.is_none_or(|action| action.spec().area != Area::General)
-  {
+  if !s.reaches(action.map_or(Area::Navigation, |action| action.spec().area)) {
     return false;
   }
 
@@ -250,7 +248,7 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 
   if event.mods.alt || event.mods.shift {
-    return chord(s, event, tx);
+    return false;
   }
 
   let entries = s.entries();
