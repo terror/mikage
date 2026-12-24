@@ -92,6 +92,75 @@ fn remove() {
 }
 
 #[test]
+fn replies() {
+  #[track_caller]
+  fn case(command: impl FnOnce(&Stage) -> Command, expected: &str) {
+    let (mut stage, receiver, _) = seeded();
+
+    let command = command(&stage);
+
+    receiver.try_iter().count();
+
+    let model = stage.model.clone();
+
+    stage.handle(Request::Command(command.clone()));
+
+    let replies = receiver
+      .try_iter()
+      .map(|message| match message {
+        Message::Reply { command, result } => (command, result),
+        _ => panic!("the demo sent something other than a reply"),
+      })
+      .collect::<Vec<(Command, Result<Response, String>)>>();
+
+    assert_eq!(replies, [(command, Err(expected.into()))]);
+
+    assert_eq!(stage.model, model);
+  }
+
+  let codex = "codex".parse::<HarnessName>().unwrap();
+
+  let thread = ThreadId::generate();
+
+  let missing = format!("thread `{thread}` not found");
+
+  case(
+    |_| Command::CloneProject {
+      root: "/foo".into(),
+      url: "/bar".parse().unwrap(),
+    },
+    "`/bar` cannot be cloned: only https, ssh and git URLs are allowed",
+  );
+
+  case(
+    |_| Command::ConfigureSettings {
+      changes: [SettingValue::Bool(false), SettingValue::Text("foo".into())]
+        .map(|value| mikage_protocol::Change {
+          key: SettingKey::Enabled {
+            harness: codex.clone(),
+          },
+          scope: mikage_protocol::Scope::Global,
+          value: Some(value),
+        })
+        .into(),
+    },
+    "setting `harness.codex.enabled` must be true or false, not `foo`",
+  );
+
+  case(|_| Command::OpenScratch, "not available in the demo");
+
+  case(|_| Command::Resume { thread }, &missing);
+
+  case(
+    |_| Command::SwitchBranch {
+      branch: "foo".into(),
+      thread,
+    },
+    &missing,
+  );
+}
+
+#[test]
 fn rewind() {
   let (mut stage, _receiver, thread) = seeded();
 
@@ -104,6 +173,31 @@ fn rewind() {
   assert_eq!(stage.model.threads()[&thread].changes, []);
 
   assert_eq!(stage.diffs[&thread], []);
+}
+
+#[test]
+fn run_automation() {
+  let (mut stage, receiver, _) = seeded();
+
+  let automation = *stage.model.automations().keys().next().unwrap();
+
+  for _ in 0..2 {
+    stage.handle(Request::Command(Command::RunAutomation { automation }));
+  }
+
+  let runs = receiver
+    .try_iter()
+    .filter_map(|message| match message {
+      Message::Reply {
+        result: Ok(Response::AutomationTriggered { run, .. }),
+        ..
+      } => Some(run),
+      _ => None,
+    })
+    .map(|run| stage.model.runs()[&run].state.clone())
+    .collect::<Vec<RunState>>();
+
+  assert_eq!(runs, [RunState::Running, RunState::Queued]);
 }
 
 #[test]

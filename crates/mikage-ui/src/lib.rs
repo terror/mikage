@@ -199,7 +199,7 @@ use {
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Utc,
-  mikage_prompts::{Continuation, Template},
+  mikage_prompts::Template,
   mikage_protocol::{
     Access, AgentEvent, Approval, ApprovalId, ApprovalOption,
     ApprovalOptionKind, ApprovalResponse, ApprovalState, Attachment, AuthKind,
