@@ -40,9 +40,14 @@ impl Pump {
     );
 
     let outcome = match result {
-      Ok(answer) => TurnOutcome::Completed {
-        stop_reason: answer.stop_reason.normalize(),
-      },
+      Ok(answer) => {
+        self.preamble.clear();
+
+        TurnOutcome::Completed {
+          stop_reason: answer.stop_reason,
+        }
+      }
+      Err(_) if turn.stopping() => TurnOutcome::cancelled(),
       Err(error) => error
         .limited()
         .unwrap_or_else(|| TurnOutcome::failed(&error)),
@@ -303,7 +308,7 @@ impl Pump {
     let request = v1::PromptRequest::new(
       self.acp.clone(),
       AcpSession::blocks(
-        mem::take(&mut self.preamble).into_iter().chain([text]),
+        self.preamble.iter().cloned().chain([text]),
         attachments,
       ),
     );

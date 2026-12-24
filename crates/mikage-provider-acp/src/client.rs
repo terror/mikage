@@ -321,7 +321,7 @@ mod tests {
       inbox.recv().await,
       Some(Incoming::Answer(Ok(Answer {
         meta: None,
-        stop_reason: v1::StopReason::EndTurn,
+        stop_reason: StopReason::EndTurn,
         usage: None,
       }))),
     );

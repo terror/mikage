@@ -765,6 +765,7 @@ mod tests {
       ),
       &[],
       &["foo"],
+      "agent returned error for `session/prompt`: unknown scenario `qux`",
     )
     .await;
   }

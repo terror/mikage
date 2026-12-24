@@ -532,8 +532,14 @@ mod tests {
   async fn conformance() {
     let commands = &["foo", "baz"];
 
-    mikage_provider::conformance(&Fake::pi(), fake("foo"), commands, commands)
-      .await;
+    mikage_provider::conformance(
+      &Fake::pi(),
+      fake("foo"),
+      commands,
+      commands,
+      "pi rejected `prompt`: unknown scenario `qux`",
+    )
+    .await;
   }
 
   #[test]

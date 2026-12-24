@@ -24,16 +24,26 @@ impl Pump {
   }
 
   async fn accepted(&mut self, accepted: Result<Option<Accepted>>) {
-    if let Some(current) = &mut self.current {
-      current.accepting = None;
-    }
+    let Some(current) = &mut self.current else {
+      return;
+    };
+
+    current.accepting = None;
 
     let outcome = match accepted {
       Ok(Some(Accepted {
         disposition: Disposition::Handled,
       })) => TurnOutcome::ended(),
       Ok(_) => return,
-      Err(error) => TurnOutcome::failed(&error),
+      Err(error) => {
+        self.history = current.history.take();
+
+        if current.turn.stopping() {
+          TurnOutcome::cancelled()
+        } else {
+          TurnOutcome::failed(&error)
+        }
+      }
     };
 
     self.end(outcome).await;
@@ -483,7 +493,9 @@ impl Pump {
       return;
     };
 
-    let message = match self.history.take() {
+    let history = self.history.take();
+
+    let message = match &history {
       Some(history) => format!("{history}\n\n{text}"),
       None => text,
     };
@@ -495,12 +507,13 @@ impl Pump {
     self.current = Some(Current::new(
       turn,
       Some(Box::pin(async move { rpc.request(prompt).await })),
+      history,
     ));
   }
 
   fn wake(&mut self) {
     if self.current.is_none() {
-      self.current = Some(Current::new(self.turns.wake(None), None));
+      self.current = Some(Current::new(self.turns.wake(None), None, None));
     }
   }
 
