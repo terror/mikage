@@ -356,7 +356,7 @@ impl Repository {
   }
 
   fn command(dir: &Utf8Path, args: &[&str]) -> Command {
-    let mut command = Command::new("git");
+    let mut command = Command::new(&*GIT);
 
     command
       .arg("-C")

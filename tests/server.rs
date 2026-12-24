@@ -60,26 +60,6 @@ impl Server {
     (code, log.lines().last().unwrap().into())
   }
 
-  pub(crate) fn git(repository: &Path, args: &[&str]) {
-    assert!(
-      Command::new("git")
-        .arg("-C")
-        .arg(repository)
-        .args([
-          "-c",
-          "user.name=foo",
-          "-c",
-          "user.email=foo@bar",
-          "-c",
-          "commit.gpgsign=false",
-        ])
-        .args(args)
-        .status()
-        .unwrap()
-        .success()
-    );
-  }
-
   #[track_caller]
   pub(crate) fn last_run(&self, thread: ThreadId) -> RunId {
     self.until(|state| state.last_run(thread).map(|(id, _)| id))
@@ -140,7 +120,7 @@ impl Server {
     fs::write(data.join("settings.json"), r#"{"update-check": "manual"}"#)
       .unwrap();
 
-    fs::create_dir(&repository).unwrap();
+    Checkout::create(Utf8Path::from_path(&repository).unwrap());
 
     fs::create_dir(root.join("bin")).unwrap();
 
@@ -150,24 +130,16 @@ impl Server {
     std::os::unix::fs::symlink("/usr/bin/true", root.join("bin/caffeinate"))
       .unwrap();
 
-    Self::git(&repository, &["init", "-q", "--initial-branch=main"]);
-
-    Self::git(&repository, &["commit", "-q", "--allow-empty", "-m", "foo"]);
-
     let agent = Self::example("fake-agent");
 
     fs::write(
       root.join("harnesses.toml"),
-      include_str!("../harnesses.toml")
-        .parse::<toml::Table>()
-        .unwrap()
-        .keys()
+      ["claude-code", "codex"]
         .map(|name| {
           format!(
             "[{name}]\nprogram = '{agent}'\ntext = {{ args = ['text'], program = '{agent}' }}\n",
           )
         })
-        .collect::<Vec<String>>()
         .join("\n"),
     )
     .unwrap();

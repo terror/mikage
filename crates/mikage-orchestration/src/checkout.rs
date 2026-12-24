@@ -4,8 +4,9 @@ use super::*;
 pub struct Checkout(Utf8PathBuf);
 
 impl Checkout {
-  const CONFIG: [&str; 4] = [
+  const CONFIG: [&str; 5] = [
     "commit.gpgsign=false",
+    "core.fsync=none",
     "maintenance.auto=false",
     "user.email=foo@bar",
     "user.name=foo",
@@ -72,7 +73,7 @@ impl Checkout {
 
   #[track_caller]
   pub fn git(&self, args: &[&str]) -> String {
-    let output = process::Command::new("git")
+    let output = process::Command::new(&*GIT)
       .arg("-C")
       .arg(&self.0)
       .args(Self::CONFIG.iter().flat_map(|config| ["-c", *config]))
@@ -128,33 +129,29 @@ impl Checkout {
 
   #[track_caller]
   fn repository(path: &Utf8Path) -> gix::Repository {
-    std::fs::create_dir_all(path).unwrap();
+    let git = path.join(".git");
 
-    let repository = gix::ThreadSafeRepository::init_opts(
-      path,
-      gix::create::Kind::WithWorktree,
-      gix::create::Options::default(),
-      gix::open::Options::isolated().config_overrides(
-        Self::CONFIG.into_iter().chain(["init.defaultBranch=main"]),
-      ),
-    )
-    .unwrap()
-    .to_thread_local();
-
-    let mut config = std::fs::OpenOptions::new()
-      .append(true)
-      .open(path.join(".git/config"))
-      .unwrap();
-
-    for entry in Self::CONFIG {
-      let (key, value) = entry.split_once('=').unwrap();
-
-      let (section, key) = key.split_once('.').unwrap();
-
-      writeln!(config, "[{section}]\n\t{key} = {value}").unwrap();
+    for directory in ["hooks", "info", "objects", "refs/heads"] {
+      std::fs::create_dir_all(git.join(directory)).unwrap();
     }
 
-    repository
+    std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+
+    let config = Self::CONFIG
+      .iter()
+      .map(|entry| {
+        let (key, value) = entry.split_once('=').unwrap();
+
+        let (section, key) = key.split_once('.').unwrap();
+
+        format!("[{section}]\n\t{key} = {value}\n")
+      })
+      .collect::<Vec<String>>()
+      .concat();
+
+    std::fs::write(git.join("config"), config).unwrap();
+
+    gix::open_opts(path, gix::open::Options::isolated()).unwrap()
   }
 
   #[track_caller]

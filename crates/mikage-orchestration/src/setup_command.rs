@@ -14,7 +14,7 @@ impl SetupCommand {
     mut report: impl FnMut(&[String]) + Send,
   ) -> Result<SetupOutcome> {
     let process = Process::spawn(
-      process::Command::new("sh")
+      process::Command::new("/bin/sh")
         .arg("-c")
         .arg(&self.0)
         .current_dir(worktree)

@@ -6,6 +6,10 @@ pub struct Store {
 }
 
 impl Store {
+  const LOCK_ATTEMPTS: u32 = 200;
+
+  const LOCK_RETRY: Duration = Duration::from_millis(10);
+
   pub const SCHEMA_VERSION: u64 = migrations::MIGRATIONS.len() as u64;
 
   pub fn any_effect(
@@ -82,6 +86,25 @@ impl Store {
     result
   }
 
+  fn database(
+    path: &Utf8Path,
+    mut wait: impl FnMut() -> bool,
+  ) -> Result<Database> {
+    loop {
+      let backend = Backend::open(path).context(error::BackendOpen { path })?;
+
+      match Database::builder().create_with_backend(backend) {
+        Ok(database) => return Ok(database),
+        Err(DatabaseError::DatabaseAlreadyOpen) => {
+          ensure!(wait(), error::Locked { path });
+        }
+        Err(source) => {
+          return Err(source).context(error::DatabaseOpen { path });
+        }
+      }
+    }
+  }
+
   fn enqueue(
     transaction: &WriteTransaction,
     at: Timestamp,
@@ -144,15 +167,12 @@ impl Store {
   }
 
   fn open_with(path: &Utf8Path, migrations: &[Migration]) -> Result<Self> {
-    let backend = Backend::open(path).context(error::BackendOpen { path })?;
+    let mut attempts = 1..Self::LOCK_ATTEMPTS;
 
-    let database = match Database::builder().create_with_backend(backend) {
-      Ok(database) => database,
-      Err(DatabaseError::DatabaseAlreadyOpen) => {
-        return error::Locked { path }.fail();
-      }
-      Err(source) => return Err(source).context(error::DatabaseOpen { path }),
-    };
+    let database = Self::database(path, || {
+      std::thread::sleep(Self::LOCK_RETRY);
+      attempts.next().is_some()
+    })?;
 
     let expected = u64::try_from(migrations.len()).unwrap();
 
@@ -436,16 +456,14 @@ mod tests {
   fn lock() {
     let (_dir, path) = tempdir();
 
-    let store = Store::open(&path).unwrap();
+    let mut store = Some(Store::open(&path).unwrap());
 
     assert_eq!(
-      Store::open(&path).err().unwrap().to_string(),
+      Store::database(&path, || false).err().unwrap().to_string(),
       format!("another mikage server is using `{path}`"),
     );
 
-    drop(store);
-
-    Store::open(&path).unwrap();
+    Store::database(&path, || store.take().is_some()).unwrap();
   }
 
   #[test]

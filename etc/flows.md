@@ -269,7 +269,8 @@ Behaviour:
   directory, with `` refusing to listen on `ADDRESS`, which other machines can
   reach: use a loopback address such as `127.0.0.1` ``.
 - The server holds a lock on `DIR/mikage.redb` while it runs, so a second
-  `serve` on the same data directory fails with `` error: another mikage
+  `serve` on the same data directory waits up to 2 seconds for it, in case the
+  server that holds it is exiting, then fails with `` error: another mikage
   server is using `DIR/mikage.redb` `` instead of sharing the log.
 - The build fingerprint sent in the `hello` message (`server.auth`) is the
   modification time, in nanoseconds, of the running `mikage` executable.
@@ -288,7 +289,8 @@ Coverage:
   `failed to bind` have none
 - `crates/mikage-protocol/src/loopback.rs::from_str` (which addresses are
   refused)
-- `crates/mikage-storage/src/store.rs::lock` (the data directory lock)
+- `crates/mikage-storage/src/store.rs::lock` (the data directory lock, and the
+  wait for it)
 
 **`server.auth`** Authenticate WebSocket clients.
 
@@ -632,7 +634,7 @@ Coverage:
 - `crates/mikage-orchestration/src/log.rs::settle` (a clone whose outcome is
   rejected fails)
 - `crates/mikage-orchestration/src/timing.rs::backoff`
-- `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
+- `tests/thread.rs::concurrent` (four threads at once, two runs in one)
 
 **`server.keep-awake`** Keep the computer awake while agents work.
 
@@ -4505,7 +4507,7 @@ Coverage:
 Behaviour:
 
 - If the new worktree contains `mikage.toml` with `setup = ["COMMAND", ...]`,
-  each command runs in order with `sh -c` in the worktree, with stdin closed and
+  each command runs in order with `/bin/sh -c` in the worktree, with stdin closed and
   `MIKAGE_ROOT` (the project root) and `MIKAGE_WORKTREE` set.
   `worktree-planned {commands}` records them all first, and each records
   `worktree-setup {command}` as it starts. Processes a command leaves running

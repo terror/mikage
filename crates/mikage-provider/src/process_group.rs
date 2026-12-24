@@ -16,7 +16,7 @@ impl ProcessGroup {
 
   pub(crate) fn new() -> io::Result<Self> {
     Ok(Self {
-      anchor: Command::new("sh")
+      anchor: Command::new("/bin/sh")
         .args(["-c", include_str!("process_group.sh")])
         .process_group(0)
         .stdin(Stdio::piped())

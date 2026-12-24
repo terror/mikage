@@ -132,7 +132,7 @@ mod tests {
     crate::fake_server::FakeServer,
     mikage_orchestration::Fixture,
     mikage_protocol::{
-      CommandId, Event, HEARTBEAT, Record, ThreadId, WorktreeState,
+      Change, Event, HEARTBEAT, Record, Scope, SettingKey, ThreadId,
     },
     mikage_server::{Server, Token},
   };
@@ -275,12 +275,10 @@ mod tests {
   async fn lag() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
-
     let token = Token::load_or_generate(&fixture.data).unwrap();
 
     let server = Server::bind(
-      orchestrator.clone(),
+      fixture.orchestrator.clone(),
       "127.0.0.1:0".parse().unwrap(),
       Token::load_or_generate(&fixture.data).unwrap(),
       "foo",
@@ -293,15 +291,17 @@ mod tests {
 
     tokio::spawn(server.run());
 
-    let thread = fixture.thread().await;
+    let configure = |events| {
+      let change = Change {
+        key: SettingKey::DeleteUnchanged,
+        scope: Scope::Global,
+        value: None,
+      };
 
-    orchestrator
-      .state()
-      .wait_for(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await
-      .unwrap();
+      fixture.configure(vec![change; events])
+    };
+
+    configure(1).await;
 
     let token = token.to_string();
 
@@ -311,46 +311,15 @@ mod tests {
 
     let mut feeds = connection(&mut subscription, &mut clients).await;
 
-    let before = orchestrator
-      .subscribe(0)
-      .unwrap()
-      .records
-      .last()
-      .unwrap()
-      .sequence;
-
-    for _ in 0..1100 {
-      orchestrator
-        .send(
-          CommandId::generate(),
-          thread,
-          "bar".parse().unwrap(),
-          "foo".into(),
-          Vec::new(),
-          SendMode::Queue,
-        )
-        .await
-        .unwrap();
-    }
-
-    let head = orchestrator
-      .subscribe(0)
-      .unwrap()
-      .records
-      .last()
-      .unwrap()
-      .sequence;
+    configure(1100).await;
 
     feeds.extend(connection(&mut subscription, &mut clients).await);
 
-    feeds.retain(|feed| feed.is_none_or(|sequence| sequence <= head));
-
     assert_eq!(
       feeds,
-      (1..=before)
-        .map(Some)
-        .chain([None])
-        .chain((before + 1..=head).map(Some))
+      [Some(1), None]
+        .into_iter()
+        .chain((2..=1101).map(Some))
         .chain([None])
         .collect::<Vec<Option<u64>>>(),
     );
