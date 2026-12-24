@@ -1,7 +1,7 @@
 use super::*;
 
 pub fn token(data: &Utf8Path) -> Result<String> {
-  let path = data.join("token");
+  let path = data.join(TOKEN_FILE);
 
   match std::fs::read_to_string(&path) {
     Ok(token) => Ok(token.trim().into()),

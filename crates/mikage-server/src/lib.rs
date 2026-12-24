@@ -8,6 +8,7 @@ use {
   mikage_orchestration::{Failure, Notice, Orchestrator, Subscription},
   mikage_protocol::{
     ClientMessage, ErrorChain, Hello, Loopback, Response, ServerMessage,
+    TOKEN_FILE,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

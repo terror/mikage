@@ -89,17 +89,9 @@ impl ReadThread {
 
         let mut messages = run
           .transcript
-          .items()
-          .iter()
+          .messages()
           .rev()
-          .filter_map(|item| match item {
-            Item::Message { text } => Some(take(text)),
-            Item::Compaction { .. }
-            | Item::Plan { .. }
-            | Item::Retry(_)
-            | Item::Thought { .. }
-            | Item::ToolCall { .. } => None,
-          })
+          .map(&mut take)
           .filter(|text| !text.is_empty())
           .collect::<Vec<String>>();
 
@@ -190,7 +182,7 @@ impl TypedTool for ReadThread {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Event, History, ProjectId, StopReason},
+    mikage_protocol::{Event, History, Item, ProjectId, StopReason},
   };
 
   #[test]

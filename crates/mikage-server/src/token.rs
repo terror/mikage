@@ -4,10 +4,8 @@ use super::*;
 pub struct Token(String);
 
 impl Token {
-  const FILE: &str = "token";
-
   pub fn load_or_generate(data: &Utf8Path) -> Result<Self> {
-    let path = data.join(Self::FILE);
+    let path = data.join(TOKEN_FILE);
 
     match std::fs::read_to_string(&path) {
       Ok(token) => Ok(Self(token.trim().into())),
@@ -15,7 +13,7 @@ impl Token {
         let token = Uuid::new_v4().simple().to_string();
 
         let temporary =
-          data.join(format!("{}.{}", Self::FILE, Uuid::new_v4().simple()));
+          data.join(format!("{}.{}", TOKEN_FILE, Uuid::new_v4().simple()));
 
         std::fs::create_dir_all(data)
           .and_then(|()| {

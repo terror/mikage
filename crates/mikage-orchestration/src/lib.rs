@@ -7,15 +7,16 @@ use {
     lane::Lane, lanes::Lanes, lease::Lease, live::Live, log::Log,
     monitor::Monitor, owed::Owed, owned::Owned, position::Position,
     project_file::ProjectFile, prompt::Prompt,
-    pull_request_prompt::PullRequestPrompt, repository::Repository,
-    secret_owner::SecretOwner, secrets::Secrets, sessions::Sessions,
-    setup_command::SetupCommand, setup_outcome::SetupOutcome,
-    snapshot::Snapshot, start::Start, step_group::StepGroup, stream::Stream,
-    streams::Streams, suggestion_prompt::SuggestionPrompt,
-    summaries::Summaries, summarizing::Summarizing,
-    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
-    waiter::Waiter, waiting::Waiting, watched::Watched,
-    worktree_path::WorktreePath, worktrees::Worktrees,
+    pull_request_prompt::PullRequestPrompt, report::Report,
+    repository::Repository, secret_owner::SecretOwner, secrets::Secrets,
+    sessions::Sessions, setup_command::SetupCommand,
+    setup_outcome::SetupOutcome, snapshot::Snapshot, start::Start,
+    step_group::StepGroup, stream::Stream, streams::Streams,
+    suggestion_prompt::SuggestionPrompt, summaries::Summaries,
+    summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    title_prompt::TitlePrompt, verdict::Verdict, waiter::Waiter,
+    waiting::Waiting, watched::Watched, worktree_path::WorktreePath,
+    worktrees::Worktrees,
   },
   camino::{Utf8Component, Utf8Path, Utf8PathBuf},
   chrono::{DateTime, Local, Utc},
@@ -133,6 +134,7 @@ mod prompt;
 mod prompt_builder;
 mod pull_request_prompt;
 mod reply;
+mod report;
 mod repository;
 #[cfg(any(test, feature = "fixture"))]
 mod run_handle;

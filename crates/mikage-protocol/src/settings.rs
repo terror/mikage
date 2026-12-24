@@ -192,42 +192,7 @@ impl Settings {
         (SettingKey::Secret { variable, .. }, _) => {
           harness.secrets.insert(variable.clone());
         }
-        (
-          SettingKey::Args { .. }
-          | SettingKey::Base { .. }
-          | SettingKey::BranchPrefix
-          | SettingKey::Cleanup
-          | SettingKey::DeleteInactive
-          | SettingKey::DeleteLogs
-          | SettingKey::DeleteMerged
-          | SettingKey::DeleteUnchanged
-          | SettingKey::Enabled { .. }
-          | SettingKey::Env { .. }
-          | SettingKey::Favorites { .. }
-          | SettingKey::Harness
-          | SettingKey::Hidden { .. }
-          | SettingKey::Keep
-          | SettingKey::KeepAwake
-          | SettingKey::Label { .. }
-          | SettingKey::McpArgs { .. }
-          | SettingKey::McpCommand { .. }
-          | SettingKey::McpEnabled { .. }
-          | SettingKey::McpEnv { .. }
-          | SettingKey::McpHeader { .. }
-          | SettingKey::McpSecret { .. }
-          | SettingKey::McpUrl { .. }
-          | SettingKey::Option { .. }
-          | SettingKey::Program { .. }
-          | SettingKey::Reprobe
-          | SettingKey::SettleInactive
-          | SettingKey::StartFromRemote
-          | SettingKey::Suggestions
-          | SettingKey::Summaries
-          | SettingKey::TextHarness
-          | SettingKey::TextModel { .. }
-          | SettingKey::Titles,
-          _,
-        ) => {}
+        _ => {}
       }
     }
 

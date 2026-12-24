@@ -220,7 +220,7 @@ impl Acp {
 
     v1::McpServer::Stdio(
       v1::McpServerStdio::new(Self::MCP, mcp.bridge)
-        .args(vec!["mcp-bridge".into()])
+        .args(vec![Mcp::BRIDGE.into()])
         .env(vec![
           v1::EnvVariable::new(Mcp::TOKEN, mcp.token),
           v1::EnvVariable::new(Mcp::URL, mcp.url),

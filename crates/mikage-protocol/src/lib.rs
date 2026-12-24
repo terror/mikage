@@ -276,3 +276,5 @@ mod worktree_stage;
 mod worktree_state;
 
 pub const HEARTBEAT: Duration = Duration::from_secs(15);
+
+pub const TOKEN_FILE: &str = "token";

@@ -40,15 +40,9 @@ impl Alert {
         }
 
         let answer = transcript
-          .items()
-          .iter()
+          .messages()
           .rev()
-          .find_map(|item| match item {
-            Item::Message { text } => {
-              text.lines().find(|line| !line.trim().is_empty())
-            }
-            _ => None,
-          })
+          .find_map(|text| text.lines().find(|line| !line.trim().is_empty()))
           .unwrap_or("Finished");
 
         (

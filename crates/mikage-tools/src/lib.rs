@@ -19,11 +19,10 @@ use {
   mikage_protocol::{
     Access, Automation, AutomationId, AutomationSpec, Category, Change,
     Command, CommandId, CronError, Delivery, Exposure, HarnessInfo,
-    HarnessName, Item, Kind, ProbeStatus, Progress, ProjectId, PromptText,
-    Publish, Response, Risk, RunId, RunState, Schedule, Scope, ScopeKind,
-    Session, SessionId, SessionState, SettingKey, SettingKeyError,
-    SettingValue, State, TaskId, TaskOutcome, ThreadId, Timestamp,
-    TimestampError,
+    HarnessName, Kind, ProbeStatus, Progress, ProjectId, PromptText, Publish,
+    Response, Risk, RunId, RunState, Schedule, Scope, ScopeKind, Session,
+    SessionId, SessionState, SettingKey, SettingKeyError, SettingValue, State,
+    TaskId, TaskOutcome, ThreadId, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,

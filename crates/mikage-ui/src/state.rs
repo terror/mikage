@@ -2649,12 +2649,8 @@ impl State {
       .flat_map(|(_, run)| {
         let answer = run
           .transcript
-          .items()
-          .iter()
-          .filter_map(|item| match item {
-            Item::Message { text } => Some(text.trim()),
-            _ => None,
-          })
+          .messages()
+          .map(str::trim)
           .collect::<Vec<&str>>()
           .join("\n\n");
 

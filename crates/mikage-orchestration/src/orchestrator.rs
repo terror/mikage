@@ -155,19 +155,7 @@ impl Orchestrator {
   }
 
   fn answer(run: &Run) -> Option<&str> {
-    run
-      .transcript
-      .items()
-      .iter()
-      .rev()
-      .find_map(|item| match item {
-        Item::Message { text } => Some(text.as_str()),
-        Item::Compaction { .. }
-        | Item::Plan { .. }
-        | Item::Retry(_)
-        | Item::Thought { .. }
-        | Item::ToolCall { .. } => None,
-      })
+    run.transcript.messages().next_back()
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
@@ -481,17 +469,16 @@ impl Orchestrator {
     }
     .render();
 
-    let message = match self.0.harnesses.write(thread, prompt).await {
-      Ok(reply) => Reply(&reply).commit_message(),
-      Err(error) => {
-        eprintln!(
-          "error: failed to generate a commit message for thread `{id}`: \
-           {}",
-          ErrorChain(&error)
-        );
-        thread.title.clone()
-      }
-    };
+    let message = self
+      .0
+      .harnesses
+      .write(thread, prompt)
+      .await
+      .report(format_args!("generate a commit message for thread `{id}`"))
+      .map_or_else(
+        || thread.title.clone(),
+        |reply| Reply(&reply).commit_message(),
+      );
 
     Ok(message)
   }
@@ -996,14 +983,8 @@ impl Orchestrator {
       | Command::PinThread { .. }
       | Command::RenameThread { .. }
       | Command::SnoozeThread { .. }
-      | Command::ViewThread { .. } => {
-        self.decide(&request)?;
-        Ok(Response::Done)
-      }
-      Command::Cancel { run } => {
-        self.cancel(run).await?;
-        Ok(Response::Done)
-      }
+      | Command::ViewThread { .. } => Self::done(self.decide(&request)),
+      Command::Cancel { run } => Self::done(self.cancel(run).await),
       Command::Cleanup => Ok(Response::CleanupStarted {
         cleanup: self.0.worktrees.clean(command).await?,
       }),
@@ -1011,8 +992,7 @@ impl Orchestrator {
         clone: self.clone_project(command, &root, url).await?,
       }),
       Command::CloseThread { thread } => {
-        self.close_thread(command, thread).await?;
-        Ok(Response::Done)
+        Self::done(self.close_thread(command, thread).await)
       }
       Command::Commit {
         branch,
@@ -1020,25 +1000,19 @@ impl Orchestrator {
         message,
         publish,
         thread,
-      } => {
-        self.commit_changes(
-          command,
-          thread,
-          branch.as_ref(),
-          files.as_deref(),
-          message.as_deref(),
-          publish,
-        )?;
-        Ok(Response::Done)
-      }
+      } => Self::done(self.commit_changes(
+        command,
+        thread,
+        branch.as_ref(),
+        files.as_deref(),
+        message.as_deref(),
+        publish,
+      )),
       Command::Configure {
         option,
         thread,
         value,
-      } => {
-        self.configure(thread, option, value).await?;
-        Ok(Response::Done)
-      }
+      } => Self::done(self.configure(thread, option, value).await),
       Command::Branches {
         thread: Some(thread),
         ..
@@ -1082,8 +1056,7 @@ impl Orchestrator {
         })
       }
       Command::ConfigureSettings { changes } => {
-        self.0.harnesses.configure(changes)?;
-        Ok(Response::Done)
+        Self::done(self.0.harnesses.configure(changes))
       }
       Command::CreateAutomation { spec, thread } => {
         Ok(Response::AutomationCreated {
@@ -1091,8 +1064,7 @@ impl Orchestrator {
         })
       }
       Command::CreateBranch { branch, thread } => {
-        self.switch_branch(thread, &branch, true).await?;
-        Ok(Response::Done)
+        Self::done(self.switch_branch(thread, &branch, true).await)
       }
       Command::CreateProject { root } => Ok(Response::ProjectOpened {
         project: self.create_project(&root).await?,
@@ -1123,8 +1095,7 @@ impl Orchestrator {
         },
       ),
       Command::DeleteThread { thread } => {
-        self.delete_thread(command, thread).await?;
-        Ok(Response::Done)
+        Self::done(self.delete_thread(command, thread).await)
       }
       Command::Diff { options, thread } => Ok(Response::Diff {
         files: self.0.worktrees.diff(thread, &options).await?,
@@ -1133,13 +1104,9 @@ impl Orchestrator {
         attachments,
         run,
         text,
-      } => {
-        self.edit_run(run, text.to_string(), attachments)?;
-        Ok(Response::Done)
-      }
+      } => Self::done(self.edit_run(run, text.to_string(), attachments)),
       Command::EndSession { session } => {
-        self.end_session(session).await?;
-        Ok(Response::Done)
+        Self::done(self.end_session(session).await)
       }
       Command::Files { project, thread } => {
         let root = match thread {
@@ -1182,20 +1149,16 @@ impl Orchestrator {
         project: self.open_scratch().await?,
       }),
       Command::PauseAutomation { automation, paused } => {
-        self.pause_automation(automation, paused)?;
-        Ok(Response::Done)
+        Self::done(self.pause_automation(automation, paused))
       }
       Command::Probe { harness } => {
-        self.0.harnesses.reprobe(harness.as_ref())?;
-        Ok(Response::Done)
+        Self::done(self.0.harnesses.reprobe(harness.as_ref()))
       }
       Command::Pull { thread } => {
-        self.sync_changes(command, thread, None, SyncKind::Pull)?;
-        Ok(Response::Done)
+        Self::done(self.sync_changes(command, thread, None, SyncKind::Pull))
       }
       Command::Push { branch, thread } => {
-        self.sync_changes(command, thread, branch, SyncKind::Push)?;
-        Ok(Response::Done)
+        Self::done(self.sync_changes(command, thread, branch, SyncKind::Push))
       }
       Command::ReadFile { path, thread } => {
         let worktree = self.log().thread(thread)?.worktree;
@@ -1211,28 +1174,20 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::RemoveProject { force, project } => {
-        self.remove_project(command, project, force).await?;
-        Ok(Response::Done)
+        Self::done(self.remove_project(command, project, force).await)
       }
       Command::ReopenThread { thread } => {
-        self.reopen_thread(command, thread)?;
-        Ok(Response::Done)
+        Self::done(self.reopen_thread(command, thread))
       }
       Command::Resolve { approval, response } => {
-        self.resolve(approval, response).await?;
-        Ok(Response::Done)
+        Self::done(self.resolve(approval, response).await)
       }
-      Command::Resume { thread } => {
-        self.resume(command, thread)?;
-        Ok(Response::Done)
-      }
+      Command::Resume { thread } => Self::done(self.resume(command, thread)),
       Command::ResumeLimited { thread, when } => {
-        self.resume_limited(command, thread, when)?;
-        Ok(Response::Done)
+        Self::done(self.resume_limited(command, thread, when))
       }
       Command::Rewind { files, run } => {
-        self.rewind(command, run, files).await?;
-        Ok(Response::Done)
+        Self::done(self.rewind(command, run, files).await)
       }
       Command::RunAutomation { automation } => {
         let (thread, run) = self.run_automation(command, automation)?;
@@ -1257,8 +1212,7 @@ impl Orchestrator {
           .await?,
       }),
       Command::SignIn { harness, method } => {
-        self.0.harnesses.sign_in(&harness, &method)?;
-        Ok(Response::Done)
+        Self::done(self.0.harnesses.sign_in(&harness, &method))
       }
       Command::StartSideChat {
         attachments,
@@ -1273,22 +1227,20 @@ impl Orchestrator {
         )?,
       }),
       Command::SteerRun { run } => {
-        self.steer_run(command, run).await?;
-        Ok(Response::Done)
+        Self::done(self.steer_run(command, run).await)
       }
-      Command::Stop { run } => {
-        self.stop(run).await?;
-        Ok(Response::Done)
-      }
+      Command::Stop { run } => Self::done(self.stop(run).await),
       Command::SwitchBranch { branch, thread } => {
-        self.switch_branch(thread, &branch, false).await?;
-        Ok(Response::Done)
+        Self::done(self.switch_branch(thread, &branch, false).await)
       }
       Command::UpdateAutomation { automation, spec } => {
-        self.update_automation(automation, spec)?;
-        Ok(Response::Done)
+        Self::done(self.update_automation(automation, spec))
       }
     }
+  }
+
+  fn done(result: Result) -> Result<Response> {
+    result.map(|()| Response::Done)
   }
 
   fn due(
@@ -1318,40 +1270,45 @@ impl Orchestrator {
   }
 
   async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
-    if let Effect::Clone { clone } = effect {
-      return self.clone_repository(*clone).await;
-    }
+    let thread = effect
+      .thread()
+      .and_then(|id| Some((id, self.log().thread(id).ok()?)));
 
-    let Some(id) = effect.thread() else {
-      return Ok(Vec::new());
-    };
+    match (effect, thread) {
+      (
+        Effect::CleanWorktree {
+          cleanup,
+          path,
+          thread,
+        },
+        _,
+      ) => self.0.worktrees.clean_one(*cleanup, *thread, path).await,
+      (Effect::Clone { clone }, _) => self.clone_repository(*clone).await,
+      (
+        Effect::DeleteWorktree {
+          root,
+          thread,
+          worktree,
+        },
+        _,
+      ) => {
+        let repository = Repository::open(root).await?;
 
-    if let Effect::CleanWorktree { cleanup, path, .. } = effect {
-      return self.0.worktrees.clean_one(*cleanup, id, path).await;
-    }
+        self
+          .0
+          .worktrees
+          .remove(&repository, *thread, worktree)
+          .await?;
 
-    if let Effect::DeleteWorktree { root, worktree, .. } = effect {
-      let repository = Repository::open(root).await?;
+        Worktrees::forget(&repository, *thread).await?;
 
-      self.0.worktrees.remove(&repository, id, worktree).await?;
-
-      Worktrees::forget(&repository, id).await?;
-
-      return Ok(Vec::new());
-    }
-
-    let Ok(thread) = self.log().thread(id) else {
-      return Ok(Vec::new());
-    };
-
-    match effect {
-      Effect::AddWorktree { request, .. } => {
+        Ok(Vec::new())
+      }
+      (_, None) => Ok(Vec::new()),
+      (Effect::AddWorktree { request, .. }, Some((id, thread))) => {
         self.0.worktrees.prepare(id, &thread, request).await
       }
-      Effect::CleanWorktree { .. }
-      | Effect::Clone { .. }
-      | Effect::DeleteWorktree { .. } => Ok(Vec::new()),
-      Effect::CloseThread { .. } => {
+      (Effect::CloseThread { .. }, Some((id, _))) => {
         self.idle(id).await;
 
         let settle = {
@@ -1367,13 +1324,16 @@ impl Orchestrator {
 
         Ok(Vec::new())
       }
-      Effect::Commit {
-        branch,
-        files,
-        message,
-        publish,
-        ..
-      } => {
+      (
+        Effect::Commit {
+          branch,
+          files,
+          message,
+          publish,
+          ..
+        },
+        Some((id, thread)),
+      ) => {
         let events = self
           .commit_worktree(
             id,
@@ -1421,12 +1381,12 @@ impl Orchestrator {
             .collect(),
         )
       }
-      Effect::Sync { branch, sync, .. } => {
+      (Effect::Sync { branch, sync, .. }, Some((id, thread))) => {
         self
           .sync_worktree(id, &thread.worktree, branch.as_deref(), *sync)
           .await
       }
-      Effect::RemoveWorktree { .. } => {
+      (Effect::RemoveWorktree { .. }, Some((id, thread))) => {
         let repository =
           Repository::open(&self.log().project(thread.project)?.root).await?;
 
@@ -1438,7 +1398,7 @@ impl Orchestrator {
 
         Ok(Vec::new())
       }
-      Effect::Rewind { checkpoint, .. } => {
+      (Effect::Rewind { checkpoint, .. }, Some((id, _))) => {
         for session in self.running_sessions(id) {
           self.end(session).await;
         }
@@ -1453,11 +1413,11 @@ impl Orchestrator {
 
         Ok(Vec::new())
       }
-      Effect::StartTurn { harness, .. } => {
+      (Effect::StartTurn { harness, .. }, Some((id, _))) => {
         Ok(self.start_turn(id, harness).await)
       }
-      Effect::Suggest { run, .. } => self.suggest(*run).await,
-      Effect::Summarize { run, .. } => {
+      (Effect::Suggest { run, .. }, Some(_)) => self.suggest(*run).await,
+      (Effect::Summarize { run, .. }, Some(_)) => {
         self.summarize(*run).await.inspect_err(|error| {
           eprintln!(
             "error: failed to summarize run `{run}`: {}",
@@ -1465,7 +1425,7 @@ impl Orchestrator {
           );
         })
       }
-      Effect::Title { harness, run, .. } => {
+      (Effect::Title { harness, run, .. }, Some((id, _))) => {
         self.title(id, harness, *run).await.inspect_err(|error| {
           eprintln!(
             "error: failed to title thread `{id}`: {}",
@@ -1552,12 +1512,12 @@ impl Orchestrator {
 
     self.0.streams.finish(run);
 
-    if let Err(error) = self.0.worktrees.checkpoint_end(run).await {
-      eprintln!(
-        "error: failed to checkpoint the end of run `{run}`: {}",
-        ErrorChain(&error)
-      );
-    }
+    self
+      .0
+      .worktrees
+      .checkpoint_end(run)
+      .await
+      .report(format_args!("checkpoint the end of run `{run}`"));
   }
 
   pub async fn execute(
@@ -1664,12 +1624,7 @@ impl Orchestrator {
       Ok(Commit::new().event(finished.clone()).events(held))
     });
 
-    if let Err(error) = result {
-      eprintln!(
-        "error: failed to record {finished:?}: {}",
-        ErrorChain(&error)
-      );
-    }
+    result.report(format_args!("record {finished:?}"));
   }
 
   fn finish_task(
@@ -1748,14 +1703,12 @@ impl Orchestrator {
       .collect::<Vec<TaskId>>();
 
     for id in running {
-      if let Err(error) = self.log().commit(|state| {
-        Ok(Self::finish_task(state, id, &waiting).unwrap_or_default())
-      }) {
-        eprintln!(
-          "error: failed to finish task `{id}`: {}",
-          ErrorChain(&error)
-        );
-      }
+      self
+        .log()
+        .commit(|state| {
+          Ok(Self::finish_task(state, id, &waiting).unwrap_or_default())
+        })
+        .report(format_args!("finish task `{id}`"));
     }
   }
 
@@ -1833,12 +1786,14 @@ impl Orchestrator {
   }
 
   fn flush(&self, run: RunId) {
-    match self.0.streams.flush(run) {
-      Err(error) => {
-        eprintln!("error: failed to flush run `{run}`: {}", ErrorChain(&error));
-      }
-      Ok(false) => {}
-      Ok(true) => self.queue_summaries(run),
+    let flushed = self
+      .0
+      .streams
+      .flush(run)
+      .report(format_args!("flush run `{run}`"));
+
+    if flushed == Some(true) {
+      self.queue_summaries(run);
     }
   }
 
@@ -2016,19 +1971,7 @@ impl Orchestrator {
         )
       })
       .map(|run| HandoffTurn {
-        messages: run
-          .transcript
-          .items()
-          .iter()
-          .filter_map(|item| match item {
-            Item::Message { text } => Some(text.as_str()),
-            Item::Compaction { .. }
-            | Item::Plan { .. }
-            | Item::Retry(_)
-            | Item::Thought { .. }
-            | Item::ToolCall { .. } => None,
-          })
-          .collect(),
+        messages: run.transcript.messages().collect(),
         prompt: if run.origin == Origin::Harness {
           ""
         } else {
@@ -2085,14 +2028,7 @@ impl Orchestrator {
 
     tokio::spawn(async move {
       while state.wait_for(awake).await.is_ok() {
-        let process = hold()
-          .inspect_err(|error| {
-            eprintln!(
-              "error: failed to keep the computer awake: {}",
-              ErrorChain(error)
-            );
-          })
-          .ok();
+        let process = hold().report("keep the computer awake");
 
         state.wait_for(|state| !awake(state)).await.ok();
 
@@ -2393,9 +2329,7 @@ impl Orchestrator {
       }
     };
 
-    if let Err(error) = result {
-      eprintln!("error: failed to settle effect: {}", ErrorChain(&error));
-    }
+    result.report("settle effect");
   }
 
   fn phase(&self, thread: ThreadId, phase: CommitPhase) -> Result {
@@ -2458,17 +2392,13 @@ impl Orchestrator {
     }
     .render();
 
-    let content = match self.0.harnesses.write(thread, prompt).await {
-      Ok(reply) => Reply(&reply).pull_request(),
-      Err(error) => {
-        eprintln!(
-          "error: failed to generate a pull request for thread `{id}`: \
-           {}",
-          ErrorChain(&error)
-        );
-        None
-      }
-    };
+    let content = self
+      .0
+      .harnesses
+      .write(thread, prompt)
+      .await
+      .report(format_args!("generate a pull request for thread `{id}`"))
+      .and_then(|reply| Reply(&reply).pull_request());
 
     self.phase(id, CommitPhase::Opening)?;
 
@@ -2642,12 +2572,7 @@ impl Orchestrator {
       Ok(Commit::new().effects(suggest))
     });
 
-    if let Err(error) = result {
-      eprintln!(
-        "error: failed to queue a suggestion after run `{id}`: {}",
-        ErrorChain(&error)
-      );
-    }
+    result.report(format_args!("queue a suggestion after run `{id}`"));
   }
 
   fn queue_summaries(&self, id: RunId) {
@@ -2669,12 +2594,12 @@ impl Orchestrator {
 
     let commit = Commit::new().effect(summarize.enqueue(CommandId::generate()));
 
-    if let Err(error) = self.log().commit(|_| Ok(commit)) {
-      eprintln!(
-        "error: failed to queue summaries of run `{id}`: {}",
-        ErrorChain(&error)
-      );
+    let queued = self
+      .log()
+      .commit(|_| Ok(commit))
+      .report(format_args!("queue summaries of run `{id}`"));
 
+    if queued.is_none() {
       self.0.summaries.dequeue(id);
     }
   }
@@ -2726,12 +2651,12 @@ impl Orchestrator {
       let orchestrator = self.clone();
 
       tokio::spawn(async move {
-        if let Err(error) = orchestrator.0.worktrees.refresh(thread).await {
-          eprintln!(
-            "error: failed to diff thread `{thread}`: {}",
-            ErrorChain(&error)
-          );
-        }
+        orchestrator
+          .0
+          .worktrees
+          .refresh(thread)
+          .await
+          .report(format_args!("diff thread `{thread}`"));
       });
     }
   }
@@ -2945,19 +2870,18 @@ impl Orchestrator {
         continue;
       };
 
-      match session.configure(choice, value).await {
-        Err(error) if mode => return Err(error.into()),
-        Err(error) => {
-          eprintln!(
-            "error: failed to restore a choice of thread `{thread}`: {}",
-            ErrorChain(&error)
-          );
-        }
-        Ok(options) => {
-          self
-            .log()
-            .append(Event::SessionConfigured { id, options })?;
-        }
+      let configured = session.configure(choice, value).await;
+
+      let options = if mode {
+        Some(configured?)
+      } else {
+        configured.report(format_args!("restore a choice of thread `{thread}`"))
+      };
+
+      if let Some(options) = options {
+        self
+          .log()
+          .append(Event::SessionConfigured { id, options })?;
       }
     }
 
@@ -3126,12 +3050,9 @@ impl Orchestrator {
 
     self.0.sessions.remove(id);
 
-    if let Err(error) = self.session_over(id) {
-      eprintln!(
-        "error: failed to end session `{id}`: {}",
-        ErrorChain(&error)
-      );
-    }
+    self
+      .session_over(id)
+      .report(format_args!("end session `{id}`"));
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
@@ -3265,12 +3186,10 @@ impl Orchestrator {
     };
 
     for id in inactive {
-      if let Err(error) = self.settle(id, now).await {
-        eprintln!(
-          "error: failed to settle thread `{id}`: {}",
-          ErrorChain(&error)
-        );
-      }
+      self
+        .settle(id, now)
+        .await
+        .report(format_args!("settle thread `{id}`"));
     }
   }
 
@@ -3655,12 +3574,12 @@ impl Orchestrator {
 
       let started = match session {
         Ok(session) => {
-          if let Err(error) = self.0.worktrees.checkpoint(thread, run).await {
-            eprintln!(
-              "error: failed to checkpoint run `{run}`: {}",
-              ErrorChain(&error)
-            );
-          }
+          self
+            .0
+            .worktrees
+            .checkpoint(thread, run)
+            .await
+            .report(format_args!("checkpoint run `{run}`"));
 
           let started = self.start(session, run, &prompt, attachments);
 
@@ -4055,12 +3974,11 @@ impl Orchestrator {
           let notice =
             notice.unwrap_or_else(|| "Continued on its own".to_owned());
 
-          if let Err(error) = self.wake(id, run, notice) {
-            eprintln!(
-              "error: failed to start run `{run}`: {}",
-              ErrorChain(&error)
-            );
+          let woken = self
+            .wake(id, run, notice)
+            .report(format_args!("start run `{run}`"));
 
+          if woken.is_none() {
             session.interrupt(run).ok();
           }
         }
@@ -4082,12 +4000,12 @@ impl Orchestrator {
             continue;
           };
 
-          if let Err(error) = self.0.worktrees.checkpoint(thread, next).await {
-            eprintln!(
-              "error: failed to checkpoint run `{next}`: {}",
-              ErrorChain(&error)
-            );
-          }
+          self
+            .0
+            .worktrees
+            .checkpoint(thread, next)
+            .await
+            .report(format_args!("checkpoint run `{next}`"));
 
           let started = self.log().commit(|state| {
             let started = state
@@ -4130,14 +4048,12 @@ impl Orchestrator {
 
       self.settle_inactive(Timestamp::now()).await;
 
-      if let Err(error) =
-        self.0.worktrees.cleanup(CommandId::generate(), false).await
-      {
-        eprintln!(
-          "error: failed to clean up worktrees: {}",
-          ErrorChain(&error)
-        );
-      }
+      self
+        .0
+        .worktrees
+        .cleanup(CommandId::generate(), false)
+        .await
+        .report("clean up worktrees");
     }
   }
 
@@ -4203,17 +4119,13 @@ impl Orchestrator {
 
   async fn sync_pull_request(&self, id: ThreadId) {
     match self.pull_request_status(id).await {
-      Ok(())
-      | Err(
+      Err(
         Error::CommandStatus { .. }
         | Error::GitHubMissing { .. }
         | Error::Timeout { .. },
       ) => {}
-      Err(error) => {
-        eprintln!(
-          "error: failed to read the pull request of thread `{id}`: {}",
-          ErrorChain(&error)
-        );
+      result => {
+        result.report(format_args!("read the pull request of thread `{id}`"));
       }
     }
   }
@@ -4325,12 +4237,10 @@ impl Orchestrator {
       .collect::<Vec<ThreadId>>();
 
     for id in woke {
-      if let Err(error) = self.log().append(Event::ThreadWoke { id }) {
-        eprintln!(
-          "error: failed to wake thread `{id}`: {}",
-          ErrorChain(&error)
-        );
-      }
+      self
+        .log()
+        .append(Event::ThreadWoke { id })
+        .report(format_args!("wake thread `{id}`"));
     }
 
     let resuming = self
@@ -4351,12 +4261,7 @@ impl Orchestrator {
         Self::continued(state, CommandId::generate(), id)
       });
 
-      if let Err(error) = result {
-        eprintln!(
-          "error: failed to resume thread `{id}`: {}",
-          ErrorChain(&error)
-        );
-      }
+      result.report(format_args!("resume thread `{id}`"));
     }
 
     let due = self
@@ -4415,36 +4320,22 @@ impl Orchestrator {
           })
         });
 
-      if let Err(error) = result {
-        eprintln!(
-          "error: failed to run automation `{id}`: {}",
-          ErrorChain(&error)
-        );
-      }
+      result.report(format_args!("run automation `{id}`"));
     }
   }
 
   fn tidy(&self, now: Timestamp) {
     let old = OldLog::find(&self.log().read(), &self.0.data, now);
 
-    match old {
-      Ok(old) => {
-        for log in old {
-          if let Err(error) = std::fs::remove_file(&log.path) {
-            eprintln!("error: failed to remove `{}`: {error}", log.path);
-          }
-        }
-      }
-      Err(error) => {
-        eprintln!("error: failed to find old logs: {}", ErrorChain(&error));
-      }
+    for log in old.report("find old logs").into_iter().flatten() {
+      std::fs::remove_file(&log.path)
+        .report(format_args!("remove `{}`", log.path));
     }
 
     let path = self.0.data.join(Self::SERVE_LOG);
 
-    if let Err(error) = Self::rotate(&path, Self::SERVE_LOG_LIMIT) {
-      eprintln!("error: failed to rotate `{path}`: {error}");
-    }
+    Self::rotate(&path, Self::SERVE_LOG_LIMIT)
+      .report(format_args!("rotate `{path}`"));
   }
 
   async fn tidy_daily(self) {
@@ -4699,16 +4590,14 @@ impl Orchestrator {
 
   async fn work(self) {
     loop {
-      match self.log().claim(self.0.timing.poll).await {
-        Err(error) => {
-          eprintln!("error: failed to claim effect: {}", ErrorChain(&error));
-          self.fail(Failure::Database);
-          break;
-        }
-        Ok(claim) => {
-          tokio::spawn(self.clone().perform(claim));
-        }
-      }
+      let claim = self.log().claim(self.0.timing.poll).await;
+
+      let Some(claim) = claim.report("claim effect") else {
+        self.fail(Failure::Database);
+        break;
+      };
+
+      tokio::spawn(self.clone().perform(claim));
     }
   }
 }

@@ -642,12 +642,10 @@ impl Worktrees {
 
       seen.insert(worktree, position);
 
-      if let Err(error) = self.refresh(thread).await {
-        eprintln!(
-          "error: failed to follow the checkout of thread `{thread}`: {}",
-          ErrorChain(&error)
-        );
-      }
+      self
+        .refresh(thread)
+        .await
+        .report(format_args!("follow the checkout of thread `{thread}`"));
     }
   }
 

@@ -18,10 +18,8 @@ impl Log {
       .filter(|event| {
         state
           .apply(event)
-          .inspect_err(|error| {
-            eprintln!("error: failed to record {event:?}: {error}");
-          })
-          .is_ok()
+          .report(format_args!("record {event:?}"))
+          .is_some()
       })
       .collect()
   }
@@ -147,9 +145,9 @@ impl Log {
   }
 
   pub(crate) fn record(&self, event: &Event) {
-    if let Err(error) = self.append(event.clone()) {
-      eprintln!("error: failed to record {event:?}: {}", ErrorChain(&error));
-    }
+    self
+      .append(event.clone())
+      .report(format_args!("record {event:?}"));
   }
 
   fn recover(store: &mut Store) -> Result {

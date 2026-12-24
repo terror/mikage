@@ -9,6 +9,8 @@ pub struct Mcp {
 }
 
 impl Mcp {
+  pub const BRIDGE: &'static str = "mcp-bridge";
+
   pub const TOKEN: &'static str = "MIKAGE_MCP_TOKEN";
 
   pub const URL: &'static str = "MIKAGE_MCP_URL";

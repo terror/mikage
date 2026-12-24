@@ -6,8 +6,8 @@ pub(crate) struct McpBridge {}
 impl McpBridge {
   pub(crate) async fn run(self) -> Result {
     mikage_mcp::bridge(
-      &Self::var("MIKAGE_MCP_URL")?,
-      &Self::var("MIKAGE_MCP_TOKEN")?,
+      &Self::var(Mcp::URL)?,
+      &Self::var(Mcp::TOKEN)?,
       tokio::io::stdin(),
       tokio::io::stdout(),
     )
