@@ -953,7 +953,7 @@ fn copied() {
 
   assert!(!state.copied("foo", 0));
 
-  state.copied = Some(("foo".into(), 1_000));
+  state.copied = Some(Timed::new("foo".into(), 1_000, State::COPIED));
 
   assert!(state.copied("foo", 1_999));
 
@@ -1431,7 +1431,7 @@ fn triage() {
     Err("foo".into()),
   );
 
-  assert_eq!(state.undo, None);
+  assert_eq!(state.undoing(0), None);
 
   recording.requests([
     Request::Command(Command::ArchiveThread {
@@ -1528,7 +1528,7 @@ fn bulk() {
   };
 
   let notice =
-    |state: &State| state.undo.as_ref().map(|(undo, _)| undo.notice());
+    |state: &State| state.undoing(state.clock.now()).map(Undo::notice);
 
   state.select(Selection::Thread(third));
 
