@@ -108,6 +108,28 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 }
 
+fn dialog(s: &mut State, event: &KeyEvent) -> bool {
+  match event.key {
+    Key::Enter => match s.dialog {
+      Some(Dialog::Snooze(_)) => {
+        s.snooze_until();
+        true
+      }
+      Some(
+        Dialog::AddProject(_)
+        | Dialog::AddProvider(_)
+        | Dialog::Commit(_)
+        | Dialog::Confirm(_)
+        | Dialog::McpServer(_)
+        | Dialog::Rewind(_),
+      )
+      | None => false,
+    },
+    Key::Escape => s.dialog.take().is_some(),
+    _ => false,
+  }
+}
+
 fn divider(
   theme: &Theme,
   key: &str,
@@ -229,7 +251,7 @@ fn modal(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       s.rebind_key(event)
     }
     Some(Modal::Settings(_)) if event.key == Key::Escape => {
-      s.modal = None;
+      s.close_modal();
       true
     }
     Some(Modal::Settings(_)) => chord(s, event, tx),
@@ -289,14 +311,7 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match s.front() {
-    Layer::Dialog => match (&event.key, &s.dialog) {
-      (Key::Escape, _) => s.dialog.take().is_some(),
-      (Key::Enter, Some(Dialog::Snooze(_))) => {
-        s.snooze_until();
-        true
-      }
-      _ => false,
-    },
+    Layer::Dialog => dialog(s, event),
     Layer::Modal => modal(s, event, tx),
     Layer::Palette => palette(s, event, tx),
     front @ (Layer::Inspector
@@ -397,64 +412,8 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
 
   let typing = tx.text_focused();
 
-  if !mods.cmd
-    && let Some(picker) = s.branch_picker()
-  {
-    let choices = picker.choices();
-
-    let len = choices.len();
-
-    let chosen = choices
-      .get(picker.pick.at(&picker.query.text, len))
-      .cloned();
-
-    if let Some(picker) = s.branch_picker_mut()
-      && picker.pick.key(&event.key, &picker.query.text, len)
-    {
-      return true;
-    }
-
-    if event.key == Key::Enter {
-      if let Some(choice) = chosen {
-        s.choose_branch(choice, tx);
-      }
-
-      return true;
-    }
-  }
-
-  if !mods.cmd
-    && let Some(picker) = s.picker()
-  {
-    let models = s.models(picker).shown;
-
-    let len = models.len();
-
-    let chosen = models.get(picker.pick.at(&picker.search.text, len)).map(
-      |(harness, option, value)| {
-        ((*harness).clone(), option.id.clone(), value.value.clone())
-      },
-    );
-
-    if let Some(picker) = s.picker_mut()
-      && picker.pick.key(&event.key, &picker.search.text, len)
-    {
-      return true;
-    }
-
-    match &event.key {
-      Key::Enter => {
-        if let Some((harness, option, value)) = chosen {
-          s.choose_model(harness, option, value);
-        }
-        return true;
-      }
-      Key::Escape => {
-        s.toggle_picker(tx);
-        return true;
-      }
-      _ => {}
-    }
+  if !mods.cmd && popover(s, event, tx) {
+    return true;
   }
 
   if !mods.cmd
@@ -606,26 +565,12 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       s.frame = s.frame.fit(width);
     })
     .child(shell)
-    .children(settings::settings(
+    .children(component::modal::shown(
       s,
       theme,
-      cx.window_width(),
-      cx.window_height(),
+      [cx.window_width(), cx.window_height()],
       band,
       cx.unix_ms(),
-    ))
-    .children(usage::usage(
-      s,
-      theme,
-      cx.window_width(),
-      cx.window_height(),
-      band,
-    ))
-    .children(component::viewer::viewer(
-      s,
-      theme,
-      cx.window_width(),
-      cx.window_height(),
     ))
     .children(palette::palette(
       s,
@@ -671,6 +616,16 @@ fn paste_inline(s: &State, tx: &mut Tx) -> bool {
   });
 
   true
+}
+
+fn popover(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  match s.popover() {
+    Some(Popover::Branches(_)) => component::branches::key(s, event, tx),
+    Some(Popover::Picker(_)) => component::picker::key(s, event, tx),
+    Some(Popover::Git | Popover::Permissions | Popover::Placement) | None => {
+      false
+    }
+  }
 }
 
 fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {

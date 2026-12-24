@@ -120,13 +120,48 @@ fn choice(
   }
 }
 
-pub(crate) fn menu(
-  s: &State,
-  theme: &Theme,
-  picker: &BranchPicker,
-  anchor: &str,
-) -> [El; 2] {
+pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  let Some(picker) = s.branch_picker_mut() else {
+    return false;
+  };
+
+  let choices = picker.choices();
+
+  let len = choices.len();
+
+  let chosen = choices
+    .get(picker.pick.at(&picker.query.text, len))
+    .cloned();
+
+  if picker.pick.key(&event.key, &picker.query.text, len) {
+    return true;
+  }
+
+  if event.key != Key::Enter {
+    return false;
+  }
+
+  if let Some(choice) = chosen {
+    s.choose_branch(choice, tx);
+  }
+
+  true
+}
+
+pub(crate) fn menu(s: &State, theme: &Theme, picker: &BranchPicker) -> El {
   let p = theme.palette;
+
+  let detached = s
+    .model
+    .threads()
+    .get(&picker.thread)
+    .is_none_or(|thread| thread.branch.is_none());
+
+  let anchor = if detached {
+    "details-detached"
+  } else {
+    "details-branch"
+  };
 
   let blocked = s.switch_blocked(picker.thread);
 
@@ -198,13 +233,7 @@ pub(crate) fn menu(
     choice(theme, picker, row, index == highlighted, dimmed)
   });
 
-  let scrim = el()
-    .key("branch-scrim")
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .cursor(Cursor::Default)
-    .on_press(|s: &mut State| s.close_popover());
-
-  let menu = col()
+  col()
     .key("branch-menu")
     .w(details::WIDTH - space::SPACE_2 * 2.0)
     .radius(radius::LG)
@@ -242,7 +271,5 @@ pub(crate) fn menu(
           .padding(space::SPACE_1)
           .child(note("branch-status", status)),
       )
-    }));
-
-  [scrim, menu]
+    }))
 }

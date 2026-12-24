@@ -18,7 +18,7 @@ fn fit([width, height]: [f32; 2], bounds: [f32; 2]) -> [f32; 2] {
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent) -> bool {
   match &event.key {
-    Key::Escape => s.close_viewer(),
+    Key::Escape => s.close_modal(),
     Key::Left => s.step_viewer(false),
     Key::Right => s.step_viewer(true),
     Key::Text(text) if text == " " => toggle(s),
@@ -238,13 +238,9 @@ fn video(
 pub(crate) fn viewer(
   s: &State,
   theme: &Theme,
-  width: f32,
-  height: f32,
-) -> Option<El> {
-  let Some(Modal::Viewer(viewer)) = &s.modal else {
-    return None;
-  };
-
+  viewer: &Viewer,
+  [width, height]: [f32; 2],
+) -> El {
   let p = theme.palette;
 
   let attachment = viewer.item();
@@ -296,7 +292,7 @@ pub(crate) fn viewer(
         28.0,
         "Close",
       )
-      .on_press(State::close_viewer),
+      .on_press(State::close_modal),
     );
 
   let card = el()
@@ -338,9 +334,7 @@ pub(crate) fn viewer(
     ]
   });
 
-  Some(
-    modal::modal(theme, "viewer", State::close_viewer, card)
-      .center()
-      .children(buttons.into_iter().flatten()),
-  )
+  modal::modal(theme, "viewer", State::close_modal, card)
+    .center()
+    .children(buttons.into_iter().flatten())
 }

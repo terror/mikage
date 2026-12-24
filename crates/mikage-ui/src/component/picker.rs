@@ -97,6 +97,40 @@ fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
   )
 }
 
+pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  let Some(picker) = s.picker() else {
+    return false;
+  };
+
+  let models = s.models(picker).shown;
+
+  let len = models.len();
+
+  let chosen = models.get(picker.pick.at(&picker.search.text, len)).map(
+    |(harness, option, value)| {
+      ((*harness).clone(), option.id.clone(), value.value.clone())
+    },
+  );
+
+  if let Some(picker) = s.picker_mut()
+    && picker.pick.key(&event.key, &picker.search.text, len)
+  {
+    return true;
+  }
+
+  match &event.key {
+    Key::Enter => {
+      if let Some((harness, option, value)) = chosen {
+        s.choose_model(harness, option, value);
+      }
+    }
+    Key::Escape => s.toggle_picker(tx),
+    _ => return false,
+  }
+
+  true
+}
+
 fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
   let p = theme.palette;
 
@@ -389,6 +423,31 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
     )
 }
 
+pub(crate) fn menu(s: &State, theme: &Theme, picker: &Picker) -> El {
+  let p = theme.palette;
+
+  col()
+    .key("model-menu")
+    .w(RAIL + LIST + LEVELS + 2.0)
+    .radius(radius::LG)
+    .fill(p.surface_float)
+    .elevate(&shadow::pop(theme.palette))
+    .clip_x()
+    .anchored("model-picker", Side::Top, Align::End, 6.0)
+    .anchored_in("model-bounds")
+    .child(
+      row()
+        .w_full()
+        .h(HEIGHT)
+        .child(rail(s, theme, picker))
+        .child(el().w(1.0).h_full().fill(p.line))
+        .child(list(s, theme, picker))
+        .child(el().w(1.0).h_full().fill(p.line))
+        .child(levels(s, theme, picker)),
+    )
+    .child(footer(s, theme, picker))
+}
+
 pub(crate) fn mode(
   theme: &Theme,
   key: &str,
@@ -424,6 +483,8 @@ pub(crate) fn mode(
 pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
+  let open = s.picker().is_some();
+
   let harness = s.active();
 
   let (options, config) = s.options();
@@ -448,7 +509,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
     .gap(space::SPACE_1_5)
     .center_y()
     .radius(radius::MD)
-    .fill(if s.picker().is_some() {
+    .fill(if open {
       p.fill_hover
     } else {
       Color::TRANSPARENT
@@ -471,46 +532,16 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
 
   let container = el().min_w(MARK).shrink_by(YIELD).child(trigger);
 
-  let Some(picker) = s.picker() else {
-    return container;
-  };
+  let container = container.children(open.then(|| {
+    el().key("model-bounds").pin(
+      Some(-BOUNDS),
+      Some(-BOUNDS),
+      Some(-space::SPACE_2),
+      Some(0.0),
+    )
+  }));
 
-  let container = container.child(el().key("model-bounds").pin(
-    Some(-BOUNDS),
-    Some(-BOUNDS),
-    Some(-space::SPACE_2),
-    Some(0.0),
-  ));
-
-  let scrim = el()
-    .key("picker-scrim")
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .cursor(Cursor::Default)
-    .on_press(|s: &mut State, tx: &mut Tx| s.toggle_picker(tx));
-
-  container.portal("overlay", scrim).portal(
-    "overlay",
-    col()
-      .key("model-menu")
-      .w(RAIL + LIST + LEVELS + 2.0)
-      .radius(radius::LG)
-      .fill(p.surface_float)
-      .elevate(&shadow::pop(theme.palette))
-      .clip_x()
-      .anchored("model-picker", Side::Top, Align::End, 6.0)
-      .anchored_in("model-bounds")
-      .child(
-        row()
-          .w_full()
-          .h(HEIGHT)
-          .child(rail(s, theme, picker))
-          .child(el().w(1.0).h_full().fill(p.line))
-          .child(list(s, theme, picker))
-          .child(el().w(1.0).h_full().fill(p.line))
-          .child(levels(s, theme, picker)),
-      )
-      .child(footer(s, theme, picker)),
-  )
+  popover::popover(s, theme, open, container)
 }
 
 fn rail(s: &State, theme: &Theme, picker: &Picker) -> El {

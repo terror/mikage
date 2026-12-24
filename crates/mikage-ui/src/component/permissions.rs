@@ -4,13 +4,16 @@ const ICON: f32 = 36.0;
 
 const WIDTH: f32 = 264.0;
 
-fn menu(
-  theme: &Theme,
-  harness: &HarnessName,
-  option: &ConfigOption,
-  current: Option<Permission>,
-) -> El {
+pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
+
+  let harness = s.active();
+
+  let (options, config) = s.options();
+
+  let option = Category::Mode.find(options)?;
+
+  let current = Permission::of(option.chosen(&config));
 
   let segments = Permission::ALL.map(|permission| {
     let selected = current == Some(permission);
@@ -59,7 +62,7 @@ fn menu(
       })
   });
 
-  col()
+  let menu = col()
     .key("permissions-menu")
     .w(WIDTH)
     .padding(space::SPACE_3)
@@ -102,7 +105,9 @@ fn menu(
             .wrap()
             .w_full(),
         )
-    }))
+    }));
+
+  Some(menu)
 }
 
 pub(crate) fn permissions(
@@ -112,8 +117,6 @@ pub(crate) fn permissions(
   ink: Color,
 ) -> Option<El> {
   let p = theme.palette;
-
-  let harness = s.active();
 
   let (options, config) = s.options();
 
@@ -170,19 +173,5 @@ pub(crate) fn permissions(
 
   let container = el().min_w(ICON).shrink().child(trigger);
 
-  if !open {
-    return Some(container);
-  }
-
-  let scrim = el()
-    .key("permissions-scrim")
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .cursor(Cursor::Default)
-    .on_press(|s: &mut State| s.close_popover());
-
-  Some(
-    container
-      .portal("overlay", scrim)
-      .portal("overlay", menu(theme, &harness, option, current)),
-  )
+  Some(popover::popover(s, theme, open, container))
 }
