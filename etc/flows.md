@@ -589,7 +589,10 @@ Behaviour:
 - An effect's outcome is recorded as events when it settles. An event the state
   no longer accepts by then, such as a fork's changed files when the fork was
   closed while its worktree was being added, is logged to standard error and
-  left out; the rest of the outcome is recorded.
+  left out; the rest of the outcome is recorded. Whatever that leaves pending
+  with no effect left to finish it (a worktree, a commit, a clone, a cleanup,
+  queued runs) fails with the rejection's message, such as a clone whose
+  project was removed before it was recorded: `` project `ID` not found ``.
 
 Verify: send two prompts to one thread; the second stays `queued` until the
 first ends (`run.queue`).
@@ -603,6 +606,8 @@ Coverage:
   the failure keeps the cause)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::fork` (a fork closed
   while its worktree is added still gets it recorded)
+- `crates/mikage-orchestration/src/log.rs::settle` (a clone whose outcome is
+  rejected fails)
 - `crates/mikage-orchestration/src/timing.rs::backoff`
 - `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
 

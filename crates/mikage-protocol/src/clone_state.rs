@@ -10,3 +10,13 @@ pub enum CloneState {
     message: String,
   },
 }
+
+impl CloneState {
+  #[must_use]
+  pub fn pending(&self) -> bool {
+    match self {
+      Self::Cloning { .. } => true,
+      Self::Failed { .. } => false,
+    }
+  }
+}

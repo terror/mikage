@@ -10,7 +10,7 @@ pub struct ProjectClone {
 impl ProjectClone {
   #[must_use]
   pub fn cloning(&self) -> bool {
-    matches!(self.state, CloneState::Cloning { .. })
+    self.state.pending()
   }
 
   #[must_use]

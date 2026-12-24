@@ -7,3 +7,13 @@ pub enum CommitState {
   Committing { phase: CommitPhase },
   Failed { message: String },
 }
+
+impl CommitState {
+  #[must_use]
+  pub fn pending(&self) -> bool {
+    match self {
+      Self::Committing { .. } => true,
+      Self::Committed { .. } | Self::Failed { .. } => false,
+    }
+  }
+}

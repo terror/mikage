@@ -961,7 +961,7 @@ impl State {
     let thread = self.thread_mut(id)?;
 
     ensure! {
-      matches!(thread.commit, Some(CommitState::Committing { .. })),
+      thread.commit.as_ref().is_some_and(CommitState::pending),
       state_error::CommitNotPending { id },
     }
 
@@ -1805,8 +1805,7 @@ impl State {
       automation.next().is_some() && self.home(automation) == Some(id)
     });
 
-    let committing =
-      matches!(thread.commit, Some(CommitState::Committing { .. }));
+    let committing = thread.commit.as_ref().is_some_and(CommitState::pending);
 
     !thread.archived
       && !thread.worktree_state.pending()
@@ -2638,7 +2637,7 @@ impl State {
     }
 
     ensure! {
-      !matches!(thread.commit, Some(CommitState::Committing { .. })),
+      !thread.commit.as_ref().is_some_and(CommitState::pending),
       state_error::CommitPending { id },
     }
 
