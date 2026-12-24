@@ -2739,13 +2739,15 @@ fn question() {
 
   let recording = Recording::new(&mut state);
 
-  let (question, _) = state.question().unwrap();
+  let thread = state.thread().unwrap();
+
+  let (question, _) = state.question(thread).unwrap();
 
   assert_eq!(state.approval(), None);
 
-  assert!(!state.pick(3));
+  assert!(!state.pick(thread, 3));
 
-  assert!(state.pick(1));
+  assert!(state.pick(thread, 1));
 
   recording.requests([Request::Command(Command::Resolve {
     approval: question,
@@ -2760,9 +2762,9 @@ fn question() {
 
   let recording = Recording::new(&mut state);
 
-  let (question, _) = state.question().unwrap();
-
   let thread = state.thread().unwrap();
+
+  let (question, _) = state.question(thread).unwrap();
 
   state.review_mut(thread).comments.push(comment("bar"));
 
@@ -2803,7 +2805,7 @@ fn question() {
 
   let thread = state.thread();
 
-  let (question, _) = state.question().unwrap();
+  let (question, _) = state.question(thread.unwrap()).unwrap();
 
   state.select(Selection::None);
 
@@ -2812,8 +2814,6 @@ fn question() {
   state.select(Selection::Inbox);
 
   state.cursor = thread;
-
-  assert_eq!(state.question().map(|(id, _)| id), Some(question));
 
   assert_eq!(state.composed().text.text, "");
 
@@ -2837,7 +2837,7 @@ fn question() {
 
   scene::approval(&mut state);
 
-  assert_eq!(state.question(), None);
+  assert_eq!(state.question(state.thread().unwrap()), None);
 
   assert_ne!(state.approval(), None);
 }
@@ -2846,15 +2846,17 @@ fn question() {
 fn quote() {
   let mut state = State::new();
 
-  state.quote("foo\n\nbar  \n");
+  let thread = ThreadId::generate();
 
-  assert_eq!(state.composed().text.text, "> foo\n>\n> bar\n\n");
+  state.quote(thread, "foo\n\nbar  \n");
 
-  state.composed_mut().text = TextEdit::new(" baz ");
+  assert_eq!(state.draft_in(thread).text.text, "> foo\n>\n> bar\n\n");
 
-  state.quote("foo");
+  state.draft_in_mut(thread).text = TextEdit::new(" baz ");
 
-  assert_eq!(state.composed().text.text, "> foo\n\nbaz");
+  state.quote(thread, "foo");
+
+  assert_eq!(state.draft_in(thread).text.text, "> foo\n\nbaz");
 }
 
 #[test]
@@ -2982,7 +2984,7 @@ fn retry() {
     .find(|(_, run)| matches!(run.state, RunState::Completed { .. }))
     .unwrap();
 
-  state.retry(completed);
+  state.retry(thread, completed);
 
   assert_eq!(state.error, None);
 
@@ -2990,15 +2992,15 @@ fn retry() {
 
   scene::failed(&mut state);
 
-  let (failed, _) = state.model.last_run(state.thread().unwrap()).unwrap();
+  let thread = state.thread().unwrap();
 
-  state.retry(failed);
+  let (failed, _) = state.model.last_run(thread).unwrap();
+
+  state.retry(thread, failed);
 
   assert_eq!(state.error.as_deref(), Some(OFFLINE));
 
   let recording = Recording::new(&mut state);
-
-  let thread = state.thread().unwrap();
 
   let fresh = RunId::generate();
 
@@ -3021,7 +3023,7 @@ fn retry() {
     state.model.apply(&event).unwrap();
   }
 
-  state.retry(fresh);
+  state.retry(thread, fresh);
 
   recording.requests([Request::Command(Command::Send {
     attachments: Vec::new(),

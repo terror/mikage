@@ -328,6 +328,7 @@ pub(crate) fn copy(
 fn failed(
   s: &State,
   theme: &Theme,
+  thread: ThreadId,
   run: RunId,
   message: &str,
   elapsed: Option<Elapsed>,
@@ -365,7 +366,7 @@ fn failed(
             .size(ButtonSize::Sm)
             .keys(s.keymap.keys(Action::Retry))
             .build(theme)
-            .on_press(move |s: &mut State| s.retry(run))
+            .on_press(move |s: &mut State| s.retry(thread, run))
         }))
         .child({
           let message = message.to_owned();
@@ -383,6 +384,7 @@ fn failed(
 fn flow(
   s: &State,
   theme: &Theme,
+  thread: ThreadId,
   id: RunId,
   items: &[(usize, &Item)],
   layout: Layout,
@@ -420,7 +422,7 @@ fn flow(
       );
 
       if Some(index) == last {
-        (Block::Prose, reply(s, theme, id, answer, text, now))
+        (Block::Prose, reply(s, theme, thread, id, answer, text, now))
       } else {
         (Block::Prose, answer)
       }
@@ -456,7 +458,7 @@ fn follow(s: &mut State, url: &str, tx: &mut Tx) {
   }
 }
 
-fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
+fn footer(theme: &Theme, thread: ThreadId, id: RunId, run: &Run) -> Option<El> {
   let p = theme.palette;
 
   let RunState::Completed { stop_reason } = run.state else {
@@ -487,7 +489,7 @@ fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
               .size(ButtonSize::Sm)
               .variant(ButtonVariant::Quiet)
               .build(theme)
-              .on_press(move |s: &mut State| s.retry(id))
+              .on_press(move |s: &mut State| s.retry(thread, id))
           })),
       );
     }
@@ -509,6 +511,8 @@ pub(crate) fn cite(s: &State, theme: &Theme, cx: &Cx<State>) -> Option<El> {
   const WIDTH: f32 = 64.0;
 
   s.cite.as_ref()?;
+
+  let thread = s.thread()?;
 
   let boxes = cx.selection_rects();
 
@@ -541,9 +545,9 @@ pub(crate) fn cite(s: &State, theme: &Theme, cx: &Cx<State>) -> Option<El> {
       .keeps_text_selection()
       .child(icon(&glyph::REPLY, 12.0).color(p.ink_secondary))
       .child(text("Cite").font(typography::CAPTION).color(p.ink))
-      .on_press(|s: &mut State, tx: &mut Tx| {
+      .on_press(move |s: &mut State, tx: &mut Tx| {
         if let Some(text) = s.cite.take() {
-          s.quote(&text);
+          s.quote(thread, &text);
           tx.clear_text_selection();
           tx.focus("composer", false);
         }
@@ -796,7 +800,14 @@ pub(crate) fn prompts(s: &State, thread: ThreadId) -> Vec<(RunId, &Run)> {
     .collect()
 }
 
-fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
+fn run(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  id: RunId,
+  run: &Run,
+  now: i64,
+) -> El {
   let p = theme.palette;
 
   let layout = Layout::new(s, id, run);
@@ -831,7 +842,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       vec![(Block::Row, work::disclosure(s, theme, key, None, &label))];
 
     if open {
-      work.extend(flow(s, theme, id, &inside, layout, now));
+      work.extend(flow(s, theme, thread, id, &inside, layout, now));
     } else {
       work.extend(inside.iter().rev().find_map(|(index, item)| match item {
         Item::Compaction { state, .. } => Some((
@@ -867,6 +878,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         reply(
           s,
           theme,
+          thread,
           id,
           answer(s, theme, message_key(id, *index), text, false, now),
           text,
@@ -891,7 +903,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
           .key(format!("run-{id}/answer"))
           .w_full()
           .hover_group()
-          .child(meta(s, theme, id, None, now)),
+          .child(meta(s, theme, thread, id, None, now)),
       ));
     }
   } else {
@@ -918,7 +930,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       }
     }
 
-    blocks.extend(flow(s, theme, id, &indexed, layout, now));
+    blocks.extend(flow(s, theme, thread, id, &indexed, layout, now));
 
     blocks.extend(
       s.model
@@ -952,7 +964,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   match &run.state {
     RunState::Completed { .. } => {
       blocks.extend(
-        footer(theme, id, run)
+        footer(theme, thread, id, run)
           .map(|footer| (Block::Row, footer.key(format!("run-{id}/footer")))),
       );
     }
@@ -962,6 +974,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         failed(
           s,
           theme,
+          thread,
           id,
           message,
           elapsed,
@@ -1175,6 +1188,7 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
 fn meta(
   s: &State,
   theme: &Theme,
+  thread: ThreadId,
   id: RunId,
   text: Option<&str>,
   now: i64,
@@ -1218,12 +1232,7 @@ fn meta(
           .on_press({
             let text = text.to_owned();
             move |s: &mut State, tx: &mut Tx| {
-              let Some(thread) = s.model.runs().get(&id).map(|run| run.thread)
-              else {
-                return;
-              };
-
-              s.within(thread, |s| s.quote(&text));
+              s.quote(thread, &text);
               tx.focus(s.field_of(thread), false);
             }
           })
@@ -1255,6 +1264,7 @@ fn prompt_key(run: RunId) -> String {
 fn reply(
   s: &State,
   theme: &Theme,
+  thread: ThreadId,
   id: RunId,
   answer: El,
   text: &str,
@@ -1265,7 +1275,7 @@ fn reply(
     .w_full()
     .hover_group()
     .child(answer)
-    .child(meta(s, theme, id, Some(text), now))
+    .child(meta(s, theme, thread, id, Some(text), now))
 }
 
 pub(crate) fn said(s: &State) -> Vec<Said<'_>> {
@@ -1472,7 +1482,7 @@ fn turns(
       turns.push(boundary(theme, id));
     }
 
-    turns.push(run(s, theme, id, data, now));
+    turns.push(run(s, theme, thread, id, data, now));
 
     if let Some(fork) = origin.filter(|fork| fork.runs.last() == Some(&id)) {
       turns.push(lineage(

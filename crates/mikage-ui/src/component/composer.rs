@@ -159,12 +159,10 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
 fn editing(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  s.editing()?;
+  let thread = s.thread().filter(|thread| s.edited(*thread).is_some())?;
 
-  let waiting = s
-    .thread()
-    .filter(|thread| !s.review(*thread).comments.is_empty())
-    .map(|_| "Comments wait for the next message");
+  let waiting = (!s.review(thread).comments.is_empty())
+    .then_some("Comments wait for the next message");
 
   let waiting = waiting.map(|waiting| {
     text(waiting)
@@ -198,8 +196,8 @@ fn editing(s: &State, theme: &Theme) -> Option<El> {
           .size(ButtonSize::Sm)
           .variant(ButtonVariant::Ghost)
           .build(theme)
-          .on_press(|s: &mut State, tx: &mut Tx| {
-            s.cancel_edit();
+          .on_press(move |s: &mut State, tx: &mut Tx| {
+            s.cancel_edit(thread);
             tx.focus("composer", false);
           }),
       ),
@@ -233,7 +231,8 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   let editing = s.editing().is_some();
 
   let question = s
-    .question()
+    .attended()
+    .and_then(|thread| s.question(thread))
     .filter(|_| !editing)
     .map(|(id, approval)| (id, approval.input));
 
@@ -816,7 +815,7 @@ fn question(s: &State, theme: &Theme) -> Option<El> {
 
   let p = theme.palette;
 
-  let (id, approval) = s.question()?;
+  let (id, approval) = s.question(s.attended()?)?;
 
   Some(
     col()
@@ -1006,7 +1005,7 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
         )
         .label("Edit queued message")
         .on_press(move |s: &mut State, tx: &mut Tx| {
-          s.within(thread, |s| s.edit_queued(run));
+          s.edit_queued(run);
           tx.focus(s.field_of(thread), false);
         }),
       )
