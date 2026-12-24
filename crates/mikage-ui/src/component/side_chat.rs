@@ -1,5 +1,7 @@
 use super::*;
 
+pub(crate) const CARD: &str = "side-composer-card";
+
 pub(crate) const FIELD: &str = "side-composer";
 
 pub(crate) const KEY: &str = "side-chat";
@@ -47,9 +49,11 @@ fn bar(theme: &Theme, thread: ThreadId) -> El {
 fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
   let p = theme.palette;
 
-  let draft = s.draft_in(thread);
+  let at = Selection::Thread(thread);
 
-  let editing = s.edited(thread).is_some();
+  let draft = s.draft_in(at);
+
+  let editing = s.editing(at).is_some();
 
   let question = s.question(thread).filter(|_| !editing);
 
@@ -77,9 +81,9 @@ fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
     state,
     running,
     s.preferences.send_key,
-    [s.follow_up(false), s.follow_up(true)],
+    [false, true].map(|alternate| s.follow_up(at, alternate)),
     "Send",
-    move |s: &mut State, tx: &mut Tx| submit(s, thread, tx),
+    move |s: &mut State, tx: &mut Tx| submit(s, at, tx),
   );
 
   let field = text_input(&draft.text, typography::BODY)
@@ -90,53 +94,57 @@ fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
     .w_full()
     .wrap_anywhere()
     .return_inserts_newline(s.preferences.send_key == SendKey::CommandEnter)
-    .on_edit(move |s: &mut State| &mut s.draft_in_mut(thread).text)
-    .on_submit(move |s: &mut State, tx: &mut Tx| submit(s, thread, tx));
+    .on_edit(move |s: &mut State| &mut s.draft_in_mut(at).text)
+    .on_submit(move |s: &mut State, tx: &mut Tx| submit(s, at, tx));
 
-  let strip = composer::fresh(s, theme, Some(thread))
+  let strip = composer::fresh(s, theme, at)
     .into_iter()
     .flat_map(|strip| [strip, hairline(p.line)]);
 
-  let question = question
-    .map(|(id, approval)| approval::question(s, theme, id, approval, false));
+  let docked = composer::menu(s, theme, at).or_else(|| {
+    question
+      .map(|(id, approval)| approval::question(s, theme, id, approval, false))
+  });
+
+  let card = col()
+    .key(CARD)
+    .w_full()
+    .radius(radius::XL)
+    .fill(p.surface_float)
+    .elevate(&shadow::float(theme.palette))
+    .children(strip)
+    .child(
+      row()
+        .w_full()
+        .pl(space::SPACE_4)
+        .pr(space::SPACE_2)
+        .py(space::SPACE_2)
+        .gap(space::SPACE_2)
+        .items_end()
+        .child(
+          col()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .py(space::SPACE_1)
+            .child(auto_grow(field, 1, 9))
+            .cursor(Cursor::Text)
+            .on_press(|_: &mut State, tx: &mut Tx| {
+              tx.focus(FIELD, false);
+            }),
+        )
+        .child(send.key("side-send")),
+    );
+
+  let open = s.picker().is_some_and(|picker| picker.at == at);
 
   col()
     .w_full()
     .px(space::SPACE_4)
     .pb(space::SPACE_4)
     .children(composer::queued(s, theme, thread))
-    .children(question)
-    .child(
-      col()
-        .key("side-composer-card")
-        .w_full()
-        .radius(radius::XL)
-        .fill(p.surface_float)
-        .elevate(&shadow::float(theme.palette))
-        .children(strip)
-        .child(
-          row()
-            .w_full()
-            .pl(space::SPACE_4)
-            .pr(space::SPACE_2)
-            .py(space::SPACE_2)
-            .gap(space::SPACE_2)
-            .items_end()
-            .child(
-              col()
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0)
-                .py(space::SPACE_1)
-                .child(auto_grow(field, 1, 9))
-                .cursor(Cursor::Text)
-                .on_press(|_: &mut State, tx: &mut Tx| {
-                  tx.focus(FIELD, false);
-                }),
-            )
-            .child(send.key("side-send")),
-        ),
-    )
+    .children(docked)
+    .child(popover::popover(s, theme, open, card))
 }
 
 pub(crate) fn escape(
@@ -200,8 +208,8 @@ pub(crate) fn side_chat(
     .child(composer(s, theme, thread, now))
 }
 
-fn submit(s: &mut State, thread: ThreadId, tx: &mut Tx) {
-  s.within(thread, |s| s.submit(false, tx));
+fn submit(s: &mut State, at: Selection, tx: &mut Tx) {
+  s.submit(at, false, tx);
 
   tx.scroll_to_bottom("side-transcript");
 }

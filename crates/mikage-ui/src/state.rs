@@ -43,7 +43,7 @@ pub(crate) struct State {
   pub(crate) cursor: Option<ThreadId>,
   pub(crate) days: Slot<(mikage_protocol::Scope, SettingKey), TextEdit>,
   pub(crate) diff: DiffPanel,
-  pub(crate) dismissed: Option<String>,
+  pub(crate) dismissed: Option<(Selection, String)>,
   pub(crate) drafts: BTreeMap<DraftKey, Draft>,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) drafts_saved: Option<Saved<Drafts>>,
@@ -190,9 +190,9 @@ impl State {
     }
   }
 
-  pub(crate) fn active(&self) -> HarnessName {
+  pub(crate) fn active(&self, at: Selection) -> HarnessName {
     self
-      .locked()
+      .locked(at)
       .or(self.choices().harness())
       .cloned()
       .unwrap_or_else(|| self.model.settings().harness(self.project()))
@@ -290,9 +290,9 @@ impl State {
     self.cursor = waiting.get(next).copied().or(self.cursor);
   }
 
-  pub(crate) fn advertises(&self, name: &str) -> bool {
+  pub(crate) fn advertises(&self, at: Selection, name: &str) -> bool {
     self
-      .commands()
+      .commands(at)
       .unwrap_or_default()
       .iter()
       .any(|command| command.name == name)
@@ -318,10 +318,10 @@ impl State {
     }
   }
 
-  fn answering(&self) -> Option<ApprovalId> {
+  fn answering(&self, at: Selection) -> Option<ApprovalId> {
     self
-      .question(self.attended()?)
-      .filter(|(_, approval)| approval.input && self.editing().is_none())
+      .question(at.thread().or_else(|| self.attended())?)
+      .filter(|(_, approval)| approval.input && self.editing(at).is_none())
       .map(|(id, _)| id)
   }
 
@@ -451,6 +451,10 @@ impl State {
     if project.is_none() && self.model.scratch().is_none() {
       self.run(Command::OpenScratch);
     }
+  }
+
+  pub(crate) fn beside(&self, at: Selection) -> bool {
+    self.side_chat().map(Selection::Thread) == Some(at)
   }
 
   pub(crate) fn bind(&mut self, action: Action, binding: Binding) {
@@ -600,8 +604,8 @@ impl State {
       return (tab, &[], BTreeMap::new());
     }
 
-    if tab == self.active() {
-      let (options, config) = self.options();
+    if tab == self.active(picker.at) {
+      let (options, config) = self.options(picker.at);
       return (tab, options, config);
     }
 
@@ -652,7 +656,8 @@ impl State {
       return false;
     };
 
-    self.draft_in_mut(thread).text.focused |= edit.text.focused;
+    self.draft_in_mut(Selection::Thread(thread)).text.focused |=
+      edit.text.focused;
 
     true
   }
@@ -723,9 +728,8 @@ impl State {
     }
   }
 
-  pub(crate) fn choices_blocked(&self) -> Option<&'static str> {
-    self
-      .thread()
+  pub(crate) fn choices_blocked(&self, at: Selection) -> Option<&'static str> {
+    at.thread()
       .and_then(|thread| self.model.threads().get(&thread))
       .is_some_and(|thread| !thread.is_open())
       .then_some(CHOICES_SETTLED)
@@ -888,19 +892,20 @@ impl State {
 
   pub(crate) fn choose_model(
     &mut self,
+    at: Selection,
     harness: HarnessName,
     option: String,
     value: String,
   ) -> bool {
-    if self.refuses_choices() {
+    if self.refuses_choices(at) {
       return false;
     }
 
-    if self.locked().is_none() && self.active() != harness {
+    if self.locked(at).is_none() && self.active(at) != harness {
       self.choices_mut().choose(harness);
     }
 
-    self.configure(option, value)
+    self.configure(at, option, value)
   }
 
   pub(crate) fn choose_theme(&mut self, id: &str, tone: Option<Tone>) {
@@ -915,12 +920,12 @@ impl State {
     }
   }
 
-  pub(crate) fn clearable(&self) -> bool {
-    let started = self
+  pub(crate) fn clearable(&self, at: Selection) -> bool {
+    let started = at
       .thread()
       .is_some_and(|thread| !self.model.conversation(thread).is_empty());
 
-    started && self.answering().is_none() && self.editing().is_none()
+    started && self.answering(at).is_none() && self.editing(at).is_none()
   }
 
   pub(crate) fn close_find(&mut self, tx: &mut Tx) {
@@ -973,10 +978,10 @@ impl State {
     self.thumbnails.release();
   }
 
-  pub(crate) fn commands(&self) -> Option<&[SlashCommand]> {
-    let thread = self.thread();
+  pub(crate) fn commands(&self, at: Selection) -> Option<&[SlashCommand]> {
+    let thread = at.thread();
 
-    let harness = self.active();
+    let harness = self.active(at);
 
     self
       .model
@@ -1105,42 +1110,57 @@ impl State {
     self.refresh();
   }
 
-  pub(crate) fn complete(&mut self, index: usize, tx: &mut Tx) -> bool {
-    let text = &self.composed().text.text;
+  pub(crate) fn complete(
+    &mut self,
+    at: Selection,
+    index: usize,
+    tx: &mut Tx,
+  ) -> bool {
+    let text = &self.draft_in(at).text.text;
 
     let completed = match self
-      .completions()
+      .completions(at)
       .and_then(|completions| completions.get(index).copied())
     {
       Some(Completion::Builtin(builtin)) if !builtin.waits() => {
-        tx.focus("composer", false);
-        builtin.run("", self, tx);
+        tx.focus(self.field(at), false);
+        builtin.run(at, "", self, tx);
         return true;
       }
       Some(completion @ (Completion::Builtin(_) | Completion::Command(_))) => {
         format!("/{} ", completion.name())
       }
       Some(Completion::File(path)) => {
-        let query = self.mention().map_or(0, str::len);
+        let query = self.mention(at).map_or(0, str::len);
         format!("{}@{path} ", &text[..text.len() - query - 1])
       }
       None => return false,
     };
 
-    self.composed_mut().text = TextEdit::new(completed);
+    self.draft_in_mut(at).text = TextEdit::new(completed);
     self.slash = Highlight::default();
 
-    tx.focus("composer", false);
+    tx.focus(self.field(at), false);
 
     true
   }
 
-  pub(crate) fn completions(&self) -> Option<Vec<Completion<'_>>> {
-    if self.dismissed.as_deref() == Some(self.composed().text.text.as_str()) {
+  pub(crate) fn completions(
+    &self,
+    at: Selection,
+  ) -> Option<Vec<Completion<'_>>> {
+    let text = self.draft_in(at).text.text.as_str();
+
+    let dismissed = self
+      .dismissed
+      .as_ref()
+      .is_some_and(|(held, dismissed)| *held == at && dismissed == text);
+
+    if at == Selection::Automations || dismissed {
       return None;
     }
 
-    if let Some(query) = self.mention() {
+    if let Some(query) = self.mention(at) {
       let files = self
         .scope()
         .and_then(|scope| self.files.get(&scope))
@@ -1155,24 +1175,24 @@ impl State {
       );
     }
 
-    let query = self.composed().text.text.strip_prefix('/')?;
+    let query = text.strip_prefix('/')?;
 
     if query.contains(char::is_whitespace) {
       return None;
     }
 
-    let commands = self.commands().unwrap_or_default();
+    let commands = self.commands(at).unwrap_or_default();
 
     let fold = rune_kit::search::Fold::default();
 
     let mut completions = Builtin::ALL
       .into_iter()
-      .filter(|builtin| builtin.available(self))
+      .filter(|builtin| builtin.available(at, self))
       .map(Completion::Builtin)
       .chain(
         commands
           .iter()
-          .filter(|command| !Builtin::hides(command, self))
+          .filter(|command| !Builtin::hides(at, command, self))
           .map(Completion::Command),
       )
       .filter(|completion| {
@@ -1211,19 +1231,21 @@ impl State {
   }
 
   pub(crate) fn composed(&self) -> &Draft {
-    self
-      .drafts
-      .get(&self.draft_key())
-      .unwrap_or_else(|| Draft::empty())
+    self.draft_in(self.selection)
   }
 
   pub(crate) fn composed_mut(&mut self) -> &mut Draft {
-    self.drafts.entry(self.draft_key()).or_default()
+    self.draft_in_mut(self.selection)
   }
 
-  pub(crate) fn configure(&mut self, option: String, value: String) -> bool {
-    let Some(thread) = self.thread() else {
-      let harness = self.active();
+  pub(crate) fn configure(
+    &mut self,
+    at: Selection,
+    option: String,
+    value: String,
+  ) -> bool {
+    let Some(thread) = at.thread() else {
+      let harness = self.active(at);
       self.choices_mut().configure(harness, option, value);
       return true;
     };
@@ -1518,37 +1540,33 @@ impl State {
     self.updated(tx);
   }
 
-  pub(crate) fn draft_in(&self, thread: ThreadId) -> &Draft {
+  pub(crate) fn draft_in(&self, at: Selection) -> &Draft {
     self
       .drafts
-      .get(&self.draft_of(thread))
+      .get(&self.draft_key(at))
       .unwrap_or_else(|| Draft::empty())
   }
 
-  pub(crate) fn draft_in_mut(&mut self, thread: ThreadId) -> &mut Draft {
-    self.drafts.entry(self.draft_of(thread)).or_default()
+  pub(crate) fn draft_in_mut(&mut self, at: Selection) -> &mut Draft {
+    self.drafts.entry(self.draft_key(at)).or_default()
   }
 
-  fn draft_key(&self) -> DraftKey {
-    match self.selection {
+  fn draft_key(&self, at: Selection) -> DraftKey {
+    match at {
       Selection::Automations => DraftKey::Automation,
       Selection::Inbox => self
         .cursor
         .and_then(|thread| self.question(thread))
         .map_or(DraftKey::Hero, |(question, _)| DraftKey::Answer(question)),
       Selection::None | Selection::Project(_) => DraftKey::Hero,
-      Selection::Thread(thread) => self.draft_of(thread),
+      Selection::Thread(thread) => self
+        .edited(thread)
+        .map_or(DraftKey::Thread(thread), DraftKey::Queued),
     }
   }
 
-  fn draft_of(&self, thread: ThreadId) -> DraftKey {
-    self
-      .edited(thread)
-      .map_or(DraftKey::Thread(thread), DraftKey::Queued)
-  }
-
   pub(crate) fn drafted(&self, key: DraftKey) -> bool {
-    key != self.draft_key()
+    key != self.draft_key(self.selection)
       && self.drafts.get(&key).is_some_and(Draft::has_message)
   }
 
@@ -1672,7 +1690,7 @@ impl State {
   }
 
   pub(crate) fn edit_last_queued(&mut self) -> bool {
-    if self.editing().is_some() {
+    if self.editing(self.selection).is_some() {
       return true;
     }
 
@@ -1736,8 +1754,8 @@ impl State {
     })
   }
 
-  pub(crate) fn editing(&self) -> Option<RunId> {
-    self.thread().and_then(|thread| self.edited(thread))
+  pub(crate) fn editing(&self, at: Selection) -> Option<RunId> {
+    at.thread().and_then(|thread| self.edited(thread))
   }
 
   pub(crate) fn editor(&self) -> Option<Editor> {
@@ -1749,8 +1767,8 @@ impl State {
       .copied()
   }
 
-  pub(crate) fn empty_text(&mut self) {
-    let draft = self.composed_mut();
+  pub(crate) fn empty_text(&mut self, at: Selection) {
+    let draft = self.draft_in_mut(at);
 
     let focused = draft.text.focused;
 
@@ -2019,19 +2037,13 @@ impl State {
       .any(|favorite| favorite == model)
   }
 
-  pub(crate) fn field(&self) -> &'static str {
-    if self.selection == Selection::Automations {
+  pub(crate) fn field(&self, at: Selection) -> &'static str {
+    if self.beside(at) {
+      side_chat::FIELD
+    } else if at == Selection::Automations {
       "automation-request"
     } else {
       "composer"
-    }
-  }
-
-  pub(crate) fn field_of(&self, thread: ThreadId) -> &'static str {
-    if self.side_chat() == Some(thread) {
-      side_chat::FIELD
-    } else {
-      self.field()
     }
   }
 
@@ -2153,8 +2165,8 @@ impl State {
     }
   }
 
-  pub(crate) fn follow_up(&self, alternate: bool) -> FollowUp {
-    if self.fresh() {
+  pub(crate) fn follow_up(&self, at: Selection, alternate: bool) -> FollowUp {
+    if self.fresh(at) {
       return FollowUp::Queue;
     }
 
@@ -2224,18 +2236,14 @@ impl State {
     })
   }
 
-  pub(crate) fn fresh(&self) -> bool {
-    self.composed().fresh && self.clearable()
+  pub(crate) fn fresh(&self, at: Selection) -> bool {
+    self.draft_in(at).fresh && self.clearable(at)
   }
 
-  pub(crate) fn fresh_in(&self, thread: ThreadId) -> bool {
-    self.draft_in(thread).fresh && !self.model.conversation(thread).is_empty()
-  }
+  pub(crate) fn freshen(&mut self, at: Selection) {
+    self.draft_in_mut(at).fresh = true;
 
-  pub(crate) fn freshen(&mut self) {
-    self.composed_mut().fresh = true;
-
-    self.empty_text();
+    self.empty_text(at);
   }
 
   pub(crate) fn front(&self) -> Layer {
@@ -2351,11 +2359,13 @@ impl State {
         Selection::Inbox => false,
         Selection::None => self.hero().is_some(),
         Selection::Thread(_) => {
-          !self.maximized() && self.choices_blocked().is_none()
+          !self.maximized() && self.choices_blocked(self.selection).is_none()
         }
       },
       Host::Details => self.details_shown(),
       Host::Hero => self.hero().is_some(),
+      Host::Picker(at) if self.beside(at) => self.choices_blocked(at).is_none(),
+      Host::Picker(at) => at == self.selection && self.hosts(Host::Composer),
     }
   }
 
@@ -2515,8 +2525,8 @@ impl State {
     self.harnesses = self.model.settings().harnesses(&self.builtins);
   }
 
-  pub(crate) fn listed(&self) -> Vec<&HarnessName> {
-    let active = self.active();
+  pub(crate) fn listed(&self, at: Selection) -> Vec<&HarnessName> {
+    let active = self.active(at);
 
     let mut listed = self
       .harnesses
@@ -2607,9 +2617,8 @@ impl State {
     Some(Target::new(path).position(location.position).root(root))
   }
 
-  pub(crate) fn locked(&self) -> Option<&HarnessName> {
-    self
-      .thread()
+  pub(crate) fn locked(&self, at: Selection) -> Option<&HarnessName> {
+    at.thread()
       .and_then(|thread| self.model.threads().get(&thread))
       .and_then(|thread| thread.harness.as_ref())
   }
@@ -2684,10 +2693,10 @@ impl State {
     }
   }
 
-  pub(crate) fn mention(&self) -> Option<&str> {
-    let text = &self.composed().text.text;
+  pub(crate) fn mention(&self, at: Selection) -> Option<&str> {
+    let text = &self.draft_in(at).text.text;
 
-    if text.ends_with(char::is_whitespace) {
+    if self.beside(at) || text.ends_with(char::is_whitespace) {
       return None;
     }
 
@@ -2727,9 +2736,9 @@ impl State {
     let favorites = picker.favorites();
 
     let mut models = self
-      .listed()
+      .listed(picker.at)
       .into_iter()
-      .filter(|harness| match self.locked() {
+      .filter(|harness| match self.locked(picker.at) {
         Some(locked) => *harness == locked,
         None => favorites || !query.is_empty() || **harness == tab,
       })
@@ -2757,7 +2766,7 @@ impl State {
     models
       .sort_by_key(|(harness, _, value)| !self.favorite(harness, &value.value));
 
-    let selected = self.selected();
+    let selected = self.selected(picker.at);
 
     let short = models
       .iter()
@@ -3231,8 +3240,11 @@ impl State {
     )));
   }
 
-  pub(crate) fn options(&self) -> (&[ConfigOption], BTreeMap<String, String>) {
-    let thread = self
+  pub(crate) fn options(
+    &self,
+    at: Selection,
+  ) -> (&[ConfigOption], BTreeMap<String, String>) {
+    let thread = at
       .thread()
       .and_then(|thread| Some((thread, self.model.threads().get(&thread)?)));
 
@@ -3247,13 +3259,13 @@ impl State {
 
     let options = match own {
       Some(session) => session.options.as_slice(),
-      None => self.catalog(&self.active()),
+      None => self.catalog(&self.active(at)),
     };
 
     let config = if let Some((_, thread)) = thread {
       thread.config.clone()
     } else {
-      let harness = self.active();
+      let harness = self.active(at);
 
       let mut config = self.model.settings().config(self.project(), &harness);
 
@@ -3308,7 +3320,7 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn paste_file(&mut self, content: &ClipboardContent) -> bool {
-    if self.answering().is_some() {
+    if self.answering(self.selection).is_some() {
       return false;
     }
 
@@ -3658,7 +3670,7 @@ impl State {
       self.list_branches(project);
     }
 
-    let listing = self.mention().is_some()
+    let listing = self.mention(self.selection).is_some()
       || self
         .overlays
         .palette
@@ -3912,7 +3924,7 @@ impl State {
       .collect::<Vec<String>>()
       .join("\n");
 
-    let draft = &mut self.draft_in_mut(thread).text;
+    let draft = &mut self.draft_in_mut(Selection::Thread(thread)).text;
 
     *draft = TextEdit::new(format!("{quote}\n\n{}", draft.text.trim()));
   }
@@ -4065,7 +4077,7 @@ impl State {
         self.deliver_link();
       }
       Message::Created { draft, thread } => {
-        if self.draft_key() == draft {
+        if self.draft_key(self.selection) == draft {
           self.select(Selection::Thread(thread));
         }
       }
@@ -4436,7 +4448,7 @@ impl State {
       } => {
         let answer = DraftKey::Answer(approval);
 
-        let key = if self.draft_key() == answer {
+        let key = if self.draft_key(self.selection) == answer {
           answer
         } else {
           self.asker(approval)
@@ -4527,8 +4539,8 @@ impl State {
     }
   }
 
-  fn refuses_choices(&mut self) -> bool {
-    let blocked = self.choices_blocked();
+  fn refuses_choices(&mut self, at: Selection) -> bool {
+    let blocked = self.choices_blocked(at);
 
     if let Some(reason) = blocked {
       self.error = Some(reason.into());
@@ -4655,7 +4667,7 @@ impl State {
 
   pub(crate) fn replace_draft(&mut self) {
     if let Some(Linked::Waiting(prompt)) = self.linked.take() {
-      self.drafts.remove(&self.draft_key());
+      self.drafts.remove(&self.draft_key(self.selection));
 
       self.place_prompt(prompt);
     }
@@ -5180,8 +5192,8 @@ impl State {
     }
   }
 
-  pub(crate) fn save_defaults(&mut self) {
-    let unsaved = self.unsaved();
+  pub(crate) fn save_defaults(&mut self, at: Selection) {
+    let unsaved = self.unsaved(at);
     self.configure_settings(unsaved);
   }
 
@@ -5308,12 +5320,12 @@ impl State {
     self.provider = Some(harness);
   }
 
-  fn selected(&self) -> Option<(HarnessName, String)> {
-    let (options, config) = self.options();
+  fn selected(&self, at: Selection) -> Option<(HarnessName, String)> {
+    let (options, config) = self.options(at);
 
     let option = Category::Model.find(options)?;
 
-    Some((self.active(), option.chosen(&config).into()))
+    Some((self.active(at), option.chosen(&config).into()))
   }
 
   pub(crate) fn selected_provider(&self) -> Option<&HarnessInfo> {
@@ -5326,8 +5338,13 @@ impl State {
       .or_else(|| self.harnesses.first())
   }
 
-  pub(crate) fn send(&mut self, prompt: Prompt, steer: bool) -> bool {
-    match self.selection {
+  pub(crate) fn send(
+    &mut self,
+    at: Selection,
+    prompt: Prompt,
+    steer: bool,
+  ) -> bool {
+    match at {
       Selection::Automations | Selection::None | Selection::Project(_) => {
         let (Some(_), Some(project)) =
           (self.worded(&prompt.text), self.project())
@@ -5335,11 +5352,11 @@ impl State {
           return false;
         };
 
-        let harness = self.active();
+        let harness = self.active(at);
 
         self.request(Request::Create(NewThread {
           config: self.choices().config(&harness),
-          draft: self.draft_key(),
+          draft: self.draft_key(at),
           harness,
           placement: self.placement(project),
           project,
@@ -5435,10 +5452,10 @@ impl State {
     })
   }
 
-  pub(crate) fn sendable(&self) -> bool {
-    let draft = self.composed();
+  pub(crate) fn sendable(&self, at: Selection) -> bool {
+    let draft = self.draft_in(at);
 
-    if self.answering().is_some() || self.selection == Selection::Automations {
+    if self.answering(at).is_some() || at == Selection::Automations {
       !draft.text.text.trim().is_empty()
     } else {
       draft.has_message()
@@ -5788,7 +5805,7 @@ impl State {
     self.context_hint.reset();
 
     if self.composed().is_empty() {
-      self.drafts.remove(&self.draft_key());
+      self.drafts.remove(&self.draft_key(self.selection));
     }
 
     self.selection = selection;
@@ -5942,12 +5959,6 @@ impl State {
       return;
     };
 
-    let source = self
-      .sides
-      .iter()
-      .find(|(_, side)| **side == thread)
-      .map_or(thread, |(source, _)| *source);
-
     let Some(text) = self.worded(question) else {
       return;
     };
@@ -5955,7 +5966,7 @@ impl State {
     let started = self.run(Command::StartSideChat {
       attachments: self.composed().attachments.clone(),
       text,
-      thread: source,
+      thread,
     });
 
     if !started {
@@ -5998,69 +6009,68 @@ impl State {
       .is_some_and(|at| now - at < STOP_TIMEOUT)
   }
 
-  pub(crate) fn submit(&mut self, alternate: bool, tx: &mut Tx) {
-    if !self.sendable() {
+  pub(crate) fn submit(&mut self, at: Selection, alternate: bool, tx: &mut Tx) {
+    if !self.sendable(at) {
       return;
     }
 
-    let text = self.composed().text.text.trim().to_owned();
+    let text = self.draft_in(at).text.text.trim().to_owned();
 
-    if let Some(thread) = self.thread()
+    if let Some(thread) = at.thread()
       && let Some(run) = self.edited(thread)
     {
       self.update_queued(thread, run, &text);
       return;
     }
 
-    if let Some(approval) = self.answering() {
+    if let Some(approval) = self.answering(at) {
       let answered = self.run(Command::Resolve {
         approval,
         response: ApprovalResponse::Answered { text },
       });
 
       if answered {
-        self.composed_mut().text = TextEdit::default();
+        self.draft_in_mut(at).text = TextEdit::default();
       }
 
       return;
     }
 
-    if let Some((builtin, argument)) = Builtin::parse(&text, self) {
-      builtin.run(argument, self, tx);
+    if let Some((builtin, argument)) = Builtin::parse(at, &text, self) {
+      builtin.run(at, argument, self, tx);
       return;
     }
 
-    let text = if self.selection == Selection::Automations {
-      AutomationDraft::setup(&text, &self.active(), &self.options().1)
+    let text = if at == Selection::Automations {
+      AutomationDraft::setup(&text, &self.active(at), &self.options(at).1)
     } else {
-      self.composed().review.prompt(&text)
+      self.draft_in(at).review.prompt(&text)
     };
 
     let prompt = Prompt {
-      attachments: self.composed().attachments.clone(),
-      fresh: self.fresh(),
+      attachments: self.draft_in(at).attachments.clone(),
+      fresh: self.fresh(at),
       text,
     };
 
-    let running = self
+    let running = at
       .thread()
       .and_then(|thread| self.running(thread))
       .is_some();
 
-    let steer = running && self.follow_up(alternate) == FollowUp::Steer;
+    let steer = running && self.follow_up(at, alternate) == FollowUp::Steer;
 
-    if !self.send(prompt, steer) {
+    if !self.send(at, prompt, steer) {
       return;
     }
 
     self.skipped.extend(
-      self
-        .thread()
+      at.thread()
         .and_then(|thread| self.model.suggestion(thread))
         .map(|(run, _)| run),
     );
 
-    let draft = self.composed_mut();
+    let draft = self.draft_in_mut(at);
 
     let focused = draft.text.focused;
 
@@ -6142,11 +6152,12 @@ impl State {
     let draft = self.composed();
 
     let writable = !self.offline()
-      && self.editing().is_none()
+      && self.editing(self.selection).is_none()
       && self.pending(thread).is_none();
 
-    let empty =
-      !draft.has_message() && draft.text.text.is_empty() && !self.fresh();
+    let empty = !draft.has_message()
+      && draft.text.text.is_empty()
+      && !self.fresh(self.selection);
 
     self
       .model
@@ -6203,14 +6214,19 @@ impl State {
     Some(Self::refusal(&refused))
   }
 
-  pub(crate) fn switch_model(&mut self, name: &str, tx: &mut Tx) -> bool {
-    if self.refuses_choices() {
+  pub(crate) fn switch_model(
+    &mut self,
+    at: Selection,
+    name: &str,
+    tx: &mut Tx,
+  ) -> bool {
+    if self.refuses_choices(at) {
       return false;
     }
 
     let picker = Picker {
       search: TextEdit::new(name),
-      ..Picker::default()
+      ..Picker::new(at)
     };
 
     let models = self.models(&picker).shown;
@@ -6234,18 +6250,13 @@ impl State {
       return true;
     };
 
-    self.choose_model(harness, option, value)
+    self.choose_model(at, harness, option, value)
   }
 
-  pub(crate) fn switchable(&self) -> bool {
-    let pane = self
-      .thread()
-      .is_some_and(|thread| self.sides.values().any(|side| *side == thread));
-
-    self.selection != Selection::Automations
-      && self.answering().is_none()
-      && self.editing().is_none()
-      && !pane
+  pub(crate) fn switchable(&self, at: Selection) -> bool {
+    at != Selection::Automations
+      && self.answering(at).is_none()
+      && self.editing(at).is_none()
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -6269,7 +6280,7 @@ impl State {
   pub(crate) fn tab(&self, picker: &Picker) -> HarnessName {
     match &picker.rail {
       Rail::Harness(harness) => harness.clone(),
-      Rail::Active | Rail::Favorites => self.active(),
+      Rail::Active | Rail::Favorites => self.active(picker.at),
     }
   }
 
@@ -6330,13 +6341,7 @@ impl State {
   }
 
   pub(crate) fn thread(&self) -> Option<ThreadId> {
-    match self.selection {
-      Selection::Thread(thread) => Some(thread),
-      Selection::Automations
-      | Selection::Inbox
-      | Selection::None
-      | Selection::Project(_) => None,
-    }
+    self.selection.thread()
   }
 
   pub(crate) fn threads(&self, project: ProjectId) -> Vec<(ThreadId, Status)> {
@@ -6523,13 +6528,13 @@ impl State {
   }
 
   pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {
-    if self.picker().is_some() {
+    if let Some(picker) = self.picker() {
+      tx.focus(self.field(picker.at), false);
       self.overlays.popover = None;
-      tx.focus(self.field(), false);
       return;
     }
 
-    self.open_picker(Picker::default(), tx);
+    self.open_picker(Picker::new(self.selection), tx);
   }
 
   pub(crate) fn toggle_sidebar(&mut self) {
@@ -6694,14 +6699,14 @@ impl State {
       })
   }
 
-  pub(crate) fn unsaved(&self) -> Vec<mikage_protocol::Change> {
-    if self.thread().is_some() {
+  pub(crate) fn unsaved(&self, at: Selection) -> Vec<mikage_protocol::Change> {
+    if at.thread().is_some() {
       return Vec::new();
     }
 
     let settings = self.model.settings();
 
-    let harness = self.active();
+    let harness = self.active(at);
 
     let saved = settings.config(None, &harness);
 
@@ -6770,7 +6775,7 @@ impl State {
     };
 
     let updated = self.run(Command::EditRun {
-      attachments: self.draft_in(thread).attachments.clone(),
+      attachments: self.draft_in(Selection::Thread(thread)).attachments.clone(),
       run,
       text,
     });
@@ -6877,27 +6882,6 @@ impl State {
       .map(|(id, _)| *id)
       .filter(|thread| self.pending(*thread).is_some())
       .collect()
-  }
-
-  pub(crate) fn within<T>(
-    &mut self,
-    thread: ThreadId,
-    act: impl FnOnce(&mut Self) -> T,
-  ) -> T {
-    if self.side_chat() != Some(thread) {
-      return act(self);
-    }
-
-    let selection =
-      mem::replace(&mut self.selection, Selection::Thread(thread));
-
-    let result = act(self);
-
-    self.selection = selection;
-
-    self.settle_review();
-
-    result
   }
 
   fn worded(&mut self, text: &str) -> Option<PromptText> {

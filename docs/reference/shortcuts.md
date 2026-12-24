@@ -105,7 +105,7 @@ come first, then the agent's.
 - `/model` alone opens the list of models. With a name it picks the model that
   matches, and opens the list on that search when several do.
 - The others need a thread with a message in it, and `/fork` a reply that has
-  finished.
+  finished. A side chat's pane has no `/side` or `/btw`.
 - An agent that brings its own `/model` keeps it: the list shows both, and a
   `/model` you send as a message goes to the agent.
 

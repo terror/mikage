@@ -201,7 +201,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
     "default-harness",
     &s.label(&harness),
     reset(project, overridden),
-    s.listed()
+    s.listed(s.selection)
       .into_iter()
       .map(|name| {
         let label = s.unready(name).map_or_else(

@@ -89,7 +89,7 @@ fn card(
 
   let advice = (percent >= HIGH
     && s
-      .commands()
+      .commands(s.selection)
       .is_some_and(|commands| commands.iter().any(|c| c.name == "compact")))
   .then(|| {
     text("Send /compact to free up space.")

@@ -560,13 +560,17 @@ fn pick() {
 
 #[test]
 fn picker() {
-  let config =
-    |app: &TestApp| app.state().choices.config(&app.state().active());
+  let config = |app: &TestApp| {
+    app
+      .state()
+      .choices
+      .config(&app.state().active(app.state().selection))
+  };
 
   let browse = |s: &mut State, _: &mut Tx| {
     s.overlays.dialog = None;
     s.close_top();
-    s.open_popover(Popover::Picker(Picker::default()));
+    s.open_popover(Popover::Picker(Picker::new(s.selection)));
   };
 
   let change = |key: SettingKey, value: SettingValue| mikage_protocol::Change {
@@ -655,7 +659,10 @@ fn picker() {
 
   app.press("rail-codex").press("model-codex-gpt-6.2-sol");
 
-  assert_eq!(app.state().active(), "codex".parse().unwrap());
+  assert_eq!(
+    app.state().active(app.state().selection),
+    "codex".parse().unwrap()
+  );
 
   assert_eq!(
     config(&app),
@@ -685,14 +692,20 @@ fn picker() {
     app.event(change.into());
   }
 
-  assert_eq!(app.state().active(), "codex".parse().unwrap());
+  assert_eq!(
+    app.state().active(app.state().selection),
+    "codex".parse().unwrap()
+  );
 
   app
     .absent("picker-default")
     .update(|s, _| s.picker_mut().unwrap().search = TextEdit::new("sonnet"))
     .key(Key::Enter);
 
-  assert_eq!(app.state().active(), "claude-code".parse().unwrap());
+  assert_eq!(
+    app.state().active(app.state().selection),
+    "claude-code".parse().unwrap()
+  );
 
   assert_eq!(
     config(&app),
@@ -2436,7 +2449,10 @@ fn defaults() {
     .update(|s, _| s.choices.choose("claude-code".parse().unwrap()))
     .press("reprobe-15");
 
-  assert_eq!(app.state().active(), "claude-code".parse().unwrap());
+  assert_eq!(
+    app.state().active(app.state().selection),
+    "claude-code".parse().unwrap()
+  );
 
   settle(&mut app, global, SettingKey::Reprobe, Some("15"));
 
@@ -2562,7 +2578,7 @@ fn cleanup_days_keep_what_was_typed() {
 fn escape() {
   let mut app = TestApp::scene(|s| {
     scene::demo(s);
-    s.open_popover(Popover::Picker(Picker::default()));
+    s.open_popover(Popover::Picker(Picker::new(s.selection)));
   });
 
   let run = app.state().running(app.state().thread().unwrap()).unwrap();
@@ -2587,7 +2603,7 @@ fn escape() {
       review.writing = review.comments.pop().as_ref().map(CommentBox::from);
     })
     .key(Key::Escape)
-    .update(|s, _| assert!(!s.fresh()))
+    .update(|s, _| assert!(!s.fresh(s.selection)))
     .key(Key::Escape)
     .requests([Request::Command(Command::Stop { run })]);
 }
@@ -2634,7 +2650,7 @@ fn placement() {
     .absent("branch")
     .update(|s, tx| {
       s.composed_mut().text = TextEdit::new("foo");
-      s.submit(false, tx);
+      s.submit(s.selection, false, tx);
     })
     .requests([Request::Create(NewThread {
       config: BTreeMap::new(),
@@ -2787,7 +2803,7 @@ fn branch_stays_with_project() {
     })
     .update(|s, tx| {
       s.composed_mut().text = TextEdit::new("baz");
-      s.submit(false, tx);
+      s.submit(s.selection, false, tx);
     })
     .requests([Request::Create(NewThread {
       config: BTreeMap::new(),
@@ -2994,10 +3010,7 @@ fn side_chat() {
 
   assert_eq!(app.state().selection, Selection::Thread(source));
 
-  ask(&mut app, "side-composer", "/side baz");
-
   app
-    .requests([Request::Command(start("baz"))])
     .press("toggle-panel")
     .absent("side-chat")
     .shown("inspector")
@@ -3024,6 +3037,96 @@ fn side_chat() {
     .absent("side-chat");
 
   assert_eq!(app.state().selection, Selection::Thread(source));
+}
+
+#[test]
+fn side_chat_commands() {
+  let mut app = TestApp::sized((sidebar::NARROW, 520.0), scene::side_chat);
+
+  let source = app.state().thread().unwrap();
+
+  let side = app.state().side_chat().unwrap();
+
+  let types = |app: &mut TestApp, text: &str| {
+    app.types(Key::Text(text.into()), Mods::default());
+  };
+
+  let within = |app: &TestApp, key: &str| {
+    let rect = |key: &str| {
+      app
+        .runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .unwrap()
+        .rect
+    };
+
+    let ([left, _, width, _], [x, _, w, _]) = (rect("side-chat"), rect(key));
+
+    assert!(
+      left <= x && x + w <= left + width,
+      "{key} from {x} is {w} wide"
+    );
+  };
+
+  app.press("side-composer");
+
+  types(&mut app, "/");
+
+  assert_eq!(
+    app
+      .texts("slash-")
+      .into_iter()
+      .filter(|text| text.starts_with('/'))
+      .collect::<Vec<String>>(),
+    ["/model", "/fork", "/clear"],
+  );
+
+  within(&app, "slash-menu");
+
+  app
+    .types(Key::Enter, Mods::default())
+    .shown("model-menu")
+    .absent("slash-menu");
+
+  within(&app, "model-menu");
+
+  types(&mut app, "haiku");
+
+  app
+    .types(Key::Enter, Mods::default())
+    .key(Key::Escape)
+    .absent("model-menu");
+
+  types(&mut app, "/fork");
+
+  app.types(Key::Enter, Mods::default());
+
+  types(&mut app, "/clear");
+
+  app
+    .types(Key::Enter, Mods::default())
+    .shown("fresh")
+    .requests([
+      Request::Command(Command::Configure {
+        option: "model".into(),
+        thread: side,
+        value: "haiku".into(),
+      }),
+      Request::Visit {
+        command: Command::ForkThread {
+          maker: None,
+          run: None,
+          thread: side,
+        },
+        from: Selection::Thread(source),
+      },
+    ]);
+
+  assert_eq!(app.state().selection, Selection::Thread(source));
+
+  assert!(app.state().composed().is_empty());
 }
 
 #[test]
@@ -3582,7 +3685,7 @@ fn queue() {
     |s| {
       vec![Request::Command(Command::Send {
         attachments: Vec::new(),
-        harness: Some(s.active()),
+        harness: Some(s.active(s.selection)),
         mode: SendMode::Steer,
         text: "Skip the warmup pass.".parse().unwrap(),
         thread: s.thread().unwrap(),
@@ -3655,7 +3758,7 @@ fn queue() {
     |s| {
       vec![Request::Command(Command::Send {
         attachments: stopped(s).1.attachments.clone(),
-        harness: Some(s.active()),
+        harness: Some(s.active(s.selection)),
         mode: SendMode::Queue,
         text: stopped(s).1.prompt.parse().unwrap(),
         thread: s.thread().unwrap(),
@@ -3953,7 +4056,7 @@ fn send_key() {
     let expected = sent.map(|mode| {
       Request::Command(Command::Send {
         attachments: Vec::new(),
-        harness: Some(app.state().active()),
+        harness: Some(app.state().active(app.state().selection)),
         mode,
         text: "foo".parse().unwrap(),
         thread: app.state().thread().unwrap(),
@@ -5620,7 +5723,7 @@ fn review() {
 
     foo"};
 
-  let harness = app.state().active();
+  let harness = app.state().active(app.state().selection);
 
   app
     .press("composer")

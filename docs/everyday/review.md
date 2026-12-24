@@ -59,7 +59,8 @@ Threads**.
   last reply.
 - **`/side`**, followed by a question, opens a side chat next to the thread. It
   knows the conversation so far and answers while the agent keeps working, and
-  nothing you ask there is added to the thread. `/btw` does the same.
+  nothing you ask there is added to the thread. `/btw` does the same. In the
+  side chat, `/model`, `/fork` and `/clear` act on the side chat only.
 - **`/clear`**, typed as a message, makes the agent forget the conversation. Your
   next message starts fresh, and you can still read everything above it.
 

@@ -7,9 +7,9 @@ const WIDTH: f32 = 264.0;
 pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  let harness = s.active();
+  let harness = s.active(s.selection);
 
-  let (options, config) = s.options();
+  let (options, config) = s.options(s.selection);
 
   let option = Category::Mode.find(options)?;
 
@@ -58,7 +58,7 @@ pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
       })
       .press_fill(p.fill_press)
       .on_press(move |s: &mut State| {
-        s.choose_model(harness.clone(), id.clone(), value.clone());
+        s.choose_model(s.selection, harness.clone(), id.clone(), value.clone());
       })
   });
 
@@ -118,7 +118,7 @@ pub(crate) fn permissions(
 ) -> Option<El> {
   let p = theme.palette;
 
-  let (options, config) = s.options();
+  let (options, config) = s.options(s.selection);
 
   let option = Category::Mode.find(options)?;
 
@@ -163,7 +163,7 @@ pub(crate) fn permissions(
         .shrink(),
     );
 
-  let trigger = match s.choices_blocked() {
+  let trigger = match s.choices_blocked(s.selection) {
     Some(reason) => trigger.opacity(0.4).help(reason),
     None => trigger
       .hover_fill(p.fill_hover)

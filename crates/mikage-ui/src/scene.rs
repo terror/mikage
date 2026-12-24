@@ -764,7 +764,7 @@ pub(crate) fn automations_empty(s: &mut State) {
 pub(crate) fn automations_picker(s: &mut State) {
   automations(s);
 
-  s.open_popover(Popover::Picker(Picker::default()));
+  s.open_popover(Popover::Picker(Picker::new(s.selection)));
 }
 
 pub(crate) fn branches(s: &mut State) {
@@ -1053,6 +1053,7 @@ pub(crate) fn compaction(s: &mut State) {
 pub(crate) fn defaults(s: &mut State) {
   picker(s);
   s.choose_model(
+    s.selection,
     "codex".parse().unwrap(),
     "model".into(),
     "gpt-6.2-sol".into(),
@@ -1940,7 +1941,7 @@ pub(crate) fn picker(s: &mut State) {
 
   s.select(Selection::Project(demo.project));
 
-  s.open_popover(Popover::Picker(Picker::default()));
+  s.open_popover(Popover::Picker(Picker::new(s.selection)));
 }
 
 pub(crate) fn placement(s: &mut State) {
@@ -1956,7 +1957,7 @@ pub(crate) fn picker_setup(s: &mut State) {
 
   s.open_popover(Popover::Picker(Picker {
     rail: Rail::Harness("codex".parse().unwrap()),
-    ..Picker::default()
+    ..Picker::new(s.selection)
   }));
 }
 

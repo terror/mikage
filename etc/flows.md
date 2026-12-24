@@ -6235,7 +6235,7 @@ Behaviour:
   | Command | Detail | Offered | An agent's command of that name |
   | --- | --- | --- | --- |
   | `/model [NAME]` | `Switch response model for this thread` | In a thread's composer and the new-thread one | Listed after ours |
-  | `/side [QUESTION]` | `Ask a side question in a new side chat` | In a thread with messages | Hidden while ours is offered |
+  | `/side [QUESTION]` | `Ask a side question in a new side chat` | In a thread with messages, but not in a side chat's pane | Hidden while ours is offered |
   | `/btw [QUESTION]` | `Same as /side` | As `/side` | Hidden while ours is offered |
   | `/fork` | `Fork from the last response` | In a thread with a finished run | Always hidden |
   | `/clear` | `Start a fresh session; earlier messages stay visible` | In a thread with messages | Hidden while ours is offered |
@@ -6352,7 +6352,10 @@ Behaviour:
 
 - `model-picker`, or `/model` in the composer (`app.composer.slash`), opens
   `model-menu` above the chip, never below it: with no
-  room above, it stays above and slides down inside the window. It has a rail
+  room above, it stays above and slides down inside the window. `/model` in a
+  side chat (`app.side-chat`) opens it above the pane's composer, narrow enough
+  for the pane, with the reasoning levels under the models and no
+  `picker-manage`. It has a rail
   (`rail-favorites`, then `rail-NAME` per harness, then `picker-add-provider`),
   a search field (`model-search`), models (`model-NAME-VALUE`), reasoning
   levels (`level-VALUE`), other settings (`setting-ID`) and a footer with the
@@ -7832,11 +7835,15 @@ Behaviour:
   sheet over the thread in a narrow window). It shows the side chat's own
   transcript (`side-transcript`, or `side-chat-empty` before the first message),
   with its approvals, questions, queued messages and `Stop`, and a text-only
-  composer whose `side-send` works like `send` (`app.composer.queue`). `/side`
-  sent there starts another side chat of the same thread. An option of its
-  question card, clicked or chosen with Option and its digit while the keyboard
-  is in the pane, answers the side chat's question, and `Retry` there sends the
-  prompt to the side chat again.
+  composer whose `side-send` works like `send` (`app.composer.queue`). Typing
+  `/` there opens the same `slash-menu` (`app.composer.slash`), whose commands
+  act on the side chat: `/model` opens the picker (`app.picker`) above the pane's
+  composer for the side chat's model, `/fork` forks the side chat and `/clear`
+  starts its next message in a fresh session. `/side` and `/btw` are not offered
+  in the pane, and there are no file mentions. An option of its question card,
+  clicked or chosen with Option and its digit while the keyboard is in the pane,
+  answers the side chat's question, and `Retry` there sends the prompt to the
+  side chat again.
 - `side-chat-open` (`Open in main view`) selects the side chat. `close-side-chat`,
   or Escape in the pane when there is no queued message being edited and no run
   to stop, closes the pane, keeps the thread, and shows the diff panel again if
@@ -7845,8 +7852,9 @@ Behaviour:
 - The app remembers each thread's pane until it quits. A side chat shown in the
   pane is marked read (`app.unread`).
 - In the sidebar a side chat nests under its parent (`app.sidebar`). Its header
-  in the main view has `open-parent` (`Open parent thread`), and its transcript
-  shows only its own runs. The browser demo answers side chats in memory.
+  in the main view has `open-parent` (`Open parent thread`), its transcript
+  shows only its own runs, and `/side` there starts a side chat of its own. The
+  browser demo answers side chats in memory.
 
 Verify: `--scene side-chat`, `--scene side-chat-main`; UI script: send `wait`,
 then `/side echo`; `side-chat` shows the answer while `run-ID/working` still
@@ -7855,7 +7863,9 @@ shows in the thread.
 Coverage:
 
 - `crates/mikage-ui/src/view/tests.rs::side_chat` (started, failed, focused without a
-  question, sent from the pane, replaced, closed, opened and back)
+  question, sent from the pane, closed, opened and back)
+- `crates/mikage-ui/src/view/tests.rs::side_chat_commands` (the slash menu, and
+  `/model`, `/fork` and `/clear` acting on the side chat, in the narrowest pane)
 - `crates/mikage-ui/src/view/tests.rs::side_chat_escape`
 - `crates/mikage-ui/src/view/tests.rs::side_chat_targets` (an option clicked and
   by key, and `Retry`, with a question pending in the parent too)
