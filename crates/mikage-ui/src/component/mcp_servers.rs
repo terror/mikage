@@ -338,7 +338,8 @@ fn server(theme: &Theme, info: &McpServerInfo) -> El {
       &format!("Remove {name}"),
     )
     .on_press(move |s: &mut State| {
-      s.dialog = Some(Dialog::Confirm(Confirm::McpServer(name.clone())));
+      s.overlays.dialog =
+        Some(Dialog::Confirm(Confirm::McpServer(name.clone())));
     })
   };
 

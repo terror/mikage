@@ -128,7 +128,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn dialog(s: &mut State, event: &KeyEvent) -> bool {
   match event.key {
-    Key::Enter => match s.dialog {
+    Key::Enter => match s.overlays.dialog {
       Some(Dialog::Snooze(_)) => {
         s.submit_dialog();
         true
@@ -143,7 +143,10 @@ fn dialog(s: &mut State, event: &KeyEvent) -> bool {
       )
       | None => false,
     },
-    Key::Escape => s.dialog.take().is_some(),
+    Key::Escape => {
+      s.close_top();
+      true
+    }
     _ => false,
   }
 }
@@ -218,7 +221,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     }
     Layer::Page => {}
     Layer::Picker | Layer::Popover => {
-      s.close_popover();
+      s.close_top();
       return true;
     }
     Layer::Sheet => {
@@ -264,12 +267,12 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
 }
 
 fn modal(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-  match s.modal {
+  match s.overlays.modal() {
     Some(Modal::Settings(Pane::Keybindings)) if s.rebind.is_some() => {
       s.rebind_key(event)
     }
     Some(Modal::Settings(_)) if event.key == Key::Escape => {
-      s.close_modal();
+      s.close_top();
       true
     }
     Some(Modal::Settings(_)) => chord(s, event, tx),
@@ -283,7 +286,7 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   if Chord::of(event).and_then(|chord| s.keymap.action(chord))
     == Some(Action::OpenPalette)
   {
-    s.palette = None;
+    s.close_top();
     return true;
   }
 
@@ -293,7 +296,7 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let entries = s.entries();
 
-  let Some(palette) = &mut s.palette else {
+  let Some(palette) = &mut s.overlays.palette else {
     return false;
   };
 
@@ -312,7 +315,7 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       if palette.page.is_some() {
         s.open_palette(None, tx);
       } else {
-        s.palette = None;
+        s.close_top();
       }
       true
     }
@@ -553,7 +556,7 @@ fn main(
     .fill(theme.palette.bg_page)
     .child(header::header(s, theme, inset, narrow, docked))
     .children(
-      (!matches!(s.modal, Some(Modal::Settings(_))))
+      (!matches!(s.overlays.modal(), Some(Modal::Settings(_))))
         .then(|| banner::banner(s, theme))
         .flatten(),
     )

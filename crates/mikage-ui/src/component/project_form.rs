@@ -62,12 +62,12 @@ pub(crate) fn project_form(
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .on_edit_opt(move |s: &mut State| match &mut s.dialog {
+        .on_edit_opt(move |s: &mut State| match &mut s.overlays.dialog {
           Some(Dialog::AddProject(form)) => Some(lens(form)),
           _ => None,
         })
         .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
-          if let Some(Dialog::AddProject(form)) = &mut s.dialog {
+          if let Some(Dialog::AddProject(form)) = &mut s.overlays.dialog {
             form.phase.dismiss();
             form.retarget();
           }

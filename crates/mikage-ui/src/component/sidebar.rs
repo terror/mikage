@@ -370,7 +370,7 @@ fn footer(s: &State, theme: &Theme) -> El {
         )
         .size(32.0, 32.0)
         .on_press(|s: &mut State| {
-          s.modal = Some(Modal::Usage(UsageView::default()));
+          s.overlays.open(Modal::Usage(UsageView::default()));
         }),
       )
       .child(el().grow(1.0))
@@ -602,7 +602,7 @@ fn project_menu(s: &State, id: ProjectId, press: PointerPress, tx: &mut Tx) {
         }
       }
       Some("remove") => {
-        s.dialog = Some(Dialog::Confirm(Confirm::RemoveProject(id)));
+        s.overlays.dialog = Some(Dialog::Confirm(Confirm::RemoveProject(id)));
       }
       _ => {}
     },
@@ -1081,8 +1081,8 @@ pub(crate) fn sidebar(
         .thread()
         .filter(|_| {
           s.batch.is_empty()
-            && s.dialog.is_none()
-            && s.palette.is_none()
+            && s.overlays.dialog.is_none()
+            && s.overlays.palette.is_none()
             && s
               .renaming
               .as_ref()
@@ -1328,7 +1328,7 @@ fn update(s: &State, theme: &Theme) -> Option<El> {
       .help(help)
       .child(text(label).font(typography::LABEL).color(p.on_primary))
       .on_press(|s: &mut State| {
-        s.modal = Some(Modal::Settings(Pane::About));
+        s.overlays.open(Modal::Settings(Pane::About));
       }),
   )
 }

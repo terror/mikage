@@ -392,7 +392,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
     if view.filter == Visibility::Shown {
       view.filter = Visibility::Hidden;
     } else {
-      s.close_modal();
+      s.close_top();
     }
     return true;
   }

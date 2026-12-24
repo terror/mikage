@@ -52,7 +52,7 @@ pub(crate) fn header(
         28.0,
         "Close",
       )
-      .on_press(State::close_modal),
+      .on_press(State::close_top),
     )
 }
 
@@ -94,7 +94,7 @@ pub(crate) fn page(
   modal(
     theme,
     key,
-    State::close_modal,
+    State::close_top,
     el()
       .key(format!("{key}-dialog"))
       .role("dialog")
@@ -117,7 +117,7 @@ pub(crate) fn shown(
   band: f32,
   now: i64,
 ) -> Option<El> {
-  Some(match s.modal.as_ref()? {
+  Some(match s.overlays.modal()? {
     Modal::Settings(pane) => {
       settings::settings(s, theme, *pane, window, band, now)
     }

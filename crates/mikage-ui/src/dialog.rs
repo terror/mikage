@@ -12,6 +12,10 @@ pub(crate) enum Dialog {
 }
 
 impl Dialog {
+  pub(crate) fn edited(edit: &TextEdit) -> bool {
+    edit.history_len() != (0, 0)
+  }
+
   pub(crate) fn stands(&self, s: &State) -> bool {
     match self {
       Self::AddProject(_)
@@ -69,6 +73,26 @@ impl Dialog {
         .threads
         .iter()
         .any(|thread| s.model.threads().contains_key(thread)),
+    }
+  }
+
+  pub(crate) fn typed(&self) -> bool {
+    match self {
+      Self::AddProject(form) => [&form.location, &form.subject]
+        .into_iter()
+        .any(Self::edited),
+      Self::AddProvider(form) => {
+        Self::edited(&form.id) || form.instance.typed()
+      }
+      Self::Commit(dialog) => Self::edited(&dialog.message),
+      Self::Confirm(_) | Self::Rewind(_) => false,
+      Self::McpServer(form) => {
+        [&form.name, &form.url].into_iter().any(Self::edited)
+          || form.instance.typed()
+      }
+      Self::Snooze(form) => {
+        [&form.date, &form.time].into_iter().any(Self::edited)
+      }
     }
   }
 }

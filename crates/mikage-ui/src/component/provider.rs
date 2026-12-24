@@ -142,7 +142,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(move |s: &mut State| {
-          s.dialog = Some(Dialog::Confirm(Confirm::Provider {
+          s.overlays.dialog = Some(Dialog::Confirm(Confirm::Provider {
             action: ProviderAction::Reset,
             harness: harness.clone(),
           }));
@@ -157,7 +157,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
         .variant(ButtonVariant::Danger)
         .build(theme)
         .on_press(move |s: &mut State| {
-          s.dialog = Some(Dialog::Confirm(Confirm::Provider {
+          s.overlays.dialog = Some(Dialog::Confirm(Confirm::Provider {
             action: ProviderAction::Remove,
             harness: harness.clone(),
           }));

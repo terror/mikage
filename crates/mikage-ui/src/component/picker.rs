@@ -79,7 +79,7 @@ fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
     .build(theme)
     .on_press(|s: &mut State| {
       s.close_popover();
-      s.modal = Some(Modal::Settings(Pane::Providers));
+      s.overlays.open(Modal::Settings(Pane::Providers));
     });
 
   col().w_full().child(hairline(theme.palette.line)).child(
@@ -767,7 +767,7 @@ fn setup(s: &State, theme: &Theme, harness: &HarnessName, probe: &Probe) -> El {
         .build(theme)
         .on_press(|s: &mut State| {
           s.close_popover();
-          s.modal = Some(Modal::Settings(Pane::Providers));
+          s.overlays.open(Modal::Settings(Pane::Providers));
         }),
     ),
   };

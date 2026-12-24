@@ -41,7 +41,7 @@ impl ProjectSource {
     match self {
       Self::Folder => State::browse(tx),
       Self::Form(kind) => {
-        s.dialog = Some(Dialog::AddProject(AddProject::new(
+        s.overlays.dialog = Some(Dialog::AddProject(AddProject::new(
           kind,
           &s.projects_folder(),
         )));

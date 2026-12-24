@@ -1420,16 +1420,17 @@ fn triage() {
     }),
     Dialog::Rewind(RunId::generate()),
   ] {
-    state.dialog = Some(dialog);
+    state.overlays.dialog = Some(dialog);
 
     state.select(Selection::Thread(second));
 
-    assert!(state.dialog.is_none());
+    assert!(state.overlays.dialog.is_none());
   }
 
   state.composed_mut().text = TextEdit::new("foo");
 
-  state.dialog = Some(Dialog::Confirm(Confirm::DeleteThreads(vec![second])));
+  state.overlays.dialog =
+    Some(Dialog::Confirm(Confirm::DeleteThreads(vec![second])));
 
   state.drawers.insert(second, Drawer::default());
 
@@ -1437,7 +1438,7 @@ fn triage() {
 
   state.deliver(Event::ThreadDeleted { id: second });
 
-  assert!(state.dialog.is_none());
+  assert!(state.overlays.dialog.is_none());
 
   assert_eq!(state.selection, Selection::Thread(first));
 
@@ -1589,7 +1590,7 @@ fn bulk() {
 
   state.reply(snooze(third), Ok(Response::Done));
 
-  let Some(Dialog::Snooze(form)) = &state.dialog else {
+  let Some(Dialog::Snooze(form)) = &state.overlays.dialog else {
     panic!("the dialog closed");
   };
 
@@ -1771,7 +1772,7 @@ fn edit() {
 
   state.edit(run);
 
-  assert!(state.dialog.is_none());
+  assert!(state.overlays.dialog.is_none());
 
   assert_eq!(state.error.take().as_deref(), Some(REWIND_BUSY));
 
@@ -1790,11 +1791,11 @@ fn edit() {
 
   state.edit(run);
 
-  assert_matches!(state.dialog, Some(Dialog::Rewind(id)) if id == run);
+  assert_matches!(state.overlays.dialog, Some(Dialog::Rewind(id)) if id == run);
 
   state.rewind(run, true, &mut Tx::default());
 
-  assert!(state.dialog.is_none());
+  assert!(state.overlays.dialog.is_none());
 
   let command = Command::Rewind { files: true, run };
 
@@ -1874,14 +1875,14 @@ fn rewind_dialog_closes_with_its_turn() {
 
   state.edit(runs[1]);
 
-  assert_matches!(state.dialog, Some(Dialog::Rewind(run)) if run == runs[1]);
+  assert_matches!(state.overlays.dialog, Some(Dialog::Rewind(run)) if run == runs[1]);
 
   state.deliver(Event::ThreadRewound {
     run: runs[0],
     thread,
   });
 
-  assert_matches!(state.dialog, None);
+  assert_matches!(state.overlays.dialog, None);
 }
 
 #[test]
@@ -2078,7 +2079,7 @@ fn providers() {
 
   state.reply(add.clone(), Ok(Response::Done));
 
-  assert!(state.dialog.is_none());
+  assert!(state.overlays.dialog.is_none());
 
   let bar = "bar".parse::<HarnessName>().unwrap();
 
@@ -2739,7 +2740,7 @@ fn upgrading() {
 
     let app = TestApp::scene(|s| {
       scene(s);
-      s.modal = Some(Modal::Settings(Pane::About));
+      s.overlays.open(Modal::Settings(Pane::About));
       s.preferences.latest_release = Some(version("1.3.0"));
       s.updater = Some(Box::new(upgrade));
       s.version = version("1.2.3");

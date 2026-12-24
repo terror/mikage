@@ -17,4 +17,11 @@ impl Popover {
       Self::Placement => Host::Hero,
     }
   }
+
+  pub(crate) fn layer(&self) -> Layer {
+    match self {
+      Self::Branches(_) | Self::Picker(_) => Layer::Picker,
+      Self::Git | Self::Permissions | Self::Placement => Layer::Popover,
+    }
+  }
 }

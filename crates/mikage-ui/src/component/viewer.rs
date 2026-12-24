@@ -18,7 +18,7 @@ fn fit([width, height]: [f32; 2], bounds: [f32; 2]) -> [f32; 2] {
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent) -> bool {
   match &event.key {
-    Key::Escape => s.close_modal(),
+    Key::Escape => s.close_top(),
     Key::Left => s.step_viewer(false),
     Key::Right => s.step_viewer(true),
     Key::Text(text) if text == " " => toggle(s),
@@ -86,7 +86,7 @@ fn picture(
 }
 
 fn player(s: &State) -> Option<&Player> {
-  match &s.modal {
+  match s.overlays.modal() {
     Some(Modal::Viewer(viewer)) => viewer.player.as_ref(),
     _ => None,
   }
@@ -105,7 +105,7 @@ fn seek(s: &mut State, seconds: f32, done: bool) {
 }
 
 fn toggle(s: &mut State) {
-  if let Some(Modal::Viewer(viewer)) = &s.modal {
+  if let Some(Modal::Viewer(viewer)) = s.overlays.modal() {
     viewer.toggle();
   }
 }
@@ -292,7 +292,7 @@ pub(crate) fn viewer(
         28.0,
         "Close",
       )
-      .on_press(State::close_modal),
+      .on_press(State::close_top),
     );
 
   let card = el()
@@ -334,7 +334,7 @@ pub(crate) fn viewer(
     ]
   });
 
-  modal::modal(theme, "viewer", State::close_modal, card)
+  modal::modal(theme, "viewer", State::close_top, card)
     .center()
     .children(buttons.into_iter().flatten())
 }

@@ -106,6 +106,7 @@ use {
     notification_mode::NotificationMode,
     outbox::Outbox,
     outcome::Outcome,
+    overlays::Overlays,
     page::Page,
     pane::Pane,
     passage::Passage,
@@ -482,6 +483,7 @@ mod notification_mode;
 mod observer;
 mod outbox;
 mod outcome;
+mod overlays;
 mod page;
 mod pane;
 mod passage;
@@ -647,7 +649,7 @@ pub fn run() {
       .and_then(|thread| thread.parse::<ThreadId>().ok())
     {
       handle.update(move |s: &mut State, _: &mut Tx| {
-        s.select(Selection::Thread(thread));
+        s.open_notified(thread);
       });
     }
   });

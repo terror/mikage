@@ -7338,6 +7338,11 @@ comes forward and holds the link until it is connected.
   setting. Other parameters are ignored. A link that is not one of these two,
   names a thread or project mikage does not have, or does not parse is dropped
   with `Could not open the link: REASON` in the notice (`app.connect`).
+- A link that opens puts away whatever covers the page: a menu, the palette,
+  Settings, Usage, the viewer and a dialog. A dialog with typed text stays while
+  it still applies: `Add project`, `Add provider`, an MCP server and
+  `Custom snooze` over the new page, and the commit dialog when its thread is
+  the one that opens.
 
 Verify: `--scene linked-prompt`, `--scene linked-draft`; UI script: a step
 `{"t": 1, "open_url": "mikage://new?prompt=foo"}` delivers a link as macOS
@@ -7347,6 +7352,7 @@ Coverage:
 
 - `crates/mikage-protocol/src/link.rs::from_str`
 - `crates/mikage-protocol/src/linked_prompt.rs::from_str`
+- `crates/mikage-ui/src/view/tests.rs::arrivals`
 - `crates/mikage-ui/src/view/tests.rs::links`
 - `crates/mikage-ui/src/action.rs::clip` (`Copy link`)
 
@@ -8396,7 +8402,8 @@ Behaviour:
   run fails and `Usage limit reached: MESSAGE` when it hits a usage limit.
 - With notifications, an alert that arrives while the window is not focused
   posts a silent system notification titled with the thread's title. Clicking it
-  selects its thread.
+  opens its thread the way a link does (`app.links`); a thread that is gone
+  leaves ``mikage has no thread `ID` `` in the notice.
 - With sound, every alert plays a system sound, focused or not: one for a
   completed run and another for the rest (Glass and Ping from
   `/System/Library/Sounds` on macOS; `complete` and `message-new-instant` from
