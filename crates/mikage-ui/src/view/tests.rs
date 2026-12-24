@@ -5510,3 +5510,105 @@ fn zoom() {
 
   assert_eq!(app.state().preferences.text_size, TextSize::Medium);
 }
+
+#[test]
+fn composer_toolbar() {
+  #[track_caller]
+  fn case(
+    scene: fn(&mut State),
+    (width, size): (f32, TextSize),
+    gutter: f32,
+    expected: &[&str],
+  ) {
+    let mut app = TestApp::sized((width, 720.0), |s| {
+      scene(s);
+      s.preferences.inspector = Visibility::Shown;
+      s.preferences.text_size = size;
+    });
+
+    app.frame().runtime.frame(5.0);
+
+    let elements = app.runtime.elements();
+
+    let rect = |key: &str| {
+      elements
+        .iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .unwrap()
+        .rect
+    };
+
+    let ([main, ..], [card, _, wide, _]) =
+      (rect("main"), rect("composer-card"));
+
+    let mut shown = Vec::new();
+
+    for element in &elements {
+      let key = element.key.as_deref().unwrap_or_default();
+
+      let key = key.rsplit('/').next().unwrap();
+
+      if !matches!(
+        key,
+        "attach"
+          | "context"
+          | "model-picker"
+          | "permissions"
+          | "send"
+          | "submit"
+      ) {
+        continue;
+      }
+
+      let [x, _, w, _] = element.rect;
+
+      assert!(
+        card <= x && x + w <= card + wide,
+        "{key} from {x} is {w} wide",
+      );
+
+      shown.push(key);
+    }
+
+    assert_eq!((card - main, shown.as_slice()), (gutter, expected));
+
+    let state = app.state();
+
+    let run = state.running(state.thread().unwrap()).unwrap();
+
+    app
+      .press("send")
+      .requests([Request::Command(Command::Stop { run })]);
+  }
+
+  let medium = |width| (width, TextSize::Medium);
+
+  let tight = ["attach", "model-picker", "permissions", "send"];
+
+  case(scene::side_chat, medium(768.0), 12.0, &tight);
+  case(scene::inspector, medium(768.0), 12.0, &tight);
+  case(scene::side_chat, (1152.0, TextSize::Largest), 12.0, &tight);
+  case(scene::side_chat, medium(792.0), 24.0, &tight);
+  case(scene::side_chat, medium(825.0), 24.0, &tight);
+
+  case(
+    scene::side_chat,
+    medium(826.0),
+    24.0,
+    &["attach", "model-picker", "context", "permissions", "send"],
+  );
+
+  case(
+    scene::question_input,
+    medium(768.0),
+    12.0,
+    &["submit", "attach", "model-picker", "permissions", "send"],
+  );
+
+  case(
+    scene::question_input,
+    medium(907.0),
+    24.0,
+    &["attach", "model-picker", "submit", "permissions", "send"],
+  );
+}

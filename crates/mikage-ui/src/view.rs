@@ -3,7 +3,7 @@ use super::*;
 #[cfg(test)]
 mod tests;
 
-fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
+fn body(s: &State, theme: &Theme, now: i64, [window, height]: [f32; 2]) -> El {
   if s.selection == Selection::Automations {
     return automations::automations(s, theme);
   }
@@ -13,11 +13,17 @@ fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
   }
 
   if let Selection::Thread(thread) = s.selection {
-    let gutter = if narrow {
+    let room = s.room(window);
+
+    let gutter = if window < sidebar::NARROW
+      || room - space::SPACE_6 * 2.0 < composer::narrowest(s)
+    {
       space::SPACE_3
     } else {
       space::SPACE_6
     };
+
+    let width = (room - gutter * 2.0).min(composer::WIDTH);
 
     let drawer = s
       .drawer()
@@ -51,7 +57,7 @@ fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
               .w_full()
               .max_w(composer::WIDTH)
               .children(s.behind.then(|| transcript::jump(theme)))
-              .child(composer::composer(s, theme, now)),
+              .child(composer::composer(s, theme, now, width)),
           ),
       )
       .children(drawer)
@@ -544,7 +550,7 @@ fn main(
   s: &State,
   theme: &Theme,
   now: i64,
-  height: f32,
+  size: [f32; 2],
   inset: f32,
   narrow: bool,
   docked: bool,
@@ -563,7 +569,7 @@ fn main(
         .then(|| banner::banner(s, theme))
         .flatten(),
     )
-    .child(body(s, theme, now, height, narrow))
+    .child(body(s, theme, now, size))
 }
 
 fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
@@ -794,7 +800,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       s,
       &theme,
       now,
-      cx.window_height(),
+      [window, cx.window_height()],
       inset,
       narrow,
       details.is_some(),

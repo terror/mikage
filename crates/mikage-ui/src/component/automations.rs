@@ -41,7 +41,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
                 .px(space::SPACE_4),
             ),
         )
-        .child(composer::composer(s, theme, now))
+        .child(composer::composer(s, theme, now, composer::WIDTH))
         .child(body.pt(space::SPACE_6)),
     )
     .scroll(ScrollSpec::default())

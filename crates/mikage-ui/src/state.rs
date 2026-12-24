@@ -1468,18 +1468,7 @@ impl State {
       return false;
     };
 
-    let sidebar = match self.preferences.sidebar {
-      Visibility::Hidden => 0.0,
-      Visibility::Shown => self.fit_sidebar(width) + 1.0,
-    };
-
-    let aside = if self.side_chat().is_some() || self.inspecting() {
-      self.fit_inspector(width) + 1.0
-    } else {
-      0.0
-    };
-
-    !self.maximized() && width - sidebar - aside >= details::ROOM
+    !self.maximized() && self.room(width) >= details::ROOM
   }
 
   pub(crate) fn details_shown(&self) -> bool {
@@ -5041,6 +5030,25 @@ impl State {
       self.rewinding.insert(run);
       tx.focus("composer", false);
     }
+  }
+
+  pub(crate) fn room(&self, window: f32) -> f32 {
+    if window < sidebar::NARROW {
+      return window;
+    }
+
+    let sidebar = match self.preferences.sidebar {
+      Visibility::Hidden => 0.0,
+      Visibility::Shown => self.fit_sidebar(window) + 1.0,
+    };
+
+    let aside = if self.side_chat().is_some() || self.inspecting() {
+      self.fit_inspector(window) + 1.0
+    } else {
+      0.0
+    };
+
+    window - sidebar - aside
   }
 
   fn roots(&self, section: Shelf) -> Vec<ThreadId> {

@@ -120,7 +120,9 @@ pub(crate) fn hero(
     .max_w(composer::WIDTH)
     .items_center()
     .child(heading(s, theme, project))
-    .child(composer::composer(s, theme, now).mt(space::SPACE_5));
+    .child(
+      composer::composer(s, theme, now, composer::WIDTH).mt(space::SPACE_5),
+    );
 
   col()
     .w_full()

@@ -8,7 +8,7 @@ const LEVELS: f32 = 192.0;
 
 const LIST: f32 = 316.0;
 
-const MARK: f32 = 38.0;
+pub(crate) const MARK: f32 = 38.0;
 
 const RAIL: f32 = 44.0;
 

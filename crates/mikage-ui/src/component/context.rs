@@ -8,6 +8,8 @@ const NUMBERS: TextStyle = typography::UI_STRONG.features("'tnum' 1");
 
 const RADIUS: f32 = 6.0;
 
+pub(crate) const SIZE: f32 = 28.0;
+
 const SLOT: f32 = 16.0;
 
 const WIDTH: f32 = 232.0;
@@ -127,7 +129,7 @@ pub(crate) fn context(s: &State, theme: &Theme) -> Option<El> {
 
   let trigger = el()
     .key("context")
-    .size(28.0, 28.0)
+    .size(SIZE, SIZE)
     .center()
     .radius(radius::MD)
     .cursor(Cursor::Default)
