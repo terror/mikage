@@ -8,6 +8,7 @@ pub(crate) enum Updates {
     percent: Option<u8>,
     version: Version,
   },
+  Failed,
   #[default]
   Idle,
   Ready(Version),
@@ -19,7 +20,11 @@ impl Updates {
   pub(crate) fn installing(&self) -> bool {
     match self {
       Self::Downloading { .. } | Self::Ready(_) | Self::Restarting(_) => true,
-      Self::Checked | Self::Checking | Self::Idle | Self::Refused(_) => false,
+      Self::Checked
+      | Self::Checking
+      | Self::Failed
+      | Self::Idle
+      | Self::Refused(_) => false,
     }
   }
 }

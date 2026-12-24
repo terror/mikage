@@ -132,6 +132,8 @@ impl State {
 
   const HOLD: WakeKey = WakeKey::new(3);
 
+  const HOUR: i64 = 3_600_000;
+
   pub(crate) const NAME: &str = "mikage";
 
   const PASTED: i64 = 8_000;
@@ -143,6 +145,8 @@ impl State {
   const SAMPLE_INTERVAL: i64 = 2_000;
 
   const SHOWN: usize = 4;
+
+  const UPDATE: WakeKey = WakeKey::new(4);
 
   pub(crate) fn accept_suggestion(&mut self) -> bool {
     let Some((_, prompt)) = self.suggestion() else {
@@ -692,7 +696,7 @@ impl State {
       return;
     }
 
-    self.preferences.update_checked = Some(now);
+    self.preferences.update_due = Some(now + Self::HOUR);
 
     if let Updates::Refused(_) = self.updates
       && let Some(updater) = &mut self.updater
@@ -1596,8 +1600,8 @@ impl State {
       && self.updates != Updates::Checking
       && self
         .preferences
-        .update_checked
-        .is_none_or(|checked| !(0..Self::DAY).contains(&(now - checked)))
+        .update_due
+        .is_none_or(|due| !(1..=Self::DAY).contains(&(due - now)))
   }
 
   pub(crate) fn edit(&mut self, run: RunId) {
@@ -3581,6 +3585,12 @@ impl State {
       self.check(now);
     }
 
+    if let Some(due) = self.preferences.update_due
+      && let Ok(wait) = u64::try_from(due - now)
+    {
+      tx.wake_after_key(Self::UPDATE, Duration::from_millis(wait));
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     self.persist();
 
@@ -4035,13 +4045,14 @@ impl State {
       Message::Latest(latest) => {
         if let Some(latest) = latest {
           self.preferences.latest_release = Some(latest);
+          self.preferences.update_due = Some(now + Self::DAY);
         }
 
         if !self.updates.installing() {
           self.updates = if latest.is_some() {
             Updates::Checked
           } else {
-            Updates::Idle
+            Updates::Failed
           };
         }
       }

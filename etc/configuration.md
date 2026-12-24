@@ -36,7 +36,7 @@ readable before the log opens stays in a file or a flag.
 | The user's MCP servers | log, `mcp.NAME.*` (flow `server.mcp-servers`); secret env values and headers in `DATA/secrets.json` | log, global | done |
 | Model favourites and hidden models | log | `harness.NAME.favorites`, `harness.NAME.hidden` (global) | done |
 | `mikage.toml` clone paths and setup commands | repo file | stays a repo file, read as a layer below the project | later |
-| Sidebar and inspector widths and visibility, the diff's file tree (`file-tree`), sidebar project scope (`project-scope`), per-thread diff scopes, the last update check (`update-checked`, `latest-release`), drafts | app config dir | stay on the device | none |
+| Sidebar and inspector widths and visibility, the diff's file tree (`file-tree`), sidebar project scope (`project-scope`), per-thread diff scopes, the next update check and the last release found (`update-due`, `latest-release`), drafts | app config dir | stay on the device | none |
 | `--data` (`MIKAGE_DATA`), `serve --address` and `--server` (`MIKAGE_ADDRESS`), `--mcp-address`, `DATA/token` | flags with environment fallbacks, and files | stay flags; read-only startup keys in the schema | later |
 | `MIKAGE_*` environment variables | env | stay env: process plumbing and test seams | none |
 

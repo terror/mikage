@@ -163,6 +163,7 @@ pub(crate) static SCENES: LazyLock<Vec<Scene>> = LazyLock::new(|| {
     about,
     about_command,
     about_downloading,
+    about_failed,
     about_ready,
     about_refused,
     about_restart,
@@ -1115,6 +1116,14 @@ fn about_downloading(s: &mut State) {
       version,
     })
   });
+}
+
+pub(crate) fn about_failed(s: &mut State) {
+  about(s);
+
+  s.releases = Some(Arc::new(Canned(None)));
+
+  s.updates = Updates::Failed;
 }
 
 fn about_ready(s: &mut State) {

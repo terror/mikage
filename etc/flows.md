@@ -6851,15 +6851,16 @@ Behaviour:
   one row, `Data and config folder`.
 - The desktop app asks
   `https://api.github.com/repos/terror/mikage/releases/latest` for the latest
-  release when it starts and, while it runs, once the last request is a day
-  old; and whenever `about-update` (`Check for updates`), the palette's
+  release when it starts and, while it runs, a day after the last answer; and
+  whenever `about-update` (`Check for updates`), the palette's
   `Check for updates` or the menu item (`app.menu`) is used, which also opens
   About. The request carries `User-Agent: mikage` and nothing about the app's
   version, the machine or the user. While it runs the row reads `Checking…`;
   a release no newer than the app turns the button to `Up to date`. A request
   that fails (offline, an error status, a tag that is not
-  `MAJOR.MINOR.PATCH`) says nothing, leaves `Check for updates`, and is not
-  repeated until the next day or the next press.
+  `MAJOR.MINOR.PATCH`) makes the row read `Couldn't check for updates.`, unless
+  a newer release is already known, and turns the button to `Try again`; nothing
+  else in the app shows it, and the app asks again by itself after an hour.
 - A newer release makes the row read `Update VERSION available.` and turns
   `about-update` into `Download`, which opens that release's page on GitHub,
   or into `Update` in a copy that can install it (`app.update`).
@@ -6880,25 +6881,27 @@ Behaviour:
 - `update-check` (`Check for updates automatically`), on by default, turns
   the daily request off; `Check for updates` still asks.
 - `settings.json` keeps `update-check` (`daily` or `manual`),
-  `update-checked` (when the last request was sent, in Unix milliseconds) and
+  `update-due` (when to ask next, in Unix milliseconds: an hour after a request
+  is sent, moved to a day after its answer) and
   `latest-release` (the version it found), so a restart neither asks again
-  within the day nor forgets the update. The release page's address is built
+  before then nor forgets the update. The release page's address is built
   from that version, never read from the answer.
 - Scenes, the demo (`MIKAGE_DEMO=1`) and the web build never ask: About shows
   the version, the build and the links, with no check, switch or folders, and
   `Check for updates` is unavailable. `--scene about` answers the check from
   memory with the next minor version.
 
-Verify: `--scene about`, `--scene about-command` (a Homebrew copy with an
+Verify: `--scene about`, `--scene about-failed`, `--scene about-command` (a Homebrew copy with an
 update); UI script: tap `about-update`; the row reads `Update VERSION
 available.`; tap `settings-close`, tap `update`; Settings opens at About.
 The scenes of a copy that installs the update are under `app.update`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view/tests.rs::about`
-- `crates/mikage-ui/src/state/tests.rs::updates` (once a day, turned off, a failed
-  request, a release the app has caught up with)
+- `crates/mikage-ui/src/view/tests.rs::about` (and a failed check, with and
+  without the updater)
+- `crates/mikage-ui/src/state/tests.rs::updates` (once a day, turned off, an hour after a failed
+  request, also after a restart, a release the app has caught up with)
 - `crates/mikage-ui/src/github.rs::get` (the request and its answers, against
   a local listener)
 - `crates/mikage-ui/src/version.rs::parse`

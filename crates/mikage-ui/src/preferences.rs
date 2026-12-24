@@ -27,7 +27,7 @@ pub(crate) struct Preferences {
   pub(crate) test_files: Visibility,
   pub(crate) text_size: TextSize,
   pub(crate) update_check: UpdateCheck,
-  pub(crate) update_checked: Option<i64>,
+  pub(crate) update_due: Option<i64>,
   pub(crate) wrap: bool,
 }
 
@@ -65,7 +65,7 @@ impl Default for Preferences {
       test_files: Visibility::Shown,
       text_size: TextSize::Medium,
       update_check: UpdateCheck::Daily,
-      update_checked: None,
+      update_due: None,
       wrap: true,
     }
   }
@@ -160,7 +160,7 @@ mod tests {
       test_files: Visibility::Hidden,
       text_size: TextSize::Larger,
       update_check: UpdateCheck::Manual,
-      update_checked: Some(1),
+      update_due: Some(1),
       wrap: false,
     };
 
@@ -202,7 +202,7 @@ mod tests {
           "test-files": "hidden",
           "text-size": "larger",
           "update-check": "manual",
-          "update-checked": 1,
+          "update-due": 1,
           "wrap": false
         }
       "#},
