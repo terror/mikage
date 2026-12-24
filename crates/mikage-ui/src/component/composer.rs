@@ -221,58 +221,14 @@ fn editor(
 ) -> El {
   let p = theme.palette;
 
-  let automating = s.selection == Selection::Automations;
-
-  let edit = &s.composed().text;
-
-  let (label, verb, key) = if automating {
-    (
-      "Describe a scheduled task",
-      "Set up scheduled task",
-      "automation-submit",
-    )
-  } else {
-    ("Prompt", "Send", "send")
-  };
-
-  let pending = s.thread().and_then(|thread| s.pending(thread));
-
   let editing = s.editing(s.selection).is_some();
 
   let question = s
     .attended()
     .and_then(|thread| s.question(thread))
-    .filter(|_| !editing)
-    .map(|(id, approval)| (id, approval.input));
+    .filter(|_| !editing);
 
-  let placeholder = match (s.offline(), automating, question, pending) {
-    (true, ..) => "Offline. Your draft is kept.",
-    (false, true, ..) => DESCRIBE,
-    (false, false, Some((_, true)), _) => "Type your answer",
-    (false, false, Some((_, false)), _) => "Choose an option above",
-    (false, false, None, Some(_)) => "Send feedback to decline this request",
-    (false, false, None, None) => {
-      s.suggestion().map_or(PLACEHOLDER, |(_, prompt)| prompt)
-    }
-  };
-
-  let field = text_input(edit, typography::BODY)
-    .key(s.field(s.selection))
-    .label(label)
-    .placeholder(placeholder, p.ink_tertiary)
-    .color(p.ink)
-    .w_full()
-    .wrap_anywhere()
-    .return_inserts_newline(s.preferences.send_key == SendKey::CommandEnter)
-    .on_edit(|s: &mut State| &mut s.composed_mut().text)
-    .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
-
-  #[cfg(not(target_arch = "wasm32"))]
-  let field = field.on_input_paste(|s: &mut State, content, _| {
-    s.paste_file(s.selection, content)
-  });
-
-  let answering = question.is_some_and(|(_, input)| input);
+  let answerable = question.filter(|(_, approval)| approval.input);
 
   let draft = s.sendable(s.selection);
 
@@ -280,13 +236,13 @@ fn editor(
     (true, ..) | (false, true, false) => SendState::Empty,
     (false, true, true) => SendState::Update,
     (false, false, _) => SendState::new(
-      draft && !answering,
+      draft && answerable.is_none(),
       running.is_some(),
       running.is_some_and(|run| s.stopping(run, now)),
     ),
   };
 
-  let answer = question.filter(|(_, input)| *input).map(|(id, _)| {
+  let answer = answerable.map(|(id, _)| {
     Button::new(approval::submit_key(id), "Submit")
       .variant(ButtonVariant::Primary)
       .build(theme)
@@ -294,6 +250,12 @@ fn editor(
         s.submit(s.selection, false, tx);
       })
   });
+
+  let (verb, key) = if s.selection == Selection::Automations {
+    ("Set up scheduled task", "automation-submit")
+  } else {
+    ("Send", "send")
+  };
 
   let spare = width - narrowest(s);
 
@@ -316,7 +278,11 @@ fn editor(
         .px(space::SPACE_4)
         .pb(space::SPACE_2)
         .children(staged(s, theme, s.selection))
-        .child(auto_grow(field, 2, 9))
+        .child(auto_grow(
+          prompt(s, theme, question.map(|(_, approval)| approval)),
+          2,
+          9,
+        ))
         .cursor(Cursor::Text)
         .on_press(|s: &mut State, tx: &mut Tx| {
           tx.focus(s.field(s.selection), false);
@@ -765,9 +731,50 @@ fn question(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
-pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
+fn prompt(s: &State, theme: &Theme, question: Option<&Approval>) -> El {
   let p = theme.palette;
 
+  let automating = s.selection == Selection::Automations;
+
+  let pending = s.thread().and_then(|thread| s.pending(thread));
+
+  let placeholder = match (s.offline(), automating, question, pending) {
+    (true, ..) => "Offline. Your draft is kept.",
+    (false, true, ..) => DESCRIBE,
+    (false, false, Some(Approval { input: true, .. }), _) => "Type your answer",
+    (false, false, Some(Approval { input: false, .. }), _) => {
+      "Choose an option above"
+    }
+    (false, false, None, Some(_)) => "Send feedback to decline this request",
+    (false, false, None, None) => {
+      s.suggestion().map_or(PLACEHOLDER, |(_, prompt)| prompt)
+    }
+  };
+
+  let field = text_input(&s.composed().text, typography::BODY)
+    .key(s.field(s.selection))
+    .label(if automating {
+      "Describe a scheduled task"
+    } else {
+      "Prompt"
+    })
+    .placeholder(placeholder, p.ink_tertiary)
+    .color(p.ink)
+    .w_full()
+    .wrap_anywhere()
+    .return_inserts_newline(s.preferences.send_key == SendKey::CommandEnter)
+    .on_edit(|s: &mut State| &mut s.composed_mut().text)
+    .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
+
+  #[cfg(not(target_arch = "wasm32"))]
+  let field = field.on_input_paste(|s: &mut State, content, _| {
+    s.paste_file(s.selection, content)
+  });
+
+  field
+}
+
+pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   let queued = s.queued(thread);
 
   if queued.is_empty() {
@@ -776,174 +783,14 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
 
   let count = queued.len();
 
-  let paused = s.paused(thread);
-
-  let fold = format!("queued-{thread}");
-
-  let whole = s.expanded.contains(&fold);
-
-  let editing = s.edited(thread);
-
-  let toggle = (count > FEW).then(|| {
-    Button::new(
-      "queued-more",
-      if whole { "Show fewer" } else { "Show more" },
-    )
-    .variant(ButtonVariant::Quiet)
-    .build(theme)
-    .on_press(move |s: &mut State| s.toggle(&fold))
-  });
-
-  let resume = paused.then(|| {
-    Button::new("resume", "Resume")
-      .variant(ButtonVariant::Outline)
-      .build(theme)
-      .on_press(move |s: &mut State| {
-        s.run(Command::Resume { thread });
-      })
-  });
-
-  let header = row()
-    .key(if paused { "paused" } else { "queued-count" })
-    .w_full()
-    .h(28.0)
-    .pl(space::SPACE_2)
-    .gap(space::SPACE_2)
-    .center_y()
-    .children(paused.then(|| icon(&glyph::PAUSE, 14.0).color(p.ink_tertiary)))
-    .child(
-      text(if paused {
-        format!("Paused · {count} queued")
-      } else {
-        format!("{count} queued")
-      })
-      .font(if paused {
-        typography::UI
-      } else {
-        typography::CAPTION
-      })
-      .color(p.ink_secondary)
-      .grow(1.0),
-    )
-    .children(toggle)
-    .children(resume);
+  let whole = s.expanded.contains(&queued_key(thread));
 
   let shown = if whole { count } else { FEW };
 
-  let rows = queued.into_iter().take(shown).map(|(run, data)| {
-    let message = data.message();
-
-    let free = editing != Some(run);
-
-    let now = (free && !data.fresh && !data.steer).then(|| {
-      Button::new(format!("queued-{run}/now"), "Send now")
-        .variant(ButtonVariant::Quiet)
-        .build(theme)
-        .help(if paused {
-          "Start a turn with this message"
-        } else {
-          "Send into the current turn"
-        })
-        .on_press(move |s: &mut State| {
-          s.run(Command::SteerRun { run });
-        })
-    });
-
-    let moves = [
-      (false, "up", &glyph::CHEVRON_UP, "Move up"),
-      (true, "down", &glyph::CHEVRON_DOWN, "Move down"),
-    ]
+  let rows = queued
     .into_iter()
-    .filter(|_| free && count > 1)
-    .map(|(down, name, glyph, help)| {
-      let button = icon_button::tinted(
-        theme,
-        format!("queued-{run}/{name}"),
-        (glyph, 12.0, p.ink_secondary),
-        24.0,
-        help,
-      );
-
-      match s.shift(run, down) {
-        Some(command) => button.on_press(move |s: &mut State| {
-          s.run(command.clone());
-        }),
-        None => button.opacity(0.4).disabled(true),
-      }
-    })
-    .collect::<Vec<El>>();
-
-    row()
-      .key(format!("queued-{run}"))
-      .w_full()
-      .h(28.0)
-      .pl(space::SPACE_2)
-      .gap(space::SPACE_2)
-      .center_y()
-      .hover_group()
-      .child(
-        canvas(Shape::new().view_box(14.0, 14.0).stroke_svg(
-          &status_glyph::circle(7.0, 7.0, 4.5),
-          1.0,
-          LineCap::Round,
-          p.ink_tertiary,
-        ))
-        .size(14.0, 14.0),
-      )
-      .children(data.fresh.then(|| {
-        text("New session")
-          .font(typography::CAPTION)
-          .color(p.ink_secondary)
-      }))
-      .child(
-        row()
-          .h(24.0)
-          .flex_w()
-          .center_y()
-          .child(
-            text(line::flatten(&message))
-              .font(typography::UI)
-              .color(p.ink)
-              .truncate_fade()
-              .flex_w()
-              .help(message),
-          )
-          .children((!moves.is_empty()).then(|| {
-            row()
-              .pin(None, Some(0.0), Some(0.0), Some(0.0))
-              .pl(space::SPACE_2)
-              .fill(p.bg_page)
-              .group_opacity(0.0, 1.0)
-              .children(moves)
-          })),
-      )
-      .children(now)
-      .child(
-        icon_button::tinted(
-          theme,
-          format!("queued-{run}/edit"),
-          (&glyph::PENCIL, 12.0, p.ink_secondary),
-          24.0,
-          "Edit in the composer  ⌥↑",
-        )
-        .label("Edit queued message")
-        .on_press(move |s: &mut State, tx: &mut Tx| {
-          s.edit_queued(run);
-          tx.focus(s.field(Selection::Thread(thread)), false);
-        }),
-      )
-      .child(
-        icon_button::tinted(
-          theme,
-          format!("queued-{run}/remove"),
-          (&glyph::CROSS, 12.0, p.ink_secondary),
-          24.0,
-          "Remove",
-        )
-        .label("Remove queued message")
-        .on_press(move |s: &mut State| s.dequeue(run)),
-      )
-  });
+    .take(shown)
+    .map(|(run, data)| queued_row(s, theme, run, data, count));
 
   let rows = col()
     .key("queued-rows")
@@ -967,9 +814,163 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       .px(space::SPACE_3)
       .mb(space::SPACE_2)
       .gap(space::SPACE_0_5)
-      .child(header)
+      .child(queued_header(s, theme, thread, count, whole))
       .child(rows),
   )
+}
+
+fn queued_header(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  count: usize,
+  whole: bool,
+) -> El {
+  let p = theme.palette;
+
+  let paused = s.paused(thread);
+
+  let toggle = (count > FEW).then(|| {
+    Button::new(
+      "queued-more",
+      if whole { "Show fewer" } else { "Show more" },
+    )
+    .variant(ButtonVariant::Quiet)
+    .build(theme)
+    .on_press(move |s: &mut State| s.toggle(&queued_key(thread)))
+  });
+
+  let resume = paused.then(|| {
+    Button::new("resume", "Resume")
+      .variant(ButtonVariant::Outline)
+      .build(theme)
+      .on_press(move |s: &mut State| {
+        s.run(Command::Resume { thread });
+      })
+  });
+
+  row()
+    .key(if paused { "paused" } else { "queued-count" })
+    .w_full()
+    .h(28.0)
+    .pl(space::SPACE_2)
+    .gap(space::SPACE_2)
+    .center_y()
+    .children(paused.then(|| icon(&glyph::PAUSE, 14.0).color(p.ink_tertiary)))
+    .child(
+      text(if paused {
+        format!("Paused · {count} queued")
+      } else {
+        format!("{count} queued")
+      })
+      .font(if paused {
+        typography::UI
+      } else {
+        typography::CAPTION
+      })
+      .color(p.ink_secondary)
+      .grow(1.0),
+    )
+    .children(toggle)
+    .children(resume)
+}
+
+fn queued_key(thread: ThreadId) -> String {
+  format!("queued-{thread}")
+}
+
+fn queued_row(
+  s: &State,
+  theme: &Theme,
+  run: RunId,
+  data: &Run,
+  count: usize,
+) -> El {
+  let p = theme.palette;
+
+  let thread = data.thread;
+
+  let message = data.message();
+
+  let free = s.edited(thread) != Some(run);
+
+  let now = (free && !data.fresh && !data.steer).then(|| {
+    Button::new(format!("queued-{run}/now"), "Send now")
+      .variant(ButtonVariant::Quiet)
+      .build(theme)
+      .help(if s.paused(thread) {
+        "Start a turn with this message"
+      } else {
+        "Send into the current turn"
+      })
+      .on_press(move |s: &mut State| {
+        s.run(Command::SteerRun { run });
+      })
+  });
+
+  let shifts = (free && count > 1).then(|| shifts(s, theme, run));
+
+  row()
+    .key(format!("queued-{run}"))
+    .w_full()
+    .h(28.0)
+    .pl(space::SPACE_2)
+    .gap(space::SPACE_2)
+    .center_y()
+    .hover_group()
+    .child(
+      canvas(Shape::new().view_box(14.0, 14.0).stroke_svg(
+        &status_glyph::circle(7.0, 7.0, 4.5),
+        1.0,
+        LineCap::Round,
+        p.ink_tertiary,
+      ))
+      .size(14.0, 14.0),
+    )
+    .children(data.fresh.then(|| {
+      text("New session")
+        .font(typography::CAPTION)
+        .color(p.ink_secondary)
+    }))
+    .child(
+      row()
+        .h(24.0)
+        .flex_w()
+        .center_y()
+        .child(
+          text(line::flatten(&message))
+            .font(typography::UI)
+            .color(p.ink)
+            .truncate_fade()
+            .flex_w()
+            .help(message),
+        )
+        .children(shifts),
+    )
+    .children(now)
+    .child(
+      tool(
+        theme,
+        format!("queued-{run}/edit"),
+        &glyph::PENCIL,
+        "Edit in the composer  ⌥↑",
+      )
+      .label("Edit queued message")
+      .on_press(move |s: &mut State, tx: &mut Tx| {
+        s.edit_queued(run);
+        tx.focus(s.field(Selection::Thread(thread)), false);
+      }),
+    )
+    .child(
+      tool(
+        theme,
+        format!("queued-{run}/remove"),
+        &glyph::CROSS,
+        "Remove",
+      )
+      .label("Remove queued message")
+      .on_press(move |s: &mut State| s.dequeue(run)),
+    )
 }
 
 fn remove(
@@ -1190,6 +1191,31 @@ pub(crate) fn staged(
   images.into_iter().chain(files)
 }
 
+fn shifts(s: &State, theme: &Theme, run: RunId) -> El {
+  let buttons = [
+    (false, "up", &glyph::CHEVRON_UP, "Move up"),
+    (true, "down", &glyph::CHEVRON_DOWN, "Move down"),
+  ]
+  .into_iter()
+  .map(|(down, name, glyph, help)| {
+    let button = tool(theme, format!("queued-{run}/{name}"), glyph, help);
+
+    match s.shift(run, down) {
+      Some(command) => button.on_press(move |s: &mut State| {
+        s.run(command.clone());
+      }),
+      None => button.opacity(0.4).disabled(true),
+    }
+  });
+
+  row()
+    .pin(None, Some(0.0), Some(0.0), Some(0.0))
+    .pl(space::SPACE_2)
+    .fill(theme.palette.bg_page)
+    .group_opacity(0.0, 1.0)
+    .children(buttons)
+}
+
 fn submit(s: &mut State, tx: &mut Tx) {
   if !s.sendable(s.selection) {
     return;
@@ -1236,6 +1262,16 @@ fn thumbnail(
         .group_opacity(0.0, 1.0)
         .pin(None, Some(space::SPACE_1), Some(space::SPACE_1), None),
     )
+}
+
+fn tool(theme: &Theme, key: String, glyph: &'static Icon, help: &str) -> El {
+  icon_button::tinted(
+    theme,
+    key,
+    (glyph, 12.0, theme.palette.ink_secondary),
+    24.0,
+    help,
+  )
 }
 
 pub(crate) fn unavailable(

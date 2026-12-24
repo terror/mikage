@@ -322,6 +322,45 @@ pub(crate) fn copy(
     })
 }
 
+fn ending(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  id: RunId,
+  run: &Run,
+  now: i64,
+) -> Option<(Block, El)> {
+  match &run.state {
+    RunState::Cancelled => Some((
+      Block::Row,
+      note(theme, "Cancelled").key(format!("run-{id}/note")),
+    )),
+    RunState::Completed { .. } => footer(theme, thread, id, run)
+      .map(|footer| (Block::Row, footer.key(format!("run-{id}/footer")))),
+    RunState::Failed { message } => Some((
+      Block::Card,
+      failed(
+        s,
+        theme,
+        thread,
+        id,
+        message,
+        Elapsed::of(run, now),
+        run.origin != Origin::Harness,
+      ),
+    )),
+    RunState::Limited { message, resets } => Some((
+      Block::Card,
+      usage_limit::usage_limit(s, theme, id, run.thread, message, *resets, now),
+    )),
+    RunState::Queued => Some((
+      Block::Row,
+      note(theme, "Waiting for the agent").key(format!("run-{id}/waiting")),
+    )),
+    RunState::Running => None,
+  }
+}
+
 fn failed(
   s: &State,
   theme: &Theme,
@@ -442,6 +481,97 @@ fn flow(
     ),
   })
   .collect()
+}
+
+fn folded(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  id: RunId,
+  run: &Run,
+  layout: Layout,
+  now: i64,
+) -> Vec<(Block, El)> {
+  let inside = layout.inside();
+
+  let key = format!("run-{id}/fold");
+
+  let open = s.expanded.contains(&key);
+
+  let label = Elapsed::of(run, now).map_or_else(
+    || "Worked".to_owned(),
+    |elapsed| format!("Worked for {}", elapsed.prose()),
+  );
+
+  let mut work =
+    vec![(Block::Row, work::disclosure(s, theme, key, None, &label))];
+
+  if open {
+    work.extend(flow(s, theme, thread, id, &inside, layout, now));
+  } else {
+    work.extend(inside.iter().rev().find_map(|(index, item)| match item {
+      Item::Compaction { state, .. } => Some((
+        Block::Row,
+        work::compaction(theme, format!("run-{id}/compaction-{index}"), state),
+      )),
+      Item::Message { .. }
+      | Item::Plan { .. }
+      | Item::Retry(_)
+      | Item::Thought { .. }
+      | Item::ToolCall { .. } => None,
+    }));
+  }
+
+  let mut blocks = vec![
+    (
+      Block::Row,
+      col()
+        .key(format!("run-{id}/work"))
+        .w_full()
+        .fold_glide(motion::SETTLE)
+        .children(Block::stack(work)),
+    ),
+    rule(theme, id),
+  ];
+
+  blocks.extend(layout.indexed().iter().filter_map(
+    |(index, item)| match item {
+      Item::Message { text } if Some(*index) == layout.last => Some((
+        Block::Prose,
+        reply(
+          s,
+          theme,
+          thread,
+          id,
+          answer(s, theme, message_key(id, *index), text, false, now),
+          text,
+          now,
+        ),
+      )),
+      Item::Plan { entries } => Some((
+        Block::Row,
+        plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
+      )),
+      Item::Compaction { .. }
+      | Item::Message { .. }
+      | Item::Retry(_)
+      | Item::Thought { .. }
+      | Item::ToolCall { .. } => None,
+    },
+  ));
+
+  if layout.last.is_none() {
+    blocks.push((
+      Block::Row,
+      col()
+        .key(format!("run-{id}/answer"))
+        .w_full()
+        .hover_group()
+        .child(meta(s, theme, thread, id, None, now)),
+    ));
+  }
+
+  blocks
 }
 
 fn follow(s: &mut State, url: &str, tx: &mut Tx) {
@@ -799,152 +929,13 @@ fn run(
   run: &Run,
   now: i64,
 ) -> El {
-  let p = theme.palette;
-
   let layout = Layout::new(s, id, run);
 
-  let Layout {
-    folds,
-    items,
-    last,
-    running,
-    ..
-  } = layout;
-
-  let elapsed = Elapsed::of(run, now);
-
-  let indexed = layout.indexed();
-
-  let mut blocks = Vec::new();
-
-  if folds {
-    let inside = layout.inside();
-
-    let key = format!("run-{id}/fold");
-
-    let open = s.expanded.contains(&key);
-
-    let label = elapsed.map_or_else(
-      || "Worked".to_owned(),
-      |elapsed| format!("Worked for {}", elapsed.prose()),
-    );
-
-    let mut work =
-      vec![(Block::Row, work::disclosure(s, theme, key, None, &label))];
-
-    if open {
-      work.extend(flow(s, theme, thread, id, &inside, layout, now));
-    } else {
-      work.extend(inside.iter().rev().find_map(|(index, item)| match item {
-        Item::Compaction { state, .. } => Some((
-          Block::Row,
-          work::compaction(
-            theme,
-            format!("run-{id}/compaction-{index}"),
-            state,
-          ),
-        )),
-        Item::Message { .. }
-        | Item::Plan { .. }
-        | Item::Retry(_)
-        | Item::Thought { .. }
-        | Item::ToolCall { .. } => None,
-      }));
-    }
-
-    blocks.push((
-      Block::Row,
-      col()
-        .key(format!("run-{id}/work"))
-        .w_full()
-        .fold_glide(motion::SETTLE)
-        .children(Block::stack(work)),
-    ));
-
-    blocks.push((Block::Rule, hairline(p.line).key(format!("run-{id}/rule"))));
-
-    blocks.extend(indexed.iter().filter_map(|(index, item)| match item {
-      Item::Message { text } if Some(*index) == last => Some((
-        Block::Prose,
-        reply(
-          s,
-          theme,
-          thread,
-          id,
-          answer(s, theme, message_key(id, *index), text, false, now),
-          text,
-          now,
-        ),
-      )),
-      Item::Plan { entries } => Some((
-        Block::Row,
-        plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
-      )),
-      Item::Compaction { .. }
-      | Item::Message { .. }
-      | Item::Retry(_)
-      | Item::Thought { .. }
-      | Item::ToolCall { .. } => None,
-    }));
-
-    if last.is_none() {
-      blocks.push((
-        Block::Row,
-        col()
-          .key(format!("run-{id}/answer"))
-          .w_full()
-          .hover_group()
-          .child(meta(s, theme, thread, id, None, now)),
-      ));
-    }
+  let mut blocks = if layout.folds {
+    folded(s, theme, thread, id, run, layout, now)
   } else {
-    if running {
-      blocks.push((Block::Row, working(s, theme, id, elapsed, now)));
-
-      blocks
-        .push((Block::Rule, hairline(p.line).key(format!("run-{id}/rule"))));
-
-      if items.is_empty() {
-        blocks.push((
-          Block::Row,
-          row()
-            .key(format!("run-{id}/thinking"))
-            .h(work::ROW)
-            .center_y()
-            .child(shimmer::shimmer(
-              theme,
-              "thinking",
-              "Thinking",
-              typography::BODY,
-            )),
-        ));
-      }
-    }
-
-    blocks.extend(flow(s, theme, thread, id, &indexed, layout, now));
-
-    blocks.extend(
-      s.model
-        .pending_approvals()
-        .filter(|(_, approval)| {
-          approval.run == Some(id) && State::asks(approval)
-        })
-        .map(|(question, _)| {
-          (Block::Row, approval::requested(theme, question))
-        }),
-    );
-
-    blocks.extend(
-      s.model
-        .pending_approvals()
-        .find(|(_, approval)| {
-          approval.run == Some(id) && !State::asks(approval)
-        })
-        .map(|(approval, data)| {
-          (Block::Card, approval::approval(s, theme, approval, data))
-        }),
-    );
-  }
+    unfolded(s, theme, thread, id, run, layout, now)
+  };
 
   blocks.extend(
     task::tasks(s, theme, id, now)
@@ -952,49 +943,7 @@ fn run(
       .map(|task| (Block::Row, task)),
   );
 
-  match &run.state {
-    RunState::Completed { .. } => {
-      blocks.extend(
-        footer(theme, thread, id, run)
-          .map(|footer| (Block::Row, footer.key(format!("run-{id}/footer")))),
-      );
-    }
-    RunState::Failed { message } => {
-      blocks.push((
-        Block::Card,
-        failed(
-          s,
-          theme,
-          thread,
-          id,
-          message,
-          elapsed,
-          run.origin != Origin::Harness,
-        ),
-      ));
-    }
-    RunState::Limited { message, resets } => {
-      blocks.push((
-        Block::Card,
-        usage_limit::usage_limit(
-          s, theme, id, run.thread, message, *resets, now,
-        ),
-      ));
-    }
-    RunState::Cancelled => {
-      blocks.push((
-        Block::Row,
-        note(theme, "Cancelled").key(format!("run-{id}/note")),
-      ));
-    }
-    RunState::Queued => {
-      blocks.push((
-        Block::Row,
-        note(theme, "Waiting for the agent").key(format!("run-{id}/waiting")),
-      ));
-    }
-    RunState::Running => {}
-  }
+  blocks.extend(ending(s, theme, thread, id, run, now));
 
   let body = col()
     .w_full()
@@ -1002,38 +951,6 @@ fn run(
     .motion(motion::SETTLE)
     .growth(GrowthSpec::default())
     .children(Block::stack(blocks));
-
-  let head = match run.origin {
-    Origin::Agent { thread } => {
-      sent(s, theme, sender(s, thread), id, &run.prompt, now)
-    }
-    Origin::Automation { automation } => sent(
-      s,
-      theme,
-      s.model
-        .automations()
-        .get(&automation)
-        .map_or("a scheduled task", |automation| {
-          automation.spec.title.as_str()
-        }),
-      id,
-      &run.prompt,
-      now,
-    ),
-    Origin::Harness => {
-      work::notice(theme, format!("run-{id}/woken"), &run.prompt)
-    }
-    Origin::Task { task } => match s.model.tasks().get(&task) {
-      Some(task) if task.parent == run.thread => {
-        task::result(s, theme, id, task, now)
-      }
-      Some(task) => {
-        sent(s, theme, sender(s, task.parent), id, &run.prompt, now)
-      }
-      None => bubble(s, theme, id, &run.prompt, now),
-    },
-    Origin::User => bubble(s, theme, id, &run.prompt, now),
-  };
 
   col()
     .key(run_key(id))
@@ -1043,7 +960,7 @@ fn run(
         tx.live_only();
       }
     })
-    .child(head)
+    .child(opening(s, theme, id, run, now))
     .child(body)
 }
 
@@ -1059,6 +976,13 @@ fn prompter(s: &State, run: &Run) -> Option<Author> {
       .is_none_or(|task| task.parent != run.thread)
       .then_some(Author::Agent),
   }
+}
+
+fn rule(theme: &Theme, run: RunId) -> (Block, El) {
+  (
+    Block::Rule,
+    hairline(theme.palette.line).key(format!("run-{run}/rule")),
+  )
 }
 
 fn runnable(language: Option<&str>, source: &str) -> bool {
@@ -1104,6 +1028,40 @@ fn sent(
         .color(theme.palette.ink_tertiary),
     )
     .child(bubble(s, theme, run, prompt, now))
+}
+
+fn opening(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
+  match run.origin {
+    Origin::Agent { thread } => {
+      sent(s, theme, sender(s, thread), id, &run.prompt, now)
+    }
+    Origin::Automation { automation } => sent(
+      s,
+      theme,
+      s.model
+        .automations()
+        .get(&automation)
+        .map_or("a scheduled task", |automation| {
+          automation.spec.title.as_str()
+        }),
+      id,
+      &run.prompt,
+      now,
+    ),
+    Origin::Harness => {
+      work::notice(theme, format!("run-{id}/woken"), &run.prompt)
+    }
+    Origin::Task { task } => match s.model.tasks().get(&task) {
+      Some(task) if task.parent == run.thread => {
+        task::result(s, theme, id, task, now)
+      }
+      Some(task) => {
+        sent(s, theme, sender(s, task.parent), id, &run.prompt, now)
+      }
+      None => bubble(s, theme, id, &run.prompt, now),
+    },
+    Origin::User => bubble(s, theme, id, &run.prompt, now),
+  }
 }
 
 fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
@@ -1516,6 +1474,63 @@ fn turns(
   turns.extend(setup::setup(s, theme, thread, now));
 
   turns
+}
+
+fn unfolded(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  id: RunId,
+  run: &Run,
+  layout: Layout,
+  now: i64,
+) -> Vec<(Block, El)> {
+  let mut blocks = Vec::new();
+
+  if layout.running {
+    blocks.push((
+      Block::Row,
+      working(s, theme, id, Elapsed::of(run, now), now),
+    ));
+
+    blocks.push(rule(theme, id));
+
+    if layout.items.is_empty() {
+      blocks.push((
+        Block::Row,
+        row()
+          .key(format!("run-{id}/thinking"))
+          .h(work::ROW)
+          .center_y()
+          .child(shimmer::shimmer(
+            theme,
+            "thinking",
+            "Thinking",
+            typography::BODY,
+          )),
+      ));
+    }
+  }
+
+  blocks.extend(flow(s, theme, thread, id, &layout.indexed(), layout, now));
+
+  blocks.extend(
+    s.model
+      .pending_approvals()
+      .filter(|(_, approval)| approval.run == Some(id) && State::asks(approval))
+      .map(|(question, _)| (Block::Row, approval::requested(theme, question))),
+  );
+
+  blocks.extend(
+    s.model
+      .pending_approvals()
+      .find(|(_, approval)| approval.run == Some(id) && !State::asks(approval))
+      .map(|(approval, data)| {
+        (Block::Card, approval::approval(s, theme, approval, data))
+      }),
+  );
+
+  blocks
 }
 
 fn working(
