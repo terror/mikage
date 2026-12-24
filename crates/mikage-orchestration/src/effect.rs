@@ -79,52 +79,6 @@ impl Effect {
     }
   }
 
-  pub(crate) fn failed(&self, message: &str) -> Vec<Event> {
-    match self {
-      Self::AddWorktree { thread, .. } => vec![Event::WorktreeFailed {
-        message: message.into(),
-        thread: *thread,
-      }],
-      Self::CleanWorktree {
-        cleanup,
-        path,
-        thread,
-      } => vec![Event::WorktreeCleaned {
-        cleanup: *cleanup,
-        entry: CleanupEntry {
-          outcome: CleanupOutcome::Failed {
-            message: message.into(),
-          },
-          path: path.clone(),
-          thread: *thread,
-        },
-      }],
-      Self::Clone { clone } => vec![Event::CloneFailed {
-        id: *clone,
-        message: message.into(),
-      }],
-      Self::Commit { thread, .. } | Self::Sync { thread, .. } => {
-        vec![Event::WorktreeCommitFailed {
-          commit: None,
-          message: message.into(),
-          thread: *thread,
-        }]
-      }
-      Self::CloseThread { .. }
-      | Self::DeleteWorktree { .. }
-      | Self::RemoveWorktree { .. }
-      | Self::Rewind { .. }
-      | Self::Suggest { .. }
-      | Self::Summarize { .. }
-      | Self::Title { .. } => Vec::new(),
-      Self::StartTurn { run, .. } => vec![Event::RunFailed {
-        id: *run,
-        message: message.into(),
-        transcript: Transcript::default(),
-      }],
-    }
-  }
-
   pub(crate) fn lane(&self) -> Lane {
     match self {
       Self::AddWorktree { thread, .. }
@@ -140,6 +94,38 @@ impl Effect {
       Self::Suggest { .. } | Self::Summarize { .. } | Self::Title { .. } => {
         Lane::Text
       }
+    }
+  }
+
+  pub(crate) fn owes(&self) -> Option<Owed> {
+    match self {
+      Self::AddWorktree { thread, .. } => {
+        Some(Owed::Worktree { thread: *thread })
+      }
+      Self::CleanWorktree {
+        cleanup,
+        path,
+        thread,
+      } => Some(Owed::Cleanup {
+        cleanup: *cleanup,
+        path: path.clone(),
+        thread: *thread,
+      }),
+      Self::Clone { clone } => Some(Owed::Clone { clone: *clone }),
+      Self::CloseThread { .. }
+      | Self::DeleteWorktree { .. }
+      | Self::RemoveWorktree { .. }
+      | Self::Rewind { .. }
+      | Self::Suggest { .. }
+      | Self::Summarize { .. }
+      | Self::Title { .. } => None,
+      Self::Commit { thread, .. } | Self::Sync { thread, .. } => {
+        Some(Owed::Commit { thread: *thread })
+      }
+      Self::StartTurn { run, thread, .. } => Some(Owed::Turn {
+        runs: vec![*run],
+        thread: *thread,
+      }),
     }
   }
 

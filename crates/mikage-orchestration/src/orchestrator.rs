@@ -2364,7 +2364,10 @@ impl Orchestrator {
         eprintln!("error: effect `{}` failed: {error}", claim.effect);
 
         self.log().settle(
-          effect.map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
+          effect
+            .ok()
+            .and_then(|effect| effect.owes())
+            .map_or_default(|owed| owed.failed(&error)),
           &claim.id,
         )
       }

@@ -181,9 +181,7 @@ impl Log {
 
     let state = store.state().clone();
 
-    let events = forgotten
-      .into_iter()
-      .flat_map(|owed| owed.failed(&state, MESSAGE));
+    let events = forgotten.into_iter().flat_map(|owed| owed.failed(MESSAGE));
 
     store.commit(Timestamp::now(), Commit::new().events(events), &state)?;
 
@@ -251,7 +249,7 @@ impl Log {
 
         let failed = Self::forgotten(&store, &state, Some(id))?
           .into_iter()
-          .flat_map(|owed| owed.failed(&state, &message))
+          .flat_map(|owed| owed.failed(&message))
           .collect();
 
         let failed = Self::accepted(&mut state, failed);
