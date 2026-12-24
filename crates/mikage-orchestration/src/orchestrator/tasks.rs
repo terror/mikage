@@ -200,7 +200,10 @@ impl Orchestrator {
         stop_reason: StopReason::Cancelled,
       } => TaskOutcome::Cancelled,
       RunState::Completed { .. } => TaskOutcome::Completed {
-        result: Self::answer(run)
+        result: run
+          .transcript
+          .messages()
+          .next_back()
           .unwrap_or_default()
           .chars()
           .take(Self::ANSWER)

@@ -1,6 +1,12 @@
 use super::*;
 
-impl Orchestrator {
+pub(crate) struct Writer {
+  harnesses: Arc<Harnesses>,
+  log: Arc<Log>,
+  summaries: Summaries,
+}
+
+impl Writer {
   const SUGGESTION_TIMEOUT: Duration = Duration::from_secs(30);
 
   const SUMMARY_CALLS: usize = 3;
@@ -9,12 +15,16 @@ impl Orchestrator {
 
   const TITLE_TIMEOUT: Duration = Duration::from_secs(30);
 
-  pub(super) fn answer(run: &Run) -> Option<&str> {
-    run.transcript.messages().next_back()
+  pub(crate) fn new(harnesses: Arc<Harnesses>, log: Arc<Log>) -> Self {
+    Self {
+      harnesses,
+      log,
+      summaries: Summaries::default(),
+    }
   }
 
-  pub(super) fn queue_suggestion(&self, id: RunId) {
-    let result = self.log().commit(|state| {
+  pub(crate) fn queue_suggestion(&self, id: RunId) {
+    let result = self.log.commit(|state| {
       let suggest = state.suggestible(id).then(|| {
         Effect::Suggest {
           run: id,
@@ -29,9 +39,9 @@ impl Orchestrator {
     result.report(format_args!("queue a suggestion after run `{id}`"));
   }
 
-  pub(super) fn queue_summaries(&self, id: RunId) {
+  pub(crate) fn queue_summaries(&self, id: RunId) {
     let thread = {
-      let state = self.log().read();
+      let state = self.log.read();
 
       if Self::summarizable(&state, id).is_empty() {
         return;
@@ -40,7 +50,7 @@ impl Orchestrator {
       state.runs()[&id].thread
     };
 
-    if !self.0.summaries.enqueue(id) {
+    if !self.summaries.enqueue(id) {
       return;
     }
 
@@ -49,18 +59,18 @@ impl Orchestrator {
     let commit = Commit::new().effect(summarize.enqueue(CommandId::generate()));
 
     let queued = self
-      .log()
+      .log
       .commit(|_| Ok(commit))
       .report(format_args!("queue summaries of run `{id}`"));
 
     if queued.is_none() {
-      self.0.summaries.dequeue(id);
+      self.summaries.dequeue(id);
     }
   }
 
-  pub(super) async fn suggest(&self, id: RunId) -> Result<Vec<Event>> {
+  pub(crate) async fn suggest(&self, id: RunId) -> Result<Vec<Event>> {
     let (harness, project, prompt) = {
-      let state = self.log().read();
+      let state = self.log.read();
 
       if !state.suggestible(id) {
         return Ok(Vec::new());
@@ -70,11 +80,11 @@ impl Orchestrator {
 
       let thread = state.thread(run.thread)?;
 
-      let Some(answer) = Self::answer(run) else {
+      let Some(answer) = run.transcript.messages().next_back() else {
         return Ok(Vec::new());
       };
 
-      let Some(harness) = self.0.harnesses.generator(state.settings(), thread)
+      let Some(harness) = self.harnesses.generator(state.settings(), thread)
       else {
         return Ok(Vec::new());
       };
@@ -90,7 +100,6 @@ impl Orchestrator {
     };
 
     let reply = self
-      .0
       .harnesses
       .generate(&harness, project, prompt, Self::SUGGESTION_TIMEOUT)
       .await?;
@@ -99,7 +108,7 @@ impl Orchestrator {
       return Ok(Vec::new());
     };
 
-    self.log().commit(|state| {
+    self.log.commit(|state| {
       let suggested = state
         .suggestible(id)
         .then_some(Event::PromptSuggested { prompt, run: id });
@@ -110,7 +119,7 @@ impl Orchestrator {
     Ok(Vec::new())
   }
 
-  pub(super) fn summarizable(state: &State, id: RunId) -> Vec<Range<usize>> {
+  pub(crate) fn summarizable(state: &State, id: RunId) -> Vec<Range<usize>> {
     let Some(run) = state.runs().get(&id) else {
       return Vec::new();
     };
@@ -138,11 +147,11 @@ impl Orchestrator {
       .collect()
   }
 
-  pub(super) async fn summarize(&self, id: RunId) -> Result<Vec<Event>> {
-    self.0.summaries.dequeue(id);
+  pub(crate) async fn summarize(&self, id: RunId) -> Result<Vec<Event>> {
+    self.summaries.dequeue(id);
 
     let (firsts, harness, project, prompt) = {
-      let state = self.log().read();
+      let state = self.log.read();
 
       let groups = Self::summarizable(&state, id);
 
@@ -156,7 +165,7 @@ impl Orchestrator {
         return Ok(Vec::new());
       };
 
-      let Some(harness) = self.0.harnesses.generator(state.settings(), thread)
+      let Some(harness) = self.harnesses.generator(state.settings(), thread)
       else {
         return Ok(Vec::new());
       };
@@ -187,12 +196,11 @@ impl Orchestrator {
       )
     };
 
-    if !self.0.summaries.request(id) {
+    if !self.summaries.request(id) {
       return Ok(Vec::new());
     }
 
     let reply = self
-      .0
       .harnesses
       .generate(&harness, project, prompt, Self::SUMMARY_TIMEOUT)
       .await?;
@@ -218,14 +226,14 @@ impl Orchestrator {
     )
   }
 
-  pub(super) async fn title(
+  pub(crate) async fn title(
     &self,
     id: ThreadId,
     harness: &HarnessName,
     run: RunId,
   ) -> Result<Vec<Event>> {
     let (harness, project, prompt) = {
-      let state = self.log().read();
+      let state = self.log.read();
 
       let thread = state.thread(id)?;
 
@@ -242,7 +250,7 @@ impl Orchestrator {
         .map(|attachment| attachment.name().to_owned())
         .collect::<Vec<String>>();
 
-      let harness = self.0.harnesses.get(state.settings(), &harness)?;
+      let harness = self.harnesses.get(state.settings(), &harness)?;
 
       let prompt = TitlePrompt {
         attachments: &attachments,
@@ -259,7 +267,6 @@ impl Orchestrator {
     };
 
     let reply = self
-      .0
       .harnesses
       .generate(&harness, project, prompt, Self::TITLE_TIMEOUT)
       .await?;
@@ -271,7 +278,7 @@ impl Orchestrator {
     Ok(vec![Event::ThreadTitled { id, title }])
   }
 
-  pub(super) fn untitled(state: &State, id: ThreadId, prompt: &Prompt) -> bool {
+  pub(crate) fn untitled(state: &State, id: ThreadId, prompt: &Prompt) -> bool {
     state.threads().get(&id).is_some_and(|thread| {
       let unasked = thread.side_chat() && thread.title == Thread::SIDE_CHAT;
 

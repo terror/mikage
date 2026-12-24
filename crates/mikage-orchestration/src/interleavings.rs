@@ -396,7 +396,7 @@ impl Round {
           assert_eq!(error.kind(), io::ErrorKind::NotFound);
         }
 
-        orchestrator.commit_changes(
+        orchestrator.publisher().commit_changes(
           command,
           thread,
           None,
