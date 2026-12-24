@@ -1,7 +1,6 @@
 use super::*;
 
 pub struct Listener {
-  pub task: JoinHandle<()>,
   pub url: String,
 }
 
@@ -32,7 +31,7 @@ impl Listener {
         .with_sse_keep_alive(None),
     );
 
-    let task = tokio::spawn(async move {
+    tokio::spawn(async move {
       loop {
         let stream = match listener.accept().await {
           Ok((stream, _)) => stream,
@@ -70,7 +69,6 @@ impl Listener {
     });
 
     Ok(Self {
-      task,
       url: format!("http://{local}/mcp"),
     })
   }
