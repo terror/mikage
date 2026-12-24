@@ -188,6 +188,7 @@ fn version(s: &State, theme: &Theme) -> El {
       format!("Restarting into {version}…")
     }
     (Some(version), None, _) => format!("Update {version} available."),
+    (None, _, Updates::Failed) => "Couldn't check for updates.".into(),
     (None, _, _) => "Current version of the application.".into(),
   };
 
@@ -220,11 +221,10 @@ fn version(s: &State, theme: &Theme) -> El {
       primary("Restart to update").on_press(State::restart)
     }
     (_, Updates::Restarting(_)) => el(),
-    (Some(_), Updates::Checked | Updates::Checking | Updates::Idle)
-      if s.updater.is_some() =>
-    {
-      primary("Update").on_press(State::download)
-    }
+    (
+      Some(_),
+      Updates::Checked | Updates::Checking | Updates::Failed | Updates::Idle,
+    ) if s.updater.is_some() => primary("Update").on_press(State::download),
     (Some(version), _) => {
       primary("Download").on_press(move |_: &mut State, tx: &mut Tx| {
         tx.open_url(&version.release()).ok();
@@ -236,6 +236,7 @@ fn version(s: &State, theme: &Theme) -> El {
       .key(KEY)
       .font(typography::UI)
       .color(p.ink_tertiary),
+    (None, Updates::Failed) => check("Try again"),
     (None, Updates::Idle | Updates::Refused(_)) => check("Check for updates"),
   };
 

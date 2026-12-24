@@ -2547,7 +2547,7 @@ fn persist() {
       test_files: Visibility::Shown,
       text_size: TextSize::Large,
       update_check: UpdateCheck::Daily,
-      update_checked: None,
+      update_due: None,
       wrap: true,
     },
   );
@@ -2620,10 +2620,7 @@ fn updates() {
 
     state.check(now);
 
-    assert_eq!(
-      (&state.updates, state.preferences.update_checked),
-      (&Updates::Checking, Some(now)),
-    );
+    assert_eq!(state.updates, Updates::Checking);
 
     assert!(!state.due(now + State::DAY));
 
@@ -2667,8 +2664,21 @@ fn updates() {
 
   assert_eq!(
     (&state.updates, state.preferences.latest_release),
-    (&Updates::Idle, Some(version("1.3.0"))),
+    (&Updates::Failed, Some(version("1.3.0"))),
   );
+
+  let restarted = State {
+    preferences: Preferences {
+      update_check: UpdateCheck::Daily,
+      ..state.preferences.clone()
+    },
+    releases: state.releases.clone(),
+    ..State::new()
+  };
+
+  assert!(!restarted.due(State::HOUR + 1));
+
+  assert!(restarted.due(State::HOUR + 2));
 }
 
 #[test]

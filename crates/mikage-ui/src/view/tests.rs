@@ -1975,6 +1975,24 @@ fn settings() {
 
 #[test]
 fn about() {
+  #[track_caller]
+  fn failed(updater: Option<Box<dyn Updater>>) {
+    TestApp::scene(|s| {
+      scene::about_failed(s);
+
+      s.updater = updater;
+      s.updates = Updates::Idle;
+    })
+    .press("about-update")
+    .poll()
+    .requests([Request::Command(Command::Machine)])
+    .says("Couldn't check for updates.")
+    .says("Try again")
+    .absent("update")
+    .press("about-update")
+    .says("Checking…");
+  }
+
   let mut app = TestApp::scene(|s| {
     scene::about(s);
 
@@ -2004,6 +2022,13 @@ fn about() {
     ),
     (Some(&Modal::Settings(Pane::About)), UpdateCheck::Manual),
   );
+
+  failed(None);
+
+  failed(Some(Box::new(Rehearsal {
+    playing: false,
+    updates: None,
+  })));
 
   let mut app = TestApp::scene(|s| {
     scene::about_command(s);

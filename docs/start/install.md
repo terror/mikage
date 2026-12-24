@@ -43,7 +43,8 @@ Once a day the app asks GitHub whether a newer release exists, and shows
 about you or your work: not your version, not your machine, not an account.
 **Settings → About** has the version you are running and a **Check for updates**
 button. Turn **Check for updates automatically** off there to stop the daily
-check; the button still works.
+check; the button still works. When a check fails, About says so and the app
+tries again after an hour.
 
 mikage never installs an update by itself. On a Mac, a copy you dragged out of
 the disk image can install one when you ask: **Update** in About downloads the
