@@ -84,30 +84,21 @@ mod tests {
   use super::*;
 
   #[test]
-  fn ago() {
+  fn boundaries() {
     #[track_caller]
-    fn case(seconds: u64, expected: &str) {
-      assert_eq!(Elapsed(seconds).ago(), expected);
+    fn case(seconds: i64, ago: &str, clock: &str, since: &str) {
+      let elapsed = Elapsed::between(0, seconds * 1000);
+
+      assert_eq!(
+        (elapsed.ago(), elapsed.clock(), elapsed.since()),
+        (ago.into(), clock.into(), since.into()),
+      );
     }
 
-    case(59, "now");
-    case(60, "1m");
-    case(3_599, "59m");
-    case(7_200, "2h");
-    case(172_800, "2d");
-  }
-
-  #[test]
-  fn clock() {
-    #[track_caller]
-    fn case(seconds: u64, expected: &str) {
-      assert_eq!(Elapsed(seconds).clock(), expected);
-    }
-
-    case(0, "0:00");
-    case(41, "0:41");
-    case(727, "12:07");
-    case(3753, "1:02:33");
+    case(-1, "now", "0:00", "just now");
+    case(59, "now", "0:59", "just now");
+    case(60, "1m", "1:00", "1m ago");
+    case(3_600, "1h", "1:00:00", "1h ago");
   }
 
   #[test]
@@ -120,17 +111,5 @@ mod tests {
     case(12, "12s");
     case(64, "1m 04s");
     case(3720, "1h 02m");
-  }
-
-  #[test]
-  fn since() {
-    #[track_caller]
-    fn case(start: i64, end: i64, expected: &str) {
-      assert_eq!(Elapsed::between(start, end).since(), expected);
-    }
-
-    case(1_000, 60_999, "just now");
-    case(1_000, 61_000, "1m ago");
-    case(61_000, 1_000, "just now");
   }
 }

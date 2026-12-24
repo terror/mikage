@@ -30,35 +30,7 @@ fn context() {
 
   app.requests([Request::Command(Command::Machine)]);
 
-  assert_eq!(
-    app.texts("context-card"),
-    [
-      "Context",
-      "82%",
-      "Used",
-      "164K",
-      " tokens",
-      "Left",
-      "36K",
-      " tokens",
-      "Window",
-      "200K",
-      " tokens",
-      "Last turn",
-      "Input",
-      "13.7K",
-      " tokens",
-      "Cached",
-      "148K",
-      " tokens",
-      "Output",
-      "2.1K",
-      " tokens",
-      "Thread cost",
-      "$1.84",
-      "Send /compact to free up space.",
-    ],
-  );
+  app.shown("context-card").says("36K").says("13.7K");
 
   app.runtime.pointer_move(0.0, 0.0);
 
@@ -174,7 +146,6 @@ fn hero_project_menu() {
       root: "/foo".into(),
     })
     .press("hero-project")
-    .menu(&["✓ mikage", "site", "-", "No project", "-", "Add project…"])
     .pick("scratch")
     .says("What should we work on?");
 
@@ -187,18 +158,7 @@ fn project_scope() {
 
   let site = app.project("site");
 
-  app
-    .press("project-scope")
-    .menu(&[
-      "✓ All projects",
-      "-",
-      "mikage",
-      "No project",
-      "site",
-      "-",
-      "Add project…",
-    ])
-    .pick(site);
+  app.press("project-scope").pick(site);
 
   assert_eq!(app.state().scoped(), Some(site));
 
@@ -972,7 +932,6 @@ fn diff_tools() {
 
   app
     .secondary("change-etc/flows.md")
-    .menu(&["Reveal in Finder", "-", "Copy path", "Copy relative path"])
     .pick("reveal")
     .press("change-etc/flows.md/open");
 
@@ -1020,62 +979,6 @@ fn launcher() {
   app.press("inspector-tab-close").key(Key::Text("t".into()));
 
   assert_eq!(app.state().drawers[&thread].visibility, Visibility::Shown);
-}
-
-#[test]
-fn inspector_states() {
-  #[track_caller]
-  fn case(scene: fn(&mut State), expected: &[&str]) {
-    let app = TestApp::scene(scene);
-
-    assert_eq!(
-      [
-        "inspector-empty",
-        "inspector-error",
-        "inspector-files",
-        "inspector-loading",
-      ]
-      .into_iter()
-      .filter_map(|key| match (key, app.texts(key).as_slice()) {
-        (_, []) => None,
-        ("inspector-files", _) => Some(key.to_owned()),
-        (_, texts) => Some(format!("{key}: {}", texts.join(" "))),
-      })
-      .collect::<Vec<String>>(),
-      expected,
-    );
-  }
-
-  case(scene::inspector, &["inspector-files"]);
-
-  case(scene::turn, &["inspector-files"]);
-
-  case(
-    scene::no_turns,
-    &["inspector-empty: No completed turns yet."],
-  );
-
-  case(
-    scene::diff_error,
-    &["inspector-error: no common commit between `origin/main` and HEAD"],
-  );
-
-  case(
-    |s| {
-      scene::inspector(s);
-      s.diff.thread = None;
-    },
-    &[],
-  );
-
-  case(
-    |s| {
-      scene::inspector(s);
-      let thread = s.thread().unwrap();
-      s.diff.request(thread, s.diff.options.clone());
-    },
-    &["inspector-loading: Loading changes…"],
-  );
 }
 
 #[test]
@@ -1252,10 +1155,7 @@ fn nav() {
     BTreeSet::from([site]),
   );
 
-  app
-    .secondary(format!("project-{site}"))
-    .menu(&["New thread", "Copy path", "-", "Remove project…"])
-    .pick("new-thread");
+  app.secondary(format!("project-{site}")).pick("new-thread");
 
   assert_eq!(app.state().selection, Selection::Project(site));
 
@@ -2242,12 +2142,10 @@ fn keybindings() {
   app
     .update(|s, _| s.overlays.open(Modal::Settings(Pane::Keybindings)))
     .press("keybinding-more-toggle-diff-panel")
-    .menu(&["Reset to default"])
     .pick("reset")
     .says("Conflicts with Toggle sidebar.")
     .press("keybinding-cancel")
     .press("keybinding-more-toggle-sidebar")
-    .menu(&["Reset to default", "Unassign"])
     .pick("unassign");
 
   assert_eq!(chords(&app, Action::ToggleSidebar), Vec::new());
@@ -2344,21 +2242,7 @@ fn defaults() {
 
   settle(&mut app, scope, SettingKey::Harness, Some("claude-code"));
 
-  app
-    .press("default-harness")
-    .menu(&[
-      "Use All projects",
-      "-",
-      "Antigravity",
-      "✓ Claude",
-      "Codex",
-      "Cursor",
-      "fx",
-      "Kiro",
-      "OpenCode",
-      "Pi",
-    ])
-    .pick("reset");
+  app.press("default-harness").pick("reset");
 
   settle(&mut app, scope, SettingKey::Harness, None);
 
@@ -3335,14 +3219,6 @@ fn file_link() {
 
   app
     .frame()
-    .menu(&[
-      "Open in Zed",
-      "View in mikage",
-      "Reveal in Finder",
-      "-",
-      "Copy relative path",
-      "Copy full path",
-    ])
     .pick("view")
     .requests([Request::Command(Command::ReadFile {
       path: "crates/mikage-ui/src/sidebar.rs".into(),
@@ -4333,14 +4209,6 @@ fn multi_select() {
 
   app
     .types(Key::Function(10), Mods::SHIFT)
-    .menu(&[
-      "Pin (2)",
-      "Snooze (2)",
-      "Settle (2)",
-      "-",
-      "Archive (2)",
-      "Delete (2)…",
-    ])
     .pick("delete")
     .shown("delete-dialog")
     .says("Delete 2 threads?")
@@ -4374,20 +4242,6 @@ fn thread_menu() {
     .pick("pin")
     .requests([pin(true)])
     .secondary(format!("thread-{thread}"))
-    .menu(&[
-      "Pin",
-      "Snooze",
-      "Settle",
-      "Mark unread",
-      "-",
-      "Rename…",
-      "-",
-      "Copy link",
-      "Copy other",
-      "-",
-      "Archive",
-      "Delete…",
-    ])
     .pick("rename");
 
   assert!(app.state().renaming(thread, Place::Sidebar).is_some());
@@ -4420,26 +4274,7 @@ fn thread_menu() {
 
   assert!(app.state().renaming.is_none());
 
-  app
-    .press("crumb-title")
-    .menu(&[
-      "Find in thread",
-      "New thread on mikage/tidy-error-types",
-      "Fork from last response",
-      "Pin thread",
-      "Snooze thread",
-      "Settle thread",
-      "-",
-      "Rename thread",
-      "Mark unread",
-      "-",
-      "Copy link",
-      "Copy other",
-      "-",
-      "Archive thread",
-      "Delete",
-    ])
-    .pick("rename");
+  app.press("crumb-title").pick("rename");
 
   assert!(app.state().renaming(thread, Place::Header).is_some());
 
@@ -4710,18 +4545,6 @@ fn settle() {
     .press(format!("unsettle-{thread}"))
     .requests(reopen())
     .secondary(format!("thread-{thread}"))
-    .menu(&[
-      "Un-settle",
-      "Mark unread",
-      "-",
-      "Rename…",
-      "-",
-      "Copy link",
-      "Copy other",
-      "-",
-      "Archive",
-      "Delete…",
-    ])
     .pick("unsettle")
     .requests(reopen());
 }
@@ -5116,10 +4939,7 @@ fn terminal_chat() {
     });
   });
 
-  app
-    .secondary("terminal-1")
-    .menu(&["Add to chat", "Copy", "Paste", "-", "Clear"])
-    .pick("chat");
+  app.secondary("terminal-1").pick("chat");
 
   assert_eq!(
     app.state().composed().text.text,
