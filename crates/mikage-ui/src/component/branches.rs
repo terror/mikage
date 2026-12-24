@@ -189,13 +189,18 @@ pub(crate) fn menu(s: &State, theme: &Theme, picker: &BranchPicker) -> El {
       p.ink_tertiary
     })
     .w_full()
-    .on_edit_opt(|s: &mut State| s.branch_picker_mut()?.query_mut());
+    .on_edit_opt(|s: &mut State| s.branch_picker_mut()?.query_mut())
+    .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
+      if let Some(picker) = s.branch_picker_mut() {
+        picker.phase.dismiss();
+      }
+    }));
 
-  let note = |key: &str, note: String| {
+  let note = |key: &str, note: String, color: Color| {
     text(note)
       .key(key)
       .font(typography::CAPTION)
-      .color(p.ink_secondary)
+      .color(color)
       .wrap()
       .w_full()
       .px(space::SPACE_2)
@@ -217,14 +222,15 @@ pub(crate) fn menu(s: &State, theme: &Theme, picker: &BranchPicker) -> El {
     (BranchIntent::Switch, Listing::Ready(_)) => None,
   };
 
-  let status = match (picker.phase.sent(), blocked) {
+  let status = match (picker.phase.sent(), picker.phase.refusal()) {
     (Some(Command::CreateBranch { branch, .. }), _) => {
-      Some(format!("Creating {branch}\u{2026}"))
+      Some((format!("Creating {branch}\u{2026}"), p.ink_secondary))
     }
     (Some(Command::SwitchBranch { branch, .. }), _) => {
-      Some(format!("Switching to {branch}\u{2026}"))
+      Some((format!("Switching to {branch}\u{2026}"), p.ink_secondary))
     }
-    (_, blocked) => blocked.map(Into::into),
+    (_, Some(refusal)) => Some((refusal.into(), p.danger)),
+    (_, None) => blocked.map(|blocked| (blocked.into(), p.ink_secondary)),
   };
 
   let dimmed = blocked.is_some() || !picker.phase.editable();
@@ -261,15 +267,18 @@ pub(crate) fn menu(s: &State, theme: &Theme, picker: &BranchPicker) -> El {
         .padding(space::SPACE_1)
         .gap(space::SPACE_0_5)
         .children(rows)
-        .children(hint.map(|hint| note("branch-hint", hint.into())))
+        .children(
+          hint.map(|hint| note("branch-hint", hint.into(), p.ink_secondary)),
+        )
         .scroll(ScrollSpec::default()),
     )
-    .children(status.map(|status| {
+    .children(status.map(|(status, color)| {
       col().w_full().child(hairline(p.line)).child(
-        el()
-          .w_full()
-          .padding(space::SPACE_1)
-          .child(note("branch-status", status)),
+        el().w_full().padding(space::SPACE_1).child(note(
+          "branch-status",
+          status,
+          color,
+        )),
       )
     }))
 }

@@ -813,7 +813,9 @@ impl State {
     }
 
     let command = match choice {
-      BranchChoice::Create(branch) => Command::CreateBranch { branch, thread },
+      BranchChoice::Create(branch) => branch
+        .parse()
+        .map(|branch| Command::CreateBranch { branch, thread }),
       BranchChoice::Current(_) => {
         self.overlays.popover = None;
         return;
@@ -828,7 +830,20 @@ impl State {
 
         return;
       }
-      BranchChoice::Switch(branch) => Command::SwitchBranch { branch, thread },
+      BranchChoice::Switch(branch) => branch
+        .parse()
+        .map(|branch| Command::SwitchBranch { branch, thread }),
+    };
+
+    let command = match command {
+      Ok(command) => command,
+      Err(error) => {
+        if let Some(picker) = self.branch_picker_mut() {
+          picker.phase = FormPhase::Refused(error.to_string());
+        }
+
+        return;
+      }
     };
 
     if self.switch_blocked(thread).is_none()
@@ -1257,10 +1272,7 @@ impl State {
         self.confirm_provider(action, &harness);
       }
       Confirm::Push { branch, thread } => {
-        self.run(Command::Push {
-          branch: Some(branch),
-          thread,
-        });
+        self.run_on(Some(branch), |branch| Command::Push { branch, thread });
       }
       Confirm::RemoveProject(project) => {
         self.run(Command::RemoveProject {
@@ -3836,7 +3848,7 @@ impl State {
 
     let branch = branch.filter(|_| self.model.in_checkout(thread));
 
-    self.run(Command::Push { branch, thread });
+    self.run_on(branch, |branch| Command::Push { branch, thread });
   }
 
   pub(crate) fn question(
@@ -5043,6 +5055,19 @@ impl State {
     Some(id)
   }
 
+  fn run_on(
+    &mut self,
+    branch: Option<String>,
+    command: impl FnOnce(Option<BranchName>) -> Command,
+  ) {
+    match branch.map(|branch| branch.parse()).transpose() {
+      Ok(branch) => {
+        self.run(command(branch));
+      }
+      Err(error) => self.error = Some(BranchNameError::to_string(&error)),
+    }
+  }
+
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
     self.model.running(thread).map(|(id, _)| id)
   }
@@ -5294,7 +5319,7 @@ impl State {
     publish: Publish,
     thread: ThreadId,
   ) {
-    self.run(Command::Commit {
+    self.run_on(branch, |branch| Command::Commit {
       branch,
       files: None,
       message: None,

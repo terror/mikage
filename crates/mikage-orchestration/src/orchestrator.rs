@@ -406,7 +406,7 @@ impl Orchestrator {
     &self,
     command: CommandId,
     thread: ThreadId,
-    branch: Option<&str>,
+    branch: Option<&BranchName>,
     files: Option<&[String]>,
     message: Option<&str>,
     publish: Publish,
@@ -440,7 +440,7 @@ impl Orchestrator {
       }
 
       let effect = Effect::Commit {
-        branch: branch.map(str::to_owned),
+        branch: branch.map(BranchName::to_string),
         files: files.map(<[String]>::to_vec),
         message: message.clone(),
         publish,
@@ -1022,7 +1022,7 @@ impl Orchestrator {
         self.commit_changes(
           command,
           thread,
-          branch.as_deref(),
+          branch.as_ref(),
           files.as_deref(),
           message.as_deref(),
           publish,
@@ -4131,7 +4131,7 @@ impl Orchestrator {
   async fn switch_branch(
     &self,
     id: ThreadId,
-    branch: &str,
+    branch: &BranchName,
     create: bool,
   ) -> Result {
     let idle = || -> Result {
@@ -4187,7 +4187,7 @@ impl Orchestrator {
     &self,
     command: CommandId,
     thread: ThreadId,
-    branch: Option<String>,
+    branch: Option<BranchName>,
     sync: SyncKind,
   ) -> Result {
     self.log().commit(|state| {
@@ -4205,7 +4205,7 @@ impl Orchestrator {
       }
 
       let effect = Effect::Sync {
-        branch,
+        branch: branch.map(|branch| branch.to_string()),
         sync,
         thread,
       };

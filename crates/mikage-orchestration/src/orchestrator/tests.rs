@@ -3183,7 +3183,7 @@ async fn commit_in(
     .commit_changes(
       CommandId::generate(),
       thread.id,
-      branch,
+      branch.map(|branch| branch.parse().unwrap()).as_ref(),
       None,
       Some("bar"),
       publish,
@@ -9204,7 +9204,7 @@ async fn switch_branch() {
 
   let switch = async |branch: &str| {
     execute(Command::SwitchBranch {
-      branch: branch.into(),
+      branch: branch.parse().unwrap(),
       thread: thread.id,
     })
     .await
@@ -9213,7 +9213,7 @@ async fn switch_branch() {
 
   let create = async |branch: &str| {
     execute(Command::CreateBranch {
-      branch: branch.into(),
+      branch: branch.parse().unwrap(),
       thread: thread.id,
     })
     .await

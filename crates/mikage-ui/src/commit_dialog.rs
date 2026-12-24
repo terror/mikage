@@ -78,15 +78,22 @@ impl CommitDialog {
       .filter(|file| !self.excluded.contains(&file.path))
   }
 
-  pub(crate) fn submission(&self) -> Submission {
-    Submission::Command(Command::Commit {
-      branch: self.branch.clone(),
+  pub(crate) fn submission(&self) -> Result<Submission, String> {
+    let branch = self
+      .branch
+      .as_deref()
+      .map(str::parse::<BranchName>)
+      .transpose()
+      .map_err(|error| error.to_string())?;
+
+    Ok(Submission::Command(Command::Commit {
+      branch,
       files: self.chosen(),
       message: Some(self.message.text.clone())
         .filter(|message| !message.trim().is_empty()),
       publish: self.publish,
       thread: self.thread,
-    })
+    }))
   }
 
   pub(crate) fn toggle(&mut self, path: &str) {

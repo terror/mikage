@@ -939,7 +939,7 @@ impl Stage {
       }
       Command::CreateBranch { branch, thread }
       | Command::SwitchBranch { branch, thread } => {
-        self.switch(branch, thread, now).map(done)
+        self.switch(branch.to_string(), thread, now).map(done)
       }
       Command::CreateProject { root } | Command::OpenProject { root } => self
         .open(root, now)
