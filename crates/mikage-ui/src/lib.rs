@@ -196,6 +196,7 @@ use {
     updates::Updates,
     usage_view::UsageView,
     variable::Variable,
+    variable_spec::VariableSpec,
     version::Version,
     viewer::Viewer,
     visibility::Visibility,
@@ -588,6 +589,7 @@ mod usage_view;
 #[cfg(not(target_arch = "wasm32"))]
 mod utf8_path_ext;
 mod variable;
+mod variable_spec;
 mod version;
 mod view;
 mod viewer;

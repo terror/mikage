@@ -81,7 +81,7 @@ pub(crate) fn adding(
           "Shown in the provider list and the model picker.",
           provider::input(
             theme,
-            "add-provider-label".into(),
+            "add-provider-label",
             "Label",
             &adding.instance.label,
             &adding.id.text,
@@ -97,7 +97,7 @@ pub(crate) fn adding(
            the harness in settings, the CLI and agent tools.",
           provider::input(
             theme,
-            "add-provider-id".into(),
+            "add-provider-id",
             "Instance ID",
             &adding.id,
             "e.g. my-agent",

@@ -19,6 +19,15 @@ impl Instance {
     &mut self.args[index]
   }
 
+  pub(crate) fn arguments(&self) -> Vec<String> {
+    self
+      .args
+      .iter()
+      .map(|arg| arg.text.clone())
+      .filter(|arg| !arg.is_empty())
+      .collect()
+  }
+
   pub(crate) fn changes(
     &self,
     info: &HarnessInfo,
@@ -62,12 +71,7 @@ impl Instance {
       );
     }
 
-    let args = self
-      .args
-      .iter()
-      .map(|arg| arg.text.clone())
-      .filter(|arg| !arg.is_empty())
-      .collect::<Vec<String>>();
+    let args = self.arguments();
 
     if args != info.args {
       set(
@@ -78,77 +82,21 @@ impl Instance {
       );
     }
 
-    let mut names = BTreeSet::new();
+    Variable::changes(
+      &self.variables,
+      &VariableSpec::VARIABLE,
+      (&info.env, &info.secrets),
+      |variable, secret| {
+        let harness = harness.clone();
 
-    for variable in &self.variables {
-      let name = variable.name.text.trim();
-
-      if name.is_empty() {
-        continue;
-      }
-
-      if !SettingKey::variable(name) {
-        return Err(format!(
-          "`{name}` is not a variable name: use letters, digits and _."
-        ));
-      }
-
-      if !names.insert(name.to_owned()) {
-        return Err(format!("`{name}` is set twice."));
-      }
-
-      let env = SettingKey::Env {
-        harness: harness.clone(),
-        variable: name.into(),
-      };
-
-      let secret = SettingKey::Secret {
-        harness: harness.clone(),
-        variable: name.into(),
-      };
-
-      if variable.secret {
-        let value = variable.hidden.expose_secret(str::to_owned);
-
-        if !value.is_empty() {
-          set(secret, Some(value.into()));
-        } else if !info.secrets.contains(name) {
-          return Err(format!("Enter a value for `{name}`."));
+        if secret {
+          SettingKey::Secret { harness, variable }
+        } else {
+          SettingKey::Env { harness, variable }
         }
-
-        if info.env.contains_key(name) {
-          set(env, None);
-        }
-      } else {
-        if info.env.get(name) != Some(&variable.value.text) {
-          set(env, Some(variable.value.text.clone().into()));
-        }
-
-        if info.secrets.contains(name) {
-          set(secret, None);
-        }
-      }
-    }
-
-    for name in info.env.keys().filter(|name| !names.contains(*name)) {
-      set(
-        SettingKey::Env {
-          harness: harness.clone(),
-          variable: name.clone(),
-        },
-        None,
-      );
-    }
-
-    for name in info.secrets.iter().filter(|name| !names.contains(*name)) {
-      set(
-        SettingKey::Secret {
-          harness: harness.clone(),
-          variable: name.clone(),
-        },
-        None,
-      );
-    }
+      },
+      &mut set,
+    )?;
 
     let model = self.text_model.text.trim();
 

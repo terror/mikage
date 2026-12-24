@@ -96,12 +96,7 @@ pub(crate) fn days(
           }
         })
         .child(
-          text_input(&edit, typography::UI)
-            .single_line()
-            .key(format!("{id}-days"))
-            .label("Days")
-            .color(p.ink)
-            .flex_w()
+          field::input(theme, &format!("{id}-days"), "Days", &edit, "")
             .on_edit({
               let key = key.clone();
 
