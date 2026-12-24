@@ -130,33 +130,24 @@ mod tests {
     let orchestrator = &fixture.orchestrator;
 
     let live = Caller {
-      session: orchestrator
-        .start_session(caller.thread, &caller.harness)
-        .await
-        .unwrap(),
+      session: fixture.session(caller.thread).await,
       ..caller.clone()
     };
 
-    orchestrator
-      .execute(
-        None,
-        Command::ConfigureSettings {
-          changes: vec![
-            Change {
-              key: "mcp.bar.command".parse().unwrap(),
-              scope: Scope::Global,
-              value: Some("bar".into()),
-            },
-            Change {
-              key: "mcp.bar.enabled".parse().unwrap(),
-              scope: Scope::Global,
-              value: Some(SettingValue::Bool(false)),
-            },
-          ],
+    fixture
+      .configure(vec![
+        Change {
+          key: "mcp.bar.command".parse().unwrap(),
+          scope: Scope::Global,
+          value: Some("bar".into()),
         },
-      )
-      .await
-      .unwrap();
+        Change {
+          key: "mcp.bar.enabled".parse().unwrap(),
+          scope: Scope::Global,
+          value: Some(SettingValue::Bool(false)),
+        },
+      ])
+      .await;
 
     let servers = orchestrator.state().borrow().settings().mcp_servers();
 

@@ -3,9 +3,10 @@ use {
   mikage_protocol::{Capabilities, CommitState},
   mikage_provider::{BoxFuture, TurnInput},
   std::{collections::VecDeque, ops::Range},
+  strum::{EnumIter, IntoEnumIterator},
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, EnumIter)]
 enum Step {
   Ask,
   Close,
@@ -23,22 +24,6 @@ enum Step {
 }
 
 impl Step {
-  const ALL: [Self; 13] = [
-    Self::Ask,
-    Self::Close,
-    Self::Commit,
-    Self::End,
-    Self::Finish,
-    Self::Move,
-    Self::Promote,
-    Self::Reopen,
-    Self::Rewind,
-    Self::Send,
-    Self::Steer,
-    Self::Stop,
-    Self::Wake,
-  ];
-
   fn refused(self, error: &Error) -> bool {
     let error = match error {
       Error::RunNoCheckpoint { .. }
@@ -572,8 +557,7 @@ impl Round {
 
     let mut random = Random::new(seed);
 
-    let weighted = Step::ALL
-      .into_iter()
+    let weighted = Step::iter()
       .flat_map(|step| std::iter::repeat_n(step, random.pick(&[0, 1, 2, 4])))
       .collect::<Vec<Step>>();
 

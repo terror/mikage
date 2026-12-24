@@ -82,10 +82,7 @@ mod tests {
     let orchestrator = &fixture.orchestrator;
 
     let caller = Caller {
-      session: orchestrator
-        .start_session(caller.thread, &caller.harness)
-        .await
-        .unwrap(),
+      session: fixture.session(caller.thread).await,
       ..caller
     };
 

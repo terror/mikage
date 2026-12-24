@@ -108,6 +108,18 @@ impl Checkout {
     std::fs::read_to_string(self.0.join(path)).unwrap()
   }
 
+  #[must_use]
+  #[track_caller]
+  pub fn remote(&self, name: &str) -> Self {
+    let remote = Self::new(&self.0.with_file_name("remote"));
+
+    self.git(&["init", "--quiet", "--bare", remote.0.as_str()]);
+
+    self.git(&["remote", "add", name, remote.0.as_str()]);
+
+    remote
+  }
+
   #[track_caller]
   fn repository(path: &Utf8Path) -> gix::Repository {
     std::fs::create_dir_all(path).unwrap();

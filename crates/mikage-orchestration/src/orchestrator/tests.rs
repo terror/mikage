@@ -4,10 +4,10 @@ use {
   mikage_protocol::{
     Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
     AutomationState, Capabilities, Cleanup, CloneState, CommitState,
-    ConfigOption, ConfigValue, ContextWindow, Cost, Fork, Open, Progress,
-    QueueState, Quota, QuotaMeter, QuotaPool, Run, Scope, SettingValue,
-    SlashCommand, StageKind, StageStatus, Support, ThreadState, Tokens,
-    ToolCallStatus, ToolDetail, ToolKind, Usage,
+    ConfigOption, ConfigValue, ContextWindow, Cost, Fork, History, Open,
+    Progress, QueueState, Quota, QuotaMeter, QuotaPool, Run, Scope,
+    SettingValue, SlashCommand, StageKind, StageStatus, Support, ThreadState,
+    Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
   mikage_provider_acp::{Acp, fake::Fake},
@@ -233,34 +233,32 @@ async fn close_after_turn() {
     .await;
 }
 
+#[track_caller]
+fn change(key: &str, value: Option<&str>) -> Change {
+  let key = key.parse::<SettingKey>().unwrap();
+
+  Change {
+    value: value.map(|value| key.value(value)),
+    key,
+    scope: Scope::Global,
+  }
+}
+
 #[tokio::test]
 async fn configure_harnesses() {
-  #[track_caller]
-  fn change(key: &str, value: Option<&str>) -> Change {
-    let key = key.parse::<SettingKey>().unwrap();
-
-    Change {
-      value: value.map(|value| key.value(value)),
-      key,
-      scope: Scope::Global,
-    }
-  }
-
   let fixture = Fixture::default();
 
   let orchestrator = &fixture.orchestrator;
 
   let baz = "baz".parse::<HarnessName>().unwrap();
 
-  orchestrator
-    .0
-    .harnesses
+  fixture
     .configure(vec![
       change("harness.baz.base", Some("foo")),
       change("harness.baz.label", Some("Baz")),
       change("harness.baz.secret.QUX", Some("quux")),
     ])
-    .unwrap();
+    .await;
 
   fixture
     .wait(|state| {
@@ -299,25 +297,21 @@ async fn configure_harnesses() {
       .any(|window| window == b"quux"),
   );
 
-  orchestrator
-    .0
-    .harnesses
+  fixture
     .configure(vec![change("harness.foo.label", Some("Foo"))])
-    .unwrap();
+    .await;
 
   assert_eq!(
     orchestrator.state().borrow().harnesses()[&baz].status,
     ProbeStatus::Ready,
   );
 
-  orchestrator
-    .0
-    .harnesses
+  fixture
     .configure(vec![
       change("harness.baz.args", Some(r#"["bar"]"#)),
       change("harness.baz.program", Some("bob")),
     ])
-    .unwrap();
+    .await;
 
   assert_eq!(
     orchestrator
@@ -336,19 +330,15 @@ async fn configure_harnesses() {
     .get(orchestrator.state().borrow().settings(), &baz)
     .unwrap();
 
-  orchestrator
-    .0
-    .harnesses
+  fixture
     .configure(vec![change("harness.baz.enabled", Some("false"))])
-    .unwrap();
+    .await;
 
   fixture
     .wait(|state| state.harnesses()[&baz].status == ProbeStatus::Disabled)
     .await;
 
-  orchestrator
-    .0
-    .harnesses
+  fixture
     .configure(
       [
         "harness.baz.args",
@@ -361,7 +351,7 @@ async fn configure_harnesses() {
       .map(|key| change(key, None))
       .to_vec(),
     )
-    .unwrap();
+    .await;
 
   orchestrator
     .0
@@ -427,37 +417,20 @@ async fn configure_harnesses() {
 
 #[tokio::test]
 async fn mcp_servers() {
-  #[track_caller]
-  fn change(key: &str, value: Option<&str>) -> Change {
-    let key = key.parse::<SettingKey>().unwrap();
-
-    Change {
-      value: value.map(|value| key.value(value)),
-      key,
-      scope: Scope::Global,
-    }
-  }
-
   let fixture = Fixture::default();
 
-  let configure = |changes: Vec<Change>| {
-    fixture
-      .orchestrator
-      .execute(None, Command::ConfigureSettings { changes })
-  };
-
-  configure(vec![
-    change("mcp.foo.command", Some("bar")),
-    change("mcp.foo.args", Some(r#"["baz"]"#)),
-    change("mcp.foo.env.QUX", Some("quux")),
-    change("mcp.foo.secret.BOB", Some("corge")),
-    change("mcp.bar.url", Some("https://bar")),
-    change("mcp.bar.header.Baz", Some("grault")),
-    change("mcp.baz.command", Some("baz")),
-    change("mcp.baz.enabled", Some("false")),
-  ])
-  .await
-  .unwrap();
+  fixture
+    .configure(vec![
+      change("mcp.foo.command", Some("bar")),
+      change("mcp.foo.args", Some(r#"["baz"]"#)),
+      change("mcp.foo.env.QUX", Some("quux")),
+      change("mcp.foo.secret.BOB", Some("corge")),
+      change("mcp.bar.url", Some("https://bar")),
+      change("mcp.bar.header.Baz", Some("grault")),
+      change("mcp.baz.command", Some("baz")),
+      change("mcp.baz.enabled", Some("false")),
+    ])
+    .await;
 
   let secrets = fixture.data.join("secrets.json");
 
@@ -495,13 +468,13 @@ async fn mcp_servers() {
     )
     .await;
 
-  configure(
-    ["mcp.foo.secret.BOB", "mcp.bar.header.Baz"]
-      .map(|key| change(key, None))
-      .to_vec(),
-  )
-  .await
-  .unwrap();
+  fixture
+    .configure(
+      ["mcp.foo.secret.BOB", "mcp.bar.header.Baz"]
+        .map(|key| change(key, None))
+        .to_vec(),
+    )
+    .await;
 
   assert_eq!(std::fs::read_to_string(&secrets).unwrap(), "{}");
 }
@@ -630,6 +603,18 @@ async fn subscribe() {
   );
 }
 
+fn prompted(id: RunId, thread: ThreadId) -> Event {
+  Event::RunQueued {
+    attachments: Vec::new(),
+    fresh: false,
+    id,
+    origin: Origin::User,
+    prompt: "foo".into(),
+    steer: false,
+    thread,
+  }
+}
+
 #[tokio::test]
 async fn recover() {
   let dir = TempDir::new().unwrap();
@@ -668,15 +653,7 @@ async fn recover() {
       title: "foo".into(),
       worktree: "/bar".into(),
     },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: queued,
-      origin: Origin::default(),
-      prompt: "foo".into(),
-      steer: false,
-      thread: forgotten,
-    },
+    prompted(queued, forgotten),
     Event::ThreadCreated {
       id: thread,
       parent: None,
@@ -900,15 +877,7 @@ async fn effects_resume_after_restart() {
             title: "bar".into(),
             worktree: worktree.clone(),
           },
-          Event::RunQueued {
-            attachments: Vec::new(),
-            fresh: false,
-            id: run,
-            origin: Origin::User,
-            prompt: "foo".into(),
-            steer: false,
-            thread,
-          },
+          prompted(run, thread),
           Event::QueuePaused { thread },
           Event::ThreadCreated {
             id: restored,
@@ -922,15 +891,7 @@ async fn effects_resume_after_restart() {
             command: "foo".into(),
             thread: restored,
           },
-          Event::RunQueued {
-            attachments: Vec::new(),
-            fresh: false,
-            id: next,
-            origin: Origin::User,
-            prompt: "foo".into(),
-            steer: false,
-            thread: restored,
-          },
+          prompted(next, restored),
         ],
         ..Commit::default()
       },
@@ -1210,19 +1171,12 @@ async fn branch_names() {
 
   case("garply", "mikage/garply-2").await;
 
-  orchestrator
-    .execute(
-      None,
-      Command::ConfigureSettings {
-        changes: vec![Change {
-          key: SettingKey::BranchPrefix,
-          scope: Scope::Project(project),
-          value: Some("".into()),
-        }],
-      },
-    )
-    .await
-    .unwrap();
+  fixture
+    .configure(vec![Change {
+      scope: Scope::Project(project),
+      ..change("worktree.branch-prefix", Some(""))
+    }])
+    .await;
 
   case("Corge", "corge").await;
 
@@ -1292,11 +1246,7 @@ async fn start_from_remote() {
 
   let repository = Checkout::new(&fixture.repository);
 
-  let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
-
-  repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
-
-  repository.git(&["remote", "add", "origin", remote.path().as_str()]);
+  let remote = repository.remote("origin");
 
   remote.write(
     "objects/info/alternates",
@@ -1387,19 +1337,11 @@ async fn start_from_remote() {
   repository.git(&["remote", "set-url", "origin", remote.path().as_str()]);
 
   fixture
-    .orchestrator
-    .execute(
-      None,
-      Command::ConfigureSettings {
-        changes: vec![Change {
-          key: SettingKey::StartFromRemote,
-          scope: Scope::Project(project),
-          value: Some(SettingValue::Bool(false)),
-        }],
-      },
-    )
-    .await
-    .unwrap();
+    .configure(vec![Change {
+      scope: Scope::Project(project),
+      ..change("worktree.start-from-remote", Some("false"))
+    }])
+    .await;
 
   case(Some("foo"), &head("foo"), false).await;
 }
@@ -1673,10 +1615,7 @@ async fn session() {
       .join(thread.id.to_string()),
   );
 
-  let session = orchestrator
-    .start_session(thread.id, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  let session = fixture.session(thread.id).await;
 
   assert!(worktree.join(".git").exists());
 
@@ -2298,24 +2237,9 @@ async fn delete_thread() {
     .append(Event::QueuePaused { thread: thread.id })
     .unwrap();
 
-  let shared = ThreadId::generate();
+  let shared = sharing(orchestrator, thread.thread().project, checkout.path());
 
-  orchestrator
-    .log()
-    .append(Event::ThreadCreated {
-      id: shared,
-      parent: None,
-      pending: false,
-      project: thread.thread().project,
-      title: "bar".into(),
-      worktree: checkout.path().into(),
-    })
-    .unwrap();
-
-  let kept = orchestrator
-    .start_session(shared, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  let kept = fixture.session(shared).await;
 
   let command = CommandId::generate();
 
@@ -2398,19 +2322,7 @@ async fn delete_worktree() {
 
   assert!(worktree.exists());
 
-  let shared = ThreadId::generate();
-
-  orchestrator
-    .log()
-    .append(Event::ThreadCreated {
-      id: shared,
-      parent: None,
-      pending: false,
-      project,
-      title: "bar".into(),
-      worktree: worktree.into(),
-    })
-    .unwrap();
+  let shared = sharing(orchestrator, project, worktree);
 
   orchestrator.effect(&effect).await.unwrap();
 
@@ -2937,15 +2849,7 @@ async fn cleanup_skips() {
             .unwrap();
           orchestrator
             .log()
-            .append(Event::RunQueued {
-              attachments: Vec::new(),
-              fresh: false,
-              id: RunId::generate(),
-              origin: Origin::User,
-              prompt: "foo".into(),
-              steer: false,
-              thread,
-            })
+            .append(prompted(RunId::generate(), thread))
             .unwrap();
           closed(orchestrator, thread);
         },
@@ -2996,17 +2900,7 @@ async fn cleanup_skips() {
       (
         &[(SettingKey::DeleteMerged, "true")],
         &|thread, worktree| {
-          orchestrator
-            .log()
-            .append(Event::ThreadCreated {
-              id: ThreadId::generate(),
-              parent: None,
-              pending: false,
-              project,
-              title: "foo".into(),
-              worktree: worktree.path().into(),
-            })
-            .unwrap();
+          sharing(orchestrator, project, worktree.path());
           closed(orchestrator, thread);
         },
         None,
@@ -3029,6 +2923,50 @@ fn committed(checkout: &Checkout) {
   checkout
     .write("bar", checkout.path().as_str())
     .commit("foo");
+}
+
+fn pending(
+  project: ProjectId,
+  thread: ThreadId,
+  worktree: &Utf8Path,
+) -> Commit {
+  let add = Effect::AddWorktree {
+    request: WorktreeRequest::default(),
+    thread,
+  };
+
+  Commit::new()
+    .effect(add.enqueue(CommandId::generate()))
+    .event(Event::ThreadCreated {
+      id: thread,
+      parent: None,
+      pending: true,
+      project,
+      title: "foo".into(),
+      worktree: worktree.into(),
+    })
+}
+
+fn sharing(
+  orchestrator: &Orchestrator,
+  project: ProjectId,
+  worktree: &Utf8Path,
+) -> ThreadId {
+  let id = ThreadId::generate();
+
+  orchestrator
+    .log()
+    .append(Event::ThreadCreated {
+      id,
+      parent: None,
+      pending: false,
+      project,
+      title: "foo".into(),
+      worktree: worktree.into(),
+    })
+    .unwrap();
+
+  id
 }
 
 fn started(orchestrator: &Orchestrator, thread: ThreadId) {
@@ -3061,23 +2999,12 @@ async fn cleanup_sweeps_inactive() {
   );
 
   let [thread, recent] = [ThreadId::generate_at(0), recent].map(|thread| {
-    let effect = Effect::AddWorktree {
-      request: WorktreeRequest::default(),
-      thread,
-    };
+    let worktree = fixture.data.join("worktrees").join(thread.to_string());
 
-    let commit = Commit::new()
-      .effect(effect.enqueue(CommandId::generate()))
-      .event(Event::ThreadCreated {
-        id: thread,
-        parent: None,
-        pending: true,
-        project,
-        title: "foo".into(),
-        worktree: fixture.data.join("worktrees").join(thread.to_string()),
-      });
-
-    orchestrator.log().commit(|_| Ok(commit)).unwrap();
+    orchestrator
+      .log()
+      .commit(|_| Ok(pending(project, thread, &worktree)))
+      .unwrap();
 
     thread
   });
@@ -3585,11 +3512,7 @@ async fn checkout_commit() {
 
   let repository = Checkout::new(&fixture.repository);
 
-  let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
-
-  repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
-
-  repository.git(&["remote", "add", "bar", remote.path().as_str()]);
+  let remote = repository.remote("bar");
 
   repository.git(&["branch", "-M", "main"]);
 
@@ -3854,27 +3777,9 @@ async fn thread_in_project_root() {
 
   let thread = ThreadId::generate();
 
-  let add = Effect::AddWorktree {
-    request: WorktreeRequest::default(),
-    thread,
-  };
-
   orchestrator
     .log()
-    .commit(|_| {
-      Ok(
-        Commit::new()
-          .effect(add.enqueue(CommandId::generate()))
-          .event(Event::ThreadCreated {
-            id: thread,
-            parent: None,
-            pending: true,
-            project,
-            title: "foo".into(),
-            worktree: worktree.clone(),
-          }),
-      )
-    })
+    .commit(|_| Ok(pending(project, thread, &worktree)))
     .unwrap();
 
   let thread = fixture.handle(thread);
@@ -4811,8 +4716,6 @@ async fn commit() {
 
   let repository = Checkout::new(&fixture.repository);
 
-  let sibling = |name| fixture.repository.with_file_name(name);
-
   let diff = async |thread: ThreadHandle<'_>| {
     orchestrator
       .0
@@ -4891,13 +4794,9 @@ async fn commit() {
 
   assert!(local.thread().uncommitted);
 
-  let remote = Checkout::new(&sibling("remote"));
+  let remote = repository.remote("backup");
 
-  repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
-
-  for name in ["backup", "origin"] {
-    repository.git(&["remote", "add", name, remote.path().as_str()]);
-  }
+  repository.git(&["remote", "add", "origin", remote.path().as_str()]);
 
   let (pushed, checkout) = open(&fixture, "qux").await;
 
@@ -4923,7 +4822,7 @@ async fn commit() {
 
   assert_eq!(checkout.git(&["log", "-1", "--format=%s"]), "Foo bar");
 
-  let nowhere = sibling("nowhere");
+  let nowhere = fixture.repository.with_file_name("nowhere");
 
   repository.git(&["remote", "set-url", "origin", nowhere.as_str()]);
 
@@ -5402,29 +5301,16 @@ async fn delegate_mode() {
 
   let project = fixture.project().await;
 
-  orchestrator
-    .0
-    .harnesses
-    .configure(
-      [("foo", "default"), ("bar", "read-only")]
-        .map(|(harness, mode)| Change {
-          key: SettingKey::Option {
-            harness: harness.parse().unwrap(),
-            option: "mode".into(),
-          },
-          scope: Scope::Global,
-          value: Some(mode.into()),
-        })
-        .into(),
-    )
-    .unwrap();
+  fixture
+    .configure(vec![
+      change("harness.foo.option.mode", Some("default")),
+      change("harness.bar.option.mode", Some("read-only")),
+    ])
+    .await;
 
   let other = fixture.create(project, "foo").await;
 
-  orchestrator
-    .start_session(other.id, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  fixture.session(other.id).await;
 
   let parent = fixture.create(project, "foo").await;
 
@@ -5433,10 +5319,7 @@ async fn delegate_mode() {
     .await
     .unwrap();
 
-  orchestrator
-    .start_session(parent.id, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  fixture.session(parent.id).await;
 
   let agent = fixture.create(project, "bar").await;
 
@@ -6193,79 +6076,29 @@ async fn steer() {
 
 #[test]
 fn history() {
-  let project = ProjectId::generate();
+  assert_eq!(
+    Orchestrator::history(&State::default(), ThreadId::generate(), None),
+    None,
+  );
 
-  let thread = ThreadId::generate();
-
-  let session = SessionId::generate();
-
-  let mut state = State::default();
-
-  assert_eq!(Orchestrator::history(&state, thread, None), None);
-
-  for event in [
-    Event::ProjectCreated {
-      id: project,
-      name: "foo".into(),
-      root: "/foo".into(),
-    },
-    Event::ThreadCreated {
-      id: thread,
-      parent: None,
-      pending: false,
-      project,
-      title: "foo".into(),
-      worktree: "/foo".into(),
-    },
-    Event::SessionStarted {
-      capabilities: Capabilities::default(),
-      harness: "foo".parse().unwrap(),
-      id: session,
-      native: None,
-      since: None,
-      thread,
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  let mut history = History::default().thread("foo").session();
 
   for (prompt, reply) in [("foo", "bar"), ("baz", "qux")] {
-    let run = RunId::generate();
-
-    for event in [
-      Event::RunStarted {
-        id: run,
-        prompt: prompt.into(),
-        session,
-      },
-      Event::RunCompleted {
-        id: run,
-        stop_reason: StopReason::EndTurn,
-        transcript: vec![
-          Item::Thought { text: "bob".into() },
-          Item::Message { text: reply.into() },
-        ]
-        .into(),
-      },
-    ] {
-      state.apply(&event).unwrap();
-    }
+    history = history.runs(prompt).event(|history| Event::RunCompleted {
+      id: history.run,
+      stop_reason: StopReason::EndTurn,
+      transcript: vec![
+        Item::Thought { text: "bob".into() },
+        Item::Message { text: reply.into() },
+      ]
+      .into(),
+    });
   }
 
-  state
-    .apply(&Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: RunId::generate(),
-      origin: Origin::User,
-      prompt: "bob".into(),
-      steer: false,
-      thread,
-    })
-    .unwrap();
+  let history = history.queues("bob");
 
   assert_eq!(
-    Orchestrator::history(&state, thread, None).unwrap(),
+    Orchestrator::history(history.state(), history.thread, None).unwrap(),
     "This conversation continues from an earlier session that could not \
      be resumed. The conversation so far:\n\nUser: foo\n\nAssistant: \
      bar\n\nUser: baz\n\nAssistant: qux\n\nContinue from here.",
@@ -6567,10 +6400,7 @@ async fn harness_locked() {
 
   let thread = fixture.thread().await;
 
-  orchestrator
-    .start_session(thread, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  fixture.session(thread).await;
 
   assert_eq!(
     orchestrator
@@ -6627,19 +6457,6 @@ async fn title() {
     thread
   };
 
-  let configure = |value| {
-    fixture
-      .orchestrator
-      .0
-      .harnesses
-      .configure(vec![Change {
-        key: SettingKey::Titles,
-        scope: Scope::Global,
-        value,
-      }])
-      .unwrap();
-  };
-
   let failed = fixture.create(project, "fail").await;
 
   failed
@@ -6650,11 +6467,13 @@ async fn title() {
 
   let explicit = send("foo", "bar").await;
 
-  configure(Some(SettingValue::Bool(false)));
+  fixture
+    .configure(vec![change("text.titles", Some("false"))])
+    .await;
 
   let off = send("baz", "baz").await;
 
-  configure(None);
+  fixture.configure(vec![change("text.titles", None)]).await;
 
   let titled = send("wait", "wait").await;
 
@@ -6868,10 +6687,7 @@ async fn configure() {
     .await
     .unwrap();
 
-  let session = orchestrator
-    .start_session(thread, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  let session = fixture.session(thread).await;
 
   let state = orchestrator.state().borrow().clone();
 
@@ -6910,10 +6726,7 @@ async fn configure() {
     .await
     .unwrap();
 
-  let other = orchestrator
-    .start_session(plain, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  let other = fixture.session(plain).await;
 
   assert_eq!(
     orchestrator.state().borrow().sessions()[&other].options[0].current,
@@ -7366,25 +7179,8 @@ async fn setup_cancel() {
     .log()
     .commit(|_| {
       Ok(
-        Commit::new()
-          .effect(
-            Effect::AddWorktree {
-              request: WorktreeRequest::default(),
-              thread: late,
-            }
-            .enqueue(CommandId::generate()),
-          )
-          .events([
-            Event::ThreadCreated {
-              id: late,
-              parent: None,
-              pending: true,
-              project,
-              title: "bar".into(),
-              worktree: worktree.clone(),
-            },
-            Event::WorktreeCancelled { thread: late },
-          ]),
+        pending(project, late, &worktree)
+          .event(Event::WorktreeCancelled { thread: late }),
       )
     })
     .unwrap();
@@ -7425,14 +7221,7 @@ async fn logs() {
 
   let orchestrator = &fixture.orchestrator;
 
-  let harness = "foo".parse::<HarnessName>().unwrap();
-
-  let start = async || {
-    orchestrator
-      .start_session(fixture.thread().await, &harness)
-      .await
-      .unwrap()
-  };
+  let start = async || fixture.session(fixture.thread().await).await;
 
   let (running, ended) = (start().await, start().await);
 
@@ -8006,23 +7795,6 @@ async fn keep_awake() {
     }))
   });
 
-  let configure = async |value: bool| {
-    fixture
-      .orchestrator
-      .execute(
-        None,
-        Command::ConfigureSettings {
-          changes: vec![Change {
-            key: SettingKey::KeepAwake,
-            scope: Scope::Global,
-            value: Some(SettingValue::Bool(value)),
-          }],
-        },
-      )
-      .await
-      .unwrap();
-  };
-
   let [foo, bar] = [fixture.start().await, fixture.start().await];
 
   assert!(held.is_empty());
@@ -8039,13 +7811,17 @@ async fn keep_awake() {
 
   foo.cancelled().await;
 
-  configure(false).await;
+  fixture
+    .configure(vec![change("agents.keep-awake", Some("false"))])
+    .await;
 
   first.await.unwrap_err();
 
   assert!(held.is_empty());
 
-  configure(true).await;
+  fixture
+    .configure(vec![change("agents.keep-awake", Some("true"))])
+    .await;
 
   let second = held.recv().await.unwrap();
 
@@ -8243,24 +8019,15 @@ async fn wake() {
 
   let cancelled = RunId::generate();
 
-  let mut commit = Commit::new();
-
-  for event in [
-    Event::RunQueued {
-      attachments: Vec::new(),
-      fresh: false,
-      id: cancelled,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread: thread.id,
-    },
-    Event::RunCancelled { id: cancelled },
-  ] {
-    commit = commit.event(event);
-  }
-
-  orchestrator.log().commit(|_| Ok(commit)).unwrap();
+  orchestrator
+    .log()
+    .commit(|_| {
+      Ok(Commit::new().events([
+        prompted(cancelled, thread.id),
+        Event::RunCancelled { id: cancelled },
+      ]))
+    })
+    .unwrap();
 
   let run = woken(&fixture, thread).await;
 
@@ -8312,10 +8079,7 @@ async fn remove_project() {
 
   kept.checkout().await;
 
-  let running = orchestrator
-    .start_session(kept.id, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  let running = fixture.session(kept.id).await;
 
   let project = fixture.project().await;
 
@@ -8323,33 +8087,15 @@ async fn remove_project() {
 
   let checkout = thread.checkout().await;
 
-  let shared = ThreadId::generate();
-
-  orchestrator
-    .log()
-    .append(Event::ThreadCreated {
-      id: shared,
-      parent: None,
-      pending: false,
-      project,
-      title: "bar".into(),
-      worktree: checkout.path().into(),
-    })
-    .unwrap();
+  let shared = sharing(orchestrator, project, checkout.path());
 
   orchestrator
     .create_automation(CommandId::generate(), spec(project, every(60)), None)
     .unwrap();
 
-  let session = orchestrator
-    .start_session(thread.id, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  let session = fixture.session(thread.id).await;
 
-  orchestrator
-    .start_session(shared, &"foo".parse().unwrap())
-    .await
-    .unwrap();
+  fixture.session(shared).await;
 
   let run = fixture.run(fixture.prompt(session, "wait"));
 
@@ -9034,13 +8780,11 @@ async fn legacy_branch() {
 
   let repository = Checkout::new(&fixture.repository);
 
-  let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
-
-  repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
+  let remote = repository.remote("origin");
 
   repository.git(&[
     "remote",
-    "add",
+    "set-url",
     "origin",
     "https://github.com/foo/bar.git",
   ]);
@@ -9291,11 +9035,7 @@ async fn sync() {
 
   let repository = Checkout::new(&fixture.repository);
 
-  let remote = fixture.repository.with_file_name("remote");
-
-  repository.git(&["init", "-q", "--bare", remote.as_str()]);
-
-  repository.git(&["remote", "add", "origin", remote.as_str()]);
+  let remote = repository.remote("origin");
 
   let (thread, checkout) = open(&fixture, "foo").await;
 
@@ -9381,7 +9121,7 @@ async fn sync() {
     "-q",
     "--branch",
     &branch,
-    remote.as_str(),
+    remote.path().as_str(),
     other.path().as_str(),
   ]);
 
@@ -9619,13 +9359,11 @@ async fn pull_request() {
 
   let repository = Checkout::new(&fixture.repository);
 
-  let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
-
-  repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
+  let remote = repository.remote("origin");
 
   repository.git(&[
     "remote",
-    "add",
+    "set-url",
     "origin",
     "https://github.com/foo/bar.git",
   ]);
@@ -9936,15 +9674,9 @@ async fn suggest() {
 
   cancelled.cancelled().await;
 
-  orchestrator
-    .0
-    .harnesses
-    .configure(vec![Change {
-      key: SettingKey::Suggestions,
-      scope: Scope::Global,
-      value: Some(SettingValue::Bool(false)),
-    }])
-    .unwrap();
+  fixture
+    .configure(vec![change("text.suggestions", Some("false"))])
+    .await;
 
   let off = thread.send("foo").await;
 

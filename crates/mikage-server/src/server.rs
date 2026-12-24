@@ -246,14 +246,9 @@ mod tests {
   async fn disconnect() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
-
     let thread = fixture.thread().await;
 
-    orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
-      .await
-      .unwrap();
+    fixture.session(thread).await;
 
     let (address, token, _) = server(&fixture).await;
 
@@ -301,10 +296,7 @@ mod tests {
 
     let thread = fixture.thread().await;
 
-    let session = orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
-      .await
-      .unwrap();
+    let session = fixture.session(thread).await;
 
     let token = Token::load_or_generate(&fixture.data).unwrap();
 
@@ -355,14 +347,9 @@ mod tests {
 
     let (address, token, _) = server(&fixture).await;
 
-    let orchestrator = &fixture.orchestrator;
-
     let thread = fixture.thread().await;
 
-    let session = orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
-      .await
-      .unwrap();
+    let session = fixture.session(thread).await;
 
     let mut client = connect(address, &token).await;
 
@@ -476,75 +463,47 @@ mod tests {
       (thread.base.clone(), thread.worktree.clone())
     };
 
-    assert_eq!(
-      client.recv().await,
-      ServerMessage::Event(Record {
-        at: None,
-        event: Event::ThreadCreated {
-          id: thread,
-          parent: None,
-          pending: true,
-          project,
-          title: "foo".into(),
-          worktree,
+    for (sequence, event) in (2..).zip([
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: true,
+        project,
+        title: "foo".into(),
+        worktree,
+      },
+      Event::WorktreeRequested {
+        request: WorktreeRequest {
+          fetch: Some("HEAD".into()),
+          ..WorktreeRequest::default()
         },
-        sequence: 2,
-      }),
-    );
-
-    assert_eq!(
-      client.recv().await,
-      ServerMessage::Event(Record {
-        at: None,
-        event: Event::WorktreeRequested {
-          request: WorktreeRequest {
-            fetch: Some("HEAD".into()),
-            ..WorktreeRequest::default()
-          },
-          thread,
-        },
-        sequence: 3,
-      }),
-    );
-
-    assert_eq!(
-      client.recv().await,
-      ServerMessage::Event(Record {
-        at: None,
-        event: Event::WorktreeBranched {
-          branch: Some("mikage/foo".into()),
-          remote: None,
-          thread,
-        },
-        sequence: 4,
-      }),
-    );
-
-    assert_eq!(
-      client.recv().await,
-      ServerMessage::Event(Record {
-        at: None,
-        event: Event::WorktreeProgressed {
-          stage: WorktreeStage::CheckingOut,
-          thread,
-        },
-        sequence: 5,
-      }),
-    );
-
-    assert_eq!(
-      client.recv().await,
-      ServerMessage::Event(Record {
-        at: None,
-        event: Event::WorktreeAdded {
-          base,
-          branch: Some("mikage/foo".into()),
-          remote: None,
-          thread,
-        },
-        sequence: 6,
-      }),
-    );
+        thread,
+      },
+      Event::WorktreeBranched {
+        branch: Some("mikage/foo".into()),
+        remote: None,
+        thread,
+      },
+      Event::WorktreeProgressed {
+        stage: WorktreeStage::CheckingOut,
+        thread,
+      },
+      Event::WorktreeAdded {
+        base,
+        branch: Some("mikage/foo".into()),
+        remote: None,
+        thread,
+      },
+    ]) {
+      assert_eq!(
+        client.recv().await,
+        ServerMessage::Event(Record {
+          at: None,
+          event,
+          sequence,
+        }),
+      );
+    }
 
     assert_eq!(
       client.recv().await,

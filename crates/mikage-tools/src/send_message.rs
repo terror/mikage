@@ -118,10 +118,7 @@ mod tests {
     let caller = parent(&fixture).await;
 
     let caller = Caller {
-      session: orchestrator
-        .start_session(caller.thread, &caller.harness)
-        .await
-        .unwrap(),
+      session: fixture.session(caller.thread).await,
       ..caller
     };
 

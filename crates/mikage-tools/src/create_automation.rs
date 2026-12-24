@@ -114,10 +114,7 @@ mod tests {
       .unwrap();
 
     let caller = Caller {
-      session: orchestrator
-        .start_session(caller.thread, &caller.harness)
-        .await
-        .unwrap(),
+      session: fixture.session(caller.thread).await,
       ..caller
     };
 
@@ -175,10 +172,7 @@ mod tests {
       .await
       .unwrap();
 
-    orchestrator
-      .start_session(thread, &caller.harness)
-      .await
-      .unwrap();
+    fixture.session(thread).await;
 
     let spec = orchestrator
       .state()
