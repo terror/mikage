@@ -3830,9 +3830,9 @@ Behaviour:
   issued to a live session gets 401.
 - A connection that sends no request for 30 seconds, twice the heartbeat, is
   closed, also after an earlier request was answered.
-- The server's instructions explain the tools; with `exposure = "proxy"` they
-  add `Only some mikage tools are listed. Find the others with tool_search and
-  call them with tool_call.`
+- The server's instructions explain the tools and name every one; with
+  `exposure = "proxy"` they add `Only some mikage tools are listed. Find the
+  others with tool_search and call them with tool_call.`
 
 Verify: `curl -X POST http://127.0.0.1:PORT/mcp` (port from `serve.log`) returns
 401; with `-H 'Origin: http://foo'`, 403. `t send $THREAD 'mcp list_threads'`
@@ -3843,6 +3843,7 @@ Coverage:
 - `tests/restart.rs::tools` (an agent calls a tool over HTTP with its token)
 - `crates/mikage-mcp/src/listener.rs::listener`
 - `crates/mikage-mcp/src/listener.rs::idle` (paused time)
+- `crates/mikage-tools/src/lib.rs::registry` (the instructions name every tool)
 
 **`mcp.credentials`** Scope each token to one session.
 
