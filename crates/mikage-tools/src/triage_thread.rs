@@ -21,7 +21,8 @@ pub(crate) struct Arguments {
   )]
   minutes: Option<u32>,
   #[schemars(
-    description = "A thread id in this project, from list_threads.",
+    description = "This thread or one started from it, or with full access \
+                   any thread in this project, from list_threads.",
     with = "String"
   )]
   thread_id: ThreadId,
@@ -43,11 +44,13 @@ pub(crate) struct Output {
 pub(crate) struct TriageThread(pub(crate) Gate);
 
 impl TypedTool for TriageThread {
-  const DESCRIPTION: &'static str = "Triage a thread in this project the way \
-    the app's sidebar does: archive it (hidden from the sidebar), unarchive \
-    it, settle it (close it and remove its worktree; this thread settles \
-    once the current turn ends), snooze it until a time or until woken, wake \
-    it, or delete it with its history and worktree.";
+  const DESCRIPTION: &'static str = "Triage this thread, or a thread started \
+    from it with delegate_task, the way the app's sidebar does: archive it \
+    (hidden from the sidebar), unarchive it, settle it (close it and remove \
+    its worktree; this thread settles once the current turn ends), snooze it \
+    until a time or until woken, wake it, or delete it with its history and \
+    worktree. Any other thread in this project needs a session with full \
+    access.";
 
   const NAME: &'static str = "triage_thread";
 
@@ -129,7 +132,12 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = fixture.create(caller.project, "bar").await.id;
+    let (_, thread, run) =
+      fixture.handle(caller.thread).delegate("bar").await.unwrap();
+
+    run.completes().await;
+
+    let thread = thread.id;
 
     let tool = TriageThread(Gate::new(orchestrator));
 

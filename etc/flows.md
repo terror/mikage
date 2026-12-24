@@ -3934,7 +3934,13 @@ Behaviour: arguments `thread_id` (a thread in the caller's project, else
 `snooze`, `wake` or `delete`) and, for `snooze`, `minutes` or `until`
 (RFC 3339), else indefinitely. Runs `thread.archive`, `thread.close`,
 `thread.snooze` or `thread.delete` and returns `action`, `thread_id` and,
-when snoozed, `snoozed_until`. Settling the caller's own thread cannot end
+when snoozed, `snoozed_until`. Only the caller's own thread and the ones
+started from it, directly or not, are allowed; any other fails with ``thread
+`ID` was not started from this thread, so changing or forking it needs full
+access: a person can give this thread full access or do it instead``, unless
+the session's mode has the highest rank, as for `mcp.remove_project`. A side
+chat is started by a person and a fork records no parent, so neither counts,
+nor does what a side chat started. Settling the caller's own thread cannot end
 the turn that asks for it, so it queues a `close-thread` effect on the
 thread's lane instead: once no run on the thread is running, it closes the
 thread if it is still open (`thread.close`). A run queued before then (a
@@ -3949,6 +3955,8 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 Coverage:
 
 - `crates/mikage-tools/src/triage_thread.rs::triage`
+- `crates/mikage-tools/src/gate.rs::reach` (own, started and other threads, with
+  and without full access)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::close_after_turn`
   (settling its own thread, and a prompt queued before the turn ends)
 - `crates/mikage-tools/src/list_threads.rs::list` (`archived`)
@@ -4002,8 +4010,10 @@ Coverage:
 
 Behaviour: arguments `thread_id` (a thread in the caller's project, else
 `` no thread or task `ID` ``; omitted, the caller's thread) and `run_id`
-(omitted, the thread's latest finished run). Runs `thread.fork` and returns
-the fork's `thread_id`; no turn runs in the fork until it gets a prompt.
+(omitted, the thread's latest finished run). A thread that is neither the
+caller's nor started from it is refused as in `mcp.triage_thread`. Runs
+`thread.fork` and returns the fork's `thread_id`; no turn runs in the fork
+until it gets a prompt.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t show` on the returned thread.
@@ -4011,6 +4021,7 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 Coverage:
 
 - `crates/mikage-tools/src/fork_thread.rs::fork`
+- `crates/mikage-tools/src/gate.rs::reach`
 
 **`mcp.read_thread`** Tool: read a thread's recent turns.
 
