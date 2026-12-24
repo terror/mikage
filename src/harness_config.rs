@@ -27,7 +27,7 @@ impl HarnessConfig {
 
   const BUILTIN_VARIABLE: &'static str = "MIKAGE_HARNESSES";
 
-  pub(crate) const PATH: &'static str = "harnesses.toml";
+  const PATH: &'static str = "harnesses.toml";
 
   fn enabled() -> bool {
     true
@@ -38,28 +38,6 @@ impl HarnessConfig {
       toml::from_str::<BTreeMap<HarnessName, Self>>(config)?
         .into_iter()
         .map(|(name, config)| config.into_harness(name))
-        .collect(),
-    )
-  }
-
-  pub(crate) fn import(path: &Utf8Path) -> Result<Vec<Change>> {
-    let config =
-      fs::read_to_string(path).context(error::ConfigRead { path })?;
-
-    let builtins = Self::harnesses(Self::BUILTIN)
-      .context(error::ConfigParse { path: Self::PATH })?;
-
-    Ok(
-      toml::from_str::<BTreeMap<HarnessName, HarnessOverride>>(&config)
-        .context(error::ConfigParse { path })?
-        .into_iter()
-        .map(|(name, config)| {
-          let builtin = builtins.iter().any(|harness| harness.name == name);
-          config.changes(name, builtin, path)
-        })
-        .collect::<Result<Vec<Vec<Change>>>>()?
-        .into_iter()
-        .flatten()
         .collect(),
     )
   }
@@ -93,14 +71,7 @@ impl HarnessConfig {
     }
   }
 
-  pub(crate) fn load(data: &Utf8Path) -> Result<Vec<Harness>> {
-    let legacy = data.join(Self::PATH);
-
-    ensure! {
-      !legacy.exists(),
-      error::ConfigLegacy { path: legacy },
-    }
-
+  pub(crate) fn load() -> Result<Vec<Harness>> {
     match env::var(Self::BUILTIN_VARIABLE) {
       Ok(path) => {
         let path = Utf8PathBuf::from(path);
@@ -118,7 +89,7 @@ impl HarnessConfig {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, indoc::indoc, tempfile::TempDir};
+  use {super::*, indoc::indoc};
 
   #[test]
   fn harnesses() {
@@ -200,84 +171,6 @@ mod tests {
           unsupported: Some("<3".parse().unwrap()),
         },
       }],
-    );
-  }
-
-  #[test]
-  fn legacy() {
-    let dir = TempDir::new().unwrap();
-
-    let data = Utf8Path::from_path(dir.path()).unwrap();
-
-    fs::write(data.join("harnesses.toml"), "").unwrap();
-
-    assert_eq!(
-      HarnessConfig::load(data).unwrap_err().to_string(),
-      format!(
-        "`{data}/harnesses.toml` is no longer read: import it with \
-         `mikage config import {data}/harnesses.toml`, then remove it"
-      ),
-    );
-  }
-
-  #[test]
-  fn import() {
-    let dir = TempDir::new().unwrap();
-
-    let path = Utf8Path::from_path(dir.path()).unwrap().join("foo.toml");
-
-    let import = |config: &str| {
-      fs::write(&path, config).unwrap();
-      HarnessConfig::import(&path).map_err(|error| error.to_string())
-    };
-
-    let change = |key: &str, value: SettingValue| Change {
-      key: key.parse().unwrap(),
-      scope: Scope::Global,
-      value: Some(value),
-    };
-
-    assert_eq!(
-      import(indoc! {r#"
-        [codex]
-        enabled = false
-        env = { CODEX_HOME = "/foo", OPENAI_API_KEY = "bar" }
-        text = { model = "baz" }
-
-        [foo]
-        args = ["bar"]
-        label = "Foo"
-        program = "baz"
-      "#}),
-      Ok(vec![
-        change("harness.codex.enabled", SettingValue::Bool(false)),
-        change("harness.codex.env.CODEX_HOME", "/foo".into()),
-        change("harness.codex.secret.OPENAI_API_KEY", "bar".into()),
-        change("harness.codex.text-model", "baz".into()),
-        change("harness.foo.args", vec!["bar".to_owned()].into()),
-        change("harness.foo.label", "Foo".into()),
-        change("harness.foo.program", "baz".into()),
-      ]),
-    );
-
-    assert_eq!(
-      import("[foo]\nlabel = \"Foo\"\n"),
-      Err(format!(
-        "harness `foo` in `{path}` is not built in and has no `program`"
-      )),
-    );
-
-    assert_eq!(
-      import("[foo]\nenv = { BAR-BAZ = \"qux\" }\nprogram = \"bar\"\n"),
-      Err(format!(
-        "harness `foo` in `{path}` has an invalid environment variable name \
-         `BAR-BAZ`"
-      )),
-    );
-
-    assert_eq!(
-      import("[foo]\ndriver = \"pi\"\n"),
-      Err(format!("failed to parse `{path}`")),
     );
   }
 }

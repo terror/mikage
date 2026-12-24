@@ -77,24 +77,6 @@ fn config() {
     ]),
   );
 
-  let harnesses = server.repository.with_file_name("foo.toml");
-
-  fs::write(
-    &harnesses,
-    "[foo]\nenv = { BAR_KEY = \"baz\" }\nprogram = \"qux\"\n",
-  )
-  .unwrap();
-
-  config(&["import", harnesses.to_str().unwrap()]).success();
-
-  config(&["get", "harness.foo.program"])
-    .stdout("qux\tglobal\n")
-    .success();
-
-  config(&["get", "harness.foo.secret.BAR_KEY"])
-    .stdout("true\tglobal\n")
-    .success();
-
   config(&["set", "mcp.foo.command", "bar"]).success();
 
   config(&["set", "mcp.foo.secret.BAZ", "qux"]).success();
