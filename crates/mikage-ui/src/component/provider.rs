@@ -157,7 +157,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
 
   let fresh;
 
-  let draft = if let Some(draft) = s.instance.get(&harness) {
+  let draft = if let Some(draft) = s.provider_settings.instance(&harness) {
     draft
   } else {
     fresh = Instance::new(info, text_model.as_deref());
@@ -417,7 +417,7 @@ fn save(
   info: &HarnessInfo,
   text_model: Option<&str>,
 ) -> Option<El> {
-  let draft = s.instance.get(&info.name)?;
+  let draft = s.provider_settings.instance(&info.name)?;
 
   let refusal = draft.phase.refusal();
 
@@ -449,7 +449,7 @@ fn save(
         Button::new("instance-discard", "Discard")
           .variant(ButtonVariant::Quiet)
           .build(theme)
-          .on_press(|s: &mut State| s.instance.clear()),
+          .on_press(|s: &mut State| s.provider_settings.discard()),
       )
       .child(
         Button::new("instance-save", "Save")

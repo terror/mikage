@@ -168,7 +168,7 @@ pub(crate) fn drawer(
     .pin(Some(0.0), Some(0.0), None, None)
     .on_layout(|s: &mut State, [_, _, width, _]: [f32; 4]| {
       #[expect(clippy::cast_precision_loss)]
-      s.measure_terminals(width / PROBE as f32);
+      s.drawers.measure(width / PROBE as f32);
     });
 
   let finding = s
@@ -460,7 +460,8 @@ fn pane(s: &State, theme: &Theme, terminal: &Terminal) -> El {
 
   let id = terminal.id;
 
-  let (content, spans) = terminal.render(theme, s.terminal == Some(id));
+  let (content, spans) =
+    terminal.render(theme, s.drawers.focused() == Some(id));
 
   let marks = s
     .find()

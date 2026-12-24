@@ -979,7 +979,7 @@ fn launcher() {
 
   app.press("inspector-tab-close").key(Key::Text("t".into()));
 
-  assert_eq!(app.state().drawers[&thread].visibility, Visibility::Shown);
+  assert_eq!(app.state().drawer().unwrap().visibility, Visibility::Shown);
 }
 
 #[test]
@@ -3378,7 +3378,7 @@ fn queue() {
   fn stuck(s: &mut State) {
     scene::queued(s);
     let run = s.running(s.thread().unwrap()).unwrap();
-    s.stopping.insert(run, 0);
+    s.activity.stop(run, 0);
   }
 
   case(
@@ -3892,7 +3892,7 @@ fn terminal() {
       (
         drawer.ids().as_slice(),
         drawer.group().map(Group::label),
-        app.state().terminal,
+        app.state().drawers.focused(),
       ),
       (ids, Some(label), Some(focused)),
     );
@@ -3902,7 +3902,7 @@ fn terminal() {
 
   app.press("terminal-1");
 
-  assert_eq!(app.state().terminal, Some(1));
+  assert_eq!(app.state().drawers.focused(), Some(1));
 
   case(&mut app, 'd', false, &[1, 2], "Side by side", 2);
 
@@ -4666,7 +4666,7 @@ fn find() {
     .map(|n| n.to_string())
     .fold("foo".to_owned(), |output, line| format!("{output}\n{line}"));
 
-  state.streams.insert(
+  state.activity.stream(
     running,
     vec![
       Item::Thought {
@@ -4931,7 +4931,7 @@ fn terminal_chat() {
 
   app.press(format!("run-{run}/message-0/code-0/run")).frame();
 
-  assert_eq!(app.state().terminal, Some(1));
+  assert_eq!(app.state().drawers.focused(), Some(1));
 
   app.update(|s, _| {
     s.terminal_mut(1).unwrap().selection = Some(Region {
@@ -4998,7 +4998,7 @@ fn terminal_find() {
     .absent("find")
     .shown("terminal-toolbar");
 
-  assert_eq!(app.state().terminal, Some(1));
+  assert_eq!(app.state().drawers.focused(), Some(1));
 }
 
 #[test]
@@ -5035,7 +5035,7 @@ fn tool_detail() {
       .join("\n")
   };
 
-  state.streams.insert(
+  state.activity.stream(
     run,
     vec![
       call(
@@ -5135,10 +5135,9 @@ fn tool_detail() {
   app.press(format!("run-{run}/tool-8/all"));
 
   app.update(|s, _| {
-    s.streams
-      .get_mut(&run)
-      .unwrap()
-      .push(AgentEvent::ToolCallUpdate {
+    s.activity.push(
+      run,
+      AgentEvent::ToolCallUpdate {
         detail: ToolDetail {
           content: vec![ToolContent::Text {
             text: lines(1..=15),
@@ -5148,7 +5147,8 @@ fn tool_detail() {
         id: "Execute".into(),
         status: None,
         title: None,
-      });
+      },
+    );
   });
 
   assert_eq!(texts(&app, 8), ["$", "bar", &lines(1..=15), "Show less"],);

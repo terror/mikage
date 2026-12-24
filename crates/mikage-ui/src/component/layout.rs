@@ -33,7 +33,7 @@ impl<'a> Layout<'a> {
     let running = run.state == RunState::Running;
 
     let transcript = if running {
-      s.streams.get(&id).unwrap_or(&run.transcript)
+      s.activity.transcript(id, run)
     } else {
       &run.transcript
     };

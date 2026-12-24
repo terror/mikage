@@ -130,7 +130,7 @@ pub(crate) fn setup(
     blocks.push((Block::Row, stage(theme, index, data, now)));
 
     if data.status == StageStatus::Running
-      && let Some(lines) = s.tails.get(&id)
+      && let Some(lines) = s.activity.tail(id)
     {
       blocks.push((Block::Row, tail(theme, lines)));
     }
@@ -261,11 +261,11 @@ mod tests {
       0,
     );
 
-    assert_eq!(state.tails[&thread], ["foo"]);
+    assert_eq!(state.activity.tail(thread), Some(&["foo".into()][..]));
 
     state.deliver(Event::WorktreeCancelled { thread });
 
-    assert_eq!(state.tails.get(&thread), None);
+    assert_eq!(state.activity.tail(thread), None);
 
     assert!(!Action::CancelSetup.available(Some(thread), &state));
   }

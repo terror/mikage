@@ -79,7 +79,7 @@ fn card(s: &State, theme: &Theme, info: &HarnessInfo, selected: bool) -> El {
     p,
     selected,
   )
-  .on_press(move |s: &mut State| s.select_provider(select.clone()))
+  .on_press(move |s: &mut State| s.provider_settings.select(select.clone()))
   .child(brand::mark(
     theme,
     info.base.as_ref().unwrap_or(harness),

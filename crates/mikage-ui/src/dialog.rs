@@ -16,8 +16,8 @@ impl Dialog {
     match self {
       Self::AddProvider(AddProvider { step, .. }) => match step {
         AddStep::Config(harness) => {
-          s.provider = Some(harness);
-          s.instance.clear();
+          s.provider_settings.discard();
+          s.provider_settings.select(harness);
         }
         AddStep::Identity | AddStep::Provider => {}
       },

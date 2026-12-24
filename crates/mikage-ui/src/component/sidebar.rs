@@ -456,10 +456,10 @@ fn meta(
   let (meta, color) = match status {
     Status::NeedsYou => s
       .pending(id)
-      .and_then(|(approval, _)| s.asked.get(&approval))
+      .and_then(|(approval, _)| s.activity.asked(approval))
       .map_or_else(
         || (String::new(), p.ink_secondary),
-        |asked| (Elapsed::between(*asked, now).clock(), p.ink_strong),
+        |asked| (Elapsed::between(asked, now).clock(), p.ink_strong),
       ),
     Status::Working => (
       s.model
