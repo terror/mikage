@@ -104,7 +104,7 @@ impl TypedTool for ConfigureSettings {
 
     self
       .0
-      .execute(&caller, None, Command::ConfigureSettings { changes })
+      .run(&caller, None, Command::ConfigureSettings { changes })
       .await?;
 
     Ok(Output { applied })

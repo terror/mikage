@@ -60,3 +60,32 @@ pub enum Response {
     thread: ThreadId,
   },
 }
+
+macro_rules! payloads {
+  ($($pattern:pat => $payload:ty { $value:expr })*) => {
+    $(
+      impl TryFrom<Response> for $payload {
+        type Error = Response;
+
+        fn try_from(response: Response) -> Result<Self, Response> {
+          match response {
+            $pattern => Ok($value),
+            response => Err(response),
+          }
+        }
+      }
+    )*
+  };
+}
+
+payloads! {
+  Response::AutomationCreated { automation } => AutomationId { automation }
+  Response::AutomationTriggered { run, thread } => (ThreadId, RunId) { (thread, run) }
+  Response::CleanupStarted { cleanup } => CleanupId { cleanup }
+  Response::Delegated { run, task, thread } => (RunId, TaskId, ThreadId) { (run, task, thread) }
+  Response::Done => () { () }
+  Response::Harnesses { harnesses } => Vec<HarnessInfo> { harnesses }
+  Response::ProjectOpened { project } => ProjectId { project }
+  Response::RunQueued { run } => RunId { run }
+  Response::ThreadCreated { thread } => ThreadId { thread }
+}

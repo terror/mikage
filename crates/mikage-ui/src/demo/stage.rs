@@ -389,8 +389,13 @@ impl Stage {
     command: Command,
     now: i64,
   ) -> (std::result::Result<Response, String>, Option<Wake>) {
+    let answer = command.answer();
+
     match self.run(command, now) {
-      Ok((response, wake)) => (Ok(response), wake),
+      Ok((response, wake)) => {
+        debug_assert_eq!(ResponseKind::from(&response), answer);
+        (Ok(response), wake)
+      }
       Err(refusal) => (Err(refusal.to_string()), None),
     }
   }
