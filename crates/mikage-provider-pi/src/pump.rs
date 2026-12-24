@@ -5,6 +5,7 @@ pub(crate) struct Pump {
   pub(crate) controls: Controls,
   pub(crate) current: Option<Current>,
   pub(crate) history: Option<String>,
+  pub(crate) mode: Arc<Mutex<PiMode>>,
   pub(crate) records: mpsc::UnboundedReceiver<Record>,
   pub(crate) rpc: Arc<Rpc>,
   pub(crate) sending: Option<Sending>,
@@ -55,15 +56,23 @@ impl Pump {
     })
   }
 
-  fn dialog(
-    &self,
+  async fn dialog(
+    &mut self,
     id: String,
     message: Option<String>,
     method: DialogMethod,
     options: Vec<String>,
     title: Option<String>,
   ) {
-    let message = message.filter(|message| !message.is_empty());
+    let gate = matches!(method, DialogMethod::Confirm)
+      && message.as_deref() == Some(Pi::GATE);
+
+    if gate && *self.mode.lock().unwrap() == PiMode::FullAccess {
+      self.rpc.send(ExtensionUiResponse::allowed(id)).await.ok();
+      return;
+    }
+
+    let message = message.filter(|message| !gate && !message.is_empty());
 
     let title = match (title, message) {
       (Some(title), Some(message)) => format!("{title}\n\n{message}"),
@@ -324,7 +333,7 @@ impl Pump {
         method,
         options,
         title,
-      } => self.dialog(id, message, method, options, title),
+      } => self.dialog(id, message, method, options, title).await,
       Record::MessageEnd { message } if message.role == Role::Assistant => {
         self.message_end(message);
       }

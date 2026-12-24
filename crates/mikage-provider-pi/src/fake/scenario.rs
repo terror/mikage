@@ -16,6 +16,7 @@ pub(crate) enum Scenario {
   Usage,
   Wait,
   Wake,
+  Write,
 }
 
 impl FromStr for Scenario {
@@ -37,6 +38,7 @@ impl FromStr for Scenario {
       "usage" => Self::Usage,
       "wait" => Self::Wait,
       "wake" => Self::Wake,
+      "write" => Self::Write,
       _ => return error::UnknownScenario { prompt }.fail(),
     })
   }
