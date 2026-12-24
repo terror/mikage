@@ -657,15 +657,11 @@ pub(crate) fn setting(
 pub(crate) fn settings(
   s: &State,
   theme: &Theme,
-  width: f32,
-  height: f32,
+  pane: Pane,
+  [width, height]: [f32; 2],
   band: f32,
   now: i64,
-) -> Option<El> {
-  let Some(Modal::Settings(pane)) = s.modal else {
-    return None;
-  };
-
+) -> El {
   let p = theme.palette;
 
   let narrow = width < sidebar::NARROW;
@@ -739,7 +735,7 @@ pub(crate) fn settings(
     .max_w(848.0)
     .child(content.key(format!("pane-{}", pane.name().to_lowercase())));
 
-  Some(modal::page(
+  modal::page(
     theme,
     "settings",
     [width, height],
@@ -760,5 +756,5 @@ pub(crate) fn settings(
           )
           .child(modal::body(narrow, space::SPACE_6, content)),
       ),
-  ))
+  )
 }

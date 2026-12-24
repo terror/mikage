@@ -392,7 +392,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
     if view.filter == Visibility::Shown {
       view.filter = Visibility::Hidden;
     } else {
-      s.modal = None;
+      s.close_modal();
     }
     return true;
   }
@@ -784,15 +784,11 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
     .on_press(|_: &mut State| {})
     .children(rows);
 
-  let scrim = el()
-    .key("usage-providers-scrim")
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .cursor(Cursor::Default)
-    .on_press(|s: &mut State| {
-      if let Some(view) = s.usage_mut() {
-        view.filter = Visibility::Hidden;
-      }
-    });
+  let scrim = popover::scrim("usage-providers", |s, _| {
+    if let Some(view) = s.usage_mut() {
+      view.filter = Visibility::Hidden;
+    }
+  });
 
   el()
     .child(trigger)
@@ -1101,14 +1097,10 @@ fn types(report: &Report, theme: &Theme) -> Option<El> {
 pub(crate) fn usage(
   s: &State,
   theme: &Theme,
-  width: f32,
-  height: f32,
+  view: &UsageView,
+  [width, height]: [f32; 2],
   band: f32,
-) -> Option<El> {
-  let Some(Modal::Usage(view)) = &s.modal else {
-    return None;
-  };
-
+) -> El {
   let p = theme.palette;
 
   let narrow = width < sidebar::NARROW;
@@ -1135,7 +1127,7 @@ pub(crate) fn usage(
       .child(breakdown(s, &report, view, theme, offset))
   };
 
-  Some(modal::page(
+  modal::page(
     theme,
     "usage",
     [width, height],
@@ -1144,7 +1136,7 @@ pub(crate) fn usage(
       .child(header(s, view, theme))
       .child(hairline(p.line))
       .child(modal::body(narrow, space::SPACE_8, content)),
-  ))
+  )
 }
 
 #[cfg(test)]

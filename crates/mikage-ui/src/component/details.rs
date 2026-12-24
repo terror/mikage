@@ -90,35 +90,7 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
       }
     });
 
-  let options = if open {
-    let scrim = el()
-      .key("git-scrim")
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-      .cursor(Cursor::Default)
-      .on_press(|s: &mut State| s.close_popover());
-
-    let menu = col()
-      .key("git-menu")
-      .w(WIDTH - space::SPACE_2 * 2.0)
-      .padding(space::SPACE_1)
-      .gap(space::SPACE_0_5)
-      .radius(radius::LG)
-      .fill(p.surface_float)
-      .elevate(&shadow::pop(theme.palette))
-      .anchored("details-commit-options", Side::Bottom, Align::End, 6.0)
-      .cursor(Cursor::Default)
-      .on_press(|_: &mut State| {})
-      .children(
-        GitAction::MENU
-          .into_iter()
-          .filter(|action| action.offered(s, id))
-          .map(|action| option(theme, action, action.blocked(s, id))),
-      );
-
-    trigger.portal("overlay", scrim).portal("overlay", menu)
-  } else {
-    trigger
-  };
+  let options = popover::popover(s, theme, open, trigger);
 
   let failure = match &thread.commit {
     Some(CommitState::Failed { message }) => Some(
@@ -265,24 +237,16 @@ pub(crate) fn details(
     WorktreeState::Ready | WorktreeState::Removed => true,
   };
 
-  let picker = s.branch_picker().filter(|picker| picker.thread == id);
+  let open = s.branch_picker().is_some_and(|picker| picker.thread == id);
 
-  let pick = |row: El, key: &str| {
+  let pick = |row: El| {
     let row = row.on_press(|s: &mut State, tx: &mut Tx| {
       s.open_branches(BranchIntent::Switch, tx);
     });
 
-    match picker {
-      Some(picker) => {
-        let [scrim, menu] = branches::menu(s, theme, picker, key);
+    let row = if open { row.fill(p.fill_hover) } else { row };
 
-        row
-          .fill(p.fill_hover)
-          .portal("overlay", scrim)
-          .portal("overlay", menu)
-      }
-      None => row,
-    }
+    popover::popover(s, theme, open, row)
   };
 
   let detached = (thread.branch.is_none() && ready).then(|| {
@@ -298,7 +262,6 @@ pub(crate) fn details(
       .w_full()
       .label("Branch: detached HEAD")
       .help("The checkout is not on a branch"),
-      "details-detached",
     )
   });
 
@@ -329,7 +292,7 @@ pub(crate) fn details(
     .label(format!("Branch: {branch}"));
 
     if ready {
-      pick(row.help("Switch branch"), "details-branch")
+      pick(row.help("Switch branch"))
     } else {
       row
     }
@@ -556,6 +519,30 @@ fn meter(
         ),
     )
     .child(limits::bar(theme, percent, None, tone, 3.0))
+}
+
+pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
+  let id = s.thread()?;
+
+  Some(
+    col()
+      .key("git-menu")
+      .w(WIDTH - space::SPACE_2 * 2.0)
+      .padding(space::SPACE_1)
+      .gap(space::SPACE_0_5)
+      .radius(radius::LG)
+      .fill(theme.palette.surface_float)
+      .elevate(&shadow::pop(theme.palette))
+      .anchored("details-commit-options", Side::Bottom, Align::End, 6.0)
+      .cursor(Cursor::Default)
+      .on_press(|_: &mut State| {})
+      .children(
+        GitAction::MENU
+          .into_iter()
+          .filter(|action| action.offered(s, id))
+          .map(|action| option(theme, action, action.blocked(s, id))),
+      ),
+  )
 }
 
 fn option(

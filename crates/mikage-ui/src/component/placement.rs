@@ -48,8 +48,12 @@ fn choice(
     )
 }
 
-fn menu(s: &State, theme: &Theme, project: ProjectId, checkout: bool) -> El {
+pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
+
+  let project = project(s)?;
+
+  let checkout = s.placement(project) == Placement::Checkout;
 
   let root = &s.model.projects()[&project].root;
 
@@ -61,7 +65,7 @@ fn menu(s: &State, theme: &Theme, project: ProjectId, checkout: bool) -> El {
     None => format!("Your own files in {root}"),
   };
 
-  col()
+  let menu = col()
     .key("placement-menu")
     .w(WIDTH)
     .padding(space::SPACE_1)
@@ -100,15 +104,15 @@ fn menu(s: &State, theme: &Theme, project: ProjectId, checkout: bool) -> El {
         s.placement.set(project, Placement::Checkout);
         s.close_popover();
       }),
-    )
+    );
+
+  Some(menu)
 }
 
 pub(crate) fn placement(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  let project = s
-    .hero()
-    .filter(|project| s.model.scratch() != Some(*project))?;
+  let project = project(s)?;
 
   let checkout = s.placement(project) == Placement::Checkout;
 
@@ -145,19 +149,10 @@ pub(crate) fn placement(s: &State, theme: &Theme) -> Option<El> {
 
   let container = el().child(trigger);
 
-  if !open {
-    return Some(container);
-  }
+  Some(popover::popover(s, theme, open, container))
+}
 
-  let scrim = el()
-    .key("placement-scrim")
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .cursor(Cursor::Default)
-    .on_press(|s: &mut State| s.close_popover());
-
-  Some(
-    container
-      .portal("overlay", scrim)
-      .portal("overlay", menu(s, theme, project, checkout)),
-  )
+fn project(s: &State) -> Option<ProjectId> {
+  s.hero()
+    .filter(|project| s.model.scratch() != Some(*project))
 }

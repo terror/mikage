@@ -52,7 +52,7 @@ pub(crate) fn header(
         28.0,
         "Close",
       )
-      .on_press(|s: &mut State| s.modal = None),
+      .on_press(State::close_modal),
     )
 }
 
@@ -94,7 +94,7 @@ pub(crate) fn page(
   modal(
     theme,
     key,
-    |s| s.modal = None,
+    State::close_modal,
     el()
       .key(format!("{key}-dialog"))
       .role("dialog")
@@ -108,4 +108,20 @@ pub(crate) fn page(
       .pin(Some((width - card) / 2.0), Some(top), None, None)
       .child(content.w_full().h_full().clip_rounded(corner)),
   )
+}
+
+pub(crate) fn shown(
+  s: &State,
+  theme: &Theme,
+  window: [f32; 2],
+  band: f32,
+  now: i64,
+) -> Option<El> {
+  Some(match s.modal.as_ref()? {
+    Modal::Settings(pane) => {
+      settings::settings(s, theme, *pane, window, band, now)
+    }
+    Modal::Usage(view) => usage::usage(s, theme, view, window, band),
+    Modal::Viewer(viewer) => viewer::viewer(s, theme, viewer, window),
+  })
 }

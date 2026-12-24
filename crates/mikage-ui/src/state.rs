@@ -917,6 +917,17 @@ impl State {
     self.find = None;
   }
 
+  pub(crate) fn close_modal(&mut self) {
+    match self.modal.take() {
+      Some(Modal::Settings(_) | Modal::Usage(_)) | None => {}
+      Some(Modal::Viewer(mut viewer)) => {
+        viewer.stop();
+
+        self.thumbnails.release();
+      }
+    }
+  }
+
   pub(crate) fn close_panel(&mut self) {
     if !self.close_side_chat() {
       self.preferences.inspector = Visibility::Hidden;
@@ -950,14 +961,6 @@ impl State {
     }
 
     self.end_terminal(id)
-  }
-
-  pub(crate) fn close_viewer(&mut self) {
-    if let Some(Modal::Viewer(mut viewer)) = self.modal.take() {
-      viewer.stop();
-    }
-
-    self.thumbnails.release();
   }
 
   pub(crate) fn commands(&self) -> Option<&[SlashCommand]> {
