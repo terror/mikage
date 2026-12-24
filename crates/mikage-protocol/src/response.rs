@@ -1,7 +1,10 @@
 use super::*;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(
+  Clone, Debug, Deserialize, EnumDiscriminants, PartialEq, Serialize,
+)]
 #[serde(rename_all = "kebab-case", tag = "type")]
+#[strum_discriminants(name(ResponseKind), derive(EnumIter))]
 pub enum Response {
   AutomationCreated {
     automation: AutomationId,

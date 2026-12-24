@@ -5,8 +5,8 @@ use {
   },
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
-    CloneUrl, CommandId, Event, Record, Response, State, StateError, ThreadId,
-    Timestamp,
+    CloneUrl, CommandId, Event, Record, Response, ResponseKind, State,
+    StateError, ThreadId, Timestamp,
   },
   redb::{
     BackendError, Database, DatabaseError, ReadableDatabase, ReadableTable,

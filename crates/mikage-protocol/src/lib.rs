@@ -66,12 +66,13 @@ pub use self::{
   quota::Quota, quota_entry::QuotaEntry, quota_meter::QuotaMeter,
   quota_pool::QuotaPool, quota_state::QuotaState, record::Record,
   reduction::Reduction, resolved::Resolved, response::Response,
-  resume_when::ResumeWhen, retry::Retry, retry_state::RetryState,
-  review_comment_id::ReviewCommentId, review_decision::ReviewDecision,
-  risk::Risk, rules::Rules, run::Run, run_id::RunId, run_state::RunState,
-  schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
-  send_mode::SendMode, server_message::ServerMessage, session::Session,
-  session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
+  response::ResponseKind, resume_when::ResumeWhen, retry::Retry,
+  retry_state::RetryState, review_comment_id::ReviewCommentId,
+  review_decision::ReviewDecision, risk::Risk, rules::Rules, run::Run,
+  run_id::RunId, run_state::RunState, schedule::Schedule, scope::Scope,
+  scope::ScopeKind, scope_error::ScopeError, send_mode::SendMode,
+  server_message::ServerMessage, session::Session, session_id::SessionId,
+  session_state::SessionState, setting_key::SettingKey,
   setting_key::SettingKind, setting_key_error::SettingKeyError,
   setting_value::SettingValue, settings::Settings, setup::Setup,
   setup_stage::SetupStage, setup_tail::SetupTail, skew::Skew,
@@ -202,6 +203,7 @@ mod record;
 mod reduction;
 mod resolved;
 mod response;
+mod response_kind;
 mod resume_when;
 mod retry;
 mod retry_state;
