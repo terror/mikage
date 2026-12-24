@@ -24,9 +24,7 @@ pub(crate) fn header(
     .key("crumb")
     .gap(space::SPACE_1_5)
     .center_y()
-    .grow(1.0)
-    .shrink()
-    .min_w(0.0)
+    .flex_w()
     .mx(-space::SPACE_1)
     .px(space::SPACE_1)
     .clip_x();

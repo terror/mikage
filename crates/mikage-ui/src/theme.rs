@@ -16,6 +16,7 @@ pub(crate) mod ansi;
 pub(crate) mod color;
 pub(crate) mod drop_shadow;
 pub(crate) mod elevate;
+pub(crate) mod flex;
 pub(crate) mod gallery;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod hex_color;

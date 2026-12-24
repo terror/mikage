@@ -41,9 +41,7 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
       })
       .truncate_fade(),
   )
-  .grow(1.0)
-  .shrink()
-  .min_w(0.0)
+  .flex_w()
   .corners([radius::MD, 0.0, 0.0, radius::MD]);
 
   let action = match quick {
@@ -189,9 +187,7 @@ pub(crate) fn details(
             .color(strong)
             .truncate_fade(),
         )
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .corners([radius::MD, 0.0, 0.0, radius::MD])
         .on_press({
           let target = Target::new(worktree.clone());
@@ -278,9 +274,7 @@ pub(crate) fn details(
             .font(typography::UI_STRONG)
             .color(strong)
             .truncate_middle()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
+            .flex_w(),
         )
         .children(
           thread
@@ -325,9 +319,7 @@ pub(crate) fn details(
           .font(typography::UI)
           .color(p.ink_secondary)
           .truncate_fade()
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0),
+          .flex_w(),
       )
       .child(
         text(format!("+{additions}"))
@@ -374,9 +366,7 @@ pub(crate) fn details(
       col()
         .key("details-rows")
         .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
+        .flex_h()
         .padding(space::SPACE_2)
         .child(section(theme, "Workspace"))
         .child(workspace)
@@ -407,7 +397,7 @@ fn line(theme: &Theme, glyph: &'static Icon, label: El) -> El {
     .gap(space::SPACE_2_5)
     .center_y()
     .child(icon(glyph, 16.0).color(theme.palette.ink_secondary))
-    .child(label.grow(1.0).shrink().min_w(0.0))
+    .child(label.flex_w())
 }
 
 fn machine(theme: &Theme, machine: &Machine) -> El {
@@ -628,9 +618,7 @@ fn pull_request(theme: &Theme, pull_request: PullRequest) -> El {
         .font(typography::UI)
         .color(p.ink_secondary)
         .truncate_fade()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
+        .flex_w(),
     )
     .children(state);
 

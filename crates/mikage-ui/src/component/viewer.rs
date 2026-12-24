@@ -280,9 +280,7 @@ pub(crate) fn viewer(
         .font(typography::UI)
         .color(p.ink)
         .truncate_middle()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
+        .flex_w(),
     )
     .child(
       icon_button::icon_button(

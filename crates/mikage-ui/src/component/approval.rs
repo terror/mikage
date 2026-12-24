@@ -82,9 +82,7 @@ pub(crate) fn approval(
             .font(typography::UI_STRONG)
             .color(p.ink_strong)
             .wrap()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
+            .flex_w(),
         )
         .children(count.map(|count| row().h(22.0).center_y().child(count))),
     )
@@ -210,9 +208,7 @@ pub(crate) fn question(
       .font(typography::UI)
       .color(p.ink_secondary)
       .truncate_fade()
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0),
+      .flex_w(),
     )
     .child(
       icon(
@@ -272,9 +268,7 @@ pub(crate) fn question(
               .font(typography::BODY)
               .color(p.ink)
               .truncate_fade()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
+              .flex_w(),
           )
           .children(keys)
           .on_press(move |s: &mut State| s.resolve(id, response.clone()))

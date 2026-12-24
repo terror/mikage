@@ -104,9 +104,7 @@ fn editor(theme: &Theme, writing: &CommentBox) -> El {
               .font(typography::CAPTION)
               .color(p.ink_tertiary)
               .truncate_fade()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
+              .flex_w(),
           )
           .child(cancel)
           .child(save),
@@ -151,9 +149,7 @@ fn place(theme: &Theme, quote: &Quote) -> [El; 3] {
       .font(typography::CAPTION)
       .color(p.ink_tertiary)
       .truncate_fade()
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0),
+      .flex_w(),
   ]
 }
 
@@ -203,9 +199,7 @@ fn saved(theme: &Theme, thread: ThreadId, comment: &ReviewComment) -> El {
             .font(typography::UI)
             .color(p.ink)
             .wrap_anywhere()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
+            .flex_w()
             .py(space::SPACE_1),
         )
         .child(

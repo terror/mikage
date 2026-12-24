@@ -125,9 +125,7 @@ fn item(
       .font(typography::UI_STRONG)
       .color(p.ink)
       .truncate_fade()
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0),
+      .flex_w(),
   )
   .child(caption)
   .child(el().w(STEP).clip_x().child(step.truncate_fade()))
@@ -210,9 +208,7 @@ pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
   col()
     .key("inbox")
     .w_full()
-    .grow(1.0)
-    .shrink()
-    .min_h(0.0)
+    .flex_h()
     .child(
       col()
         .w_full()
@@ -228,9 +224,7 @@ pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
             .children(sections),
         )
         .scroll(ScrollSpec::default())
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0),
+        .flex_h(),
     )
     .child(hint(theme))
 }

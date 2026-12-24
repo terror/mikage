@@ -23,9 +23,7 @@ fn choice(
     .label(name)
     .child(
       col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .gap(space::SPACE_0_5)
         .child(
           text(name.to_owned())

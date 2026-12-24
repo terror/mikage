@@ -66,9 +66,7 @@ fn card(s: &State, theme: &Theme, peek: Peek) -> Option<El> {
 
   let message = col()
     .key("minimap-jump")
-    .grow(1.0)
-    .shrink()
-    .min_w(0.0)
+    .flex_w()
     .h_full()
     .justify_center()
     .px(space::SPACE_2)

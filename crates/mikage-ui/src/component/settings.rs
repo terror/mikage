@@ -596,9 +596,7 @@ fn preview(p: &Palette) -> El {
     .child(el().w(1.0).h_full().fill(p.line))
     .child(
       col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .h_full()
         .px(space::SPACE_3)
         .py(space::SPACE_3)
@@ -745,9 +743,7 @@ pub(crate) fn settings(
       .child(el().w(1.0).h_full().fill(p.line))
       .child(
         col()
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
+          .flex_w()
           .h_full()
           .child(header)
           .child(hairline(p.line))

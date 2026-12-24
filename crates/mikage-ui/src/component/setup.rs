@@ -91,7 +91,7 @@ fn header(theme: &Theme, thread: &Thread, checkout: bool, now: i64) -> El {
     .h(work::ROW)
     .gap(space::SPACE_2)
     .center_y()
-    .child(row().grow(1.0).shrink().min_w(0.0).child(label))
+    .child(row().flex_w().child(label))
     .children(elapsed.map(|elapsed| {
       text(elapsed)
         .font(typography::MONO_SM)
@@ -203,7 +203,7 @@ fn stage(theme: &Theme, index: usize, stage: &SetupStage, now: i64) -> El {
     .clip_y()
     .help(label)
     .child(glyph(theme, stage.status))
-    .child(row().grow(1.0).shrink().min_w(0.0).child(title))
+    .child(row().flex_w().child(title))
     .children(duration(stage, now).map(|duration| {
       text(duration)
         .font(typography::MONO_SM)

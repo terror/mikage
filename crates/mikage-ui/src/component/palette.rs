@@ -427,9 +427,7 @@ fn item(
   )
   .child(
     col()
-      .grow(1.0)
-      .shrink()
-      .min_w(0.0)
+      .flex_w()
       .gap(space::SPACE_0_5)
       .child(
         row()
@@ -640,7 +638,7 @@ pub(crate) fn palette(
             .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
           None => icon(&glyph::SEARCH, 16.0).color(p.ink_tertiary),
         })
-        .child(el().grow(1.0).shrink().min_w(0.0).child(field)),
+        .child(el().flex_w().child(field)),
     )
     .children(empty)
     .child(list)

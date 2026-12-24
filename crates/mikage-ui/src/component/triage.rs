@@ -96,9 +96,7 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
     .center_y()
     .child(
       col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .gap(space::SPACE_1)
         .child(
           text(title)
@@ -232,9 +230,7 @@ fn entry(
     .label(label.to_owned())
     .placeholder(placeholder.to_owned(), p.ink_tertiary)
     .color(p.ink)
-    .grow(1.0)
-    .shrink()
-    .min_w(0.0)
+    .flex_w()
     .on_input_change_handler(TxHandler::new(|s: &mut State, _| {
       if let Some(form) = s.overlays.form_mut::<SnoozeForm>() {
         form.phase.dismiss();

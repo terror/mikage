@@ -766,9 +766,7 @@ pub(crate) fn pane(
       .children(turns(s, theme, thread, own, now))
       .scroll(ScrollSpec::stick_bottom())
       .clip_fade_linear(0.0, 0.0, 0.0, space::SPACE_10)
-      .grow(1.0)
-      .shrink()
-      .min_h(0.0),
+      .flex_h(),
   )
 }
 
@@ -1445,9 +1443,7 @@ pub(crate) fn transcript(
       s.minimap.resize(top..top + height);
     })
     .clip_fade_linear(0.0, 0.0, 0.0, space::SPACE_10)
-    .grow(1.0)
-    .shrink()
-    .min_h(0.0)
+    .flex_h()
 }
 
 const BEHIND: f32 = 96.0;

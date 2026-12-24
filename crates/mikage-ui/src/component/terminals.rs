@@ -124,12 +124,7 @@ pub(crate) fn drawer(
         pane.border_sides([0.0, 0.0, 0.0, 1.0], p.line)
       };
 
-      pane
-        .grow(1.0)
-        .shrink()
-        .flex_basis(0.0)
-        .min_w(0.0)
-        .min_h(0.0)
+      pane.flex_w().flex_basis(0.0).min_h(0.0)
     });
 
     if stacked {
@@ -138,17 +133,13 @@ pub(crate) fn drawer(
       row().children(panes)
     }
     .key("terminal-panes")
-    .grow(1.0)
-    .shrink()
-    .min_w(0.0)
+    .flex_w()
     .h_full()
   });
 
   let body = row()
     .w_full()
-    .grow(1.0)
-    .shrink()
-    .min_h(0.0)
+    .flex_h()
     .gap(if listed { space::SPACE_1_5 } else { 0.0 })
     .children(panes)
     .children(listed.then(|| list(s, theme, drawer)));

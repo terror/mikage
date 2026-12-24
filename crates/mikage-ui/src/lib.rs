@@ -175,6 +175,7 @@ use {
       Theme,
       ansi::Ansi,
       elevate::Elevate,
+      flex::Flex,
       gallery::{self, Gallery},
       look::Look,
       motion,

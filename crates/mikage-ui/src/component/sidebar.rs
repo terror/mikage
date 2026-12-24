@@ -77,9 +77,7 @@ fn card(s: &State, theme: &Theme, id: ThreadId) -> Option<El> {
           .font(typography::CAPTION)
           .color(p.ink_secondary)
           .truncate_middle()
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0),
+          .flex_w(),
       )
   };
 
@@ -260,7 +258,7 @@ fn compact_row(
     .press_fill(p.fill_press)
     .hover_group()
     .children(leading)
-    .child(title.grow(1.0).shrink().min_w(0.0))
+    .child(title.flex_w())
     .child(match number {
       Some(_) => trailing,
       None if open => swap(id, trailing, actions(theme, id, thread)),
@@ -678,9 +676,7 @@ fn project_row(
             .font(typography::UI_STRONG)
             .color(p.ink)
             .truncate_fade()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
+            .flex_w(),
         )
         .children(waiting)
         .child(
@@ -1081,13 +1077,7 @@ pub(crate) fn sidebar(
         ),
     )
     .child(nav(s, theme))
-    .child(
-      list
-        .scroll(ScrollSpec::default())
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0),
-    )
+    .child(list.scroll(ScrollSpec::default()).flex_h())
     .children(selected::bar(s, theme, width))
     .child(footer(s, theme))
     .children(
@@ -1235,9 +1225,7 @@ pub(crate) fn thread_row(
             .font(typography::CAPTION)
             .color(p.ink_secondary)
             .truncate()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
+            .flex_w(),
         )
         .child(match number {
           Some(number) => hint(theme, id, number),
@@ -1263,9 +1251,7 @@ pub(crate) fn thread_row(
             .font(typography::CAPTION)
             .color(p.ink_secondary)
             .truncate()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
+            .flex_w(),
         )
         .children(
           thread

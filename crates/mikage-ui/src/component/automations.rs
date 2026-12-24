@@ -45,9 +45,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
         .child(body.pt(space::SPACE_6)),
     )
     .scroll(ScrollSpec::default())
-    .grow(1.0)
-    .shrink()
-    .min_h(0.0)
+    .flex_h()
 }
 
 fn cron(expression: &str) -> String {
@@ -261,9 +259,7 @@ fn item(
     .child(icon(glyph, 16.0).color(quiet))
     .child(
       col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .flex_w()
         .gap(space::SPACE_0_5)
         .child(
           text(title)

@@ -116,9 +116,7 @@ pub(crate) fn pill(
         .font(typography::CAPTION)
         .color(p.ink_secondary)
         .wrap_anywhere()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
+        .flex_w(),
     )
     .child(action)
 }

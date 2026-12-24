@@ -189,9 +189,7 @@ fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
                 &command,
                 &(0..command.len()),
               ))
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
+              .flex_w(),
           )
           .children(exit.map(|exit| {
             text(format!("exit {exit}"))
@@ -554,7 +552,7 @@ pub(crate) fn rail(theme: &Theme, child: El) -> El {
         .self_stretch()
         .fill(theme.palette.line),
     )
-    .child(col().grow(1.0).shrink().min_w(0.0).child(child))
+    .child(col().flex_w().child(child))
 }
 
 fn receipt(s: &State, theme: &Theme, receipt: &Receipt) -> El {
