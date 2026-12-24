@@ -24,12 +24,24 @@ impl FromIterator<(RunId, Run)> for Runs {
   }
 }
 
+fn archived(history: &History) -> Event {
+  Event::ThreadArchived { id: history.thread }
+}
+
 fn cancelled(history: &History) -> Event {
   Event::RunCancelled { id: history.run }
 }
 
 fn closed(history: &History) -> Event {
   Event::ThreadClosed { id: history.thread }
+}
+
+fn completed(history: &History) -> Event {
+  Event::RunCompleted {
+    id: history.run,
+    stop_reason: StopReason::EndTurn,
+    transcript: Transcript::default(),
+  }
 }
 
 fn edited(history: &History) -> Event {
@@ -46,6 +58,12 @@ fn ended(history: &History) -> Event {
   }
 }
 
+fn halted(history: &History) -> Event {
+  Event::QueuePaused {
+    thread: history.thread,
+  }
+}
+
 fn paused(history: &History) -> Event {
   Event::AutomationPaused {
     id: history.automation,
@@ -54,6 +72,15 @@ fn paused(history: &History) -> Event {
 
 fn pinned(history: &History) -> Event {
   Event::ThreadPinned { id: history.thread }
+}
+
+fn readied(history: &History) -> Event {
+  Event::WorktreeAdded {
+    base: None,
+    branch: None,
+    remote: None,
+    thread: history.thread,
+  }
 }
 
 fn requested(history: &History) -> Event {
@@ -73,6 +100,19 @@ fn resolved(history: &History) -> Event {
     response: ApprovalResponse::Selected {
       option: "foo".into(),
     },
+  }
+}
+
+fn resumed(history: &History) -> Event {
+  Event::QueueResumed {
+    thread: history.thread,
+  }
+}
+
+fn rewound(history: &History) -> Event {
+  Event::ThreadRewound {
+    run: history.run,
+    thread: history.thread,
   }
 }
 
@@ -695,17 +735,15 @@ fn reopen() {
 
   let thread = |history: &History| history.state().threads()[&id].clone();
 
-  let history = history.event(|_| Event::QueuePaused { thread: id });
+  let history = history.event(halted);
 
   assert!(thread(&history).paused());
 
-  let history = history.event(|_| Event::QueueResumed { thread: id });
+  let history = history.event(resumed);
 
   assert!(!thread(&history).paused());
 
-  let history = history
-    .event(|_| Event::QueuePaused { thread: id })
-    .event(|_| Event::ThreadPinned { id });
+  let history = history.event(halted).event(|_| Event::ThreadPinned { id });
 
   assert!(thread(&history).pinned());
 
@@ -726,7 +764,7 @@ fn reopen() {
     ),
   );
 
-  let history = history.event(|_| Event::QueueResumed { thread: id });
+  let history = history.event(resumed);
 
   assert!(!thread(&history).paused());
 }
@@ -945,14 +983,6 @@ fn limit() {
 
   let resuming = Some(UsageLimit::Resuming { at });
 
-  let paused = |history: &History| Event::QueuePaused {
-    thread: history.thread,
-  };
-
-  let resumed = |history: &History| Event::QueueResumed {
-    thread: history.thread,
-  };
-
   let schedule = |history: &History| Event::QueueResuming {
     at,
     thread: history.thread,
@@ -989,7 +1019,7 @@ fn limit() {
     Progress::Limited,
   );
 
-  let held = limited.clone().event(paused).queues("bar");
+  let held = limited.clone().event(halted).queues("bar");
 
   case(&held, resets, Progress::Limited);
 
@@ -997,7 +1027,7 @@ fn limit() {
 
   case(&scheduled, resuming, Progress::Limited);
 
-  case(&scheduled.clone().event(paused), resets, Progress::Limited);
+  case(&scheduled.clone().event(halted), resets, Progress::Limited);
 
   case(&scheduled.event(resumed), None, Progress::Working);
 
@@ -1006,21 +1036,12 @@ fn limit() {
   case(&scheduled, resuming, Progress::Limited);
 
   case(
-    &scheduled
-      .clone()
-      .event(|history| Event::ThreadArchived { id: history.thread }),
+    &scheduled.clone().event(archived),
     resets,
     Progress::Limited,
   );
 
-  case(
-    &scheduled.clone().event(|history| Event::ThreadRewound {
-      run: history.run,
-      thread: history.thread,
-    }),
-    None,
-    Progress::Idle,
-  );
+  case(&scheduled.clone().event(rewound), None, Progress::Idle);
 
   case(
     &scheduled.event(ended).event(closed),
@@ -1696,11 +1717,7 @@ fn steps_summarized() {
     .event(updated(1, Item::Message { text: "foo".into() }))
     .event(updated(2, tool()))
     .event(summarized(0, "foo"))
-    .event(|history| Event::RunCompleted {
-      id: history.run,
-      stop_reason: StopReason::EndTurn,
-      transcript: Transcript::default(),
-    })
+    .event(completed)
     .event(summarized(2, &"a".repeat(Run::SUMMARY_LEN)));
 
   assert_eq!(
@@ -1738,22 +1755,13 @@ fn suggestion() {
     None,
   );
 
-  case(
-    &suggested.clone().event(|history| Event::ThreadRewound {
-      run: history.run,
-      thread: history.thread,
-    }),
-    None,
-  );
+  case(&suggested.clone().event(rewound), None);
 
   let queued = suggested.queues("foo");
 
   case(&queued, None);
 
-  case(
-    &queued.event(|history| Event::RunCancelled { id: history.run }),
-    None,
-  );
+  case(&queued.event(cancelled), None);
 }
 
 #[test]
@@ -1839,9 +1847,7 @@ fn triage() {
     (thread.archived, thread.snoozed())
   };
 
-  let history = History::default()
-    .thread("foo")
-    .event(|history| Event::ThreadArchived { id: history.thread });
+  let history = History::default().thread("foo").event(archived);
 
   assert_eq!(current(&history), (true, None));
 
@@ -1888,12 +1894,7 @@ fn settles() {
       .event(ended)
       .event(closed)
       .event(|history| Event::ThreadReopened { id: history.thread })
-      .event(|history| Event::WorktreeAdded {
-        base: None,
-        branch: None,
-        remote: None,
-        thread: history.thread,
-      })
+      .event(readied)
   }
 
   fn woke(history: History) -> History {
@@ -1951,16 +1952,11 @@ fn settles() {
   }
 
   case(|history| history, true);
-  case(
-    |history| {
-      history.event(|history| Event::ThreadArchived { id: history.thread })
-    },
-    false,
-  );
+  case(|history| history.event(archived), false);
   case(
     |history| {
       history
-        .event(|history| Event::ThreadArchived { id: history.thread })
+        .event(archived)
         .event(|history| Event::ThreadUnarchived { id: history.thread })
     },
     false,
@@ -1980,14 +1976,7 @@ fn settles() {
   case(returned, false);
   case(|history| read(returned(history)), true);
   case(|history| history.queues("foo"), false);
-  case(
-    |history| {
-      history.queues("foo").event(|history| Event::QueuePaused {
-        thread: history.thread,
-      })
-    },
-    false,
-  );
+  case(|history| history.queues("foo").event(halted), false);
   case(|history| history.runs("foo").asks(), false);
   case(|history| history.runs("foo").completes("bar"), false);
   case(|history| history.runs("foo").fails("bar", "baz"), false);
@@ -1997,14 +1986,7 @@ fn settles() {
     true,
   );
   case(resuming, false);
-  case(
-    |history| {
-      resuming(history).event(|history| Event::QueueResumed {
-        thread: history.thread,
-      })
-    },
-    true,
-  );
+  case(|history| resuming(history).event(resumed), true);
   case(
     |history| {
       history.event(|history| Event::SessionJobs {
@@ -2065,11 +2047,7 @@ fn settles() {
   let end = Timestamp::now() + DAY;
 
   for ended in [
-    Event::RunCompleted {
-      id: history.run,
-      stop_reason: StopReason::EndTurn,
-      transcript: Transcript::default(),
-    },
+    completed(&history),
     Event::RunLimited {
       id: history.run,
       message: "foo".into(),
@@ -2244,10 +2222,7 @@ fn usage() {
     &format!("run `{}` already finished", history.run),
   );
 
-  let history = history.event(|history| Event::ThreadRewound {
-    run: history.run,
-    thread: history.thread,
-  });
+  let history = history.event(rewound);
 
   assert_eq!(history.state().context(history.thread), None);
 
@@ -2312,18 +2287,11 @@ fn named() {
 
   let thread = history.thread;
 
-  let history = history
-    .event(|_| Event::WorktreeAdded {
-      base: None,
-      branch: None,
-      remote: None,
-      thread,
-    })
-    .event(|_| Event::WorktreeBranched {
-      branch: Some("foo".into()),
-      remote: None,
-      thread,
-    });
+  let history = history.event(readied).event(|_| Event::WorktreeBranched {
+    branch: Some("foo".into()),
+    remote: None,
+    thread,
+  });
 
   assert_eq!(history.state().threads()[&thread].named, None);
 }
@@ -2954,15 +2922,7 @@ fn cleanup() {
 
   assert_eq!(worktree(&history), WorktreeState::Removed);
 
-  let history =
-    history
-      .event(started(other))
-      .event(|history| Event::WorktreeAdded {
-        base: None,
-        branch: None,
-        remote: None,
-        thread: history.thread,
-      });
+  let history = history.event(started(other)).event(readied);
 
   assert_eq!(worktree(&history), WorktreeState::Ready);
 }
@@ -3158,10 +3118,6 @@ fn commit() {
 
 #[test]
 fn errors() {
-  fn archived(history: &History) -> Event {
-    Event::ThreadArchived { id: history.thread }
-  }
-
   fn committing(history: &History) -> Event {
     Event::WorktreeCommitting {
       message: Some("foo".into()),
@@ -3208,12 +3164,6 @@ fn errors() {
     }
   }
 
-  fn halted(history: &History) -> Event {
-    Event::QueuePaused {
-      thread: history.thread,
-    }
-  }
-
   fn opened(history: &History) -> Event {
     Event::SessionStarted {
       capabilities: Capabilities::default(),
@@ -3240,13 +3190,6 @@ fn errors() {
   fn removed(history: &History) -> Event {
     Event::ProjectRemoved {
       id: history.project,
-    }
-  }
-
-  fn rewound(history: &History) -> Event {
-    Event::ThreadRewound {
-      run: history.run,
-      thread: history.thread,
     }
   }
 
@@ -3286,12 +3229,6 @@ fn errors() {
   let checkpointed = |history: &History| Event::RunCheckpointed {
     checkpoint: "foo".into(),
     id: history.run,
-  };
-
-  let completed = |history: &History| Event::RunCompleted {
-    id: history.run,
-    stop_reason: StopReason::EndTurn,
-    transcript: Transcript::default(),
   };
 
   let project = |id: ProjectId, root: &'static str| {
@@ -3739,23 +3676,6 @@ fn settings() {
       .unwrap();
   }
 
-  fn resolved(
-    entries: &[(&SettingKey, &str, Option<Scope>)],
-  ) -> BTreeMap<SettingKey, Resolved> {
-    entries
-      .iter()
-      .map(|(key, value, source)| {
-        (
-          (*key).clone(),
-          Resolved {
-            source: *source,
-            value: key.value(value),
-          },
-        )
-      })
-      .collect()
-  }
-
   let history = History::default();
 
   let id = history.project;
@@ -3792,6 +3712,38 @@ fn settings() {
     option(&bar, "baz"),
   );
 
+  let defaults = [
+    (&harness, "claude-code", None),
+    (&reprobe, "5", None),
+    (&SettingKey::BranchPrefix, "mikage", None),
+    (&SettingKey::SettleInactive, "7", None),
+    (&SettingKey::StartFromRemote, "true", None),
+    (&SettingKey::Suggestions, "true", None),
+    (&summaries, "true", None),
+    (&titles, "true", None),
+    (&merged, "false", None),
+    (&unchanged, "false", None),
+    (&keep, "uncommitted", None),
+    (&SettingKey::KeepAwake, "true", None),
+    (&SettingKey::DeleteLogs, "30", None),
+  ];
+
+  let resolved = |changed: &[(&SettingKey, &str, Option<Scope>)]| {
+    defaults
+      .iter()
+      .chain(changed)
+      .map(|(key, value, source)| {
+        (
+          (*key).clone(),
+          Resolved {
+            source: *source,
+            value: key.value(value),
+          },
+        )
+      })
+      .collect::<BTreeMap<SettingKey, Resolved>>()
+  };
+
   let mut state = history.state().clone();
 
   let settings = state.settings();
@@ -3812,24 +3764,7 @@ fn settings() {
 
   assert_eq!(settings.resolve(project, &foo_baz), None);
 
-  assert_eq!(
-    settings.resolved(project),
-    resolved(&[
-      (&harness, "claude-code", None),
-      (&reprobe, "5", None),
-      (&SettingKey::BranchPrefix, "mikage", None),
-      (&SettingKey::SettleInactive, "7", None),
-      (&SettingKey::StartFromRemote, "true", None),
-      (&SettingKey::Suggestions, "true", None),
-      (&summaries, "true", None),
-      (&titles, "true", None),
-      (&merged, "false", None),
-      (&unchanged, "false", None),
-      (&keep, "uncommitted", None),
-      (&SettingKey::KeepAwake, "true", None),
-      (&SettingKey::DeleteLogs, "30", None),
-    ]),
-  );
+  assert_eq!(settings.resolved(project), resolved(&[]));
 
   change(&mut state, global, &harness, "foo");
 
@@ -3882,17 +3817,6 @@ fn settings() {
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "d", Some(project)),
       (&reprobe, "2", Some(global)),
-      (&SettingKey::BranchPrefix, "mikage", None),
-      (&SettingKey::SettleInactive, "7", None),
-      (&SettingKey::StartFromRemote, "true", None),
-      (&SettingKey::Suggestions, "true", None),
-      (&summaries, "true", None),
-      (&titles, "true", None),
-      (&merged, "false", None),
-      (&unchanged, "false", None),
-      (&keep, "uncommitted", None),
-      (&SettingKey::KeepAwake, "true", None),
-      (&SettingKey::DeleteLogs, "30", None),
     ]),
   );
 
@@ -3910,18 +3834,6 @@ fn settings() {
       (&harness, "foo", Some(global)),
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "b", Some(global)),
-      (&reprobe, "5", None),
-      (&SettingKey::BranchPrefix, "mikage", None),
-      (&SettingKey::SettleInactive, "7", None),
-      (&SettingKey::StartFromRemote, "true", None),
-      (&SettingKey::Suggestions, "true", None),
-      (&summaries, "true", None),
-      (&titles, "true", None),
-      (&merged, "false", None),
-      (&unchanged, "false", None),
-      (&keep, "uncommitted", None),
-      (&SettingKey::KeepAwake, "true", None),
-      (&SettingKey::DeleteLogs, "30", None),
     ]),
   );
 
