@@ -271,20 +271,36 @@ async fn close_after_turn() {
 
   let thread = fixture.start().await;
 
+  let settle = || {
+    fixture
+      .orchestrator
+      .close_thread_after_turn(CommandId::generate(), thread.id)
+      .unwrap();
+  };
+
   let run = thread.send("wait").await;
 
   run.starts().await;
 
-  fixture
-    .orchestrator
-    .close_thread_after_turn(CommandId::generate(), thread.id)
-    .unwrap();
+  settle();
 
-  assert_eq!(thread.thread().state, ThreadState::Open(Open::default()));
+  let next = thread.send("wait").await;
 
   run.cancel().await;
 
   run.cancelled().await;
+
+  next.starts().await;
+
+  assert_eq!(thread.thread().state, ThreadState::Open(Open::default()));
+
+  settle();
+
+  assert_eq!(thread.thread().state, ThreadState::Open(Open::default()));
+
+  next.cancel().await;
+
+  next.cancelled().await;
 
   fixture
     .wait(|state| state.threads()[&thread.id].state == ThreadState::Closed)
