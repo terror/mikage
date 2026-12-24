@@ -163,7 +163,12 @@ impl Gate {
         if let Some(ceiling) = ceiling
           && !paused
         {
-          ceiling.automation(state, *id, automation)?;
+          ceiling.automation(
+            state,
+            *id,
+            automation.thread,
+            &automation.spec,
+          )?;
           ceiling.config(&automation.spec.config)?;
         }
       }
@@ -183,7 +188,7 @@ impl Gate {
         ensure!(spec.project == caller.project, tool_error::PersonOnly);
 
         if let Some(ceiling) = ceiling {
-          ceiling.automation(state, *id, automation)?;
+          ceiling.automation(state, *id, automation.thread, spec)?;
           ceiling.config(&spec.config)?;
         }
       }

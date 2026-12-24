@@ -151,7 +151,148 @@ impl TypedTool for UpdateAutomation {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_orchestration::Fixture, mikage_protocol::ProjectId};
+  use {
+    super::*,
+    mikage_orchestration::Fixture,
+    mikage_protocol::{ProbeStatus, ProjectId},
+  };
+
+  #[tokio::test]
+  async fn ceiling_without_session() {
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"plan","name":"Plan"},{"id":"bypassPermissions","name":"Bypass"}]}"#,
+      )],
+    )]);
+
+    let orchestrator = &fixture.orchestrator;
+
+    let caller = parent(&fixture).await;
+
+    let source = fixture.create(caller.project, "foo").await;
+
+    source.send("bar").await.completes().await;
+
+    orchestrator
+      .configure(caller.thread, "mode".into(), "plan".into())
+      .await
+      .unwrap();
+
+    let caller = Caller {
+      session: fixture.session(caller.thread).await,
+      ..caller
+    };
+
+    let tool = UpdateAutomation(Gate::new(orchestrator));
+
+    let update = async |thread: Option<ThreadId>| {
+      let Response::AutomationCreated { automation } = orchestrator
+        .execute(
+          None,
+          Command::CreateAutomation {
+            spec: AutomationSpec {
+              config: BTreeMap::new(),
+              harness: caller.harness.clone(),
+              project: caller.project,
+              prompt: "bar".into(),
+              schedule: Schedule::Interval {
+                minutes: NonZeroU32::MIN,
+              },
+              title: "baz".into(),
+            },
+            thread,
+          },
+        )
+        .await
+        .unwrap()
+      else {
+        unreachable!()
+      };
+
+      call(
+        &tool,
+        caller.clone(),
+        serde_json::json!({
+          "automation_id": automation,
+          "options": {"mode": "plan"},
+          "prompt": "qux",
+        }),
+      )
+      .await
+      .map(|output| output["prompt"].clone())
+      .map_err(|error| error.replace(&automation.to_string(), "ID"))
+    };
+
+    let above = |mode: &str| {
+      Err(format!(
+        "automation `ID` runs in a thread with mode `{mode}`, above this \
+         session's mode `plan`"
+      ))
+    };
+
+    let allowed = || Ok("qux".into());
+
+    let save = async |mode: &str| {
+      fixture
+        .configure(vec![Change {
+          key: "harness.foo.option.mode".parse().unwrap(),
+          scope: Scope::Global,
+          value: Some(mode.into()),
+        }])
+        .await;
+    };
+
+    let thread = fixture.create(caller.project, "foo").await.id;
+
+    assert_eq!(update(None).await, allowed());
+    assert_eq!(update(Some(thread)).await, above("unknown"));
+
+    orchestrator.probe();
+
+    fixture
+      .wait(|state| {
+        state
+          .harnesses()
+          .get(&caller.harness)
+          .is_some_and(|probe| probe.status == ProbeStatus::Ready)
+      })
+      .await;
+
+    assert_eq!(update(Some(thread)).await, above("default"));
+
+    save("bypassPermissions").await;
+
+    assert_eq!(update(Some(thread)).await, above("bypassPermissions"));
+
+    save("plan").await;
+
+    assert_eq!(update(Some(thread)).await, allowed());
+
+    let Response::ThreadCreated { thread: fork } = orchestrator
+      .execute(
+        None,
+        Command::ForkThread {
+          run: None,
+          thread: source.id,
+        },
+      )
+      .await
+      .unwrap()
+    else {
+      unreachable!()
+    };
+
+    assert_eq!(update(Some(fork)).await, above("default"));
+
+    orchestrator
+      .configure(thread, "mode".into(), "bypassPermissions".into())
+      .await
+      .unwrap();
+
+    assert_eq!(update(Some(thread)).await, above("bypassPermissions"));
+  }
 
   #[tokio::test]
   async fn update() {

@@ -4139,7 +4139,13 @@ thread: pass automation_id``), then any of `title`, `prompt`, `schedule`,
 their value. When the spec changes or the automation is resumed, it is capped at
 the caller's mode as in `mcp.create_automation`, and an automation whose thread has a mode ranked above
 the caller's (compared as in `mcp.send_message`) fails with ``automation `ID`
-runs in a thread with mode `MODE`, above this session's mode `CEILING` ``; it can still be paused. It then runs `update-automation` (`automation.create`);
+runs in a thread with mode `MODE`, above this session's mode `CEILING` ``; it can still be paused.
+Before that thread has a session, or while there is no thread, its mode is the
+one a first session would start with: the thread's choice (without a thread, the
+one in `options`), else the saved default unless the thread is already locked to
+a harness, else the harness's own from its last check (`harness.probe`). A mode
+that cannot be known counts as above, and `MODE` is `unknown`; a harness
+checked to have no mode option passes. It then runs `update-automation` (`automation.create`);
 then `pause-automation` runs when `paused` changes, and
 returns the fields `mcp.create_automation` returns. An id that is unknown or
 belongs to another project fails with ``automation \`ID\` not found``; other
@@ -4154,6 +4160,7 @@ change.
 Coverage:
 
 - `crates/mikage-tools/src/create_automation.rs::ceiling`
+- `crates/mikage-tools/src/update_automation.rs::ceiling_without_session`
 - `crates/mikage-tools/src/update_automation.rs::update`
 - `crates/mikage-tools/src/lib.rs::registry`
 
