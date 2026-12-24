@@ -268,7 +268,6 @@ fn quiet(s: &State, theme: &Theme) -> El {
         )
         .child(
           Button::new("quiet-new-thread", "New thread")
-            .variant(ButtonVariant::Ghost)
             .keys(s.keymap.keys(Action::NewThread))
             .build(theme)
             .mt(space::SPACE_6)

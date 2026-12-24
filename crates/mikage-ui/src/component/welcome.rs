@@ -254,7 +254,6 @@ pub(crate) fn welcome(s: &State, theme: &Theme) -> El {
       Some(
         Button::new("agents-refresh", "Refresh")
           .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Ghost)
           .build(theme)
           .on_press(|s: &mut State| s.probe(None)),
       ),

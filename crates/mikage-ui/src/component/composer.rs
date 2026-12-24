@@ -194,7 +194,6 @@ fn editing(s: &State, theme: &Theme) -> Option<El> {
       .child(
         Button::new("editing-cancel", "Cancel")
           .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Ghost)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
             s.cancel_edit(thread);
@@ -471,7 +470,6 @@ pub(crate) fn fresh(
       .child(
         Button::new("fresh-keep", "Keep the current session")
           .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Ghost)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
             s.draft_in_mut(thread).fresh = false;
@@ -635,7 +633,6 @@ fn neighbor(s: &State, theme: &Theme) -> Option<El> {
       .child(
         Button::new("neighbor-open", "Open")
           .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Ghost)
           .build(theme)
           .on_press(move |s: &mut State| s.select(Selection::Thread(id))),
       ),
@@ -663,7 +660,6 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
 
       Button::new("notice-sign-in", "Sign in")
         .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Ghost)
         .build(theme)
         .on_press(move |s: &mut State| {
           s.sign_in(harness.clone(), method.clone());
@@ -709,14 +705,12 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
       .child(
         Button::new("notice-refresh", "Refresh")
           .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Ghost)
           .build(theme)
           .on_press(move |s: &mut State| s.probe(Some(harness.clone()))),
       )
       .child(
         Button::new("notice-setup", "Open provider setup")
           .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Ghost)
           .build(theme)
           .on_press(|s: &mut State| {
             s.modal = Some(Modal::Settings(Pane::Providers));

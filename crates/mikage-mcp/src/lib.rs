@@ -44,7 +44,6 @@ use {
   tokio::{
     io::{AsyncRead, AsyncWrite},
     net::TcpListener,
-    task::JoinHandle,
   },
 };
 
