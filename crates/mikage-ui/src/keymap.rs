@@ -262,57 +262,19 @@ mod tests {
   #[test]
   fn ids() {
     assert_eq!(
-      Action::ALL.map(Action::id),
-      [
-        "new-thread",
-        "new-thread-in",
-        "new-thread-without-project",
-        "go-to-what-needs-you",
-        "retry-failed-run",
-        "cancel-worktree-setup",
-        "find-in-thread",
-        "go-to-file",
-        "previous-turn",
-        "next-turn",
-        "fork-thread",
-        "copy-thread",
-        "copy-link",
-        "rename-thread",
-        "pin-thread",
-        "settle-thread",
-        "snooze-thread",
-        "wake-thread",
-        "mark-unread",
-        "archive-thread",
-        "delete-thread",
-        "remove-project",
-        "copy-other",
-        "open-in-editor",
-        "add-project",
-        "search",
-        "go-back",
-        "go-forward",
-        "previous-thread",
-        "next-thread",
-        "open-inbox",
-        "open-scheduled-tasks",
-        "open-usage",
-        "open-settings",
-        "open-documentation",
-        "open-keyboard-shortcuts",
-        "check-for-updates",
-        "change-appearance",
-        "change-theme",
-        "actual-size",
-        "zoom-in",
-        "zoom-out",
-        "toggle-thread-details",
-        "toggle-diff-panel",
-        "toggle-terminal",
-        "toggle-sidebar",
-        "scope-sidebar",
-        "toggle-sidebar-grouping",
-      ],
+      Action::ALL.map(Action::id).join(" "),
+      "new-thread new-thread-in new-thread-without-project \
+       go-to-what-needs-you retry-failed-run cancel-worktree-setup \
+       find-in-thread go-to-file previous-turn next-turn fork-thread \
+       copy-thread copy-link rename-thread pin-thread settle-thread \
+       snooze-thread wake-thread mark-unread archive-thread delete-thread \
+       remove-project copy-other open-in-editor add-project search \
+       go-back go-forward previous-thread next-thread open-inbox \
+       open-scheduled-tasks open-usage open-settings open-documentation \
+       open-keyboard-shortcuts check-for-updates change-appearance \
+       change-theme actual-size zoom-in zoom-out toggle-thread-details \
+       toggle-diff-panel toggle-terminal toggle-sidebar scope-sidebar \
+       toggle-sidebar-grouping",
     );
   }
 

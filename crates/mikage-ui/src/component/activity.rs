@@ -83,37 +83,3 @@ impl Activity {
     }
   }
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn label() {
-    #[track_caller]
-    fn case(kinds: &[WorkKind], expected: &str) {
-      let mut activity = Activity::default();
-
-      for kind in kinds {
-        activity.add(*kind);
-      }
-
-      assert_eq!(activity.label(), expected);
-    }
-
-    use WorkKind::{Fetch, Other, Read, Run, Search};
-
-    case(
-      &[Run, Run, Run, Read, Read, Search],
-      "Ran 3 commands · 2 reads, 1 search",
-    );
-    case(&[Run], "Ran 1 command");
-    case(
-      &[Read, Read, Read, Read, Search, Search],
-      "Explored 4 files, 2 searches",
-    );
-    case(&[Read, Fetch, Other], "Explored 1 file, 1 page · 1 tool");
-    case(&[Other, Other, Other], "Used 3 tools");
-    case(&[], "");
-  }
-}

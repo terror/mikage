@@ -1,6 +1,6 @@
 use {
   super::*,
-  rune::{Env, PopupEntry, Runtime},
+  rune::{Env, Runtime},
 };
 
 pub(crate) struct TestApp {
@@ -92,30 +92,6 @@ impl TestApp {
   #[track_caller]
   pub(crate) fn key(&mut self, key: Key) -> &mut Self {
     self.takes(key, Mods::default())
-  }
-
-  #[track_caller]
-  pub(crate) fn menu(&mut self, expected: &[&str]) -> &mut Self {
-    let menu = self.runtime.popup_menu().expect("no menu is open");
-
-    assert_eq!(
-      menu
-        .entries()
-        .iter()
-        .map(|entry| match entry {
-          PopupEntry::Item(item) if item.checked => {
-            format!("✓ {}", item.title())
-          }
-          PopupEntry::Item(item) => item.title().to_owned(),
-          PopupEntry::Submenu { title, .. } => title.clone(),
-          PopupEntry::Separator => "-".into(),
-          entry => panic!("unexpected menu entry: {entry:?}"),
-        })
-        .collect::<Vec<String>>(),
-      expected,
-    );
-
-    self
   }
 
   pub(crate) fn message(&mut self, message: Message) -> &mut Self {
