@@ -38,6 +38,8 @@ impl Orchestrator {
 
   const MAX_DEPTH: usize = 2;
 
+  const MAX_FORKS: usize = 4;
+
   const MISSED: &str =
     "missed a scheduled run because the server was not running at that time";
 
@@ -1878,6 +1880,21 @@ impl Orchestrator {
 
     self.log().decide(|state| {
       Self::forking(state, thread, Some(run))?;
+
+      if let Some(maker) = maker {
+        let open = state
+          .threads()
+          .values()
+          .filter(|fork| {
+            fork.maker == Some(maker) && fork.is_open() && !fork.archived
+          })
+          .count();
+
+        ensure! {
+          open < Self::MAX_FORKS,
+          error::ForkLimit { max: Self::MAX_FORKS, thread: maker },
+        }
+      }
 
       let request = WorktreeRequest {
         base: Some(base),

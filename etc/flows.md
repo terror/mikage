@@ -2020,6 +2020,12 @@ Behaviour:
   `ID` has no finished run to fork``, ``run `ID` is not finished``,
   ``run `ID` is already rewound`` and ``thread `ID` is closed`` (the
   fork itself must be open).
+- A thread can have at most 4 open forks with it as `maker`; one more fails
+  with ``thread `ID` already has 4 open forks made by its agent: settle one
+  before forking again``, whichever thread is forked. It is checked in the
+  commit that makes the fork, so two calls at once cannot both take the last
+  place. Settled, archived and deleted forks do not count. A fork without a
+  `maker` neither counts nor is limited.
 
 Verify: `cli.thread-fork`; in the app, `app.fork`; agents, `mcp.fork_thread`.
 
@@ -2027,7 +2033,8 @@ Coverage:
 
 - `tests/thread.rs::fork`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::fork` (worktree at the
-  checkpoint, handoff with the inherited turns, fork of a fork, errors)
+  checkpoint, handoff with the inherited turns, fork of a fork, errors, the
+  limit on an agent's open forks)
 - `crates/mikage-protocol/src/state/tests.rs::fork` (snapshot, harness and
   options, source deleted, maker deleted)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
@@ -4021,7 +4028,8 @@ Behaviour: arguments `thread_id` (a thread in the caller's project, else
 caller's nor started from it is refused as in `mcp.triage_thread`. Runs
 `thread.fork` with the caller's thread as `maker`, the only one the gate
 allows, and returns the fork's `thread_id`; no turn runs in the fork until it
-gets a prompt.
+gets a prompt. A thread's agent can have 4 of its forks open at once
+(`thread.fork`), with full access too.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t show` on the returned thread.

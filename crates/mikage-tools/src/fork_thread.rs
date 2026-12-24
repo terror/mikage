@@ -30,8 +30,9 @@ impl TypedTool for ForkThread {
     from it with delegate_task or fork_thread, into a new thread that starts \
     with its conversation up to a finished response, with the same harness \
     and options and its own worktree at that response's checkpoint. No turn \
-    runs in the fork until it gets a prompt. Any other thread in this project \
-    needs a session with full access.";
+    runs in the fork until it gets a prompt. This thread can have at most four \
+    open forks made with this tool: settle one with triage_thread to make \
+    room. Any other thread in this project needs a session with full access.";
 
   const NAME: &'static str = "fork_thread";
 

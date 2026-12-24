@@ -145,6 +145,15 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display(
+    "thread `{thread}` already has {max} open forks made by its agent: settle \
+     one before forking again"
+  ))]
+  ForkLimit {
+    backtrace: Option<Backtrace>,
+    max: usize,
+    thread: ThreadId,
+  },
   #[snafu(display("no enabled harness can generate text"))]
   GeneratorMissing { backtrace: Option<Backtrace> },
   #[snafu(transparent)]
