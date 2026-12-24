@@ -465,6 +465,7 @@ mod install;
 mod instance;
 mod jump;
 mod keymap;
+mod keys;
 mod lane;
 mod launch;
 mod layer;
@@ -624,7 +625,7 @@ pub fn run() {
     setup: Some(State::setup),
     ..AppSpec::new(State::NAME, (1200.0, 800.0), State::new, view::view)
   })
-  .on_key_capture(view::key)
+  .on_key_capture(keys::key)
   .on_modifiers(State::hold)
   .on_open_url(State::open_link)
   .settle_ready(Duration::from_secs(5), |s: &State| s.thumbnails.settled())

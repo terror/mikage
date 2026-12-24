@@ -426,7 +426,7 @@ Features:
   Done (`--scene question`): radio rows with ⌥N docked above the composer.
 - [Virtualized timeline](parity.md#layout-and-timeline-structure), [Paged history](parity.md#layout-and-timeline-structure) and
   [Keyboard scrolling from the composer](parity.md#scrolling-and-navigation).
-  Keyboard scrolling is done (`view.rs::scroll`); windowing and paging are left.
+  Keyboard scrolling is done (`keys.rs::scroll`); windowing and paging are left.
 - [Find in thread](parity.md#scrolling-and-navigation) and [Stick to bottom](parity.md#scrolling-and-navigation).
   Find is done (`app.find`, `--scene find`): ⌘F, highlights across prompts,
   answers, thoughts and tool detail, Enter and ⌘G to move, folds open on the way.
