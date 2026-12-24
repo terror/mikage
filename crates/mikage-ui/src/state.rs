@@ -31,6 +31,7 @@ pub(crate) struct State {
   pub(crate) cite: Option<String>,
   pub(crate) clock: WallClock,
   pub(crate) cloned: Vec<ProjectId>,
+  pub(crate) committing: Vec<Command>,
   pub(crate) connection: Connection,
   pub(crate) consent: Consent,
   pub(crate) context_hint: TooltipState,
@@ -92,6 +93,7 @@ pub(crate) struct State {
   pub(crate) releases: Option<Arc<dyn Releases>>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
+  pub(crate) rewinding: HashSet<RunId>,
   sampled: Option<i64>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) selection: Selection,
@@ -848,7 +850,11 @@ impl State {
       && self.run(command.clone())
       && let Some(picker) = self.branch_picker_mut()
     {
-      picker.phase = FormPhase::Sent(command);
+      picker.phase = FormPhase::Sent(command.clone());
+
+      if picker.intent == BranchIntent::Commit {
+        self.committing.push(command);
+      }
     }
   }
 
@@ -2829,6 +2835,7 @@ impl State {
       cite: None,
       clock: WallClock::default(),
       cloned: Vec::new(),
+      committing: Vec::new(),
       connection: Connection::Pending,
       consent: Consent::Unasked,
       context_hint: TooltipState::tooltip().open_delay(0.5).interactive(false),
@@ -2891,6 +2898,7 @@ impl State {
       releases: None,
       renaming: None,
       resizing: None,
+      rewinding: HashSet::new(),
       sampled: None,
       scrolled: Live::new(0.0),
       settled: Visibility::Hidden,
@@ -4209,6 +4217,19 @@ impl State {
       self.ending.remove(id);
     }
 
+    if let Event::ThreadRewound { run, thread } = event
+      && self.rewinding.remove(run)
+      && let Some(data) = self.model.runs().get(run)
+    {
+      let prompt = Prompt {
+        attachments: data.attachments.clone(),
+        fresh: data.fresh,
+        text: data.prompt.clone(),
+      };
+
+      self.give_back(DraftKey::Thread(*thread), Draft::from(prompt));
+    }
+
     let at = record
       .at
       .map(i64::from)
@@ -4397,6 +4418,10 @@ impl State {
 
         self.unsent(key, prompt, &error);
       }
+      Command::Rewind { run, .. } => {
+        self.rewinding.remove(&run);
+        self.error = Some(error);
+      }
       Command::Send {
         attachments,
         mode,
@@ -4458,7 +4483,6 @@ impl State {
       | Command::Resolve { .. }
       | Command::Resume { .. }
       | Command::ResumeLimited { .. }
-      | Command::Rewind { .. }
       | Command::RunAutomation { .. }
       | Command::MarkUnread { .. }
       | Command::MoveRun { .. }
@@ -4590,6 +4614,12 @@ impl State {
 
     self.outcome.take_if(|outcome| outcome.finished());
 
+    let owed = self
+      .committing
+      .iter()
+      .position(|owed| *owed == command)
+      .map(|index| self.committing.swap_remove(index));
+
     let settled =
       self.settle(&command, result.as_ref().err().map(String::as_str));
 
@@ -4607,6 +4637,16 @@ impl State {
       }
       Ok(response) => response,
     };
+
+    if let Some(Command::CreateBranch { branch, thread }) = owed {
+      self.run(Command::Commit {
+        branch: Some(branch),
+        files: None,
+        message: None,
+        publish: Publish::Commit,
+        thread,
+      });
+    }
 
     match (command, response) {
       (
@@ -4912,20 +4952,8 @@ impl State {
   pub(crate) fn rewind(&mut self, run: RunId, files: bool, tx: &mut Tx) {
     self.dialog = None;
 
-    let Some((attachments, fresh, prompt)) = self
-      .model
-      .runs()
-      .get(&run)
-      .map(|run| (run.attachments.clone(), run.fresh, run.prompt.clone()))
-    else {
-      return;
-    };
-
     if self.run(Command::Rewind { files, run }) {
-      let draft = self.composed_mut();
-      draft.attachments.splice(0..0, attachments);
-      draft.fresh |= fresh;
-      self.prefill(&prompt);
+      self.rewinding.insert(run);
       tx.focus("composer", false);
     }
   }
@@ -5409,21 +5437,7 @@ impl State {
     let settled = picker.phase.settle(command, refusal);
 
     match settled {
-      Settled::Close => {
-        let commit = picker.intent == BranchIntent::Commit;
-
-        self.popover = None;
-
-        if commit && let Command::CreateBranch { branch, thread } = command {
-          self.send_commit(
-            Some(branch.clone()),
-            None,
-            None,
-            Publish::Commit,
-            *thread,
-          );
-        }
-      }
+      Settled::Close => self.popover = None,
       Settled::NotMine => {}
       Settled::Stay => self.error = picker.phase.dismiss(),
     }
@@ -6632,11 +6646,17 @@ impl State {
     self.error = Some(Self::unsent_notice(error));
 
     let prompt = match (key, AutomationDraft::request(&prompt.text)) {
-      (DraftKey::Automation, Some(request)) => Prompt {
+      (
+        DraftKey::Answer(_)
+        | DraftKey::Automation
+        | DraftKey::Hero
+        | DraftKey::Thread(_),
+        Some(request),
+      ) => Prompt {
         text: request.into(),
         ..prompt
       },
-      _ => prompt,
+      (DraftKey::Queued(_), _) | (_, None) => prompt,
     };
 
     self.give_back(key, Draft::from(prompt));

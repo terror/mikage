@@ -7170,8 +7170,9 @@ Behaviour:
   project (`thread.create`) with the harness and options picked in the box,
   as the hero applies its picks, and its attachments, and opens it unless you
   have left the view. When the thread can't be created the request returns to
-  the box. The first prompt is the request, a blank line, then instructions: set it up with
-  `create_automation` (`mcp.create_automation`), runs post in this thread,
+  the box; when a later step fails it goes into the new thread's composer, without
+  the instructions. The first prompt is the request, a blank line, then
+  instructions: set it up with `create_automation` (`mcp.create_automation`), runs post in this thread,
   where the user changes it by talking to the agent, pass the picked
   harness and options (`Pass harness: "NAME" and options: {…}`, the
   settings' values with the picks over them; no options when there are none)
@@ -7652,9 +7653,10 @@ it closes by itself when the turn is rewound elsewhere.
 run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
 when the run has a checkpoint and the thread has its own worktree that no side
 chat may have changed, `thread.side-chat`) also restores
-the worktree; either puts the
-run's prompt and attachments in the composer, above any draft already there,
-and focuses it. While the thread has a queued or
+the worktree; either focuses
+the composer, and once the thread is rewound puts the run's prompt and
+attachments in the thread's draft, above what is already there. A refusal shows
+as an error and leaves the draft alone. While the thread has a queued or
 running run, the button shows `Interrupt the current turn before reverting
 checkpoints.` in the banner instead.
 
@@ -7666,7 +7668,7 @@ Coverage:
 
 - `tests/ui.rs::rewind`
 - `crates/mikage-ui/src/demo/stage/tests.rs::rewind` (the browser demo reverts files)
-- `crates/mikage-ui/src/state/tests.rs::edit` (the draft is kept)
+- `crates/mikage-ui/src/state/tests.rs::edit` (the draft is kept, a refusal)
 - `crates/mikage-ui/src/state/tests.rs::rewind_dialog_closes_with_its_turn`
 - `crates/mikage-ui/src/view/tests.rs::rewind_in_checkout`
 
@@ -7857,9 +7859,9 @@ already exists.` instead. `git-commit-branch` (`Commit on new branch…`) in the
 Git options menu opens the same field, where `branch-create` reads `Commit on
 “NAME”`: when the answer to that `create-branch` arrives, the app sends
 `commit {branch: NAME, publish: commit}`, which commits only while the worktree
-is still on it (`worktree.commit`), unless the menu was closed meanwhile; the
-answer to any other switch is ignored. While switching is refused
-(`worktree.switch`) the rows are dimmed and `branch-status` says why. A click
+is still on it (`worktree.commit`), also when the menu was closed or another
+thread selected meanwhile; the answer to any other switch is ignored. While
+switching is refused (`worktree.switch`) the rows are dimmed and `branch-status` says why. A click
 outside or Escape closes the menu, and so does anything that hides details
 (`app.details`): a menu that is not drawn takes no keys.
 
@@ -7872,6 +7874,7 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::switch_branch` (a running run, hidden
   details, the keys, a refusal, a commit on a new branch, and a late answer
   to another switch)
+- `crates/mikage-ui/src/view/tests.rs::commit_on_new_branch_without_its_menu`
 - `crates/mikage-ui/src/branch_picker.rs::choices` (order, filter, names)
 
 **`app.commit`** Review the files and the message before committing.

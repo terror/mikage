@@ -1665,6 +1665,54 @@ fn switch_branch() {
 }
 
 #[test]
+fn commit_on_new_branch_without_its_menu() {
+  let mut app = TestApp::scene(|s| {
+    scene::demo(s);
+    s.preferences.sidebar = Visibility::Hidden;
+  });
+
+  let thread = app.state().thread().unwrap();
+
+  let run = app.state().running(thread).unwrap();
+
+  let list = Command::Branches {
+    project: app.state().project().unwrap(),
+    thread: Some(thread),
+  };
+
+  let create = Command::CreateBranch {
+    branch: "foo".into(),
+    thread,
+  };
+
+  app
+    .event(Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::EndTurn,
+      transcript: Transcript::default(),
+    })
+    .requests([Request::Command(Command::ViewThread { run, thread })])
+    .press("details-commit-options")
+    .press("git-commit-branch")
+    .requests([Request::Command(list)])
+    .update(|s, _| {
+      s.branch_picker_mut().unwrap().query = TextEdit::new("foo");
+    })
+    .key(Key::Enter)
+    .requests([Request::Command(create.clone())])
+    .key(Key::Escape)
+    .absent("branch-menu")
+    .reply(create, Ok(Response::Done))
+    .requests([Request::Command(Command::Commit {
+      branch: Some("foo".into()),
+      files: None,
+      message: None,
+      publish: Publish::Commit,
+      thread,
+    })]);
+}
+
+#[test]
 fn palette_pages() {
   fn text(app: &mut TestApp, text: &str) {
     app.types(Key::Text(text.into()), Mods::default());

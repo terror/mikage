@@ -1676,24 +1676,33 @@ fn unsent() {
 
   assert_eq!(state.selection, Selection::Automations);
 
-  state.receive(
-    Message::Unsent {
-      draft: DraftKey::Automation,
-      error: "bar".into(),
-      prompt: Prompt {
-        attachments: Vec::new(),
-        fresh: false,
-        text: AutomationDraft::setup(
-          "foo",
-          &"bar".parse().unwrap(),
-          &BTreeMap::new(),
-        ),
-      },
-    },
-    0,
-  );
+  for (selection, draft) in [
+    (Selection::Automations, DraftKey::Automation),
+    (Selection::Thread(main), DraftKey::Thread(main)),
+  ] {
+    state.select(selection);
 
-  assert_eq!(state.composed().text.text, "foo");
+    *state.composed_mut() = Draft::default();
+
+    state.receive(
+      Message::Unsent {
+        draft,
+        error: "bar".into(),
+        prompt: Prompt {
+          attachments: Vec::new(),
+          fresh: false,
+          text: AutomationDraft::setup(
+            "foo",
+            &"bar".parse().unwrap(),
+            &BTreeMap::new(),
+          ),
+        },
+      },
+      0,
+    );
+
+    assert_eq!(state.composed().text.text, "foo");
+  }
 
   state.select(Selection::None);
 
@@ -1749,9 +1758,34 @@ fn edit() {
 
   assert!(state.dialog.is_none());
 
+  let command = Command::Rewind { files: true, run };
+
+  recording.requests([Request::Command(command.clone())]);
+
+  state.receive(
+    Message::Reply {
+      command: command.clone(),
+      result: Err("baz".into()),
+    },
+    0,
+  );
+
+  assert_eq!(state.error.take().as_deref(), Some("baz"));
+
+  assert_eq!(state.composed().text.text, "foo");
+
+  state.rewind(run, true, &mut Tx::default());
+
+  recording.requests([Request::Command(command)]);
+
+  state.deliver(Event::ThreadRewound { run, thread });
+
   assert_eq!(state.composed().text.text, format!("{prompt}\n\nfoo"));
 
-  recording.requests([Request::Command(Command::Rewind { files: true, run })]);
+  recording.requests([Request::Command(Command::ViewThread {
+    run: state.model.unread(thread).unwrap(),
+    thread,
+  })]);
 
   let attached = RunId::generate();
 
@@ -1779,6 +1813,16 @@ fn edit() {
   recording.requests([Request::Command(Command::Rewind {
     files: false,
     run: attached,
+  })]);
+
+  state.deliver(Event::ThreadRewound {
+    run: attached,
+    thread,
+  });
+
+  recording.requests([Request::Command(Command::ViewThread {
+    run: attached,
+    thread,
   })]);
 
   assert_eq!(state.composed().attachments, ["/foo".parse().unwrap()]);
