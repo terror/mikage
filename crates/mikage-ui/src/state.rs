@@ -325,7 +325,7 @@ impl State {
 
   fn answering(&self) -> Option<ApprovalId> {
     self
-      .question()
+      .question(self.attended()?)
       .filter(|(_, approval)| approval.input && self.editing().is_none())
       .map(|(id, _)| id)
   }
@@ -651,14 +651,17 @@ impl State {
     }
   }
 
-  pub(crate) fn cancel_edit(&mut self) {
-    let edit = self
-      .editing()
-      .and_then(|run| self.drafts.remove(&DraftKey::Queued(run)));
+  pub(crate) fn cancel_edit(&mut self, thread: ThreadId) -> bool {
+    let Some(edit) = self
+      .edited(thread)
+      .and_then(|run| self.drafts.remove(&DraftKey::Queued(run)))
+    else {
+      return false;
+    };
 
-    if let Some(edit) = edit {
-      self.composed_mut().text.focused |= edit.text.focused;
-    }
+    self.draft_in_mut(thread).text.focused |= edit.text.focused;
+
+    true
   }
 
   pub(crate) fn catalog(&self, harness: &HarnessName) -> &[ConfigOption] {
@@ -1509,7 +1512,8 @@ impl State {
     match self.selection {
       Selection::Automations => DraftKey::Automation,
       Selection::Inbox => self
-        .question()
+        .cursor
+        .and_then(|thread| self.question(thread))
         .map_or(DraftKey::Hero, |(question, _)| DraftKey::Answer(question)),
       Selection::None | Selection::Project(_) => DraftKey::Hero,
       Selection::Thread(thread) => self.draft_of(thread),
@@ -1679,13 +1683,15 @@ impl State {
   }
 
   pub(crate) fn edit_queued(&mut self, run: RunId) {
-    if self.editing() == Some(run) {
-      return;
-    }
-
     let Some(data) = self.model.runs().get(&run) else {
       return;
     };
+
+    let thread = data.thread;
+
+    if self.edited(thread) == Some(run) {
+      return;
+    }
 
     let draft = Draft::from(Prompt {
       attachments: data.attachments.clone(),
@@ -1693,7 +1699,7 @@ impl State {
       text: data.prompt.clone(),
     });
 
-    self.cancel_edit();
+    self.cancel_edit(thread);
 
     self.recalled = None;
 
@@ -1976,10 +1982,10 @@ impl State {
     true
   }
 
-  pub(crate) fn failed(&self) -> Option<RunId> {
+  pub(crate) fn failed(&self, thread: ThreadId) -> Option<RunId> {
     self
-      .thread()
-      .and_then(|thread| self.model.last_run(thread))
+      .model
+      .last_run(thread)
       .filter(|(_, run)| {
         run.origin != Origin::Harness
           && matches!(run.state, RunState::Failed { .. })
@@ -3338,10 +3344,12 @@ impl State {
     saved.clone_from(&self.keymap);
   }
 
-  pub(crate) fn pick(&mut self, index: usize) -> bool {
-    let Some((id, option)) = self.question().and_then(|(id, approval)| {
-      Some((id, approval.options.get(index)?.id.clone()))
-    }) else {
+  pub(crate) fn pick(&mut self, thread: ThreadId, index: usize) -> bool {
+    let Some((id, option)) =
+      self.question(thread).and_then(|(id, approval)| {
+        Some((id, approval.options.get(index)?.id.clone()))
+      })
+    else {
       return false;
     };
 
@@ -3766,9 +3774,12 @@ impl State {
     self.run(Command::Push { branch, thread });
   }
 
-  pub(crate) fn question(&self) -> Option<(ApprovalId, &Approval)> {
+  pub(crate) fn question(
+    &self,
+    thread: ThreadId,
+  ) -> Option<(ApprovalId, &Approval)> {
     self
-      .pending(self.attended()?)
+      .pending(thread)
       .filter(|(_, approval)| Self::asks(approval))
   }
 
@@ -3787,7 +3798,7 @@ impl State {
     self.flush_drafts();
   }
 
-  pub(crate) fn quote(&mut self, text: &str) {
+  pub(crate) fn quote(&mut self, thread: ThreadId, text: &str) {
     let quote = text
       .trim()
       .lines()
@@ -3795,7 +3806,7 @@ impl State {
       .collect::<Vec<String>>()
       .join("\n");
 
-    let draft = &mut self.composed_mut().text;
+    let draft = &mut self.draft_in_mut(thread).text;
 
     *draft = TextEdit::new(format!("{quote}\n\n{}", draft.text.trim()));
   }
@@ -4741,7 +4752,7 @@ impl State {
     }
   }
 
-  pub(crate) fn retry(&mut self, run: RunId) {
+  pub(crate) fn retry(&mut self, thread: ThreadId, run: RunId) {
     let Some(data) = self.model.runs().get(&run) else {
       return;
     };
@@ -4752,13 +4763,11 @@ impl State {
       text: data.prompt.clone(),
     };
 
-    let thread = data.thread;
-
-    if self.running(thread).is_some() {
+    if self.running(data.thread).is_some() {
       return;
     }
 
-    self.within(thread, |s| s.send(prompt, false));
+    self.send_to(thread, prompt, false);
   }
 
   fn reveal(&mut self, hit: Option<Hit>, tx: &mut Tx) {
@@ -5196,29 +5205,15 @@ impl State {
   }
 
   pub(crate) fn send(&mut self, prompt: Prompt, steer: bool) -> bool {
-    let text = match prompt.text.parse::<PromptText>() {
-      Ok(text) => text,
-      Err(error) => {
-        self.error = Some(Self::unsent_notice(&error));
-        return false;
-      }
-    };
-
-    let mode = if prompt.fresh {
-      SendMode::Fresh
-    } else if steer {
-      SendMode::Steer
-    } else {
-      SendMode::Queue
-    };
-
-    let harness = self.active();
-
     match self.selection {
       Selection::Automations | Selection::None | Selection::Project(_) => {
-        let Some(project) = self.project() else {
+        let (Some(_), Some(project)) =
+          (self.worded(&prompt.text), self.project())
+        else {
           return false;
         };
+
+        let harness = self.active();
 
         self.request(Request::Create(NewThread {
           config: self.choices().config(&harness),
@@ -5230,13 +5225,7 @@ impl State {
         }))
       }
       Selection::Inbox => false,
-      Selection::Thread(thread) => self.run(Command::Send {
-        attachments: prompt.attachments,
-        harness: Some(harness),
-        mode,
-        text,
-        thread,
-      }),
+      Selection::Thread(thread) => self.send_to(thread, prompt, steer),
     }
   }
 
@@ -5261,6 +5250,41 @@ impl State {
     {
       dialog.phase = FormPhase::Sent(command);
     }
+  }
+
+  fn send_to(&mut self, thread: ThreadId, prompt: Prompt, steer: bool) -> bool {
+    let Some(text) = self.worded(&prompt.text) else {
+      return false;
+    };
+
+    let mode = if prompt.fresh {
+      SendMode::Fresh
+    } else if steer {
+      SendMode::Steer
+    } else {
+      SendMode::Queue
+    };
+
+    let data = self.model.threads().get(&thread);
+
+    let harness = data
+      .and_then(|thread| thread.harness.as_ref())
+      .or(self.choices.harness())
+      .cloned()
+      .unwrap_or_else(|| {
+        self
+          .model
+          .settings()
+          .harness(data.map(|thread| thread.project))
+      });
+
+    self.run(Command::Send {
+      attachments: prompt.attachments,
+      harness: Some(harness),
+      mode,
+      text,
+      thread,
+    })
   }
 
   pub(crate) fn sendable(&self) -> bool {
@@ -5752,12 +5776,8 @@ impl State {
       .find(|(_, side)| **side == thread)
       .map_or(thread, |(source, _)| *source);
 
-    let text = match question.parse::<PromptText>() {
-      Ok(text) => text,
-      Err(error) => {
-        self.error = Some(Self::unsent_notice(&error));
-        return;
-      }
+    let Some(text) = self.worded(question) else {
+      return;
     };
 
     let started = self.run(Command::StartSideChat {
@@ -5813,8 +5833,10 @@ impl State {
 
     let text = self.composed().text.text.trim().to_owned();
 
-    if let Some(run) = self.editing() {
-      self.update_queued(run, &text);
+    if let Some(thread) = self.thread()
+      && let Some(run) = self.edited(thread)
+    {
+      self.update_queued(thread, run, &text);
       return;
     }
 
@@ -6552,23 +6574,19 @@ impl State {
       .filter(|latest| *latest > self.version)
   }
 
-  fn update_queued(&mut self, run: RunId, text: &str) {
-    let text = match text.parse::<PromptText>() {
-      Ok(text) => text,
-      Err(error) => {
-        self.error = Some(Self::unsent_notice(&error));
-        return;
-      }
+  fn update_queued(&mut self, thread: ThreadId, run: RunId, text: &str) {
+    let Some(text) = self.worded(text) else {
+      return;
     };
 
     let updated = self.run(Command::EditRun {
-      attachments: self.composed().attachments.clone(),
+      attachments: self.draft_in(thread).attachments.clone(),
       run,
       text,
     });
 
     if updated {
-      self.cancel_edit();
+      self.cancel_edit(thread);
     }
   }
 
@@ -6649,6 +6667,13 @@ impl State {
     self.settle_review();
 
     result
+  }
+
+  fn worded(&mut self, text: &str) -> Option<PromptText> {
+    text
+      .parse()
+      .map_err(|error| self.error = Some(Self::unsent_notice(&error)))
+      .ok()
   }
 
   #[cfg(not(target_arch = "wasm32"))]

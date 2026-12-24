@@ -51,9 +51,7 @@ fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
 
   let editing = s.edited(thread).is_some();
 
-  let question = s
-    .pending(thread)
-    .filter(|(_, approval)| State::asks(approval) && !editing);
+  let question = s.question(thread).filter(|_| !editing);
 
   let running = s.running(thread);
 
@@ -147,8 +145,7 @@ pub(crate) fn escape(
   now: i64,
   tx: &mut Tx,
 ) -> bool {
-  if s.edited(thread).is_some() {
-    s.within(thread, State::cancel_edit);
+  if s.cancel_edit(thread) {
     return true;
   }
 

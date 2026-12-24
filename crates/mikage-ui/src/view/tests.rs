@@ -478,7 +478,8 @@ fn permissions() {
 fn pick() {
   let mut app = TestApp::scene(scene::question);
 
-  let (approval, _) = app.state().question().unwrap();
+  let (approval, _) =
+    app.state().question(app.state().thread().unwrap()).unwrap();
 
   let alt = Mods {
     alt: true,

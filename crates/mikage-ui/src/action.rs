@@ -200,7 +200,7 @@ impl Action {
 
         s.rename(thread, place, tx);
       }
-      Self::Retry => s.retry(s.failed()?),
+      Self::Retry => s.retry(thread?, s.failed(thread?)?),
       Self::Review => return s.attend().then_some(()),
       Self::ToggleDetails => s.toggle_details(),
       Self::ToggleGrouping => {
@@ -276,7 +276,7 @@ impl Action {
       Self::PreviousThread => s.adjacent(false).is_some(),
       Self::PreviousTurn => minimap::step(s, false).is_some(),
       Self::RemoveProject => Self::removal(s).is_some(),
-      Self::Retry => s.failed().is_some(),
+      Self::Retry => thread.is_some_and(|thread| s.failed(thread).is_some()),
       Self::Review => s.projects().into_iter().any(|project| {
         s.threads(project)
           .into_iter()

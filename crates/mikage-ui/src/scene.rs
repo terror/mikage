@@ -2040,7 +2040,7 @@ pub(crate) fn question(s: &mut State) {
 pub(crate) fn question_answered(s: &mut State) {
   question(s);
 
-  let (id, _) = s.question().unwrap();
+  let (id, _) = s.question(s.thread().unwrap()).unwrap();
 
   apply(
     s,

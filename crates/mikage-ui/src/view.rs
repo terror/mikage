@@ -194,8 +194,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     return true;
   }
 
-  if s.editing().is_some() {
-    s.cancel_edit();
+  if s.thread().is_some_and(|thread| s.cancel_edit(thread)) {
     return true;
   }
 
@@ -358,10 +357,11 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
       })
       .and_then(|key| key.to_digit(10))
       .and_then(|digit| usize::try_from(digit).ok()?.checked_sub(1))
-    && match s.side_chat().filter(|_| tx.focus_within(side_chat::KEY)) {
-      Some(side) => s.within(side, |s| s.pick(index)),
-      None => s.pick(index),
-    }
+    && let Some(thread) = s
+      .side_chat()
+      .filter(|_| tx.focus_within(side_chat::KEY))
+      .or_else(|| s.attended())
+    && s.pick(thread, index)
   {
     return true;
   }
