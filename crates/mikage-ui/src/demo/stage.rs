@@ -900,6 +900,7 @@ impl Stage {
       Command::ArchiveThread { .. }
       | Command::CancelClone { .. }
       | Command::CancelWorktree { .. }
+      | Command::Configure { .. }
       | Command::DeleteAutomation { .. }
       | Command::MarkUnread { .. }
       | Command::MoveRun { .. }
@@ -927,19 +928,6 @@ impl Stage {
         thread,
         ..
       } => self.commit(files, message, publish, thread, now).map(done),
-      Command::Configure {
-        option,
-        thread,
-        value,
-      } => {
-        let event = Event::ThreadConfigured {
-          id: thread,
-          option,
-          value,
-        };
-
-        self.record(event, now).map(done)
-      }
       Command::ConfigureSettings { changes } => {
         self.settings(changes, now).map(done)
       }

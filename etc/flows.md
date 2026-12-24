@@ -3168,7 +3168,8 @@ Behaviour:
 - `configure {thread, option, value}` records the choice on the thread
   (`config`), then, if the thread has a live session, applies it and records the
   session's new options. A value the agent rejects fails with `` failed to set
-  `OPTION` to `VALUE` `` after the thread choice is recorded.
+  `OPTION` to `VALUE` `` after the thread choice is recorded. A closed thread
+  refuses it with `` thread `ID` is closed ``.
 - When a thread's first session starts, the saved defaults for its harness
   (`settings.configure`) are recorded as the thread's choices for every option
   it has none for.
@@ -6171,6 +6172,7 @@ Behaviour:
   rank, like a choice in the picker (`app.picker`); a segment the harness
   has no mode for is dimmed and does nothing. Escape or `permissions-scrim`
   closes it.
+- In a settled thread the button is dimmed like the model chip (`app.picker`).
 
 Verify: `--scene permissions`; or UI script: in a thread, tap `permissions`,
 then `permission-full-access`; `t list --json` shows `config` with `mode`.
@@ -6249,7 +6251,8 @@ Behaviour:
   it in the picker does; when none or several match, the picker opens on that
   search. When the agent publishes its own `/model`, the menu lists both, ours
   first, and a `/model` that is sent as a message goes to the agent: only
-  choosing our row opens the picker.
+  choosing our row opens the picker. In a settled thread it changes nothing,
+  keeps the text and gives the reason in the banner (`app.picker`).
 - Typing `@` starts a file mention: the app fetches `project.files` for the
   thread (or project) once per mention, so files added since the last one
   are listed, and lists up to 50 matches, showing `Searching
@@ -6382,6 +6385,11 @@ Behaviour:
 - Choosing a model in another harness switches the harness and clears earlier
   choices. In a thread whose harness is locked, other rails are disabled with
   the tip `Start a new thread to switch harnesses`.
+- In a settled thread `model-picker` and `permissions` are dimmed and do
+  nothing, with the tip `This thread is settled. Un-settle it to change its
+  model, effort or permissions.` A picker that is open when the thread is
+  settled closes. A message still reopens the thread (`run.send`), with the
+  choices it had, and brings both back.
 - In a thread, choices send `configure` (`harness.config`). On the hero the
   harness starts as the project's default harness with its saved defaults
   (`settings.configure`); choices are kept and applied to every thread the
@@ -6401,6 +6409,8 @@ Coverage:
 
 - `crates/mikage-ui/src/view/tests.rs::picker` (Set as default, favourites, two
   stars before the first lands, a refused star, Show more, speed)
+- `crates/mikage-ui/src/view/tests.rs::settled_choices` (dimmed in a settled
+  thread, `/model` there, a message still goes out, back once it reopens)
 - `crates/mikage-ui/src/state/tests.rs::listed` (ready first, hidden harnesses)
 - `crates/mikage-ui/src/state/tests.rs::persist` (favourites persist)
 - `crates/mikage-ui/src/state/tests.rs::catalog`

@@ -133,6 +133,8 @@ pub(crate) fn permissions(
 
   let open = matches!(s.popover(), Some(Popover::Permissions));
 
+  let help = format!("Permissions: {label}");
+
   let trigger = row()
     .key("permissions")
     .h(28.0)
@@ -147,10 +149,7 @@ pub(crate) fn permissions(
     } else {
       Color::TRANSPARENT
     })
-    .hover_fill(p.fill_hover)
-    .press_fill(p.fill_press)
-    .label(format!("Permissions: {label}"))
-    .help(format!("Permissions: {label}"))
+    .label(help.clone())
     .child(
       icon(current.map_or(&glyph::LOCK, Permission::icon), 14.0).color(ink),
     )
@@ -162,14 +161,22 @@ pub(crate) fn permissions(
         .max_w(160.0)
         .min_w(0.0)
         .shrink(),
-    )
-    .on_press(move |s: &mut State| {
-      if open {
-        s.close_popover();
-      } else {
-        s.open_popover(Popover::Permissions);
-      }
-    });
+    );
+
+  let trigger = match s.choices_blocked() {
+    Some(reason) => trigger.opacity(0.4).help(reason),
+    None => trigger
+      .hover_fill(p.fill_hover)
+      .press_fill(p.fill_press)
+      .help(help)
+      .on_press(move |s: &mut State| {
+        if open {
+          s.close_popover();
+        } else {
+          s.open_popover(Popover::Permissions);
+        }
+      }),
+  };
 
   let container = el().min_w(ICON).shrink().child(trigger);
 
