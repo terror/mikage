@@ -100,11 +100,14 @@ impl Gate {
           tool_error::ThreadAccess { thread: *thread },
         }
       }
-      Command::Commit { thread, .. }
-      | Command::Delegate { parent: thread, .. } => {
+      Command::Commit { thread, .. } => {
         ensure! {
           *thread == caller.thread,
           tool_error::ThreadNotRelated { thread: *thread },
+        }
+
+        if let Some(ceiling) = ceiling {
+          ceiling.commit()?;
         }
       }
       Command::ConfigureSettings { changes } => {
@@ -134,6 +137,12 @@ impl Gate {
 
         if let Some(ceiling) = ceiling {
           ceiling.config(&spec.config)?;
+        }
+      }
+      Command::Delegate { parent, .. } => {
+        ensure! {
+          *parent == caller.thread,
+          tool_error::ThreadNotRelated { thread: *parent },
         }
       }
       Command::Message { from, thread, .. } => {
@@ -348,6 +357,62 @@ mod tests {
         "only a person can do that",
       );
     }
+  }
+
+  #[tokio::test]
+  async fn read_only() {
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"plan","availableModes":[{"id":"plan","name":"Plan"},{"id":"default","name":"Default"},{"id":"bar","name":"Bar"}]}"#,
+      )],
+    )]);
+
+    let caller = parent(&fixture).await;
+
+    let caller = Caller {
+      session: fixture.session(caller.thread).await,
+      ..caller
+    };
+
+    let case = async |mode: &str, expected: Result<(), String>| {
+      fixture
+        .orchestrator
+        .configure(caller.thread, "mode".into(), mode.into())
+        .await
+        .unwrap();
+
+      assert_eq!(
+        Gate::permit(
+          &fixture.state(),
+          &caller,
+          &Command::Commit {
+            branch: None,
+            files: None,
+            message: None,
+            publish: Publish::Commit,
+            thread: caller.thread,
+          },
+        )
+        .map_err(|error| error.to_string()),
+        expected,
+      );
+    };
+
+    case("default", Ok(())).await;
+    case("bar", Ok(())).await;
+
+    case(
+      "plan",
+      Err(
+        "this session's mode `plan` is read-only, so it cannot commit, push \
+         or open a pull request: a person can change this thread's mode or do \
+         it instead"
+          .into(),
+      ),
+    )
+    .await;
   }
 
   #[tokio::test]

@@ -24,6 +24,14 @@ impl Access {
   }
 
   #[must_use]
+  pub fn read_only(self) -> bool {
+    match self {
+      Self::AcceptEdits | Self::Auto | Self::Full | Self::Supervised => false,
+      Self::Plan => true,
+    }
+  }
+
+  #[must_use]
   pub fn within(mode: &str, ceiling: &str) -> bool {
     matches!(
       (Self::of(mode), Self::of(ceiling)),

@@ -30,7 +30,8 @@ impl TypedTool for CommitChanges {
   const DESCRIPTION: &'static str = "Commit this thread's worktree changes, \
     with a generated message unless you pass one, and optionally push them to \
     the thread's remote. The commit runs after your current turn ends; its \
-    result shows in the thread's git panel.";
+    result shows in the thread's git panel. Refused in a read-only mode such \
+    as plan.";
 
   const NAME: &'static str = "commit_changes";
 
