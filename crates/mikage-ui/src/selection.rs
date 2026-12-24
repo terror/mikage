@@ -48,4 +48,11 @@ impl Selection {
       | Response::RunQueued { .. } => None,
     }
   }
+
+  pub(crate) fn thread(self) -> Option<ThreadId> {
+    match self {
+      Self::Automations | Self::Inbox | Self::None | Self::Project(_) => None,
+      Self::Thread(thread) => Some(thread),
+    }
+  }
 }

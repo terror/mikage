@@ -29,7 +29,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     editing(s, theme)
       .or_else(|| notice(s, theme))
       .or_else(|| neighbor(s, theme)),
-    fresh(s, theme, thread.filter(|_| s.fresh())),
+    fresh(s, theme, s.selection),
   ];
 
   let face = editor(s, theme, running, now);
@@ -62,7 +62,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     card = card.child(strip).child(hairline(p.line));
   }
 
-  let docked = menu(s, theme).or_else(|| question(s, theme));
+  let docked = menu(s, theme, s.selection).or_else(|| question(s, theme));
 
   col()
     .w_full()
@@ -227,7 +227,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let pending = s.thread().and_then(|thread| s.pending(thread));
 
-  let editing = s.editing().is_some();
+  let editing = s.editing(s.selection).is_some();
 
   let question = s
     .attended()
@@ -343,7 +343,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   });
 
   let field = text_input(edit, typography::BODY)
-    .key(s.field())
+    .key(s.field(s.selection))
     .label(label)
     .placeholder(placeholder, p.ink_tertiary)
     .color(p.ink)
@@ -359,7 +359,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let answering = question.is_some_and(|(_, input)| input);
 
-  let draft = s.sendable();
+  let draft = s.sendable(s.selection);
 
   let state = match (s.offline(), editing, draft) {
     (true, ..) | (false, true, false) => SendState::Empty,
@@ -376,7 +376,9 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
       .variant(ButtonVariant::Primary)
       .size(ButtonSize::Sm)
       .build(theme)
-      .on_press(|s: &mut State, tx: &mut Tx| s.submit(false, tx))
+      .on_press(|s: &mut State, tx: &mut Tx| {
+        s.submit(s.selection, false, tx);
+      })
   });
 
   col()
@@ -392,7 +394,9 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .children(attachments)
         .child(auto_grow(field, 2, 9))
         .cursor(Cursor::Text)
-        .on_press(|s: &mut State, tx: &mut Tx| tx.focus(s.field(), false)),
+        .on_press(|s: &mut State, tx: &mut Tx| {
+          tx.focus(s.field(s.selection), false);
+        }),
     )
     .child(
       row()
@@ -421,7 +425,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
             state,
             running,
             s.preferences.send_key,
-            [s.follow_up(false), s.follow_up(true)],
+            [false, true].map(|alternate| s.follow_up(s.selection, alternate)),
             verb,
             submit,
           )
@@ -430,14 +434,12 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     )
 }
 
-pub(crate) fn fresh(
-  s: &State,
-  theme: &Theme,
-  thread: Option<ThreadId>,
-) -> Option<El> {
+pub(crate) fn fresh(s: &State, theme: &Theme, at: Selection) -> Option<El> {
   let p = theme.palette;
 
-  let thread = thread.filter(|thread| s.fresh_in(*thread))?;
+  if !s.fresh(at) {
+    return None;
+  }
 
   Some(
     row()
@@ -472,27 +474,23 @@ pub(crate) fn fresh(
           .size(ButtonSize::Sm)
           .build(theme)
           .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.draft_in_mut(thread).fresh = false;
-            tx.focus(s.field_of(thread), false);
+            s.draft_in_mut(at).fresh = false;
+            tx.focus(s.field(at), false);
           }),
       ),
   )
 }
 
-fn menu(s: &State, theme: &Theme) -> Option<El> {
+pub(crate) fn menu(s: &State, theme: &Theme, at: Selection) -> Option<El> {
   const OVERLAP: f32 = 17.0;
 
   const ROWS: usize = 9;
 
   let p = theme.palette;
 
-  if s.selection == Selection::Automations {
-    return None;
-  }
+  let completions = s.completions(at)?;
 
-  let completions = s.completions()?;
-
-  let chosen = s.slash.at(&s.composed().text.text, completions.len());
+  let chosen = s.slash.at(&s.draft_in(at).text.text, completions.len());
 
   let start = chosen.saturating_sub(ROWS - 1);
 
@@ -550,14 +548,14 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
           .help(detail),
       )
       .on_press(move |s: &mut State, tx: &mut Tx| {
-        s.complete(index, tx);
+        s.complete(at, index, tx);
       })
     },
   );
 
   let empty = completions.is_empty().then(|| {
     el().w_full().h(30.0).px(space::SPACE_2).center_y().child(
-      text(if s.mention().is_none() {
+      text(if s.mention(at).is_none() {
         "No matching command."
       } else {
         match s.scope().and_then(|scope| s.files.get(&scope)) {
@@ -642,7 +640,7 @@ fn neighbor(s: &State, theme: &Theme) -> Option<El> {
 fn notice(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  let harness = s.active();
+  let harness = s.active(s.selection);
 
   let probe = s.model.harnesses().get(&harness)?;
 
@@ -1000,7 +998,7 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
         .label("Edit queued message")
         .on_press(move |s: &mut State, tx: &mut Tx| {
           s.edit_queued(run);
-          tx.focus(s.field_of(thread), false);
+          tx.focus(s.field(Selection::Thread(thread)), false);
         }),
       )
       .child(
@@ -1143,11 +1141,11 @@ pub(crate) fn send(
 }
 
 fn submit(s: &mut State, tx: &mut Tx) {
-  if !s.sendable() {
+  if !s.sendable(s.selection) {
     return;
   }
 
-  s.submit(false, tx);
+  s.submit(s.selection, false, tx);
 
   s.minimap.jumped = None;
 

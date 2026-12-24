@@ -1235,7 +1235,7 @@ fn meta(
             let text = text.to_owned();
             move |s: &mut State, tx: &mut Tx| {
               s.quote(thread, &text);
-              tx.focus(s.field_of(thread), false);
+              tx.focus(s.field(Selection::Thread(thread)), false);
             }
           })
         }))

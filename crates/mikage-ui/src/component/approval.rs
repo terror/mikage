@@ -321,7 +321,9 @@ fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
     .color(p.ink)
     .w_full()
     .on_edit(|s: &mut State| &mut s.composed_mut().text)
-    .on_submit(|s: &mut State, tx: &mut Tx| s.submit(false, tx));
+    .on_submit(|s: &mut State, tx: &mut Tx| {
+      s.submit(s.selection, false, tx);
+    });
 
   col()
     .w_full()
@@ -334,7 +336,9 @@ fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
           .variant(ButtonVariant::Primary)
           .keys(["↩"])
           .build(theme)
-          .on_press(|s: &mut State, tx: &mut Tx| s.submit(false, tx)),
+          .on_press(|s: &mut State, tx: &mut Tx| {
+            s.submit(s.selection, false, tx);
+          }),
       ),
     )
 }

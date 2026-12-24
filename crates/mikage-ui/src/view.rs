@@ -126,6 +126,14 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 }
 
+fn composing(s: &State, tx: &Tx) -> Option<Selection> {
+  s.side_chat()
+    .map(Selection::Thread)
+    .into_iter()
+    .chain([s.selection])
+    .find(|at| tx.focus_within(s.field(*at)))
+}
+
 fn dialog(s: &mut State, event: &KeyEvent) -> bool {
   match event.key {
     Key::Enter
@@ -234,11 +242,11 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     return true;
   }
 
-  if s.sendable() {
+  if s.sendable(s.selection) {
     return false;
   }
 
-  if s.fresh() {
+  if s.fresh(s.selection) {
     s.composed_mut().fresh = false;
     return true;
   }
@@ -371,7 +379,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     && tx.focus_within("composer")
     && s.thread().and_then(|thread| s.running(thread)).is_some()
   {
-    s.submit(true, tx);
+    s.submit(s.selection, true, tx);
     return true;
   }
 
@@ -433,12 +441,12 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   }
 
   if !mods.cmd
-    && tx.focus_within("composer")
-    && let Some(completions) = s.completions()
+    && let Some(at) = composing(s, tx)
+    && let Some(completions) = s.completions(at)
   {
     let len = completions.len();
 
-    let text = s.composed().text.text.clone();
+    let text = s.draft_in(at).text.text.clone();
 
     let chosen = s.slash.at(&text, len);
 
@@ -448,12 +456,12 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
 
     match &event.key {
       Key::Enter | Key::Tab => {
-        if s.complete(chosen, tx) {
+        if s.complete(at, chosen, tx) {
           return true;
         }
       }
       Key::Escape => {
-        s.dismissed = Some(s.composed().text.text.clone());
+        s.dismissed = Some((at, text));
         return true;
       }
       _ => {}
@@ -617,7 +625,7 @@ fn paste(s: &mut State, content: &ClipboardContent, tx: &mut Tx) {
 }
 
 fn paste_inline(s: &State, tx: &mut Tx) -> bool {
-  let focused = tx.focus_within(s.field());
+  let focused = tx.focus_within(s.field(s.selection));
 
   if !focused && (tx.text_focused() || s.terminal.is_some()) {
     return false;

@@ -14,11 +14,16 @@ const RAIL: f32 = 44.0;
 
 const ROW: f32 = 32.0;
 
+const STACK: f32 = 328.0;
+
+const STEPS: f32 = 168.0;
+
 const TOP: f32 = 44.0;
 
 const YIELD: f32 = 1000.0;
 
 fn choose(
+  at: Selection,
   harness: &HarnessName,
   option: &ConfigOption,
   anchor: String,
@@ -38,7 +43,7 @@ fn choose(
 
     tx.popup_menu(menu.clone(), &anchor, move |s: &mut State, picked, _| {
       if let Some(picked) = picked.map(ToString::to_string) {
-        s.choose_model(harness.clone(), id.clone(), picked);
+        s.choose_model(at, harness.clone(), id.clone(), picked);
       }
     });
   }
@@ -55,32 +60,36 @@ fn chosen<'a>(
 }
 
 fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
+  let at = picker.at;
+
   let (harness, options, config) = s.browsing(picker);
 
-  let speed = speed(theme, &harness, options, &config);
+  let speed = speed(theme, at, &harness, options, &config);
 
-  let control =
-    mode(theme, "picker-mode", (harness, options, &config)).map(|control| {
+  let control = mode(theme, at, "picker-mode", (harness, options, &config))
+    .map(|control| {
       control
         .child(icon(&glyph::CHEVRON_UP, 12.0).color(theme.palette.ink_tertiary))
     });
 
-  let save = (!s.unsaved().is_empty()).then(|| {
+  let save = (!s.unsaved(at).is_empty()).then(|| {
     Button::new("picker-default", "Set as default")
       .size(ButtonSize::Sm)
       .variant(ButtonVariant::Quiet)
       .build(theme)
-      .on_press(|s: &mut State| s.save_defaults())
+      .on_press(move |s: &mut State| s.save_defaults(at))
   });
 
-  let manage = Button::new("picker-manage", "Manage providers…")
-    .size(ButtonSize::Sm)
-    .variant(ButtonVariant::Quiet)
-    .build(theme)
-    .on_press(|s: &mut State| {
-      s.close_popover();
-      s.overlays.open(Modal::Settings(Pane::Providers));
-    });
+  let manage = (!s.beside(at)).then(|| {
+    Button::new("picker-manage", "Manage providers…")
+      .size(ButtonSize::Sm)
+      .variant(ButtonVariant::Quiet)
+      .build(theme)
+      .on_press(|s: &mut State| {
+        s.close_popover();
+        s.overlays.open(Modal::Settings(Pane::Providers));
+      })
+  });
 
   col().w_full().child(hairline(theme.palette.line)).child(
     row()
@@ -90,7 +99,7 @@ fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
       .gap(space::SPACE_2)
       .center_y()
       .children(speed)
-      .child(manage)
+      .children(manage)
       .child(el().grow(1.0))
       .children(save)
       .children(control),
@@ -101,6 +110,8 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   let Some(picker) = s.picker() else {
     return false;
   };
+
+  let at = picker.at;
 
   let models = s.models(picker).shown;
 
@@ -121,7 +132,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match &event.key {
     Key::Enter => {
       if let Some((harness, option, value)) = chosen {
-        s.choose_model(harness, option, value);
+        s.choose_model(at, harness, option, value);
       }
     }
     Key::Escape => s.toggle_picker(tx),
@@ -133,6 +144,8 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
   let p = theme.palette;
+
+  let at = picker.at;
 
   let (harness, options, config) = s.browsing(picker);
 
@@ -197,7 +210,7 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
             .then(|| icon(&glyph::CHECK, 14.0).color(p.ink)),
         )
         .on_press(move |s: &mut State| {
-          s.choose_model(harness.clone(), id.clone(), target.clone());
+          s.choose_model(at, harness.clone(), id.clone(), target.clone());
         })
     })
   });
@@ -226,7 +239,7 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
     .map(|option| {
       let label = option.label(option.chosen(config));
 
-      setting(theme, &harness, option, label)
+      setting(theme, at, &harness, option, label)
     })
     .collect::<Vec<El>>();
 
@@ -235,8 +248,6 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   col()
     .key("levels")
-    .w(LEVELS)
-    .h_full()
     .child(header)
     .child(el().w_full().px(space::SPACE_3).child(hairline(p.line)))
     .child(
@@ -262,9 +273,11 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   let highlighted = picker.pick.at(&picker.search.text, shown.len());
 
-  let active = s.active();
+  let at = picker.at;
 
-  let (options, config) = s.options();
+  let active = s.active(at);
+
+  let (options, config) = s.options(at);
 
   let config = &config;
 
@@ -337,7 +350,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
         .child(el().grow(1.0))
         .child(star)
         .on_press(move |s: &mut State| {
-          s.choose_model(harness.clone(), id.clone(), target.clone());
+          s.choose_model(at, harness.clone(), id.clone(), target.clone());
         })
       });
 
@@ -393,7 +406,6 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   col()
     .key("models")
-    .w(LIST)
     .h_full()
     .fill(p.ink.alpha(0.025))
     .child(
@@ -426,30 +438,59 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
 pub(crate) fn menu(s: &State, theme: &Theme, picker: &Picker) -> El {
   let p = theme.palette;
 
-  col()
+  let rule = || el().w(1.0).h_full().fill(p.line);
+
+  let rail = rail(s, theme, picker);
+
+  let list = list(s, theme, picker);
+
+  let levels = levels(s, theme, picker);
+
+  let menu = col()
     .key("model-menu")
-    .w(RAIL + LIST + LEVELS + 2.0)
     .radius(radius::LG)
     .fill(p.surface_float)
     .elevate(&shadow::pop(theme.palette))
-    .clip_x()
-    .anchored("model-picker", Side::Top, Align::End, 6.0)
-    .anchored_in("model-bounds")
-    .child(
-      row()
-        .w_full()
-        .h(HEIGHT)
-        .child(rail(s, theme, picker))
-        .child(el().w(1.0).h_full().fill(p.line))
-        .child(list(s, theme, picker))
-        .child(el().w(1.0).h_full().fill(p.line))
-        .child(levels(s, theme, picker)),
-    )
-    .child(footer(s, theme, picker))
+    .clip_x();
+
+  let menu = if s.beside(picker.at) {
+    menu
+      .w(STACK)
+      .anchored(side_chat::CARD, Side::Top, Align::Start, 6.0)
+      .anchored_in(side_chat::KEY)
+      .child(
+        row()
+          .w_full()
+          .h(HEIGHT - STEPS)
+          .child(rail)
+          .child(rule())
+          .child(list.w(STACK - RAIL - 1.0)),
+      )
+      .child(hairline(p.line))
+      .child(levels.w_full().h(STEPS))
+  } else {
+    menu
+      .w(RAIL + LIST + LEVELS + 2.0)
+      .anchored("model-picker", Side::Top, Align::End, 6.0)
+      .anchored_in("model-bounds")
+      .child(
+        row()
+          .w_full()
+          .h(HEIGHT)
+          .child(rail)
+          .child(rule())
+          .child(list.w(LIST))
+          .child(rule())
+          .child(levels.w(LEVELS).h_full()),
+      )
+  };
+
+  menu.child(footer(s, theme, picker))
 }
 
 pub(crate) fn mode(
   theme: &Theme,
+  at: Selection,
   key: &str,
   (harness, options, config): (
     HarnessName,
@@ -476,18 +517,18 @@ pub(crate) fn mode(
       .label(option.name.clone())
       .help(option.name.clone())
       .child(text(label).font(typography::CAPTION).color(p.ink_tertiary))
-      .on_press(choose(&harness, option, key.to_owned())),
+      .on_press(choose(at, &harness, option, key.to_owned())),
   )
 }
 
 pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let open = s.picker().is_some();
+  let open = s.picker().is_some_and(|picker| picker.at == s.selection);
 
-  let harness = s.active();
+  let harness = s.active(s.selection);
 
-  let (options, config) = s.options();
+  let (options, config) = s.options(s.selection);
 
   let config = &config;
 
@@ -528,7 +569,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
         .shrink(),
     );
 
-  let trigger = match s.choices_blocked() {
+  let trigger = match s.choices_blocked(s.selection) {
     Some(reason) => trigger.opacity(0.4).help(reason),
     None => trigger
       .hover_fill(p.fill_hover)
@@ -554,7 +595,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
 fn rail(s: &State, theme: &Theme, picker: &Picker) -> El {
   let p = theme.palette;
 
-  let listed = s.listed();
+  let listed = s.listed(picker.at);
 
   let (ready, unready) = listed.split_at(
     listed
@@ -663,7 +704,7 @@ fn rail_item(
     })
     .children(badge);
 
-  if s.locked().is_some_and(|locked| locked != harness) {
+  if s.locked(picker.at).is_some_and(|locked| locked != harness) {
     return item.opacity(0.4).help(format!(
       "{label} is unavailable in this thread. Start a new thread to \
        switch harnesses."
@@ -691,6 +732,7 @@ fn rail_item(
 
 fn setting(
   theme: &Theme,
+  at: Selection,
   harness: &HarnessName,
   option: &ConfigOption,
   label: &str,
@@ -728,7 +770,7 @@ fn setting(
         ),
     )
     .child(icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary))
-    .on_press(choose(harness, option, key))
+    .on_press(choose(at, harness, option, key))
 }
 
 fn setup(s: &State, theme: &Theme, harness: &HarnessName, probe: &Probe) -> El {
@@ -817,6 +859,7 @@ fn short(name: &str) -> String {
 
 fn speed(
   theme: &Theme,
+  at: Selection,
   harness: &HarnessName,
   options: &[ConfigOption],
   config: &BTreeMap<String, String>,
@@ -865,7 +908,7 @@ fn speed(
               .color(if on { p.ink } else { p.ink_secondary }),
           )
           .on_press(move |s: &mut State| {
-            s.choose_model(harness.clone(), id.clone(), target.clone());
+            s.choose_model(at, harness.clone(), id.clone(), target.clone());
           })
       })),
   )

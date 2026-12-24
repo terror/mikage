@@ -13,7 +13,8 @@ impl Popover {
   pub(crate) fn host(&self) -> Host {
     match self {
       Self::Branches(_) | Self::Git => Host::Details,
-      Self::Permissions | Self::Picker(_) => Host::Composer,
+      Self::Permissions => Host::Composer,
+      Self::Picker(picker) => Host::Picker(picker.at),
       Self::Placement => Host::Hero,
     }
   }

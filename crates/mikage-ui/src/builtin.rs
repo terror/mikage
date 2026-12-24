@@ -13,24 +13,33 @@ impl Builtin {
   pub(crate) const ALL: [Self; 5] =
     all![Self::Model, Self::Side, Self::Btw, Self::Fork, Self::Clear];
 
-  pub(crate) fn available(self, s: &State) -> bool {
+  pub(crate) fn available(self, at: Selection, s: &State) -> bool {
     match self {
-      Self::Btw | Self::Clear | Self::Side => s.clearable(),
+      Self::Btw | Self::Side => s.clearable(at) && !s.beside(at),
+      Self::Clear => s.clearable(at),
       Self::Fork => {
-        s.clearable() && Action::ForkThread.available(s.thread(), s)
+        s.clearable(at) && Action::ForkThread.available(at.thread(), s)
       }
-      Self::Model => s.switchable(),
+      Self::Model => s.switchable(at),
     }
   }
 
-  pub(crate) fn hides(command: &SlashCommand, s: &State) -> bool {
+  pub(crate) fn hides(
+    at: Selection,
+    command: &SlashCommand,
+    s: &State,
+  ) -> bool {
     Self::ALL.into_iter().any(|builtin| {
       let spec = builtin.spec();
-      spec.name == command.name && spec.rival.hides(builtin.available(s))
+      spec.name == command.name && spec.rival.hides(builtin.available(at, s))
     })
   }
 
-  pub(crate) fn parse<'a>(text: &'a str, s: &State) -> Option<(Self, &'a str)> {
+  pub(crate) fn parse<'a>(
+    at: Selection,
+    text: &'a str,
+    s: &State,
+  ) -> Option<(Self, &'a str)> {
     let (name, argument) =
       text.split_once(char::is_whitespace).unwrap_or((text, ""));
 
@@ -44,9 +53,9 @@ impl Builtin {
 
     let spec = builtin.spec();
 
-    let ours = builtin.available(s)
+    let ours = builtin.available(at, s)
       && (spec.argument.is_some() || argument.is_empty())
-      && (spec.rival != Rival::Listed || !s.advertises(spec.name));
+      && (spec.rival != Rival::Listed || !s.advertises(at, spec.name));
 
     ours.then_some((builtin, argument))
   }
@@ -63,18 +72,24 @@ impl Builtin {
     format!("| `{usage}` | {} |", spec.description)
   }
 
-  pub(crate) fn run(self, argument: &str, s: &mut State, tx: &mut Tx) {
+  pub(crate) fn run(
+    self,
+    at: Selection,
+    argument: &str,
+    s: &mut State,
+    tx: &mut Tx,
+  ) {
     match self {
       Self::Btw | Self::Side => s.start_side_chat(argument),
-      Self::Clear => s.freshen(),
+      Self::Clear => s.freshen(at),
       Self::Fork => {
-        if Action::ForkThread.perform(s.thread(), s, tx) {
-          s.empty_text();
+        if Action::ForkThread.perform(at.thread(), s, tx) {
+          s.empty_text(at);
         }
       }
       Self::Model => {
-        if s.switch_model(argument, tx) {
-          s.empty_text();
+        if s.switch_model(at, argument, tx) {
+          s.empty_text(at);
         }
       }
     }

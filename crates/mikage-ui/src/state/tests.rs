@@ -497,7 +497,7 @@ fn completions() {
   state.preferences.details = Visibility::Hidden;
 
   let names = |state: &State| {
-    state.completions().map(|completions| {
+    state.completions(state.selection).map(|completions| {
       completions
         .into_iter()
         .map(|completion| completion.name().to_owned())
@@ -524,13 +524,13 @@ fn completions() {
 
   state.composed_mut().text = TextEdit::new("/");
 
-  state.dismissed = Some("/".into());
+  state.dismissed = Some((state.selection, "/".into()));
 
   assert_eq!(names(&state), None);
 
   state.composed_mut().text = TextEdit::new("/re");
 
-  assert!(state.complete(1, &mut Tx::default()));
+  assert!(state.complete(state.selection, 1, &mut Tx::default()));
 
   assert_eq!(state.composed().text.text, "/release-notes ");
 
@@ -563,11 +563,11 @@ fn completions() {
 
   state.composed_mut().text = TextEdit::new("see @ba");
 
-  assert!(state.complete(2, &mut Tx::default()));
+  assert!(state.complete(state.selection, 2, &mut Tx::default()));
 
   assert_eq!(state.composed().text.text, "see @bar/foo.rs ");
 
-  assert!(!state.complete(0, &mut Tx::default()));
+  assert!(!state.complete(state.selection, 0, &mut Tx::default()));
 
   let session = state
     .model
@@ -610,13 +610,13 @@ fn completions() {
   state.composed_mut().text = TextEdit::new("/cl");
 
   assert_eq!(
-    state.completions(),
+    state.completions(state.selection),
     Some(vec![Completion::Builtin(Builtin::Clear)]),
   );
 
-  assert!(state.complete(0, &mut Tx::default()));
+  assert!(state.complete(state.selection, 0, &mut Tx::default()));
 
-  assert!(state.fresh());
+  assert!(state.fresh(state.selection));
 
   assert_eq!(state.composed().text.text, "");
 
@@ -784,15 +784,25 @@ fn automation() {
 
   state.select(Selection::Automations);
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
-  state.choose_model("foo".parse().unwrap(), "model".into(), "bar".into());
+  state.choose_model(
+    state.selection,
+    "foo".parse().unwrap(),
+    "model".into(),
+    "bar".into(),
+  );
 
-  state.choose_model("foo".parse().unwrap(), "mode".into(), "baz".into());
+  state.choose_model(
+    state.selection,
+    "foo".parse().unwrap(),
+    "mode".into(),
+    "baz".into(),
+  );
 
   state.composed_mut().text = TextEdit::new(" foo ");
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   assert_eq!(state.composed().text.text, "");
 
@@ -1223,7 +1233,7 @@ fn paste_editing() {
 
   state.composed_mut().text = TextEdit::default();
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
 
@@ -1231,7 +1241,7 @@ fn paste_editing() {
 
   let attachments = state.composed().attachments.clone();
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   recording.requests([Request::Command(Command::EditRun {
     attachments,
@@ -1713,7 +1723,7 @@ fn unsent() {
 
   assert_eq!(state.composed().attachments, vec![attachment.clone()]);
 
-  assert!(state.fresh());
+  assert!(state.fresh(state.selection));
 
   state.composed_mut().attachments.clear();
 
@@ -1748,7 +1758,7 @@ fn unsent() {
 
   state.placement.set(project, placement.clone());
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   recording.requests([Request::Create(NewThread {
     config: BTreeMap::new(),
@@ -2050,7 +2060,7 @@ fn listed() {
   }
 
   assert_eq!(
-    state.listed(),
+    state.listed(state.selection),
     ["quux", "bar", "qux"]
       .map(|name| name.parse::<HarnessName>().unwrap())
       .iter()
@@ -2060,7 +2070,7 @@ fn listed() {
   state.choices.choose("baz".parse().unwrap());
 
   assert_eq!(
-    state.listed(),
+    state.listed(state.selection),
     ["quux", "bar", "baz", "qux"]
       .map(|name| name.parse::<HarnessName>().unwrap())
       .iter()
@@ -3455,7 +3465,7 @@ fn question() {
 
   state.composed_mut().text = TextEdit::new("foo");
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   assert_eq!(state.composed().text.text, "");
 
@@ -3480,7 +3490,7 @@ fn question() {
 
   state.receive(Message::Disconnected, 0);
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   assert_eq!(state.composed().text.text, "foo");
 
@@ -3535,13 +3545,19 @@ fn quote() {
 
   state.quote(thread, "foo\n\nbar  \n");
 
-  assert_eq!(state.draft_in(thread).text.text, "> foo\n>\n> bar\n\n");
+  assert_eq!(
+    state.draft_in(Selection::Thread(thread)).text.text,
+    "> foo\n>\n> bar\n\n"
+  );
 
-  state.draft_in_mut(thread).text = TextEdit::new(" baz ");
+  state.draft_in_mut(Selection::Thread(thread)).text = TextEdit::new(" baz ");
 
   state.quote(thread, "foo");
 
-  assert_eq!(state.draft_in(thread).text.text, "> foo\n\nbaz");
+  assert_eq!(
+    state.draft_in(Selection::Thread(thread)).text.text,
+    "> foo\n\nbaz"
+  );
 }
 
 #[test]
@@ -3712,7 +3728,7 @@ fn retry() {
 
   recording.requests([Request::Command(Command::Send {
     attachments: Vec::new(),
-    harness: Some(state.active()),
+    harness: Some(state.active(state.selection)),
     mode: SendMode::Fresh,
     text: "foo".parse().unwrap(),
     thread,
@@ -3770,7 +3786,7 @@ fn submit() {
 
   state.composed_mut().text = TextEdit::new("foo");
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   assert_eq!(state.composed().text.text, "foo");
 
@@ -3794,7 +3810,7 @@ fn submit() {
 
   state.composed_mut().text = TextEdit::new(&long);
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   assert_eq!(state.composed().text.text.len(), long.len());
 
@@ -3810,7 +3826,7 @@ fn submit() {
   ] {
     state.preferences.follow_up = follow_up;
     state.composed_mut().text = TextEdit::new(text);
-    state.submit(alternate, &mut Tx::default());
+    state.submit(state.selection, alternate, &mut Tx::default());
     assert_eq!(state.composed().text.text, "");
   }
 
@@ -3818,7 +3834,7 @@ fn submit() {
 
   state.attach([attachment.clone()]);
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   assert_eq!(state.composed().attachments, []);
 
@@ -3826,7 +3842,7 @@ fn submit() {
 
   state.attach([attachment.clone()]);
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   assert_eq!(
     state.composed().attachments,
@@ -3843,30 +3859,30 @@ fn submit() {
 
   state.composed_mut().text = TextEdit::new(" /Clear ");
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
-  assert!(state.fresh());
+  assert!(state.fresh(state.selection));
 
   assert_eq!(state.composed().text.text, "");
 
   state.composed_mut().text = TextEdit::new("bob");
 
-  state.submit(true, &mut Tx::default());
+  state.submit(state.selection, true, &mut Tx::default());
 
-  assert!(!state.fresh());
+  assert!(!state.fresh(state.selection));
 
   state.edit_queued(queued[1].0);
 
   state.composed_mut().text = TextEdit::new("/clear");
 
-  state.submit(false, &mut Tx::default());
+  state.submit(state.selection, false, &mut Tx::default());
 
   state.dequeue(queued[0].0);
 
   let send = |text: &str, mode: SendMode, attachments: Vec<Attachment>| {
     Request::Command(Command::Send {
       attachments,
-      harness: Some(state.active()),
+      harness: Some(state.active(state.selection)),
       mode,
       text: text.parse().unwrap(),
       thread,
@@ -3950,7 +3966,7 @@ fn threads() {
     },
     Event::SessionStarted {
       capabilities: Capabilities::default(),
-      harness: state.active(),
+      harness: state.active(state.selection),
       id: session,
       native: None,
       since: None,
@@ -4194,11 +4210,11 @@ fn catalog() {
 
   assert_eq!(state.catalog(&harness), [option("foo")]);
 
-  state.configure("bar".into(), "baz".into());
+  state.configure(state.selection, "bar".into(), "baz".into());
 
   let picker = Picker {
     rail: Rail::Harness(harness.clone()),
-    ..Picker::default()
+    ..Picker::new(state.selection)
   };
 
   assert_eq!(
@@ -4279,7 +4295,7 @@ fn options() {
     },
     Event::SessionStarted {
       capabilities: Capabilities::default(),
-      harness: state.active(),
+      harness: state.active(state.selection),
       id: session,
       native: None,
       since: None,
@@ -4293,17 +4309,17 @@ fn options() {
     state.model.apply(&event).unwrap();
   }
 
-  state.configure("bar".into(), "qux".into());
+  state.configure(state.selection, "bar".into(), "qux".into());
 
   assert_eq!(
-    state.options(),
+    state.options(state.selection),
     (
       [option.clone()].as_slice(),
       [("bar".into(), "qux".into())].into()
     ),
   );
 
-  let harness = state.active();
+  let harness = state.active(state.selection);
 
   for (project, option, value) in [
     (None, "bar", "saved"),
@@ -4325,12 +4341,12 @@ fn options() {
 
   state.selection = Selection::Project(project);
 
-  state.configure("baz".into(), "picked".into());
+  state.configure(state.selection, "baz".into(), "picked".into());
 
-  state.configure("qux".into(), "kept".into());
+  state.configure(state.selection, "qux".into(), "kept".into());
 
   assert_eq!(
-    state.options().1,
+    state.options(state.selection).1,
     [
       ("bar".into(), "qux".into()),
       ("baz".into(), "picked".into()),
@@ -4340,7 +4356,7 @@ fn options() {
   );
 
   assert_eq!(
-    state.unsaved(),
+    state.unsaved(state.selection),
     [("bar", "qux"), ("baz", "picked")].map(|(option, value)| {
       mikage_protocol::Change {
         key: SettingKey::Option {
@@ -4365,7 +4381,10 @@ fn options() {
     .unwrap();
 
   assert_eq!(
-    (state.active(), state.options().1),
+    (
+      state.active(state.selection),
+      state.options(state.selection).1
+    ),
     (other, BTreeMap::new())
   );
 }
