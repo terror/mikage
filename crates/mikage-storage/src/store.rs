@@ -417,6 +417,10 @@ impl Store {
 mod tests {
   use {super::*, mikage_protocol::ProjectId, tempfile::TempDir};
 
+  fn commit(store: &mut Store, at: i64, commit: Commit) -> Result<Vec<Record>> {
+    store.commit(Timestamp::from(at), commit, &State::default())
+  }
+
   fn effect(
     command: CommandId,
     thread: impl Into<Option<ThreadId>>,
@@ -426,6 +430,14 @@ mod tests {
       command,
       effect: serde_json::to_string(effect).unwrap(),
       thread: thread.into(),
+    }
+  }
+
+  fn project(id: ProjectId) -> Event {
+    Event::ProjectCreated {
+      id,
+      name: "foo".into(),
+      root: "/foo".into(),
     }
   }
 
@@ -446,20 +458,15 @@ mod tests {
     let mut store = Store::open(&path).unwrap();
 
     assert_eq!(
-      store
-        .commit(
-          Timestamp::from(1),
-          Commit::new()
-            .event(Event::ProjectCreated {
-              id: ProjectId::generate(),
-              name: "foo".into(),
-              root: "/foo".into(),
-            })
-            .event(Event::ThreadClosed { id }),
-          &State::default()
-        )
-        .unwrap_err()
-        .to_string(),
+      commit(
+        &mut store,
+        1,
+        Commit::new()
+          .event(project(ProjectId::generate()))
+          .event(Event::ThreadClosed { id })
+      )
+      .unwrap_err()
+      .to_string(),
       format!("thread `{id}` not found"),
     );
 
@@ -494,19 +501,16 @@ mod tests {
 
     let id = ProjectId::generate();
 
-    store
-      .commit(
-        Timestamp::from(1),
-        Commit::new()
-          .event(Event::ProjectCreated {
-            id,
-            name: "foo".into(),
-            root: "/foo".into(),
-          })
-          .effect(effect(CommandId::generate(), ThreadId::generate(), "foo")),
-        &State::default(),
-      )
-      .unwrap();
+    commit(
+      &mut store,
+      1,
+      Commit::new().event(project(id)).effect(effect(
+        CommandId::generate(),
+        ThreadId::generate(),
+        "foo",
+      )),
+    )
+    .unwrap();
 
     drop(store);
 
@@ -569,23 +573,21 @@ mod tests {
 
     let foo = ThreadId::generate();
 
-    store
-      .commit(
-        Timestamp::from(1),
-        Commit::new()
-          .effect(effect(command, foo, "foo"))
-          .effect(effect(command, foo, "bar")),
-        &State::default(),
-      )
-      .unwrap();
+    commit(
+      &mut store,
+      1,
+      Commit::new()
+        .effect(effect(command, foo, "foo"))
+        .effect(effect(command, foo, "bar")),
+    )
+    .unwrap();
 
-    store
-      .commit(
-        Timestamp::from(1),
-        Commit::new().effect(effect(command, ThreadId::generate(), "baz")),
-        &State::default(),
-      )
-      .unwrap();
+    commit(
+      &mut store,
+      1,
+      Commit::new().effect(effect(command, ThreadId::generate(), "baz")),
+    )
+    .unwrap();
 
     let claim = |store: &mut Store, now| {
       store.claim(Timestamp::from(now)).unwrap().map(|claim| {
@@ -623,13 +625,7 @@ mod tests {
 
     assert_eq!(claim(&mut store, 5), Some(("foo".into(), 1)));
 
-    store
-      .commit(
-        Timestamp::from(6),
-        Commit::new().settle(Settle::Done { id }),
-        &State::default(),
-      )
-      .unwrap();
+    commit(&mut store, 6, Commit::new().settle(Settle::Done { id })).unwrap();
 
     assert_eq!(store.attempts(command).unwrap(), [1, 0, 0]);
 
@@ -660,13 +656,12 @@ mod tests {
 
     assert_eq!(store.receipt(command).unwrap(), None);
 
-    store
-      .commit(
-        Timestamp::from(1),
-        Commit::new().receipt(command, &Response::Done),
-        &State::default(),
-      )
-      .unwrap();
+    commit(
+      &mut store,
+      1,
+      Commit::new().receipt(command, &Response::Done),
+    )
+    .unwrap();
 
     assert_eq!(
       store.receipt(command).unwrap(),
@@ -674,20 +669,15 @@ mod tests {
     );
 
     assert_eq!(
-      store
-        .commit(
-          Timestamp::from(2),
-          Commit::new()
-            .event(Event::ProjectCreated {
-              id: ProjectId::generate(),
-              name: "foo".into(),
-              root: "/foo".into(),
-            })
-            .receipt(command, &Response::Done),
-          &State::default(),
-        )
-        .unwrap_err()
-        .to_string(),
+      commit(
+        &mut store,
+        2,
+        Commit::new()
+          .event(project(ProjectId::generate()))
+          .receipt(command, &Response::Done)
+      )
+      .unwrap_err()
+      .to_string(),
       format!("command `{command}` has already run"),
     );
 
@@ -710,13 +700,7 @@ mod tests {
       root: "/baz".into(),
     };
 
-    store
-      .commit(
-        Timestamp::from(1),
-        Commit::new().event(created.clone()),
-        &State::default(),
-      )
-      .unwrap();
+    commit(&mut store, 1, Commit::new().event(created.clone())).unwrap();
 
     let second = Event::ProjectCreated {
       id: ProjectId::generate(),
@@ -724,13 +708,7 @@ mod tests {
       root: "/qux".into(),
     };
 
-    store
-      .commit(
-        Timestamp::from(2),
-        Commit::new().event(second.clone()),
-        &State::default(),
-      )
-      .unwrap();
+    commit(&mut store, 2, Commit::new().event(second.clone())).unwrap();
 
     let state = store.state().clone();
 
