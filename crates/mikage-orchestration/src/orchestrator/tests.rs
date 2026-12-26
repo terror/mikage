@@ -2762,6 +2762,24 @@ async fn cleanup_merged() {
       ),
       (
         &[(SettingKey::DeleteMerged, "true")],
+        &|_, worktree| {
+          committed(worktree);
+
+          repository.git(&[
+            "merge",
+            "--quiet",
+            "--squash",
+            &worktree.git(&["branch", "--show-current"]),
+          ]);
+
+          repository.commit("bar").write("bar", "baz").commit("baz");
+        },
+        Some("removed"),
+        false,
+        false,
+      ),
+      (
+        &[(SettingKey::DeleteMerged, "true")],
         &|_, worktree| committed(worktree),
         None,
         true,

@@ -887,14 +887,12 @@ impl Repository {
       Self::git(&self.root, &["rev-parse", &format!("{base}^{{tree}}")])
         .await?;
 
-    let Ok(merged) =
+    let merged =
       Self::git(&self.root, &["merge-tree", "--write-tree", base, branch])
         .await
-    else {
-      return Ok(false);
-    };
+        .is_ok_and(|merged| merged.lines().next() == tree.lines().next());
 
-    Ok(merged.lines().next() == tree.lines().next())
+    Ok(merged || self.squashed(base, branch).await?)
   }
 
   async fn numstat(
@@ -1226,6 +1224,43 @@ impl Repository {
       })
     })
     .await
+  }
+
+  async fn squashed(&self, base: &str, branch: &str) -> Result<bool> {
+    let Ok(fork) = Self::git(&self.root, &["merge-base", base, branch]).await
+    else {
+      return Ok(false);
+    };
+
+    let branch = branch.to_owned();
+
+    let squash = Self::blocking(&self.root, move |repository| {
+      let signature = gix::actor::Signature {
+        email: "mikage@localhost".into(),
+        name: "mikage".into(),
+        time: gix::date::Time::default(),
+      };
+
+      Ok(
+        repository
+          .write_object(gix::objs::Commit {
+            author: signature.clone(),
+            committer: signature,
+            encoding: None,
+            extra_headers: Vec::new(),
+            message: "squash\n".into(),
+            parents: std::iter::once(fork.trim().parse::<ObjectId>()?)
+              .collect(),
+            tree: Self::peel(repository, &branch)?.id,
+          })?
+          .to_string(),
+      )
+    })
+    .await?;
+
+    let cherry = Self::git(&self.root, &["cherry", base, &squash]).await?;
+
+    Ok(cherry.starts_with('-'))
   }
 
   async fn stage(
