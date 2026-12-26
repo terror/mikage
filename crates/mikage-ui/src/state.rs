@@ -2388,6 +2388,10 @@ impl State {
       .map_or_else(|| harness.to_string(), |info| info.label.clone())
   }
 
+  pub(crate) fn last_active(&self, thread: ThreadId) -> i64 {
+    self.model.activity(thread).map_or_default(i64::from)
+  }
+
   fn launch(&mut self, thread: ThreadId, id: u32) -> Option<Terminal> {
     let worktree = self.model.threads().get(&thread)?.worktree.clone();
 

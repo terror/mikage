@@ -4276,6 +4276,58 @@ fn multi_select() {
 }
 
 #[test]
+fn thread_age() {
+  TestApp::scene(|s| {
+    scene::demo(s);
+
+    let ago = |minutes: i64| unix_ms() - minutes * 60 * 1000;
+
+    let started = ago(20).unsigned_abs();
+
+    let (project, run, session, thread) = (
+      s.project().unwrap(),
+      RunId::generate_at(started),
+      SessionId::generate(),
+      ThreadId::generate_at(started),
+    );
+
+    for event in [
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree: "/foo".into(),
+      },
+      Event::SessionStarted {
+        capabilities: Capabilities::default(),
+        harness: "foo".parse().unwrap(),
+        id: session,
+        native: None,
+        since: None,
+        thread,
+      },
+      Event::RunStarted {
+        id: run,
+        prompt: "foo".into(),
+        session,
+      },
+      Event::RunCompleted {
+        id: run,
+        stop_reason: StopReason::EndTurn,
+        transcript: Transcript::default(),
+      },
+    ] {
+      s.model
+        .apply_at(&event, Some(Timestamp::from(ago(5))))
+        .unwrap();
+    }
+  })
+  .says("5m");
+}
+
+#[test]
 fn thread_menu() {
   let mut app = TestApp::scene(scene::demo);
 

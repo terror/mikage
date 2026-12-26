@@ -5308,8 +5308,8 @@ Behaviour:
 - Grouped, each row (`thread-ID`) is one line: the title, truncated with an
   ellipsis, then the status glyph (tooltip: `Waiting for you`, `Working`,
   `Failed`, `Limited`, `New answer`, `Stopped` or `Offline`; none when idle) and
-  the time since the last activity (a live clock while working or waiting; the
-  reset time at a usage limit, `app.limit`).
+  the time since the last activity, such as a run ending (a live clock while
+  working or waiting; the reset time at a usage limit, `app.limit`).
   Pinned rows, above the groups, start with the project chip, which becomes
   `unpin-ID` on hover; children follow their parent with the same row.
 - Flat, each row is a card: project chip and time, the title, then the
@@ -5372,6 +5372,7 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::narrow` (tap `thread-ID`)
 - `crates/mikage-ui/src/view/tests.rs::resize`
 - `crates/mikage-ui/src/view/tests.rs::sidebar_titlebar`
+- `crates/mikage-ui/src/view/tests.rs::thread_age`
 - `crates/mikage-ui/src/state/tests.rs::resize`
 - `crates/mikage-ui/src/view/tests.rs::palette` (⌘1)
 - `crates/mikage-ui/src/view/tests.rs::nav` (⌘B)
