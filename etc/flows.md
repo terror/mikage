@@ -8405,7 +8405,9 @@ whose icon closes them. A shell that exits closes its terminal; closing the last
 hides the drawer. Closing a terminal whose shell runs a foreground job asks
 `close-terminal-dialog` (`Close terminal “Terminal N”?`, Cancel or Confirm;
 Escape cancels); an idle shell closes at once. Deleting a thread ends its
-shells. Quitting the app while any thread's shell runs a foreground job asks
+shells, and so does settling one once its worktree is gone; a worktree that is
+kept (`worktree.remove`) keeps them.
+Quitting the app while any thread's shell runs a foreground job asks
 `quit-dialog` (`Quit and stop N terminal jobs?`, `quit-confirm` or
 `quit-cancel`), which closes by itself once none runs. Logging out or shutting
 down does not ask, and a restart to update asks on its own
@@ -8431,6 +8433,8 @@ Coverage:
 
 - `crates/mikage-ui/src/drawer.rs::close`
 - `crates/mikage-ui/src/drawer.rs::split`
+- `crates/mikage-ui/src/drawers.rs::retire` (a settled thread, its worktree kept
+  and gone)
 - `crates/mikage-ui/src/hyperlink.rs::detect`
 - `crates/mikage-ui/src/terminal.rs::busy` (a program that does not read)
 - `crates/mikage-ui/src/terminal.rs::clear`

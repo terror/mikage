@@ -3553,6 +3553,8 @@ impl State {
 
     changed |= self.drawers.pump();
 
+    changed |= self.drawers.retire(&self.model);
+
     changed |= self.thumbnails.landed();
 
     self.settle_batch();
