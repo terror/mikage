@@ -325,7 +325,7 @@ fn item(
           .map_or_else(Vec::new, |n| vec!["⌘".to_owned(), (n + 1).to_string()]),
         title: line::flatten(&thread.title),
         trailing: caption(
-          Elapsed::between(s.active_at(id), s.clock.now()).ago(),
+          Elapsed::between(s.last_active(id), s.clock.now()).ago(),
         ),
         ..PaletteRow::default()
       }

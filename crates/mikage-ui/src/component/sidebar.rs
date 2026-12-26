@@ -468,13 +468,13 @@ fn meta(
     ),
     Status::Limited => (
       s.resets(id).filter(|at| *at > now).map_or_else(
-        || Elapsed::between(s.active_at(id), now).ago(),
+        || Elapsed::between(s.last_active(id), now).ago(),
         |at| Stamp::new(at, now).to_string(),
       ),
       p.ink_secondary,
     ),
     _ => (
-      Elapsed::between(s.active_at(id), now).ago(),
+      Elapsed::between(s.last_active(id), now).ago(),
       p.ink_secondary,
     ),
   };
