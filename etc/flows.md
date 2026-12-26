@@ -4682,8 +4682,9 @@ Behaviour:
   committing ``).
 - The commit takes every changed file (`git add --all`), also ones the agent did
   not touch. With `files` it takes only those paths, each from the root of the
-  worktree and read literally (`git commit --only`): an untracked one is added,
-  one that is gone is removed, and a rename is its old and its new path. What is
+  worktree and read literally (`git commit --only`, or a plain commit when
+  nothing else is staged, which a merge needs): an untracked one is added, one
+  that is gone is removed, and a rename is its old and its new path. What is
   left out stays as it was, staged or not, the generated message describes only
   the chosen files, and when none of them has changed the commit fails with
   ``no changes to commit in `PATH```. A chosen path that is neither in the
@@ -8060,9 +8061,9 @@ the `+N −N` of the chosen files, with `(N of M)` once some are left out.
 (`Commit & push`) and, where a pull request can be opened, `commit-changes-pr`
 (`Commit, push & PR`) send `commit` (`worktree.commit`,
 `worktree.pull-request`) with the branch shown, the message unless it is
-blank, and `files` only when some are left out. `Commit` is the filled one,
-and ⌘↩ in the message sends it: nothing leaves the machine unless one of the
-other two is pressed.
+blank, and `files` as they are ticked, so a file written after the list was
+read is not in the commit. `Commit` is the filled one, and ⌘↩ in the message
+sends it: nothing leaves the machine unless one of the other two is pressed.
 They are dimmed until the files are listed, while none is chosen and while a
 git action runs. The dialog closes when the server accepts the commit; when it
 refuses, `commit-changes-error` shows the refusal under the message and the

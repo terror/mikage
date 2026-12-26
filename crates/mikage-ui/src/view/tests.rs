@@ -1438,7 +1438,13 @@ fn commit_in_checkout() {
     .absent("commit-changes-pr")
     .press("commit-changes-push")
     .absent("commit-dialog")
-    .requests(commit("main", Publish::Push))
+    .requests([Request::Command(Command::Commit {
+      branch: Some("main".parse().unwrap()),
+      files: Some(vec!["foo".into()]),
+      message: None,
+      publish: Publish::Push,
+      thread,
+    })])
     .key(Key::Escape)
     .absent("commit-changes-dialog")
     .press("details-commit")
