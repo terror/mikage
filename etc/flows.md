@@ -7016,10 +7016,12 @@ Behaviour:
   already there.
 - `Restart to update` quits the app, swaps the bundle and opens the new one.
   If the new copy does not open, the old one is put back. While any thread
-  has a running run it first asks `Restart and stop N running
-  conversations?` with `restart-confirm` (`Restart`) and `restart-cancel`
-  (`Not now`): the new app replaces the server it started (`app.connect`),
-  which ends those turns. The dialog closes by itself once none is running.
+  has a running run or a terminal running a job it first asks `Restart and stop
+  N running conversations and N terminal jobs?`, naming only what runs, with
+  `restart-confirm` (`Restart`) and `restart-cancel` (`Not now`): the new app
+  replaces the server it started (`app.connect`), which ends those turns, and
+  the terminals end with the app. The dialog closes by itself once none is
+  running.
   The row reads `Restarting into VERSION…`.
 - When the copy cannot be replaced (opened from the disk image or a
   quarantined folder, or its folder is not writable), the manifest or the
@@ -8403,7 +8405,11 @@ whose icon closes them. A shell that exits closes its terminal; closing the last
 hides the drawer. Closing a terminal whose shell runs a foreground job asks
 `close-terminal-dialog` (`Close terminal “Terminal N”?`, Cancel or Confirm;
 Escape cancels); an idle shell closes at once. Deleting a thread ends its
-shells.
+shells. Quitting the app while any thread's shell runs a foreground job asks
+`quit-dialog` (`Quit and stop N terminal jobs?`, `quit-confirm` or
+`quit-cancel`), which closes by itself once none runs. Logging out or shutting
+down does not ask, and a restart to update asks on its own
+(`app.settings.about`).
 
 The wheel and trackpad scroll through at least the last 1,000 lines, holding the
 view while output arrives; in full-screen programs they send arrow keys. Output
@@ -8440,7 +8446,9 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::terminal`
 - `crates/mikage-ui/src/view/tests.rs::terminal_chat`
 - `crates/mikage-ui/src/view/tests.rs::terminal_close`
-- `tests/ui.rs::terminal`
+- `crates/mikage-ui/src/view/tests.rs::terminal_jobs` (quitting and restarting
+  while a shell runs a job)
+- `tests/ui.rs::terminal` (also a quit while a job runs)
 
 **`app.inbox`** Triage everything that needs you in one place.
 

@@ -94,6 +94,15 @@ impl Drawer {
       .collect()
   }
 
+  pub(crate) fn jobs(&self) -> usize {
+    self
+      .groups
+      .iter()
+      .flat_map(|group| &group.terminals)
+      .filter(|terminal| terminal.busy())
+      .count()
+  }
+
   pub(crate) fn measure(&mut self, cell: f32) {
     self.cell = cell;
 

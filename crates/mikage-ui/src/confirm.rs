@@ -21,6 +21,8 @@ pub(crate) enum Confirm {
     branch: String,
     thread: ThreadId,
   },
+  #[cfg_attr(target_arch = "wasm32", expect(dead_code))]
+  Quit,
   RemoveProject(ProjectId),
   Restart,
 }

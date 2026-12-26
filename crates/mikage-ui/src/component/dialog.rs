@@ -2,7 +2,14 @@ use super::*;
 
 pub(crate) const CONFIRM: f32 = 448.0;
 
+const JOBS: &str = "This ends what is running in your terminals and clears \
+                    their history.";
+
 pub(crate) const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
+
+const TURNS: &str = "The new version restarts the server, which ends the \
+                     turns that are running. Their history is kept, and you \
+                     can send to them again.";
 
 pub(crate) fn cancel(theme: &Theme, key: &str) -> El {
   dismiss(theme, key, "Cancel")
@@ -42,6 +49,12 @@ fn confirm(
         }),
     ],
   ))
+}
+
+fn counted(count: usize, noun: &str) -> String {
+  let plural = if count == 1 { "" } else { "s" };
+
+  format!("{count} {noun}{plural}")
 }
 
 fn dismiss(theme: &Theme, key: &str, label: &str) -> El {
@@ -228,6 +241,15 @@ fn spec(s: &State, confirm: &Confirm) -> Option<ConfirmSpec> {
 
       ConfirmSpec::new("instance", title, body, action).width(480.0)
     }
+    Confirm::Quit => ConfirmSpec::new(
+      "quit",
+      format!(
+        "Quit and stop {}?",
+        counted(s.drawers.jobs(), "terminal job")
+      ),
+      JOBS,
+      "Quit",
+    ),
     Confirm::RemoveProject(id) => {
       let project = s.model.projects().get(id)?;
 
@@ -269,16 +291,23 @@ fn spec(s: &State, confirm: &Confirm) -> Option<ConfirmSpec> {
         "Remove",
       )
     }
-    Confirm::Restart => ConfirmSpec::new(
-      "restart",
-      match s.busy() {
-        1 => "Restart and stop 1 running conversation?".to_owned(),
-        count => format!("Restart and stop {count} running conversations?"),
-      },
-      "The new version restarts the server, which ends the turns that are \
-       running. Their history is kept, and you can send to them again.",
-      "Restart",
-    )
-    .dismiss("Not now"),
+    Confirm::Restart => {
+      let (stopped, body) = [
+        (s.busy(), "running conversation", TURNS),
+        (s.drawers.jobs(), "terminal job", JOBS),
+      ]
+      .into_iter()
+      .filter(|(count, ..)| *count > 0)
+      .map(|(count, noun, body)| (counted(count, noun), body))
+      .unzip::<String, &str, Vec<String>, Vec<&str>>();
+
+      ConfirmSpec::new(
+        "restart",
+        format!("Restart and stop {}?", stopped.join(" and ")),
+        body.join(" "),
+        "Restart",
+      )
+      .dismiss("Not now")
+    }
   })
 }

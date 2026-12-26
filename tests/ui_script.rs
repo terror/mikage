@@ -104,6 +104,10 @@ impl UiScript {
     }
   }
 
+  pub(crate) fn quit(self) -> Self {
+    self.event(Duration::ZERO, json!({"quit_request": true}))
+  }
+
   pub(crate) fn shift(self, name: &str) -> Self {
     self.event(
       Duration::ZERO,

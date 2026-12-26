@@ -310,8 +310,8 @@ use {
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::{AttachmentError, AttachmentId, Hello},
   rune::{
-    AppHandle, ClipboardImage, ImageLimits, MenuItem, RasterFormat,
-    encode_jpeg_rgb8, handoff::Handoff, probe_raster_with_format,
+    AppHandle, ClipboardImage, ImageLimits, MenuItem, QuitReason, QuitResponse,
+    RasterFormat, encode_jpeg_rgb8, handoff::Handoff, probe_raster_with_format,
     raster_rgba_contain,
   },
   rune_update::{
@@ -667,7 +667,9 @@ pub fn run() {
       s.menu = Some((handle, bar));
     });
 
-    app.on_quit(State::quit)
+    app
+      .on_quit(State::quit)
+      .on_quit_request_with_reason(State::request_quit)
   };
 
   let handle = app.handle();
