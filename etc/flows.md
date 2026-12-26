@@ -6476,7 +6476,9 @@ Behaviour:
 - The composer stays; sending text declines the thread's approvals and queues
   the text (`app.composer.submit`). Questions dock above the composer
   instead (`approval.question`).
-- ⇧⌘A and `Go to what needs you` select the next thread that needs you.
+- ⇧⌘A and `Go to what needs you` select the next thread that needs you, in the
+  Inbox's order and starting over after the last. With only the open thread
+  waiting, or none, they do nothing.
 
 Verify: `--scene approval`; `--scene receipts` (each answer, one open); UI
 script against a fake agent that asks permission: press Enter, then `t show`
@@ -6487,6 +6489,7 @@ Coverage:
 - `crates/mikage-ui/src/view/tests.rs::approve`
 - `crates/mikage-ui/src/view/tests.rs::layers` (keys under dialogs, menus and pages)
 - `crates/mikage-ui/src/view/tests.rs::nav` (⇧⌘A)
+- `crates/mikage-ui/src/state/tests.rs::attend` (each waiting thread in turn)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::session` (the run the
   card sits under)
 - `crates/mikage-ui/src/component/part.rs::split` (where receipts sit)

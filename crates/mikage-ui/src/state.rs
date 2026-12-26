@@ -390,17 +390,7 @@ impl State {
   }
 
   pub(crate) fn attend(&mut self) -> bool {
-    let next = self.projects().into_iter().find_map(|project| {
-      self
-        .threads(project)
-        .into_iter()
-        .find(|(thread, status)| {
-          *status == Status::NeedsYou && self.thread() != Some(*thread)
-        })
-        .map(|(thread, _)| thread)
-    });
-
-    next.is_some_and(|thread| {
+    self.next_waiting().is_some_and(|thread| {
       self.select(Selection::Thread(thread));
       true
     })
@@ -2883,6 +2873,21 @@ impl State {
       waker: None,
       window: WindowFocus::Focused,
     }
+  }
+
+  pub(crate) fn next_waiting(&self) -> Option<ThreadId> {
+    let waiting = self.waiting();
+
+    let open = waiting
+      .iter()
+      .position(|thread| self.thread() == Some(*thread));
+
+    let next = open.map_or(0, |open| (open + 1) % waiting.len());
+
+    waiting
+      .get(next)
+      .copied()
+      .filter(|thread| self.thread() != Some(*thread))
   }
 
   pub(crate) fn notice(&self) -> Option<&str> {
