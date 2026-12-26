@@ -4661,7 +4661,8 @@ Behaviour:
 
 - `commit {thread, branch?, files?, message?, push}` records `worktree-committing {message,
   push}`, queues the commit and answers `done` at once. An empty `files` fails
-  with `choose at least one file to commit`. `push` on a thread
+  with `choose at least one file to commit`, unless it also pushes or opens a
+  pull request, which then commits nothing. `push` on a thread
   without a `remote` fails with ``thread `ID` has no remote to push to``; a
   second commit while one is in progress fails with ``thread `ID` already has
   a commit in progress``; a worktree that is not ready fails with ``thread
@@ -4772,7 +4773,8 @@ Behaviour:
   or configure credentials using the \`gh\` tool on the server host to enable
   change request features.`
 - Uncommitted changes are committed (with a generated message when none is
-  given) and the branch is pushed; a clean worktree pushes `HEAD`. If `gh pr
+  given) and the branch is pushed; a clean worktree, or an empty `files`,
+  which leaves the changes uncommitted, pushes `HEAD`. If `gh pr
   view` finds an open pull request for the branch it is reused. Otherwise
   (phase `describing`) the text harness gets the base and head branches, the
   commit log, diff stat and capped patch since the thread's base (in a
@@ -4798,7 +4800,7 @@ prints the pull request's URL and the app's details show `#N TITLE`.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::pull_request` (also a
-  token that cannot read checks)
+  token that cannot read checks, and one that leaves changes uncommitted)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::network_timeout`
 - `crates/mikage-orchestration/src/github.rs::host`
 - `crates/mikage-orchestration/src/pull_request_prompt.rs::render`
@@ -7943,7 +7945,9 @@ opens `git-menu`: `git-commit` (`Commit…`, which opens the commit dialog,
 new branch…`, which asks for the branch's name, `app.branches`) and, with a
 remote, `git-push` (`Push`, which pushes the
 commits there are and commits nothing) and `git-pull` (`Pull`), and, where a
-pull request can be opened, `git-pr` (`Create PR`). An item that cannot run is
+pull request can be opened, `commit-changes-pr` (`Commit, push & PR`) with
+uncommitted changes, else `git-pr` (`Create PR`), which commits nothing. An
+item that cannot run is
 dimmed and says why under its name: `Git action in progress.`; in a settled
 thread `Un-settle the thread first.`; for the commit
 items `Worktree is clean. Make changes before committing.` or what blocks the

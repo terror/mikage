@@ -9522,6 +9522,39 @@ async fn pull_request() {
     ],
   );
 
+  let head = checkout.git(&["rev-parse", "HEAD"]);
+
+  checkout.write("foo", "qux\n");
+
+  fixture
+    .orchestrator
+    .execute(
+      None,
+      Command::Commit {
+        branch: None,
+        files: Some(Vec::new()),
+        message: None,
+        publish: Publish::PullRequest,
+        thread: thread.id,
+      },
+    )
+    .await
+    .unwrap();
+
+  fixture
+    .wait(|state| {
+      matches!(
+        &state.threads()[&thread.id],
+        Thread { commit: Some(CommitState::Committed { commit, .. }), uncommitted: true, .. }
+          if *commit == head
+      )
+    })
+    .await;
+
+  assert_eq!(checkout.git(&["status", "--porcelain"]), " M foo");
+
+  checkout.git(&["checkout", "--quiet", "foo"]);
+
   gh.lock().unwrap().view.as_mut().unwrap().review_decision = "APPROVED".into();
 
   assert_eq!(

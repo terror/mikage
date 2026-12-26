@@ -24,7 +24,8 @@ impl Publisher {
       .map(str::to_owned);
 
     ensure! {
-      files.is_none_or(|files| !files.is_empty()),
+      publish != Publish::Commit
+        || files.is_none_or(|files| !files.is_empty()),
       error::NoFilesChosen,
     }
 
@@ -162,7 +163,8 @@ impl Publisher {
       | None => false,
     };
 
-    let dirty = Repository::dirty(worktree, files.filter(|_| made)).await?;
+    let dirty = !files.is_some_and(<[String]>::is_empty)
+      && Repository::dirty(worktree, files.filter(|_| made)).await?;
 
     ensure! {
       dirty || made || publish != Publish::Commit,

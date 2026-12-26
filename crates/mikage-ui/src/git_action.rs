@@ -11,11 +11,12 @@ pub(crate) enum GitAction {
 }
 
 impl GitAction {
-  pub(crate) const MENU: [Self; 5] = [
+  const MENU: [Self; 6] = [
     Self::Review,
     Self::CommitOnBranch,
     Self::Push,
     Self::Pull,
+    Self::Commit(Publish::PullRequest),
     Self::CreatePr,
   ];
 
@@ -139,6 +140,23 @@ impl GitAction {
     }
   }
 
+  pub(crate) fn menu(s: &State, id: ThreadId) -> impl Iterator<Item = Self> {
+    let uncommitted = s
+      .model
+      .threads()
+      .get(&id)
+      .is_some_and(|thread| thread.uncommitted);
+
+    Self::MENU
+      .into_iter()
+      .filter(move |action| match action {
+        Self::Commit(_) => uncommitted,
+        Self::CreatePr => !uncommitted,
+        Self::CommitOnBranch | Self::Pull | Self::Push | Self::Review => true,
+      })
+      .filter(move |action| action.offered(s, id))
+  }
+
   pub(crate) fn offered(self, s: &State, id: ThreadId) -> bool {
     let Some(thread) = s.model.threads().get(&id) else {
       return false;
@@ -161,7 +179,7 @@ impl GitAction {
     match self {
       Self::Commit(publish) => s.commit(publish),
       Self::CommitOnBranch => s.open_branches(BranchIntent::Commit, tx),
-      Self::CreatePr => s.commit(Publish::PullRequest),
+      Self::CreatePr => s.create_pull_request(),
       Self::Pull => s.pull(),
       Self::Push => s.push(),
       Self::Review => s.open_commit(tx),

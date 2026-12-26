@@ -499,9 +499,7 @@ pub(crate) fn menu(s: &State, theme: &Theme) -> Option<El> {
       .gap(space::SPACE_0_5)
       .anchored("details-commit-options", Side::Bottom, Align::End, 6.0)
       .children(
-        GitAction::MENU
-          .into_iter()
-          .filter(|action| action.offered(s, id))
+        GitAction::menu(s, id)
           .map(|action| option(theme, action, action.blocked(s, id))),
       ),
   )

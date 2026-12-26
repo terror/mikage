@@ -1359,6 +1359,16 @@ fn commit() {
       thread,
     })])
     .press("details-commit-options")
+    .absent("git-pr")
+    .press("commit-changes-pr")
+    .requests([Request::Command(Command::Commit {
+      branch: None,
+      files: None,
+      message: None,
+      publish: Publish::PullRequest,
+      thread,
+    })])
+    .press("details-commit-options")
     .press("git-commit")
     .absent("git-menu")
     .requests([Request::Command(list.clone())])
@@ -1384,7 +1394,27 @@ fn commit() {
     .types(Key::Enter, Mods::CMD)
     .requests([Request::Command(reviewed(Publish::Commit))])
     .reply(reviewed(Publish::Commit), Ok(Response::Done))
-    .absent("commit-changes-dialog");
+    .absent("commit-changes-dialog")
+    .event(Event::WorktreeCommitting {
+      message: None,
+      publish: Publish::Commit,
+      thread,
+    })
+    .event(Event::WorktreeCommitted {
+      commit: "foo".into(),
+      pushed: false,
+      thread,
+    })
+    .press("details-commit-options")
+    .absent("commit-changes-pr")
+    .press("git-pr")
+    .requests([Request::Command(Command::Commit {
+      branch: None,
+      files: Some(Vec::new()),
+      message: None,
+      publish: Publish::PullRequest,
+      thread,
+    })]);
 }
 
 #[test]
