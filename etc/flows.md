@@ -8503,8 +8503,9 @@ Behaviour:
   `/System/Library/Sounds` on macOS; `complete` and `message-new-instant` from
   the freedesktop sound theme elsewhere). A sound that is still playing is not
   started again. Scenes, headless runs and the web demo play nothing.
-- The dock badge shows the number of threads with a pending approval, and clears
-  at zero, whatever the mode.
+- The dock badge shows the number of threads with a pending approval, without the
+  snoozed and archived ones, like the Inbox, and clears at zero, whatever the
+  mode.
 
 Verify: unit; UI script: ⌘,, tap `notifications`, `menu-pick` `sound`, and
 `settings.json` reads `"notifications": "sound"`. The badge, notifications and

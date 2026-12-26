@@ -415,14 +415,7 @@ impl State {
   }
 
   pub(crate) fn attention(&self) -> u32 {
-    let count = self
-      .model
-      .threads()
-      .keys()
-      .filter(|thread| self.pending(**thread).is_some())
-      .count();
-
-    u32::try_from(count).unwrap_or(u32::MAX)
+    u32::try_from(self.waiting().len()).unwrap_or(u32::MAX)
   }
 
   pub(crate) fn automation_project(&mut self, project: Option<ProjectId>) {
