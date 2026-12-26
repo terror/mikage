@@ -265,10 +265,12 @@ fn terminal() {
         .tap(format!("thread-{thread}"))
         .command("j")
         .hover("terminal-1")
-        .text("echo foo bar; echo baz > baz")
+        .text("sh -c 'echo foo bar; echo baz > baz; read foo'")
         .key("Enter")
         .mark("typed")
-        .hold(),
+        .hold()
+        .quit()
+        .mark_at("asked", "quit-dialog"),
     )
     .mark("typed");
 

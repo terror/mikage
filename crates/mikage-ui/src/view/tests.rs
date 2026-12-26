@@ -4952,6 +4952,45 @@ fn terminal_chat() {
 }
 
 #[test]
+fn terminal_jobs() {
+  let mut app = TestApp::scene(scene::demo);
+
+  let thread = app.state().thread().unwrap();
+
+  let quit = |app: &mut TestApp, reason, expected| {
+    app.update(|s, tx| assert_eq!(s.request_quit(reason, tx), expected));
+  };
+
+  quit(&mut app, QuitReason::User, QuitResponse::Quit);
+
+  app.update(|s, _| s.drawers.entry(thread).add(Terminal::working()));
+
+  for reason in [QuitReason::SessionEnd, QuitReason::Update] {
+    quit(&mut app, reason, QuitResponse::Quit);
+  }
+
+  app.absent("quit-dialog");
+
+  quit(&mut app, QuitReason::User, QuitResponse::Defer);
+
+  app
+    .says("Quit and stop 1 terminal job?")
+    .press("quit-cancel")
+    .absent("quit-dialog")
+    .update(State::restart)
+    .says("Restart and stop 3 running conversations and 1 terminal job?")
+    .press("restart-cancel");
+
+  assert!(app.runtime.shell_request.is_none());
+
+  quit(&mut app, QuitReason::User, QuitResponse::Defer);
+
+  app.press("quit-confirm");
+
+  assert!(app.runtime.shell_request.is_some());
+}
+
+#[test]
 fn terminal_find() {
   #[track_caller]
   fn case(app: &TestApp, line: usize) {

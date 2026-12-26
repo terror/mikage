@@ -1292,6 +1292,7 @@ impl State {
       Confirm::Push { branch, thread } => {
         self.run_on(Some(branch), |branch| Command::Push { branch, thread });
       }
+      Confirm::Quit => tx.quit(),
       Confirm::RemoveProject(project) => {
         self.run(Command::RemoveProject {
           force: true,
@@ -4657,6 +4658,23 @@ impl State {
     true
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn request_quit(
+    &mut self,
+    reason: QuitReason,
+    _: &mut Tx,
+  ) -> QuitResponse {
+    if self.drawers.jobs() == 0
+      || matches!(reason, QuitReason::SessionEnd | QuitReason::Update)
+    {
+      return QuitResponse::Quit;
+    }
+
+    self.overlays.dialog = Some(Dialog::Confirm(Confirm::Quit));
+
+    QuitResponse::Defer
+  }
+
   pub(crate) fn resets(&self, thread: ThreadId) -> Option<i64> {
     let (_, limit) = self.model.limit(thread)?;
 
@@ -4718,7 +4736,7 @@ impl State {
   }
 
   pub(crate) fn restart(&mut self, tx: &mut Tx) {
-    if self.busy() == 0 {
+    if self.busy() + self.drawers.jobs() == 0 {
       self.relaunch(tx);
     } else {
       self.overlays.dialog = Some(Dialog::Confirm(Confirm::Restart));

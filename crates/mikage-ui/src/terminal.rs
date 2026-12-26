@@ -815,6 +815,31 @@ mod tests {
   use super::*;
 
   #[cfg(not(target_arch = "wasm32"))]
+  impl Terminal {
+    pub(crate) fn working() -> Self {
+      let (mut terminal, wakes) = spawned();
+
+      terminal.key(&KeyEvent {
+        key: Key::Text(
+          "sh -c \"stty raw; printf '%s%s\\n' foo bar; exec sleep 60\"\r"
+            .into(),
+        ),
+        mods: Mods::default(),
+      });
+
+      wait(&mut terminal, &wakes, |terminal| {
+        terminal
+          .render(&Theme::new(gallery::ink(Tone::Dark), false), false)
+          .0
+          .lines()
+          .any(|line| line == "foobar")
+      });
+
+      terminal
+    }
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
   fn spawned() -> (Terminal, mpsc::Receiver<()>) {
     let (sender, receiver) = mpsc::channel();
 
@@ -848,24 +873,11 @@ mod tests {
   #[cfg(not(target_arch = "wasm32"))]
   #[test]
   fn busy() {
-    let (mut terminal, wakes) = spawned();
+    let (terminal, _) = spawned();
 
     assert!(!terminal.busy());
 
-    terminal.key(&KeyEvent {
-      key: Key::Text(
-        "sh -c \"stty raw; printf '%s%s\\n' foo bar; exec sleep 60\"\r".into(),
-      ),
-      mods: Mods::default(),
-    });
-
-    wait(&mut terminal, &wakes, |terminal| {
-      terminal
-        .render(&Theme::new(gallery::ink(Tone::Dark), false), false)
-        .0
-        .lines()
-        .any(|line| line == "foobar")
-    });
+    let terminal = Terminal::working();
 
     assert!(terminal.busy());
 

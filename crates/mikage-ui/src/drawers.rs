@@ -37,6 +37,10 @@ impl Drawers {
     self.threads.get_mut(&thread)
   }
 
+  pub(crate) fn jobs(&self) -> usize {
+    self.threads.values().map(Drawer::jobs).sum()
+  }
+
   pub(crate) fn measure(&mut self, cell: f32) {
     for drawer in self.threads.values_mut() {
       drawer.measure(cell);

@@ -104,11 +104,13 @@ impl Dialog {
       Self::Confirm(Confirm::Provider { harness, .. }) => {
         s.harnesses.iter().any(|info| info.name == *harness)
       }
+      Self::Confirm(Confirm::Quit) => s.drawers.jobs() > 0,
       Self::Confirm(Confirm::RemoveProject(project)) => {
         s.model.projects().contains_key(project)
       }
       Self::Confirm(Confirm::Restart) => {
-        matches!(s.updates, Updates::Ready(_)) && s.busy() > 0
+        matches!(s.updates, Updates::Ready(_))
+          && s.busy() + s.drawers.jobs() > 0
       }
       Self::Rewind(run) => s
         .thread()
