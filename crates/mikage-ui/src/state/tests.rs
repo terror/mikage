@@ -294,6 +294,48 @@ pub(crate) fn turned(
 }
 
 #[test]
+fn attend() {
+  let mut state = State::staged(scene::demo);
+
+  state.select(Selection::Thread(state.waiting()[0]));
+
+  assert!(!Action::Review.available(state.thread(), &state));
+
+  let sessions = state
+    .model
+    .sessions()
+    .iter()
+    .filter(|(id, _)| state.model.session_run(**id).is_some())
+    .filter(|(_, session)| state.pending(session.thread).is_none())
+    .map(|(id, _)| *id)
+    .take(2)
+    .collect::<Vec<SessionId>>();
+
+  for session in sessions {
+    state.deliver(Event::ApprovalRequested {
+      detail: ToolDetail::default(),
+      id: ApprovalId::generate(),
+      input: false,
+      options: Vec::new(),
+      session,
+      title: "foo".into(),
+    });
+  }
+
+  let waiting = state.waiting();
+
+  state.select(Selection::Thread(waiting[0]));
+
+  let visited = [(); 3].map(|()| {
+    assert!(Action::Review.available(state.thread(), &state));
+    assert!(state.attend());
+    state.thread().unwrap()
+  });
+
+  assert_eq!(visited, [waiting[1], waiting[2], waiting[0]]);
+}
+
+#[test]
 fn cursor() {
   let mut state = State::staged(scene::demo);
 

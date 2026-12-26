@@ -282,11 +282,7 @@ impl Action {
       Self::PreviousTurn => minimap::step(s, false).is_some(),
       Self::RemoveProject => Self::removal(s).is_some(),
       Self::Retry => thread.is_some_and(|thread| s.failed(thread).is_some()),
-      Self::Review => s.projects().into_iter().any(|project| {
-        s.threads(project)
-          .into_iter()
-          .any(|(_, status)| status == Status::NeedsYou)
-      }),
+      Self::Review => s.next_waiting().is_some(),
       Self::RenameThread | Self::SettleThread => data.is_some(),
       Self::WakeThread => data.is_some_and(|thread| thread.snoozed().is_some()),
       Self::ZoomIn => s.preferences.text_size.step(true).is_some(),
