@@ -3967,6 +3967,16 @@ fn threads() {
   );
 
   assert_eq!(state.attention(), 2);
+
+  state
+    .model
+    .apply(&Event::ThreadSnoozed {
+      id: child,
+      until: i64::MAX.into(),
+    })
+    .unwrap();
+
+  assert_eq!(state.attention(), 1);
 }
 
 #[test]
