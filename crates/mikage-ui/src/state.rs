@@ -1384,6 +1384,20 @@ impl State {
     true
   }
 
+  pub(crate) fn create_pull_request(&mut self) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.run(Command::Commit {
+      branch: None,
+      files: Some(Vec::new()),
+      message: None,
+      publish: Publish::PullRequest,
+      thread,
+    });
+  }
+
   fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
     if self.selection != Selection::Thread(thread) {
       return;
