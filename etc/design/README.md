@@ -121,6 +121,7 @@ Copy for common states:
 | Finished tool calls | summary row | Ran 3 commands · 2 reads, 1 search |
 | Steps of a finished run | work-log group row | Changed 1 file, ran 1 command, and performed 1 other action |
 | Stopped by user | run footer | Run interrupted · Stopped by user |
+| Cancelled for a steer | run footer | Cut short by the next message |
 | Failed run | failed block | Failed after 0:12 |
 | Approval resolved | receipt | Allowed once · Run cargo test |
 | Offline | banner | Lost connection to the mikage server. Retrying in 4s. |
@@ -768,7 +769,8 @@ of edits and reads are distinct files), and the time the run started at the righ
 calls on the rail, one row each, in order. A stretch with only thoughts shows its thought rows
 without a group. Only plans and the last reply sit below the rule. A
 run with no work items shows no summary. Failed and stopped runs never fold: the last rows
-stay so you can see where it stopped. Built from `Collapsible::new(..).ghost().arrow_end()`
+stay so you can see where it stopped. A run cut short by a steer does fold, since the
+conversation moved on. Built from `Collapsible::new(..).ghost().arrow_end()`
 **[ok]**.
 
 ### 9.7 Run footer
@@ -782,6 +784,7 @@ buttons. Always visible on the latest run; hover-revealed on older runs.
 |---|---|---|
 | `EndTurn` | nothing | |
 | `Cancelled` | Run interrupted · Stopped by user | Retry quiet button |
+| `Cancelled`, by a steer | Cut short by the next message | |
 | `MaxTokens` | Hit the token limit | "Continue" ghost button |
 | `MaxTurnRequests` | Hit the turn limit | "Continue" ghost button |
 | `Refusal` | The model declined | |

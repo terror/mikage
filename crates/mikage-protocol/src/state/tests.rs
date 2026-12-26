@@ -282,6 +282,7 @@ fn apply() {
             stop_reason: StopReason::EndTurn,
           },
           steer: false,
+          steered: None,
           suggestion: None,
           summaries: BTreeMap::new(),
           thread: history.thread,
@@ -1011,6 +1012,7 @@ fn queue() {
         started: None,
         state: state.clone(),
         steer: false,
+        steered: None,
         suggestion: None,
         summaries: BTreeMap::new(),
         thread: history.thread,
@@ -1234,6 +1236,7 @@ fn rewind() {
         stop_reason: StopReason::EndTurn,
       },
       steer: false,
+      steered: None,
       suggestion: None,
       summaries: BTreeMap::new(),
       thread,
@@ -1800,6 +1803,55 @@ fn steer() {
       .unwrap()
       .runs,
     [run],
+  );
+}
+
+#[test]
+fn steered() {
+  #[track_caller]
+  fn case(
+    stop_reason: StopReason,
+    queue: impl FnOnce(History) -> History,
+    expected: bool,
+  ) {
+    let history = History::default().thread("foo").session().runs("foo");
+
+    let run = history.run;
+
+    let history = queue(history);
+
+    let next = history.run;
+
+    let history = history.event(|_| Event::RunCompleted {
+      id: run,
+      stop_reason,
+      transcript: Transcript::default(),
+    });
+
+    assert_eq!(
+      history.state().runs()[&run].steered,
+      expected.then_some(next),
+    );
+  }
+
+  case(StopReason::Cancelled, |history| history.steers("bar"), true);
+
+  case(StopReason::EndTurn, |history| history.steers("bar"), false);
+
+  case(
+    StopReason::Cancelled,
+    |history| history.queues("bar"),
+    false,
+  );
+
+  case(
+    StopReason::Cancelled,
+    |history| {
+      history.steers("bar").event(|history| Event::QueuePaused {
+        thread: history.thread,
+      })
+    },
+    false,
   );
 }
 

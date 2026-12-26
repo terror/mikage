@@ -1746,6 +1746,7 @@ async fn session() {
         stop_reason: StopReason::EndTurn,
       },
       steer: false,
+      steered: None,
       suggestion: Some("baz".into()),
       summaries: BTreeMap::new(),
       thread: thread.id,

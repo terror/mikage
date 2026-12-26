@@ -3827,6 +3827,8 @@ fn steer() {
 
   let thread = app.state().thread().unwrap();
 
+  let (running, _) = app.state().model.running(thread).unwrap();
+
   app
     .event(Event::RunQueued {
       attachments: Vec::new(),
@@ -3839,6 +3841,24 @@ fn steer() {
     })
     .shown(&format!("run-{run}/waiting"))
     .absent(&format!("queued-{run}"))
+    .event(Event::RunCompleted {
+      id: running,
+      stop_reason: StopReason::Cancelled,
+      transcript: vec![Item::ToolCall {
+        detail: ToolDetail::default(),
+        id: "foo".into(),
+        status: ToolCallStatus::Completed,
+        title: "foo".into(),
+      }]
+      .into(),
+    })
+    .requests([Request::Command(Command::ViewThread {
+      run: running,
+      thread,
+    })])
+    .shown(&format!("run-{running}/fold"))
+    .shown(&format!("run-{running}/footer"))
+    .absent(&format!("run-{running}/retry"))
     .event(Event::QueuePaused { thread })
     .absent(&format!("run-{run}/waiting"))
     .shown(&format!("queued-{run}"));

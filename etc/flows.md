@@ -2309,7 +2309,9 @@ Behaviour:
   it (Pi `clear_queue`) and the run starts later as a turn of its own.
 - Otherwise the running run is cancelled as `run.cancel` does: its pending
   approvals are declined and it completes with stop reason `cancelled`. ACP
-  has no way to add to a running turn, so steering is cancel and resend.
+  has no way to add to a running turn, so steering is cancel and resend. `State`
+  keeps the steer that cut it short, when it ends with one queued and the queue
+  not paused, which tells it from a run the user stopped (`run.cancel`).
 - Once the prompt is queued the command succeeds, even if the running run ends
   before it can be steered or cancelled.
 - `steer-run {run}` makes a run that is already queued a steer
@@ -2338,6 +2340,9 @@ Coverage:
   against the fake Pi, a new prompt and a queued run sent now)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::message`
 - `crates/mikage-protocol/src/state/tests.rs::steer` (queue order)
+- `crates/mikage-protocol/src/state/tests.rs::steered` (a run cut short by a
+  steer, and one the user stopped)
+- `crates/mikage-ui/src/view/tests.rs::steer` (the steered run folds)
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (`session cannot
   steer`)
@@ -7558,7 +7563,9 @@ Behaviour:
 - `run-ID/footer` explains unusual endings: `Run interrupted · Stopped by
   user`, `Hit the token limit`, `Hit the turn limit`, `Ended` and `The
   model declined`; `Run interrupted` comes with `run-ID/retry`
-  (`app.retry`). Failed runs show
+  (`app.retry`). A run that a steer cancelled (`run.steer`) folds like a
+  finished one and reads `Cut short by the next message`, with no retry. Failed
+  runs show
   `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
   `run-ID/copy`. Cancelled runs show `run-ID/note`. A steer the agent has not
   read yet shows `run-ID/waiting` (`Waiting for the agent`); other queued runs

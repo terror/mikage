@@ -588,6 +588,9 @@ fn footer(theme: &Theme, thread: ThreadId, id: RunId, run: &Run) -> Option<El> {
   };
 
   let reason = match stop_reason {
+    StopReason::Cancelled if run.steered.is_some() => {
+      "Cut short by the next message"
+    }
     StopReason::Cancelled => {
       return Some(
         row()
