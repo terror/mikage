@@ -4588,7 +4588,8 @@ Behaviour:
 - Settings (`settings.configure`), all off by default:
   `worktree.delete-merged` removes a worktree, and deletes its branch if that is
   the one mikage made for the thread (`worktree.branch-name`), once merging the branch into the default branch would change nothing
-  (its commits, or their squashed equivalent, are in it); an open thread's
+  (its commits, or their squashed equivalent, are in it), or once a commit there
+  is the branch squashed, also when later ones change the same lines; an open thread's
   branch counts only when it has commits beyond the thread's base.
   `worktree.delete-inactive` (1 to 3650 days, or `off`) removes the worktree of a thread
   whose newest run, or its creation, is older than that. `worktree.delete-unchanged`
@@ -4642,7 +4643,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_restores` (run
   again after the worktree is gone)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_merged` (the
-  merged rule, open threads)
+  merged rule, open threads, a squash whose lines changed since)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_unchanged` (the
   unchanged rule, a branch mikage did not make)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::cleanup_orphans` (worktrees
