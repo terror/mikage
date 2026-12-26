@@ -53,7 +53,8 @@ impl<'a> Layout<'a> {
     Self {
       folds: matches!(
         run.state,
-        RunState::Completed { stop_reason } if stop_reason != StopReason::Cancelled
+        RunState::Completed { stop_reason }
+          if run.steered.is_some() || stop_reason != StopReason::Cancelled
       ) && work > 0,
       items,
       last: items

@@ -1614,11 +1614,26 @@ impl State {
     stop_reason: StopReason,
     transcript: &Transcript,
   ) -> Result<(), StateError> {
+    let thread = self.running_run(id)?.thread;
+
+    let steered = if stop_reason == StopReason::Cancelled
+      && self.thread(thread)?.queue() == QueueState::Flowing
+    {
+      self
+        .queue(thread)
+        .into_iter()
+        .find_map(|(id, run)| run.steer.then_some(id))
+    } else {
+      None
+    };
+
     let run = self.running_run(id)?;
 
     if !transcript.is_empty() {
       run.transcript.clone_from(transcript);
     }
+
+    run.steered = steered;
 
     self.end_run(id, RunState::Completed { stop_reason }, "turn ended");
 

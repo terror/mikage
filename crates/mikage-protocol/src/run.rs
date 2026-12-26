@@ -16,6 +16,8 @@ pub struct Run {
   pub started: Option<Timestamp>,
   pub state: RunState,
   pub steer: bool,
+  #[serde(skip)]
+  pub steered: Option<RunId>,
   pub suggestion: Option<String>,
   pub summaries: BTreeMap<usize, String>,
   pub thread: ThreadId,
@@ -83,6 +85,7 @@ impl Run {
       started: None,
       state: RunState::Queued,
       steer: false,
+      steered: None,
       suggestion: None,
       summaries: BTreeMap::new(),
       thread,
