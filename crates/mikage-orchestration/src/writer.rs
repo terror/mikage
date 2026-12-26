@@ -217,10 +217,12 @@ impl Writer {
       firsts
         .into_iter()
         .zip(summaries)
-        .map(|(first, summary)| Event::StepsSummarized {
-          first,
-          run: id,
-          summary,
+        .filter_map(|(first, summary)| {
+          Some(Event::StepsSummarized {
+            first,
+            run: id,
+            summary: summary?,
+          })
         })
         .collect(),
     )

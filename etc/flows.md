@@ -2784,11 +2784,13 @@ Behaviour:
   tool output, diffs, file contents or thoughts. It goes to `text.harness`,
   else the thread's harness, else the first enabled one, with
   `harness.NAME.text-model` (`harness.text`), and gives up after 30 seconds.
-- A reply with one summary of at most 60 characters per group records
-  `steps-summarized` (`run`, `first`, `summary`) for each. Anything else
-  fails the effect, logged to `serve.log`, and the groups keep the tally.
-  `State` rejects a summary that is empty or longer than 60 characters, and
-  one for a group that is not finished.
+- A reply with one summary per group records `steps-summarized` (`run`,
+  `first`, `summary`) for each of 1 to 80 characters; a group whose summary is
+  not keeps the tally, and the run's next request asks for it again. A reply
+  with another number of summaries, or none that fits, fails the effect, logged
+  to `serve.log`, and the groups keep the tally. `State` rejects a summary that
+  is empty or longer than 80 characters, and one for a group that is not
+  finished.
 - In a folded run, a summarized group's header (`run-ID/group-N`) shows the
   summary (`run-ID/group-N/summary`) instead of the tally
   (`run-ID/group-N/tally`), with the tally on hover and the group's icon
@@ -2804,7 +2806,7 @@ Coverage:
 - `crates/mikage-protocol/src/transcript.rs::groups`
 - `crates/mikage-protocol/src/state/tests.rs::steps_summarized`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`has no finished group
-  of steps`, `must have 1 to 60 characters`)
+  of steps`, `must have 1 to 80 characters`)
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::queue_summaries`,
   `summarize`
 - `crates/mikage-orchestration/src/orchestrator/tests.rs::summarizable`

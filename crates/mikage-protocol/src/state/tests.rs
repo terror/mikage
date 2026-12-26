@@ -1818,7 +1818,7 @@ fn steps_summarized() {
 
   assert_eq!(
     history.state().runs()[&history.run].summaries,
-    [(0, "foo".into()), (2, "a".repeat(60))].into(),
+    [(0, "foo".into()), (2, "a".repeat(80))].into(),
   );
 }
 
@@ -3751,11 +3751,11 @@ fn errors() {
     )
     .rejects(
       summarized(0, " "),
-      &format!("summary of run `{run}` must have 1 to 60 characters"),
+      &format!("summary of run `{run}` must have 1 to 80 characters"),
     )
     .rejects(
       summarized(0, &"a".repeat(Run::SUMMARY_LEN + 1)),
-      &format!("summary of run `{run}` must have 1 to 60 characters"),
+      &format!("summary of run `{run}` must have 1 to 80 characters"),
     )
     .clone()
     .queues("foo")
