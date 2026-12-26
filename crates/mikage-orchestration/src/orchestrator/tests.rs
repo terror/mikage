@@ -4934,6 +4934,34 @@ async fn commit_files() {
   assert!(thread.thread().uncommitted);
 
   assert_eq!(checkout.git(&["status", "--porcelain"]), "?? bar");
+
+  let baz = checkout.git(&["rev-parse", "HEAD"]);
+
+  checkout.git(&["checkout", "--quiet", "-b", "qux", "HEAD~1"]);
+  checkout.write("qux", "qux\n");
+  checkout.git(&["add", "qux"]);
+  checkout.git(&["commit", "--quiet", "--message", "qux"]);
+  checkout.git(&["merge", "--quiet", "--no-commit", "--no-ff", "-"]);
+
+  let head = checkout.git(&["rev-parse", "HEAD"]);
+
+  chosen(&["baz"]).await.unwrap();
+
+  fixture
+    .wait(|state| {
+      matches!(
+        &state.threads()[&thread.id].commit,
+        Some(CommitState::Committed { commit, .. }) if *commit != baz
+      )
+    })
+    .await;
+
+  assert_eq!(checkout.git(&["status", "--porcelain"]), "?? bar");
+
+  assert_eq!(
+    checkout.git(&["rev-parse", "HEAD^1", "HEAD^2"]),
+    format!("{head}\n{baz}"),
+  );
 }
 
 #[tokio::test]

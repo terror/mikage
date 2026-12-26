@@ -14,14 +14,6 @@ pub(crate) struct CommitDialog {
 impl CommitDialog {
   pub(crate) const FIELD: &'static str = "commit-message";
 
-  pub(crate) fn chosen(&self) -> Option<Vec<String>> {
-    if self.excluded.is_empty() {
-      return None;
-    }
-
-    Some(self.selected().map(|file| file.path.clone()).collect())
-  }
-
   pub(crate) fn load(&mut self, files: Option<&[FileDiff]>) {
     self.files = match files {
       Some(files) => {
@@ -88,7 +80,7 @@ impl CommitDialog {
 
     Ok(Submission::Command(Command::Commit {
       branch,
-      files: self.chosen(),
+      files: Some(self.selected().map(|file| file.path.clone()).collect()),
       message: Some(self.message.text.clone())
         .filter(|message| !message.trim().is_empty()),
       publish: self.publish,

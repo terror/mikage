@@ -385,33 +385,18 @@ impl Repository {
 
     let saved = tokio::fs::read(&index).await.ok();
 
-    let chosen = files.map(Self::pathspecs);
-
-    let only = chosen.iter().flat_map(|chosen| {
-      ["--only", "--"]
-        .into_iter()
-        .chain(chosen.iter().map(String::as_str))
-    });
-
-    let commit = ["commit", "--quiet", "--message", message]
-      .into_iter()
-      .chain(only)
-      .collect::<Vec<&str>>();
-
     let committed = async {
       Self::stage(path, files, None).await?;
 
-      if let Some(chosen) = &chosen {
-        let chosen = ["diff", "--cached", "--name-only", "--"]
-          .into_iter()
-          .chain(chosen.iter().map(String::as_str))
-          .collect::<Vec<&str>>();
+      let chosen = match files {
+        Some(files) => Self::only(path, files).await?,
+        None => Vec::new(),
+      };
 
-        ensure! {
-          !Self::output(path, &chosen).await?.is_empty(),
-          error::NothingToCommit { path },
-        }
-      }
+      let commit = ["commit", "--quiet", "--message", message]
+        .into_iter()
+        .chain(chosen.iter().map(String::as_str))
+        .collect::<Vec<&str>>();
 
       Self::git(path, &commit).await
     }
@@ -955,6 +940,42 @@ impl Repository {
         })
       })
       .collect()
+  }
+
+  async fn only(path: &Utf8Path, files: &[String]) -> Result<Vec<String>> {
+    let pathspecs = Self::pathspecs(files);
+
+    let names = [
+      "diff",
+      "--cached",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      "--",
+    ];
+
+    let chosen = names
+      .into_iter()
+      .chain(pathspecs.iter().map(String::as_str))
+      .collect::<Vec<&str>>();
+
+    let chosen = Self::output(path, &chosen).await?;
+
+    ensure! {
+      !chosen.is_empty(),
+      error::NothingToCommit { path },
+    }
+
+    if chosen == Self::output(path, &names).await? {
+      return Ok(Vec::new());
+    }
+
+    Ok(
+      ["--only".into(), "--".into()]
+        .into_iter()
+        .chain(pathspecs)
+        .collect(),
+    )
   }
 
   pub(crate) async fn open(path: &Utf8Path) -> Result<Self> {
