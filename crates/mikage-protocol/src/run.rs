@@ -27,7 +27,7 @@ pub struct Run {
 impl Run {
   pub const SUGGESTION_LEN: usize = 120;
 
-  pub const SUMMARY_LEN: usize = 60;
+  pub const SUMMARY_LEN: usize = 80;
 
   #[must_use]
   pub fn closed(&self) -> Vec<Range<usize>> {

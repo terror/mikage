@@ -7,8 +7,6 @@ impl Reply<'_> {
 
   pub const SUBJECT_LEN: usize = 72;
 
-  pub const SUMMARY_LEN: usize = 60;
-
   pub const TITLE_LEN: usize = 50;
 
   fn clean(value: &str, max: usize) -> Option<String> {
@@ -125,18 +123,19 @@ impl Reply<'_> {
   }
 
   #[must_use]
-  pub fn summaries(&self, count: usize) -> Option<Vec<String>> {
+  pub fn summaries(&self, count: usize) -> Option<Vec<Option<String>>> {
     let summaries = match self.object() {
       Some(object) => object
         .get("summaries")?
         .as_array()?
         .iter()
-        .map(|summary| Self::clean(summary.as_str()?, Self::SUMMARY_LEN))
-        .collect::<Option<Vec<String>>>()?,
-      None => vec![Self::clean(self.0, Self::SUMMARY_LEN)?],
+        .map(|summary| Self::clean(summary.as_str()?, Run::SUMMARY_LEN))
+        .collect::<Vec<Option<String>>>(),
+      None => vec![Self::clean(self.0, Run::SUMMARY_LEN)],
     };
 
-    (summaries.len() == count).then_some(summaries)
+    (summaries.len() == count && summaries.iter().any(Option::is_some))
+      .then_some(summaries)
   }
 
   #[must_use]
@@ -221,11 +220,14 @@ mod tests {
   #[test]
   fn summaries() {
     #[track_caller]
-    fn case(reply: &str, count: usize, expected: Option<&[&str]>) {
+    fn case(reply: &str, count: usize, expected: Option<&[Option<&str>]>) {
       assert_eq!(
         Reply(reply).summaries(count),
         expected.map(|expected| {
-          expected.iter().map(|summary| (*summary).into()).collect()
+          expected
+            .iter()
+            .map(|summary| summary.map(str::to_owned))
+            .collect()
         }),
       );
     }
@@ -233,17 +235,22 @@ mod tests {
     case(
       r#"{"summaries":["Foo bar","Baz."]}"#,
       2,
-      Some(&["Foo bar", "Baz"]),
+      Some(&[Some("Foo bar"), Some("Baz")]),
     );
     case(r#"{"summaries":["Foo bar","Baz"]}"#, 1, None);
-    case(r#"{"summaries":["Foo",""]}"#, 2, None);
-    case(r#"{"summaries":["Foo",1]}"#, 2, None);
+    case(r#"{"summaries":["Foo",""]}"#, 2, Some(&[Some("Foo"), None]));
+    case(r#"{"summaries":["Foo",1]}"#, 2, Some(&[Some("Foo"), None]));
+    case(r#"{"summaries":["",1]}"#, 2, None);
     case(r#"{"summaries":"Foo"}"#, 1, None);
     case(r#"{"foo":["Bar"]}"#, 1, None);
-    case("Foo bar", 1, Some(&["Foo bar"]));
+    case("Foo bar", 1, Some(&[Some("Foo bar")]));
     case("Foo bar", 2, None);
-    case(&"a".repeat(Reply::SUMMARY_LEN), 1, Some(&[&"a".repeat(60)]));
-    case(&"a".repeat(Reply::SUMMARY_LEN + 1), 1, None);
+    case(
+      &"a".repeat(Run::SUMMARY_LEN),
+      1,
+      Some(&[Some(&"a".repeat(80))]),
+    );
+    case(&"a".repeat(Run::SUMMARY_LEN + 1), 1, None);
   }
 
   #[test]
